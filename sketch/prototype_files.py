@@ -66,6 +66,12 @@ MAX_SEGMENT_BYTES = 100
 #: `revision()` runs on a Viewer poll every two seconds.
 MAX_TREE_DIRS = 100
 
+PROTOTYPE = "Sketch Prototype"
+
+#: A design system's shared source: the folder of its tree that every Prototype
+#: using it gets, at the same paths and read-only (`overlay`).
+SYSTEM_DIR = "src/system"
+
 
 def prototype_dir(name: str) -> str:
 	"""Absolute path to sites/<site>/private/files/sketch/<name>.
@@ -149,16 +155,20 @@ def safe_join(name: str, rel: str) -> str:
 	return target
 
 
-def _walk(name: str):
-	"""Yield (relative path, absolute path) for every real file in the tree.
+def _walk(name: str, folder: str = ""):
+	"""Yield (relative path, absolute path) for every real file in the tree, or in one `folder` of it.
 
 	Symlinks are skipped. They are the one entry that can point out of the tree.
 	"""
 	base = prototype_dir(name)
-	if not os.path.isdir(base):
+	start = os.path.join(base, folder) if folder else base
+	if not os.path.isdir(start):
+		return
+	# A folder reached through a symlink (its own or a parent's) is not in the tree.
+	if folder and os.path.realpath(start) != os.path.join(os.path.realpath(base), folder):
 		return
 
-	for dirpath, dirnames, filenames in os.walk(base, followlinks=False):
+	for dirpath, dirnames, filenames in os.walk(start, followlinks=False):
 		dirnames[:] = sorted(d for d in dirnames if not os.path.islink(os.path.join(dirpath, d)))
 		for filename in sorted(filenames):
 			absolute = os.path.join(dirpath, filename)
@@ -213,19 +223,30 @@ def _prune_empty_dirs(name: str, start: str) -> None:
 		current = os.path.dirname(current)
 
 
-def list_files(name: str) -> list[dict]:
-	"""Every file in the tree as {"path", "size"}, sorted by path."""
+def list_files(name: str, overlaid: bool = False) -> list[dict]:
+	"""Every file in the tree as {"path", "size"}, sorted by path.
+
+	`overlaid` adds the design system's files (`overlay`), each marked with the
+	system's address, `"system": "<username>/<slug>"`. A card's file count
+	leaves them out: they are not this Prototype's own.
+	"""
+	laid = overlay(name) if overlaid else {}
+	mark = system_address(name) if laid else None
 	out = []
-	for rel, absolute in _walk(name):
+	for rel, absolute in sorted({**dict(_walk(name)), **laid}.items()):
 		try:
-			out.append({"path": rel, "size": os.path.getsize(absolute)})
+			row = {"path": rel, "size": os.path.getsize(absolute)}
 		except OSError:
 			continue
 
-	return sorted(out, key=lambda row: row["path"])
+		if rel in laid:
+			row["system"] = mark
+		out.append(row)
+
+	return out
 
 
-def read_text(name: str, path: str, limit: int = MAX_TEXT_BYTES) -> dict:
+def read_text(name: str, path: str, limit: int = MAX_TEXT_BYTES, overlaid: bool = False) -> dict:
 	"""One file as {"path", "size", "content", "truncated"}, for a reader.
 
 	`read_files` is the agent's door and it returns a file whole. This one
@@ -234,8 +255,10 @@ def read_text(name: str, path: str, limit: int = MAX_TEXT_BYTES) -> dict:
 
 	Refuses a file that is not UTF-8 text. Every file an agent writes is
 	source, so this only fires for something no viewer could print anyway.
+
+	`overlaid` reads a design system's file where it lays one (`overlay`).
 	"""
-	absolute = safe_join(name, path)
+	absolute = _source(name, path, overlay(name) if overlaid else {})
 	if not os.path.isfile(absolute):
 		frappe.throw(frappe._("No such file: {0}").format(path), frappe.ValidationError)
 
@@ -263,7 +286,7 @@ def read_text(name: str, path: str, limit: int = MAX_TEXT_BYTES) -> dict:
 	return {"path": path, "size": size, "content": content, "truncated": truncated}
 
 
-def zip_bytes(name: str, folder: str) -> bytes:
+def zip_bytes(name: str, folder: str, overlaid: bool = False) -> bytes:
 	"""The whole tree as one zip, with every file under `folder`/.
 
 	The folder is why an unzip does not scatter `src/` and `README.md` into
@@ -272,10 +295,14 @@ def zip_bytes(name: str, folder: str) -> bytes:
 	Symlinks never appear, because `_walk` skips them. A file that cannot be
 	read, or whose timestamp predates 1980 and so has no place in a zip
 	header, is left out rather than failing the whole archive.
+
+	`overlaid` puts the design system's files in as plain files (`overlay`), so
+	the copy still compiles without the system.
 	"""
+	files = {**dict(_walk(name)), **(overlay(name) if overlaid else {})}
 	buffer = io.BytesIO()
 	with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
-		for rel, absolute in _walk(name):
+		for rel, absolute in sorted(files.items()):
 			try:
 				archive.write(absolute, arcname=f"{folder}/{rel}")
 			except (OSError, ValueError):
@@ -284,16 +311,25 @@ def zip_bytes(name: str, folder: str) -> bytes:
 	return buffer.getvalue()
 
 
-def read_files(name: str, paths: list[str]) -> list[dict]:
-	"""Read the named files as {"path", "content"}. Raises for a missing file."""
+def read_files(name: str, paths: list[str], overlaid: bool = False) -> list[dict]:
+	"""Read the named files as {"path", "content"}. Raises for a missing file.
+
+	`overlaid` reads a design system's file where it lays one (`overlay`), and
+	marks it with the system's address, as `list_files` does.
+	"""
+	laid = overlay(name) if overlaid else {}
+	mark = system_address(name) if laid else None
 	out = []
 	for rel in paths or []:
-		absolute = safe_join(name, rel)
+		absolute = _source(name, rel, laid)
 		if not os.path.isfile(absolute):
 			frappe.throw(frappe._("No such file: {0}").format(rel), frappe.ValidationError)
 
 		with open(absolute, encoding="utf-8") as handle:
-			out.append({"path": rel, "content": handle.read()})
+			row = {"path": rel, "content": handle.read()}
+		if _normal(rel) in laid:
+			row["system"] = mark
+		out.append(row)
 
 	return out
 
@@ -355,6 +391,16 @@ def preflight(name: str, incoming: list[dict]) -> None:
 		projected[entry["absolute"]] = entry["bytes"]
 
 	base = os.path.realpath(prototype_dir(name))
+	# The page renders the design system's files too, so they count where the
+	# caps guard what a reader loads. Folders are this tree's own inodes only.
+	for rel, absolute in overlay(name).items():
+		try:
+			size = os.path.getsize(absolute)
+		except OSError:
+			continue
+		projected.pop(os.path.join(base, rel), None)
+		projected[absolute] = size
+
 	directories = {os.path.realpath(absolute) for absolute in _walk_dirs(name)}
 	for entry in incoming:
 		# Every parent up to the root, because os.makedirs creates them all.
@@ -418,6 +464,7 @@ def write_files(name: str, files: list[dict]) -> list[str]:
 
 	Return the paths written, in the order given.
 	"""
+	guard_write(name, [entry.get("path") for entry in files or []])
 	planned = []
 	for entry in files or []:
 		rel = entry.get("path")
@@ -459,6 +506,7 @@ def edit_files(name: str, edits: list[dict]) -> list[str]:
 	Repeated paths build on earlier edits in this batch. Stage replacements and
 	backups outside the tree so a failed replacement can restore earlier files.
 	"""
+	guard_write(name, [edit.get("path") for edit in edits or [] if isinstance(edit, dict)])
 	planned = _plan_edits(name, edits)
 	preflight(name, list(planned.values()))
 
@@ -528,6 +576,7 @@ def move_files(name: str, moves: dict) -> None:
 	the batch before anything moves. A rename that fails half way puts back the
 	ones done and raises. The folders a move leaves empty go (`_prune_empty_dirs`).
 	"""
+	guard_write(name, [*moves, *moves.values()])
 	planned = [(safe_join(name, old), safe_join(name, new)) for old, new in moves.items()]
 	for (source, target), (old, new) in zip(planned, moves.items(), strict=True):
 		if not os.path.isfile(source):
@@ -572,6 +621,7 @@ def delete_file(name: str, path: str) -> None:
 	the directory quota, so the same batch is written and deleted again and
 	again until the disk has no inodes left.
 	"""
+	guard_write(name, [path])
 	absolute = safe_join(name, path)
 	if not os.path.isfile(absolute) and not os.path.islink(absolute):
 		frappe.throw(frappe._("No such file: {0}").format(path), frappe.ValidationError)
@@ -616,14 +666,38 @@ def revision_stamp(name: str, count: int, newest_ns: int) -> str:
 	The annotations epoch is part of it, bumped only when the agent clears
 	annotations (`sketch.annotations.clear`). A client save never moves it.
 	"""
-	row = frappe.db.get_value("Sketch Prototype", name, ["pin", "annotations_epoch"])
-	pin, epoch = row or (None, 0)
+	row = frappe.db.get_value("Sketch Prototype", name, ["pin", "annotations_epoch", "system"])
+	pin, epoch, system = row or (None, 0, None)
 	if not pin and not count:
 		return ""
 	# The agent clearing annotations is the one non-file write the open Viewer
 	# must see, so it moves the revision. Absent at 0, so a Prototype that was
-	# never cleared keeps the string it always had.
-	return f"{count}-{newest_ns}:{pin or ''}" + (f":a{epoch}" if epoch else "")
+	# never cleared keeps the string it always had. A design system's files are
+	# part of the page too (`overlay`), so an edit to them moves it as well.
+	return (
+		f"{count}-{newest_ns}:{pin or ''}"
+		+ (f":a{epoch}" if epoch else "")
+		+ (f":s{system_revision(system)}" if system else "")
+	)
+
+
+def system_revision(system: str) -> str:
+	"""File count and newest mtime of what a design system lays over its Prototypes.
+
+	A stat walk of its `src/system/`, never `tree_modified`: that is to the
+	second and does not move on a delete. Edits to the system's own viewer
+	pages do not reload the Prototypes that use it.
+	"""
+	count = 0
+	newest = 0
+	for _rel, absolute in _walk(system, SYSTEM_DIR):
+		try:
+			newest = max(newest, os.stat(absolute).st_mtime_ns)
+		except OSError:
+			continue
+		count += 1
+
+	return f"{count}-{newest}"
 
 
 def stamp_text(newest_ns: int) -> str:
@@ -658,14 +732,18 @@ def sync_tree_modified(name: str) -> None:
 	frappe.db.set_value("Sketch Prototype", name, "tree_modified", value, update_modified=False)
 
 
-def read_tree(name: str) -> dict[str, str]:
+def read_tree(name: str, overlaid: bool = False) -> dict[str, str]:
 	"""The whole tree as {relative path: source}.
 
 	Best effort: a file that vanishes between the walk and the read is skipped.
 	Returns {} when the directory does not exist.
+
+	`overlaid` lays the design system's files over it (`overlay`): the tree as
+	the page renders it, and as a copy takes it.
 	"""
 	tree = {}
-	for rel, absolute in _walk(name):
+	files = {**dict(_walk(name)), **(overlay(name) if overlaid else {})}
+	for rel, absolute in sorted(files.items()):
 		try:
 			with open(absolute, encoding="utf-8") as handle:
 				tree[rel] = handle.read()
@@ -680,3 +758,86 @@ def delete_tree(name: str) -> None:
 	base = prototype_dir(name)
 	if os.path.isdir(base):
 		shutil.rmtree(base, ignore_errors=True)
+
+
+# ------------------------------------------------------------ design systems
+
+
+def overlay(name: str) -> dict[str, str]:
+	"""{path: absolute file} of what a design system lays over this tree, or {} when it uses none.
+
+	The one owner of the rule. A Prototype with `system` set gets the system's
+	`src/system/**` at the same paths, over any file of its own there. Nothing
+	is copied: the files stay in the system's tree, so an edit to the system
+	reaches every Prototype that uses it. Readers ask with `overlaid=True`:
+	the page and `check` (`viewer.frame_payload`), the agent's `list_files`,
+	`read_files` and `add_notes`, and the Files browser, export and fork, which
+	take them as plain files. A card's file count does not.
+	"""
+	system = frappe.db.get_value(PROTOTYPE, name, "system")
+	return dict(_walk(system, SYSTEM_DIR)) if system else {}
+
+
+def system_address(name: str) -> str | None:
+	"""`<username>/<slug>` of the design system this tree uses: the address every MCP tool takes."""
+	system = frappe.db.get_value(PROTOTYPE, name, "system")
+	if not system:
+		return None
+
+	row = frappe.db.get_value(PROTOTYPE, system, ["slug", "owner"], as_dict=True)
+	if not row:
+		return None
+
+	return f"{frappe.db.get_value('User', row.owner, 'username')}/{row.slug}"
+
+
+def is_system_path(path) -> bool:
+	"""True for a path under `src/system/`, however it is spelled."""
+	normal = _normal(path).lower()
+	return normal == SYSTEM_DIR or normal.startswith(SYSTEM_DIR + "/")
+
+
+def guard_write(name: str, paths) -> None:
+	"""Refuse a write, delete or move this tree does not take. Every writer calls it first.
+
+	- A design system is changed by its owner only. Sharing one with someone
+	  means they can view it and use it.
+	- A Prototype that uses a design system cannot change `src/system/`: those
+	  paths are the system's (`overlay`).
+	"""
+	from sketch import prototype
+
+	row = frappe.db.get_value(PROTOTYPE, name, ["kind", "owner", "system"], as_dict=True)
+	if not row:
+		return
+
+	if row.kind == prototype.KIND_SYSTEM and frappe.session.user not in (row.owner, "Administrator"):
+		frappe.throw(
+			frappe._("Only the owner can change a design system. You can view it and use it."),
+			frappe.PermissionError,
+		)
+
+	taken = next((path for path in paths if is_system_path(path)), None) if row.system else None
+	if taken:
+		system = frappe.db.get_value(PROTOTYPE, row.system, "title") or row.system
+		frappe.throw(
+			frappe._(
+				"{0} belongs to the design system {1} ({2}), which this prototype uses read-only. "
+				"Change it in the system, or put this prototype's own styles and components outside src/system/."
+			).format(_normal(taken), system, system_address(name)),
+			frappe.ValidationError,
+		)
+
+
+def _normal(path) -> str:
+	"""A tree path as `safe_join` reads it: forward slashes, no `.` or doubled `/`."""
+	if not isinstance(path, str) or not path.strip():
+		return ""
+
+	return posixpath.normpath(path.strip().replace("\\", "/"))
+
+
+def _source(name: str, rel: str, laid: dict) -> str:
+	"""The file a reader opens for `rel`: the design system's where it lays one, else the tree's own."""
+	absolute = safe_join(name, rel)
+	return laid.get(_normal(rel), absolute)

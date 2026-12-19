@@ -127,7 +127,13 @@ def apply(name: str, target: dict, current: dict) -> None:
 	bad one stops the restore with the tree untouched. If a change fails
 	half way, the tree `current` is put back (its blobs are in the store,
 	because the caller captured it) and the first error is raised.
+
+	A restore is a write like any other (`prototype_files.guard_write`): a
+	Prototype that uses a design system gets no `src/system/` file back.
 	"""
+	prototype_files.guard_write(
+		name, [path for path in {*current, *target} if current.get(path) != target.get(path)]
+	)
 	plan = _plan(name, target, current)
 	try:
 		_run(name, plan)

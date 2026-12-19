@@ -35,6 +35,7 @@ from datetime import UTC, datetime
 
 import frappe
 
+from sketch import prototype_files
 from sketch.comments import clean_reveal
 
 PROTOTYPE = "Sketch Prototype"
@@ -295,6 +296,8 @@ def _get(name: str, field: str, editor: str | None, for_update: bool = False):
 
 def _write(name: str, doc: dict, editor: str | None = None) -> None:
 	if editor:
+		# Someone a design system is shared with views and uses it, and leaves it no notes.
+		prototype_files.guard_write(name, [])
 		frappe.db.set_value(EDITOR, _invite(name, editor), "annotations", json.dumps(doc), update_modified=False)
 		return
 

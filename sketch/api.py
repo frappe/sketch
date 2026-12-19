@@ -857,7 +857,11 @@ def list_prototype_files(slug: str, username: str = "") -> list[dict]:
 	the card there carries this browser.
 	"""
 	doc = prototype.resolve_readable(slug, username)
-	return prototype_files.list_files(doc.name)
+	# A design system's files come in as plain files (`prototype_files.overlay`): no system address.
+	return [
+		{"path": row["path"], "size": row["size"]}
+		for row in prototype_files.list_files(doc.name, overlaid=True)
+	]
 
 
 @frappe.whitelist(allow_guest=True)
@@ -873,7 +877,7 @@ def read_prototype_file(slug: str, path: str, username: str = "") -> dict:
 	file, and for a file that is not UTF-8 text.
 	"""
 	doc = prototype.resolve_readable(slug, username)
-	return prototype_files.read_text(doc.name, path)
+	return prototype_files.read_text(doc.name, path, overlaid=True)
 
 
 @frappe.whitelist(allow_guest=True)
@@ -891,7 +895,7 @@ def export_prototype(slug: str, username: str = "") -> None:
 	"""
 	doc = prototype.resolve_readable(slug, username)
 	frappe.response["filename"] = f"{doc.slug}.zip"
-	frappe.response["filecontent"] = prototype_files.zip_bytes(doc.name, doc.slug)
+	frappe.response["filecontent"] = prototype_files.zip_bytes(doc.name, doc.slug, overlaid=True)
 	frappe.response["type"] = "download"
 
 
@@ -990,9 +994,10 @@ def fork_prototype(username: str, slug: str) -> dict:
 	username = (username or "").strip()
 	source = prototype.resolve_readable(slug, username)
 	# What other people added to the source stays with its owner: a fork is a copy of their work.
+	# A design system's files come along as plain files, so the copy compiles without the system.
 	tree = {
 		path: content
-		for path, content in prototype_files.read_tree(source.name).items()
+		for path, content in prototype_files.read_tree(source.name, overlaid=True).items()
 		if not sharing.is_editor_path(path)
 	}
 

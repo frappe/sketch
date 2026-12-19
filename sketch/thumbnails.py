@@ -208,6 +208,21 @@ def capture(name: str) -> list[str]:
 
 
 def request_refresh(name: str) -> None:
+	"""Ask for a capture of this Prototype, and of every Prototype that uses it when it is a design system.
+
+	A design system's files are part of their pages (`prototype_files.overlay`), so an edit to
+	the system makes their pictures old too. Each goes through `request_one`, so each owner's
+	captures stay capped: 60 Prototypes of one owner take about 20 minutes to refresh.
+	"""
+	from sketch import prototype
+
+	request_one(name)
+	if frappe.db.get_value("Sketch Prototype", name, "kind") == prototype.KIND_SYSTEM:
+		for dependent in prototype.dependents(name):
+			request_one(dependent)
+
+
+def request_one(name: str) -> None:
 	"""Ask for a capture in the background, at most one per Prototype at a time.
 
 	Commits and runtime changes request a capture. Gallery polls also request

@@ -426,8 +426,11 @@ class SketchViewerRenderer(BaseRenderer):
 
 		`chrome` is "shell" in the shell's frame, where the agent talks to the shell, and "off" for
 		`check`, which shows the design alone.
+
+		The tree is the one the page renders: a design system's files laid over the Prototype's own
+		(`prototype_files.overlay`).
 		"""
-		tree = prototype_files.read_tree(self.doc.name)
+		tree = prototype_files.read_tree(self.doc.name, overlaid=True)
 		adopted = sharing.read_adopted(tree)
 		authors, shown = sharing.credited(self.doc.name, tree, adopted)
 		if shown != adopted:

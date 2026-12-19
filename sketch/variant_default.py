@@ -606,7 +606,13 @@ def _check_vue(file) -> None:
 
 
 def _locked_source(doc, file: str) -> str:
-	"""The text of `file`, read after the Prototype's version lock is taken."""
+	"""The text of `file`, read after the Prototype's version lock is taken.
+
+	Every action here rewrites the file it reads, so a file the Prototype may
+	not change (a design system's, `prototype_files.guard_write`) is refused
+	before the read, with the reason, and not as a missing file.
+	"""
+	prototype_files.guard_write(doc.name, [file])
 	absolute = prototype_files.safe_join(doc.name, file)
 	versions.lock(doc.name)
 	try:

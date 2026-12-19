@@ -313,6 +313,19 @@ def upgrade_note(doc) -> list[dict]:
 	return [{"type": "text", "text": text}]
 
 
+def system_note(doc) -> list[dict]:
+	"""One text block that says which files a design system lays over this Prototype. Empty when it uses none."""
+	address = prototype_files.system_address(doc.name)
+	if not address:
+		return []
+	text = (
+		f"Files under {prototype_files.SYSTEM_DIR}/ come from the design system {address}, marked "
+		f'"system": "{address}". They are read-only here: import them, and put this prototype\'s own '
+		f"components and styles outside {prototype_files.SYSTEM_DIR}/."
+	)
+	return [{"type": "text", "text": text}]
+
+
 def as_json(payload) -> str:
 	return json.dumps(payload, indent=2, sort_keys=False)
 
@@ -414,8 +427,10 @@ def do_create_prototype(args: dict) -> ToolResult:
 
 def do_list_files(args: dict) -> ToolResult:
 	doc, _role = reachable(args)
-	payload = {"files": prototype_files.list_files(doc.name)}
-	return ToolResult(text=as_json(payload), structured=payload, content=upgrade_note(doc))
+	payload = {"files": prototype_files.list_files(doc.name, overlaid=True)}
+	return ToolResult(
+		text=as_json(payload), structured=payload, content=[*system_note(doc), *upgrade_note(doc)]
+	)
 
 
 def do_read_files(args: dict) -> ToolResult:
@@ -424,8 +439,10 @@ def do_read_files(args: dict) -> ToolResult:
 	if not isinstance(paths, list) or not paths:
 		frappe.throw(frappe._("paths must be a list of one or more relative paths"))
 
-	payload = {"files": prototype_files.read_files(doc.name, paths)}
-	return ToolResult(text=as_json(payload), structured=payload, content=upgrade_note(doc))
+	payload = {"files": prototype_files.read_files(doc.name, paths, overlaid=True)}
+	return ToolResult(
+		text=as_json(payload), structured=payload, content=[*system_note(doc), *upgrade_note(doc)]
+	)
 
 
 def do_write_files(args: dict) -> ToolResult:
@@ -707,7 +724,7 @@ def do_add_notes(args: dict) -> ToolResult:
 	doc, role = reachable(args)
 	findings = args.get("notes") or []
 	routes = prototype_routes(doc.name)
-	files = {f["path"] for f in prototype_files.list_files(doc.name)}
+	files = {f["path"] for f in prototype_files.list_files(doc.name, overlaid=True)}
 	rows = [review_row(i, f, routes, files) for i, f in enumerate(findings)]
 	editor = frappe.session.user if role == "editor" else None
 	result = page_annotations.add_review(doc.name, rows, editor=editor)
@@ -868,6 +885,7 @@ def do_check(args: dict) -> ToolResult:
 				{"type": "image", "data": shot["png_base64"], "mimeType": "image/png"},
 			]
 		)
+	tag_system_errors(doc, report)
 	uncommitted = versions.pending_count(doc.name, editor_of(role))
 	report["uncommitted"] = uncommitted
 	status = str(report.get("status") or "unknown")
@@ -909,12 +927,36 @@ def check_text(report: dict, uncommitted: int = 0) -> str:
 	return "\n".join(lines)
 
 
+def tag_system_errors(doc, report: dict) -> None:
+	"""Mark each error in a design system's file with the system's name and owner.
+
+	The agent cannot fix those files from this Prototype (`prototype_files.guard_write`),
+	so the line says whose they are.
+	"""
+	errors = [e for e in report.get("errors") or [] if prototype_files.is_system_path(e.get("file"))]
+	if not errors or not doc.get("system"):
+		return
+
+	title, owner = frappe.db.get_value("Sketch Prototype", doc.system, ["title", "owner"])
+	tag = {
+		"name": title,
+		"owner": sharing.username_of(owner),
+		"address": prototype_files.system_address(doc.name),
+	}
+	for entry in errors:
+		entry["system"] = tag
+
+
 def error_line(entry: dict) -> str:
 	place = entry.get("file") or ""
 	if entry.get("line") is not None:
 		place = f"{place}:{entry.get('line')}:{entry.get('column')}"
 
-	return f"{place} {entry.get('message')}".strip()
+	line = f"{place} {entry.get('message')}".strip()
+	system = entry.get("system")
+	if system:
+		line += f" (in the design system {system['name']} by @{system['owner']}; fix it there)"
+	return line
 
 
 # --- the surface ------------------------------------------------------------

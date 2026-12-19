@@ -57,7 +57,9 @@ def source_sql(column: str = "source") -> str:
 	"""A source column as the reports read it: `unknown` when it is empty (the
 	visitor's first touch was lost, or the account predates the field) or one of
 	Sketch's own addresses, which older rows stored as if they were a source; and
-	one name for each spelling in `visits.ALIASES`."""
+	one name for each spelling in `visits.ALIASES` and each host in
+	`visits.SOURCES`, matched as `visits.normalise` matches it (the host or a
+	subdomain of it), so a host stored raw before its rule landed merges."""
 	own = ", ".join(frappe.db.escape(host) for host in sorted(visits.own_hosts()))
 	suffixes = " ".join(
 		f"OR {column} = {frappe.db.escape(suffix)} OR {column} LIKE {frappe.db.escape('%.' + suffix)}"
@@ -67,9 +69,14 @@ def source_sql(column: str = "source") -> str:
 		f"WHEN {column} = {frappe.db.escape(alias)} THEN {frappe.db.escape(name)}"
 		for alias, name in sorted(visits.ALIASES.items())
 	)
+	hosts = " ".join(
+		f"WHEN {column} = {frappe.db.escape(host)} OR {column} LIKE {frappe.db.escape('%.' + host)} "
+		f"THEN {frappe.db.escape(name)}"
+		for host, name in visits.SOURCES.items()
+	)
 	return (
 		f"CASE WHEN COALESCE({column}, '') = '' OR {column} IN ({own}) {suffixes} "
-		f"THEN '{UNKNOWN}' {aliases} ELSE {column} END"
+		f"THEN '{UNKNOWN}' {aliases} {hosts} ELSE {column} END"
 	)
 
 

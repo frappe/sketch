@@ -56,6 +56,7 @@ test('a source reads as its name, with Direct and Not known for the two that nam
   assert.equal(sourceLabel('newsletter'), 'Newsletter')
   assert.equal(sourceLabel('product-hunt'), 'Product Hunt')
   assert.equal(sourceLabel('hn'), 'Hacker News')
+  assert.equal(sourceLabel('teams'), 'Teams')
   assert.equal(sourceLabel('Other'), 'Other')
   assert.equal(sourceLabel('blog.example.org'), 'blog.example.org')
   assert.deepEqual(

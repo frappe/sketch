@@ -9,6 +9,8 @@
 - `utm_source=test` is test traffic: not recorded, and left out of the counts.
 - The visitors chart names the five busiest named sources, folds the rest into
   Other, and puts `direct` then `unknown` last.
+- Microsoft Teams is one source, `teams`, whatever host it arrived from, and a
+  row stored with the raw host before that rule counts under it.
 """
 
 import secrets
@@ -125,6 +127,21 @@ class TestSpellings(IntegrationTestCase):
 		self.assertNotIn("product-hunt", after)
 		self.assertNotIn("hn", after)
 
+	def test_teams_hosts_are_one_source_and_nothing_else_of_microsofts(self):
+		for host in (
+			"teams.public.onecdn.static.microsoft",
+			"teams.microsoft.com",
+			"www.teams.microsoft.com",
+			"teams.live.com",
+			"teams.cloud.microsoft",
+			"Teams",
+		):
+			with self.subTest(host=host):
+				self.assertEqual(visits.normalise(host), "teams")
+		for host in ("microsoft.com", "outlook.office.microsoft.com", "static.microsoft", "cloud.microsoft"):
+			with self.subTest(host=host):
+				self.assertNotEqual(visits.normalise(host), "teams")
+
 
 class TestTestTraffic(RequestCase):
 	def test_a_test_link_is_not_recorded(self):
@@ -206,6 +223,18 @@ class TestOldRowsReadClean(IntegrationTestCase):
 		names = [row["source"] for row in analytics.sources(add_days(self.today, -1))]
 		self.assertEqual(names[-2:], [visits.DIRECT, visits.UNKNOWN])
 		self.assertLess(names.index("d2tcsname"), names.index(visits.DIRECT))
+
+	def test_a_teams_host_stored_raw_counts_as_teams(self):
+		before = self.counts()
+		picked = analytics.report(7, "teams")["summary"]["visitors"]
+		self.plant("teams.public.onecdn.static.microsoft")
+		self.plant("teams.microsoft.com")
+		after = self.counts()
+		self.assertEqual(after["teams"] - before.get("teams", 0), 2)
+		self.assertNotIn("teams.public.onecdn.static.microsoft", after)
+		self.assertNotIn("teams.microsoft.com", after)
+		# Picking Teams in the Source picker finds the raw rows too.
+		self.assertEqual(analytics.report(7, "teams")["summary"]["visitors"] - picked, 2)
 
 
 class TestChartFold(IntegrationTestCase):

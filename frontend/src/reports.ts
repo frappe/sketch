@@ -129,6 +129,7 @@ const SOURCE_NAMES: Record<string, string> = {
   discord: 'Discord',
   bing: 'Bing',
   duckduckgo: 'DuckDuckGo',
+  teams: 'Teams',
 }
 
 export function sourceLabel(name: string): string {

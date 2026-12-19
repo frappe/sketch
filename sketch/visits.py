@@ -98,10 +98,17 @@ SOURCES = {
 	"duckduckgo.com": "duckduckgo",
 	"frappe.io": "frappe.io",
 	"producthunt.com": "producthunt",
+	# Microsoft Teams. A link clicked inside the Teams app arrives from its CDN.
+	"teams.public.onecdn.static.microsoft": "teams",
+	"teams.microsoft.com": "teams",
+	"teams.live.com": "teams",
+	"teams.cloud.microsoft": "teams",
 }
 
 #: Other spellings of a source name, as a `utm_source` or a stored row carries
-#: them. Read at report time too (`analytics.source_sql`), so old rows merge.
+#: them. Read at report time too (`analytics.source_sql`), so old rows merge,
+#: and so are the `SOURCES` hosts: a host stored raw before its rule landed
+#: counts under its name.
 ALIASES = {
 	"product-hunt": "producthunt",
 	"product_hunt": "producthunt",

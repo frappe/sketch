@@ -495,6 +495,26 @@ def write_files(name: str, files: list[dict]) -> list[str]:
 	return written
 
 
+def write_tree(name: str, tree: dict[str, str]) -> None:
+	"""Write a whole source tree into an empty Prototype, in batches.
+
+	`MAX_BATCH_FILES` bounds the work one MCP request buys. A
+	fork is not an MCP request: the source tree already passed every quota,
+	and a tree may hold `MAX_TREE_FILES` (500) files, five times the batch
+	cap. Without the slicing here a Prototype over 100 files could be read and
+	exported but never forked.
+
+	The per-file and whole-tree quotas still run, once per batch, because
+	every batch goes through `write_files` as usual.
+	"""
+	items = sorted(tree.items())
+	step = MAX_BATCH_FILES
+	for start in range(0, len(items), step):
+		write_files(
+			name, [{"path": path, "content": content} for path, content in items[start : start + step]]
+		)
+
+
 def edit_file(name: str, path: str, old_string: str, new_string: str) -> None:
 	"""Replace one exact occurrence. Uses the same validation as batch edits."""
 	edit_files(name, [{"path": path, "old_string": old_string, "new_string": new_string}])
@@ -780,15 +800,10 @@ def overlay(name: str) -> dict[str, str]:
 
 def system_address(name: str) -> str | None:
 	"""`<username>/<slug>` of the design system this tree uses: the address every MCP tool takes."""
+	from sketch import systems
+
 	system = frappe.db.get_value(PROTOTYPE, name, "system")
-	if not system:
-		return None
-
-	row = frappe.db.get_value(PROTOTYPE, system, ["slug", "owner"], as_dict=True)
-	if not row:
-		return None
-
-	return f"{frappe.db.get_value('User', row.owner, 'username')}/{row.slug}"
+	return (systems.address(system) or None) if system else None
 
 
 def is_system_path(path) -> bool:

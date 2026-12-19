@@ -138,11 +138,20 @@ class SketchPrototype(Document):
 		card images (`sketch/thumbnails.py`) and the version snapshots
 		(`sketch/snapshots.py`) live outside the tree, so they need their own
 		lines.
+
+		A design system that Prototypes use is not deleted (`systems.refuse_delete`),
+		unless the delete is forced, as when its owner's account goes. Then the
+		Prototypes that used it stop using it, so their `src/system/` is theirs again.
 		"""
 		from functools import partial
 
-		from sketch import snapshots, thumbnails
+		from sketch import snapshots, systems, thumbnails
 		from sketch.prototype_files import delete_tree
+
+		if self.flags.force_delete:
+			systems.release_users(self)
+		else:
+			systems.refuse_delete(self)
 
 		frappe.db.delete("Sketch Prototype Version", {"prototype": self.name})
 		frappe.db.delete("Sketch Comment", {"prototype": self.name})

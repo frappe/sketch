@@ -36,6 +36,7 @@ from sketch import (
 	shared_list,
 	sharing,
 	snapshots,
+	systems,
 	thumbnail,
 	thumbnails,
 	variant_default,
@@ -1002,29 +1003,9 @@ def fork_prototype(username: str, slug: str) -> dict:
 	}
 
 	doc = prototype.create(source.title, source.pin if source.pin in prototype.available_pins() else None)
-	_copy_tree(doc.name, tree)
+	prototype_files.write_tree(doc.name, tree)
 	versions.record_created(doc, f"Forked from @{username}/{source.slug}")
 	return _row(doc.as_dict())
-
-
-def _copy_tree(name: str, tree: dict[str, str]) -> None:
-	"""Write a whole source tree into an empty Prototype, in batches.
-
-	`prototype_files.MAX_BATCH_FILES` bounds the work one MCP request buys. A
-	fork is not an MCP request: the source tree already passed every quota,
-	and a tree may hold `MAX_TREE_FILES` (500) files, five times the batch
-	cap. Without the slicing here a Prototype over 100 files could be read and
-	exported but never forked.
-
-	The per-file and whole-tree quotas still run, once per batch, because
-	every batch goes through `write_files` as usual.
-	"""
-	items = sorted(tree.items())
-	step = prototype_files.MAX_BATCH_FILES
-	for start in range(0, len(items), step):
-		prototype_files.write_files(
-			name, [{"path": path, "content": content} for path, content in items[start : start + step]]
-		)
 
 
 def _recipe_tree_slugs() -> set:
@@ -1143,7 +1124,7 @@ def shared_prototypes() -> list[dict]:
 	the order a person thinks in.
 	"""
 	user = frappe.session.user
-	names = prototype.prototypes_only(shared_list.visible(sharing.shared_with(user), user))
+	names = prototype.of_kind(shared_list.visible(sharing.shared_with(user), user))
 	rows = (_shared_row(name, user) for name in names)
 	return [row for row in rows if row]
 
@@ -1156,7 +1137,7 @@ def conversations() -> list[dict]:
 	editor still reaches them (decision 43). A Prototype made private since is not listed: they can no longer open it.
 	"""
 	user = frappe.session.user
-	names = prototype.prototypes_only(shared_list.visible(comments.conversations(_username(), user), user))
+	names = prototype.of_kind(shared_list.visible(comments.conversations(_username(), user), user))
 	rows = (_shared_row(name, user) for name in names)
 	return [row for row in rows if row]
 
@@ -1218,9 +1199,84 @@ def refresh_preview(slug: str) -> dict:
 	return _row(doc.as_dict())
 
 
+@frappe.whitelist()
+def list_systems() -> list[dict]:
+	"""The design systems this user can use: their own, newest first, then the ones shared with them.
+
+	Each is a gallery row (`_row`, with its picture) plus what the agent's
+	`list_systems` says of it: `address` (what an agent passes as `system`),
+	`owner`, `used_by` {mine, others} and `can_edit`.
+	"""
+	user = frappe.session.user
+	return [_system_row(name, user) for name in systems.listed(user)]
+
+
+def _system_row(name: str, user: str) -> dict:
+	info = systems.info(name, user)
+	doc = frappe.db.get_value(
+		"Sketch Prototype",
+		name,
+		["name", "title", "slug", "pin", "is_public", "creation", "owner", "like_count"],
+		as_dict=True,
+	)
+	row = _row(doc) if info["can_edit"] else _shared_row(name, user)
+	owner = sharing.person(doc.owner)
+	return {
+		**row,
+		"address": info["slug"],
+		"owner": {k: owner[k] for k in ("username", "full_name", "user_image")},
+		"used_by": info["used_by"],
+		"can_edit": info["can_edit"],
+	}
+
+
+@frappe.whitelist(methods=["POST"])
+def set_system(slug: str, system: str = "") -> dict:
+	"""Point one of the user's Prototypes at a design system (its `name` from `list_systems`), or at none.
+
+	Recorded as a version with the files unchanged (`systems.switch`). Returns
+	the gallery row with `system` set.
+	"""
+	doc = prototype.resolve_owned(slug)
+	chosen = None
+	if system:
+		kind = frappe.db.get_value("Sketch Prototype", system, "kind")
+		if kind != prototype.KIND_SYSTEM or not prototype.can_use(system, frappe.session.user):
+			raise frappe.DoesNotExistError(frappe._("No design system {0}").format(system))
+		chosen = frappe.get_doc("Sketch Prototype", system)
+
+	systems.switch(doc, chosen, source="App")
+	return {**_row(doc.as_dict()), "system": doc.system or None}
+
+
+@frappe.whitelist()
+def system_users(slug: str) -> dict:
+	"""Who uses one of the user's design systems: the counts, and their own Prototypes that use it, as gallery rows.
+
+	Other people's Prototypes are counted, never listed: they are theirs to know.
+	"""
+	doc = prototype.resolve_owned(slug)
+	user = frappe.session.user
+	used = systems.usage(doc.name, user)
+	rows = [
+		frappe.db.get_value(
+			"Sketch Prototype",
+			name,
+			["name", "title", "slug", "pin", "is_public", "creation", "owner", "like_count"],
+			as_dict=True,
+		)
+		for name in systems.mine_using(doc.name, user)
+	]
+	return {**used, "prototypes": [_row(row) for row in rows]}
+
+
 @frappe.whitelist(methods=["POST"])
 def delete_prototype(slug: str) -> dict:
-	"""Delete a Prototype. `on_trash` removes its directory, pictures and snapshots."""
+	"""Delete a Prototype. `on_trash` removes its directory, pictures and snapshots.
+
+	A design system that Prototypes use is refused with how many and whose
+	(`systems.refuse_delete`); `system_users` lists the user's own.
+	"""
 	doc = prototype.resolve_owned(slug)
 	name = doc.name
 	frappe.delete_doc("Sketch Prototype", name)

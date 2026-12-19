@@ -24,7 +24,7 @@ ROOM = "sketch_prototype_room"
 
 #: What a Sketch Prototype row is (`kind`): a Prototype, or a design system whose `src/system/`
 #: tree other Prototypes use (`prototype_files.overlay`). Every list of prototypes shows the first
-#: kind only: filter on `KIND_PROTOTYPE`, or pass a list of ids through `prototypes_only`.
+#: kind only: filter on `KIND_PROTOTYPE`, or pass a list of ids through `of_kind`.
 KIND_PROTOTYPE = "Prototype"
 KIND_SYSTEM = "System"
 
@@ -93,16 +93,20 @@ def _version_key(version: str):
 		return (0, version)
 
 
-def create(title: str, pin: str | None = None) -> "frappe.model.document.Document":
-	"""Create a Sketch Prototype for the session user. Does not create the directory.
+def create(
+	title: str, pin: str | None = None, kind: str = KIND_PROTOTYPE, system: str | None = None
+) -> "frappe.model.document.Document":
+	"""Create a Sketch Prototype (or a design system, `kind`) for the session user. Does not create the directory.
 
 	`pin` defaults to `newest_pin()`. The controller (`SketchPrototype.before_insert`
 	and `after_insert`) applies the rules: the account cap, the slug and the
-	Pin. It holds them for REST and Desk too.
+	Pin, and who may use `system`. It holds them for REST and Desk too.
 	"""
 	doc = frappe.new_doc("Sketch Prototype")
 	doc.title = (title or "").strip()
 	doc.pin = pin
+	doc.kind = kind
+	doc.system = system
 	doc.is_public = 0
 	doc.insert()
 	return doc
@@ -135,14 +139,12 @@ def check_room(owner: str) -> None:
 	)
 
 
-def prototypes_only(names: list[str]) -> list[str]:
-	"""`names` without the design systems among them, in the same order."""
+def of_kind(names: list[str], kind: str = KIND_PROTOTYPE) -> list[str]:
+	"""The rows among `names` of this kind (Prototypes by default), in the same order."""
 	if not names:
 		return []
 
-	kept = set(
-		frappe.get_all(PROTOTYPE, filters={"name": ["in", names], "kind": KIND_PROTOTYPE}, pluck="name")
-	)
+	kept = set(frappe.get_all(PROTOTYPE, filters={"name": ["in", names], "kind": kind}, pluck="name"))
 	return [name for name in names if name in kept]
 
 
@@ -160,14 +162,18 @@ def check_system(doc) -> None:
 	if doc.kind == KIND_SYSTEM:
 		frappe.throw(frappe._("A design system cannot use another design system."), frappe.ValidationError)
 
-	row = frappe.db.get_value(PROTOTYPE, doc.system, ["kind", "owner"], as_dict=True)
-	if not row or row.kind != KIND_SYSTEM:
+	if frappe.db.get_value(PROTOTYPE, doc.system, "kind") != KIND_SYSTEM:
 		frappe.throw(frappe._("{0} is not a design system.").format(doc.system), frappe.ValidationError)
 
-	if row.owner != doc.owner and not sharing.is_editor(doc.system, doc.owner):
+	if not can_use(doc.system, doc.owner):
 		frappe.throw(
 			frappe._("This design system is not shared with the prototype's owner."), frappe.PermissionError
 		)
+
+
+def can_use(system: str, user: str) -> bool:
+	"""May `user` point a Prototype of theirs at this design system? Its owner, or someone invited to it."""
+	return frappe.db.get_value(PROTOTYPE, system, "owner") == user or sharing.is_editor(system, user)
 
 
 def check_pin(pin: str) -> None:

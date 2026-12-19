@@ -36,6 +36,7 @@ from sketch import (
 	prototype,
 	prototype_files,
 	sharing,
+	systems,
 	thumbnails,
 	versions,
 )
@@ -71,6 +72,7 @@ READ_ONLY = {
 	"list_runtimes",
 	"get_annotations",
 	"list_versions",
+	"list_systems",
 }
 
 DESTRUCTIVE = {"delete_file", "set_public", "restore_version"}
@@ -286,6 +288,8 @@ def record(doc, pins: list[str] | None = None) -> dict:
 		"is_public": bool(doc.is_public),
 		"url": prototype.public_url(doc),
 		"role": "owner",
+		"kind": (doc.get("kind") or prototype.KIND_PROTOTYPE).lower(),
+		"system": systems.address(doc.system) if doc.get("system") else None,
 	}
 	if doc.owner != frappe.session.user:
 		owner = sharing.person(doc.owner)
@@ -353,8 +357,47 @@ RECORD_SCHEMA = {
 			"description": "Only on a prototype shared with you: who owns it.",
 			"properties": {"username": {"type": "string"}, "name": {"type": "string"}},
 		},
+		"kind": {
+			"type": "string",
+			"enum": ["prototype", "system"],
+			"description": "system: a design system, whose src/system/ files other prototypes use.",
+		},
+		"system": {
+			"type": ["string", "null"],
+			"description": "The design system this prototype uses, as `<username>/<slug>`, or null.",
+		},
 	},
 	"required": ["id", "title", "slug", "pin", "upgrade_to", "is_public", "url", "role"],
+}
+
+SYSTEM_SCHEMA = {
+	"type": "object",
+	"properties": {
+		"id": {"type": "string"},
+		"slug": {
+			"type": "string",
+			"description": "Pass this as `system` to create_prototype or set_system, or as `prototype` to the file tools. `<username>/<slug>` when someone else owns it.",
+		},
+		"name": {"type": "string"},
+		"owner": {
+			"type": "object",
+			"properties": {"username": {"type": "string"}, "name": {"type": "string"}},
+		},
+		"pin": {
+			"type": "string",
+			"description": "The frappe-ui version it renders with. Prototypes that use it follow.",
+		},
+		"used_by": {
+			"type": "object",
+			"description": "How many prototypes use it: yours and other people's.",
+			"properties": {"mine": {"type": "integer"}, "others": {"type": "integer"}},
+		},
+		"can_edit": {
+			"type": "boolean",
+			"description": "True when it is yours. A shared one can be used and read, not changed.",
+		},
+	},
+	"required": ["id", "slug", "name", "owner", "pin", "used_by", "can_edit"],
 }
 
 PROTOTYPE_PARAM = {
@@ -370,7 +413,7 @@ def do_list_prototypes(args: dict) -> ToolResult:
 	# The owner filter is explicit. `if_owner` is per role, so a token held by a
 	# System Manager would otherwise list every user's Prototypes. get_list, and
 	# never get_all, because get_all drops the permission check as well.
-	fields = ["name", "title", "slug", "pin", "is_public", "owner", "system"]
+	fields = ["name", "title", "slug", "pin", "is_public", "owner", "kind", "system"]
 	rows = frappe.get_list(
 		"Sketch Prototype",
 		filters={"owner": frappe.session.user, "kind": prototype.KIND_PROTOTYPE},
@@ -382,7 +425,7 @@ def do_list_prototypes(args: dict) -> ToolResult:
 	items = [record(frappe._dict(row), pins) for row in rows]
 	# Prototypes somebody invited this user to. Their owner is not the caller,
 	# so `record` marks them as editor.
-	for name in prototype.prototypes_only(sharing.shared_with(frappe.session.user)):
+	for name in prototype.of_kind(sharing.shared_with(frappe.session.user)):
 		shared = frappe.db.get_value("Sketch Prototype", name, fields, as_dict=True)
 		if shared:
 			items.append(record(frappe._dict(shared), pins))
@@ -420,7 +463,49 @@ def do_create_prototype(args: dict) -> ToolResult:
 	if not title:
 		frappe.throw(frappe._("name is required"))
 
-	doc = prototype.create(title)
+	ref = str(args.get("system") or "").strip()
+	system = systems.reachable(ref).name if ref else None
+	doc = prototype.create(title, system=system)
+	payload = record(doc)
+	return ToolResult(text=as_json(payload), structured=payload)
+
+
+def do_set_system(args: dict) -> ToolResult:
+	"""Point a Prototype at another design system, or at none, as one version with the files unchanged."""
+	doc = owned(args)
+	ref = str(args.get("system") or "").strip()
+	system = systems.reachable(ref) if ref else None
+	before = doc.system
+	version = systems.switch(doc, system, source="Agent")
+	payload = record(doc)
+	if not version:
+		text = f"{doc.title} already uses {systems.title_of(before)}. Nothing changed."
+		return ToolResult(text=text, structured=payload)
+
+	text = (
+		f"{version.prompt}. Recorded version {version.sequence}; no file changed. "
+		f"It renders on frappe-ui {doc.pin}. Verify it in the user's browser, or with check when browser access "
+		"is unavailable, and fix what the new system's components break. restore_version "
+		f"{version.sequence - 1} switches back."
+	)
+	return ToolResult(text=text, structured={**payload, "sequence": version.sequence})
+
+
+def do_list_systems(args: dict) -> ToolResult:
+	"""The design systems this user can use: their own, then the ones shared with them."""
+	user = frappe.session.user
+	payload = {"systems": [systems.info(name, user) for name in systems.listed(user)]}
+	return ToolResult(text=as_json(payload), structured=payload)
+
+
+def do_create_system(args: dict) -> ToolResult:
+	"""A new design system: empty, or a copy of one this user can reach."""
+	title = str(args.get("name") or "").strip()
+	if not title:
+		frappe.throw(frappe._("name is required"))
+
+	ref = str(args.get("from") or "").strip()
+	doc = systems.create(title, systems.reachable(ref) if ref else None)
 	payload = record(doc)
 	return ToolResult(text=as_json(payload), structured=payload)
 
@@ -640,13 +725,18 @@ def do_restore_version(args: dict) -> ToolResult:
 	counts = "{0} added, {1} changed, {2} deleted".format(
 		result["files_added"], result["files_modified"], result["files_deleted"]
 	)
+	moved = result.get("system") or {}
+	system = f"the design system from {moved.get('before') or 'none'} to {moved.get('after') or 'none'}"
+	system = system if moved else ""
 	if args.get("dry_run"):
-		text = f"Restoring version {result['sequence']} would change {counts}. Nothing was written."
+		switch = f" and switch {system}" if system else ""
+		text = f"Restoring version {result['sequence']} would change {counts}{switch}. Nothing was written."
 	elif not result.get("recorded"):
 		text = f"The files already match version {result['sequence']}. Nothing recorded."
 	else:
-		text = "Restored version {0} as version {1}. {2}.".format(
-			result["restored_from"], result["sequence"], counts
+		switched = f", and switched {system}" if system else ""
+		text = "Restored version {0} as version {1}. {2}{3}.".format(
+			result["restored_from"], result["sequence"], counts, switched
 		)
 
 	return ToolResult(text=text, structured=result)
@@ -1056,6 +1146,11 @@ RESTORE_SCHEMA = {
 		"files_modified": {"type": "integer"},
 		"files_deleted": {"type": "integer"},
 		"changes": {"type": "array", "items": CHANGE_SCHEMA},
+		"system": {
+			"type": ["object", "null"],
+			"description": "When the restore changes the design system: its name before and after (null for none).",
+			"properties": {"before": {"type": ["string", "null"]}, "after": {"type": ["string", "null"]}},
+		},
 	},
 	"required": ["sequence", "changes"],
 }
@@ -1110,13 +1205,64 @@ def build_tools() -> dict[str, Tool]:
 			),
 			Tool(
 				name="create_prototype",
-				description="Create an empty Prototype and return its record. `name` is required and there is no default: the slug and the public URL are derived from it and then frozen, so pick a good name. The new Prototype holds no files until you write them.",
+				description="Create an empty Prototype and return its record. `name` is required and there is no default: the slug and the public URL are derived from it and then frozen, so pick a good name. The new Prototype holds no files until you write them. Pass `system` to build it on a design system: its src/system/ files are then there to import, read-only.",
 				parameters={
 					"type": "object",
-					"properties": {"name": {"type": "string", "description": "The display name."}},
+					"properties": {
+						"name": {"type": "string", "description": "The display name."},
+						"system": {
+							"type": "string",
+							"description": "Optional. A design system's slug from list_systems.",
+						},
+					},
 					"required": ["name"],
 				},
 				handler=do_create_prototype,
+				output_schema=RECORD_SCHEMA,
+			),
+			Tool(
+				name="list_systems",
+				description="List the design systems you can use: yours, then the ones other people shared with you. Each has its slug, name, owner, pin, how many prototypes use it (yours and other people's) and whether you can edit it. Pass a slug as `system` to create_prototype or set_system. A design system's own files are read and changed with the file tools, passing its slug as `prototype`; only its owner changes it.",
+				parameters={"type": "object", "properties": {}},
+				handler=do_list_systems,
+				output_schema={
+					"type": "object",
+					"properties": {"systems": {"type": "array", "items": SYSTEM_SCHEMA}},
+					"required": ["systems"],
+				},
+			),
+			Tool(
+				name="set_system",
+				description="Change the design system a Prototype you own uses, or pass an empty `system` to stop using one. The files stay as they are; the change is recorded as a version, and restoring the version before it switches back. The Prototype moves to the system's runtime. Refused while the Prototype has its own files under src/system/: move them first. Check the result afterwards.",
+				parameters={
+					"type": "object",
+					"properties": {
+						"prototype": PROTOTYPE_PARAM,
+						"system": {
+							"type": "string",
+							"description": "A design system's slug from list_systems, or an empty string for none.",
+						},
+					},
+					"required": ["prototype", "system"],
+				},
+				handler=do_set_system,
+				output_schema={
+					**RECORD_SCHEMA,
+					"properties": {**RECORD_SCHEMA["properties"], "sequence": {"type": "integer"}},
+				},
+			),
+			Tool(
+				name="create_system",
+				description="Create a design system and return its record. Without `from` it starts empty; with `from` (a design system's slug from list_systems) it starts as a copy of that system's files. Write its components under src/system/ with the file tools, passing its slug as `prototype`, and commit as usual.",
+				parameters={
+					"type": "object",
+					"properties": {
+						"name": {"type": "string", "description": "The display name."},
+						"from": {"type": "string", "description": "Optional. A design system to copy."},
+					},
+					"required": ["name"],
+				},
+				handler=do_create_system,
 				output_schema=RECORD_SCHEMA,
 			),
 			Tool(

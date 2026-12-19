@@ -431,7 +431,9 @@ class TestRefusal(SystemCase):
 		):
 			variant_default.set_default(self.doc, "src/system/atoms/Button.vue", "Size", "large")
 
-	def test_a_restore_does_not_bring_a_system_file_back(self):
+	def test_a_restore_writes_src_system_only_once_the_system_is_gone(self):
+		# A version from before the system held a src/system/ file of the prototype's own.
+		# Restoring it takes the system off too (its row says none), so the file is the prototype's again.
 		plain = utils.make_prototype(self.owner, "d2t-ds-restore", files={**FILES, "src/system/old.ts": "x"})
 		self.addCleanup(utils.drop_prototype, plain.name)
 		with set_user(self.owner):
@@ -440,12 +442,10 @@ class TestRefusal(SystemCase):
 			versions.note(plain.name, "src/system/old.ts", versions.DELETED)
 			versions.commit(plain, "Drop it")
 		use(plain, self.system.name)
-		with (
-			set_user(self.owner),
-			self.assertRaisesRegex(frappe.ValidationError, "belongs to the design system"),
-		):
+		with set_user(self.owner):
 			versions.restore(plain.reload(), first.sequence)
-		self.assertNotIn("src/system/old.ts", prototype_files.read_tree(plain.name))
+		self.assertIsNone(frappe.db.get_value("Sketch Prototype", plain.name, "system"))
+		self.assertEqual(prototype_files.read_tree(plain.name)["src/system/old.ts"], "x")
 
 	def test_an_invited_editors_variant_actions_are_refused_on_a_system(self):
 		self.invite(self.system, self.mate)

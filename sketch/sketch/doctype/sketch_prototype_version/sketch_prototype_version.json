@@ -11,6 +11,7 @@
   "sequence",
   "kind",
   "restored_from",
+  "system",
   "source",
   "author",
   "action",
@@ -56,6 +57,13 @@
    "fieldname": "restored_from",
    "fieldtype": "Int",
    "label": "Restored From",
+   "read_only": 1
+  },
+  {
+   "description": "The design system the prototype used at this version. Plain text, not a link, so deleting the system never touches history.",
+   "fieldname": "system",
+   "fieldtype": "Data",
+   "label": "Design System",
    "read_only": 1
   },
   {
@@ -146,7 +154,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-13 12:00:00.000000",
+ "modified": "2026-12-20 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Sketch",
  "name": "Sketch Prototype Version",

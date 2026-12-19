@@ -290,18 +290,21 @@ def record(
 	author: str | None = None,
 	action: str | None = None,
 	label: str | None = None,
+	system: str | None = None,
 ):
 	"""Insert one version row. Returns the version doc.
 
 	The one insert behind `commit`, `restore` and `record_created`. The caller
 	holds the Prototype row `for update` already, so the sequence it reads
-	here is its own.
+	here is its own. The row keeps the design system the Prototype uses now,
+	or `system` when a restore is about to change it.
 	"""
 	version = frappe.new_doc(VERSION)
 	version.prototype = doc.name
 	version.sequence = _next_sequence(doc.name)
 	version.kind = kind
 	version.restored_from = restored_from
+	version.system = system or frappe.db.get_value(PROTOTYPE, doc.name, "system") or ""
 	version.source = source
 	version.author = author
 	version.action = action
@@ -354,10 +357,18 @@ def restore(doc, sequence: int, dry_run: bool = False, source: str = "App") -> d
 	recorded before manifests did. With `dry_run` it only reports the files
 	that would change. A restore that would change nothing records nothing.
 	`source` says who asked: "App" for the Sketch UI, "Agent" for the MCP tool.
+
+	The design system comes back too: the version's, or none
+	(`system_back`). Refused when that system was deleted or is no longer
+	shared with the owner. The result's `system` is {"before", "after"}
+	(names) when it changes, else None.
 	"""
 	from sketch import editor_variants, variant_folders
 
 	target = _manifest_of(doc.name, sequence)
+	system = system_back(doc, sequence)
+	moving = system != (doc.system or None)
+	said = {"before": _system_title(doc.system), "after": _system_title(system)} if moving else None
 	if dry_run:
 		current = snapshots.manifest(doc.name)
 		restored, rehomed = variant_folders.rehome(
@@ -366,7 +377,13 @@ def restore(doc, sequence: int, dry_run: bool = False, source: str = "App") -> d
 		# A moved file the restore writes into is not one it left alone.
 		kept = count_newer_editor_files(current, {**target, **dict.fromkeys(rehomed.values())})
 		changes = diff(current, restored)
-		return {"sequence": sequence, "changes": changes, **_counts(changes), "kept_editor_files": kept}
+		return {
+			"sequence": sequence,
+			"changes": changes,
+			**_counts(changes),
+			"kept_editor_files": kept,
+			"system": said,
+		}
 
 	lock(doc.name)
 	if pending(doc.name):
@@ -381,9 +398,20 @@ def restore(doc, sequence: int, dry_run: bool = False, source: str = "App") -> d
 	if kept or moved:
 		_check_restored_tree(doc.name, target, current, kept)
 	changes = diff(current, target)
-	result = {"sequence": sequence, "changes": changes, **_counts(changes), "kept_editor_files": kept}
-	if not changes:
+	result = {
+		"sequence": sequence,
+		"changes": changes,
+		**_counts(changes),
+		"kept_editor_files": kept,
+		"system": said,
+	}
+	if not changes and not moving:
 		return {**result, "recorded": False}
+
+	if moving:
+		# Unlinked while the files go back: a version from before the system
+		# may hold `src/system/` files of the Prototype's own (`guard_write`).
+		frappe.db.set_value(PROTOTYPE, doc.name, "system", None, update_modified=False)
 
 	# The row goes in before the disk changes. If `apply` fails it puts the old
 	# tree back and raises, and the rollback takes the row with it.
@@ -395,8 +423,13 @@ def restore(doc, sequence: int, dry_run: bool = False, source: str = "App") -> d
 		target,
 		restored_from=sequence,
 		source=source,
+		system=system,
 	)
 	snapshots.apply(doc.name, target, current)
+	if moving:
+		doc.reload()
+		doc.system = system
+		doc.save()
 	# A variant the restore moves between an editor's folder and `adopted/` takes its threads along.
 	editor_variants.follow(doc.name, current, target, moved)
 	thumbnails.request_refresh(doc.name)
@@ -732,6 +765,41 @@ def _next_sequence(name: str) -> int:
 		name,
 	)
 	return (last[0][0] or 0) + 1
+
+
+def system_back(doc, sequence: int) -> str | None:
+	"""The design system version `sequence` used, which a restore links again. None for no system.
+
+	Raises when it was deleted since, or is no longer shared with the
+	Prototype's owner: the version's files were written against it.
+	"""
+	from sketch import prototype
+
+	system = frappe.db.get_value(VERSION, {"prototype": doc.name, "sequence": sequence}, "system") or None
+	if not system or system == doc.system:
+		return system
+
+	if frappe.db.get_value(PROTOTYPE, system, "kind") != prototype.KIND_SYSTEM:
+		frappe.throw(
+			frappe._(
+				"Version {0} used a design system that has been deleted since, so it can't be restored."
+			).format(sequence),
+			frappe.ValidationError,
+		)
+
+	if not prototype.can_use(system, doc.owner):
+		frappe.throw(
+			frappe._(
+				"Version {0} used the design system {1}, which is no longer shared with you, so it can't be restored."
+			).format(sequence, _system_title(system)),
+			frappe.ValidationError,
+		)
+
+	return system
+
+
+def _system_title(system: str | None) -> str | None:
+	return frappe.db.get_value(PROTOTYPE, system, "title") if system else None
 
 
 def _manifest_of(name: str, sequence: int) -> dict:

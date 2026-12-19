@@ -120,6 +120,7 @@ home_page = "sketch"
 # script or a font without one, and /assets never reaches this app.
 page_renderer = [
 	"sketch.runtime_assets.SketchRuntimeRenderer",
+	"sketch.fonts.SketchFontRenderer",
 	"sketch.viewer.SketchViewerRenderer",
 	"sketch.profile_link.ProfileLinkRenderer",
 	"sketch.thumbnail.SketchThumbnailRenderer",

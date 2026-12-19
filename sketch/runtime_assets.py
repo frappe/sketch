@@ -68,13 +68,18 @@ def runtimes_root() -> str:
 
 
 def asset_path(pin: str, filename: str) -> str | None:
-	"""Absolute path to one file of one Pin, or None when it is not one.
+	"""Absolute path to one file of one Pin, or None when it is not one."""
+	return contained(runtimes_root(), pin, filename, TYPES)
+
+
+def contained(root: str, folder: str, filename: str, types: dict) -> str | None:
+	"""Absolute path to `<root>/<folder>/<filename>`, or None when it is not a file of a kind in `types`.
 
 	The name is checked, and then the resolved path is checked against the
 	root as well. The first stops the ordinary traversal, the second stops one
 	through a symlink someone drops into the folder.
 	"""
-	for part in (pin, filename):
+	for part in (folder, filename):
 		# A NUL is rejected here with the separators, and not left to the
 		# resolver. os.path.realpath raises ValueError on an embedded NUL, and
 		# this route answers an unauthenticated request, so a name that holds
@@ -82,11 +87,11 @@ def asset_path(pin: str, filename: str) -> str | None:
 		if not part or part.startswith(".") or "/" in part or "\\" in part or "\0" in part:
 			return None
 
-	if os.path.splitext(filename)[1].lower() not in TYPES:
+	if os.path.splitext(filename)[1].lower() not in types:
 		return None
 
-	root = os.path.realpath(runtimes_root())
-	path = os.path.realpath(os.path.join(root, pin, filename))
+	root = os.path.realpath(root)
+	path = os.path.realpath(os.path.join(root, folder, filename))
 	if not path.startswith(root + os.sep) or not os.path.isfile(path):
 		return None
 
@@ -102,7 +107,14 @@ def url_prefix(pin: str) -> str:
 
 
 class SketchRuntimeRenderer(BaseRenderer):
-	"""Serves one file of one pinned Runtime, readable from an opaque origin."""
+	"""Serves one file of one pinned Runtime, readable from an opaque origin.
+
+	`sketch.fonts.SketchFontRenderer` serves the fonts the same way, from its own folder.
+	"""
+
+	prefix = PREFIX
+	types = TYPES
+	cache = IMMUTABLE
 
 	def __init__(self, path=None, http_status_code=None):
 		super().__init__(path=path, http_status_code=http_status_code)
@@ -112,15 +124,18 @@ class SketchRuntimeRenderer(BaseRenderer):
 	def can_render(self) -> bool:
 		"""True only when this path is a file inside a built Runtime."""
 		parts = self.path.split("/")
-		if len(parts) != 3 or parts[0] != PREFIX:
+		if len(parts) != 3 or parts[0] != self.prefix:
 			return False
 
-		self.file_path = asset_path(parts[1], parts[2])
+		self.file_path = self.find(parts[1], parts[2])
 		if not self.file_path:
 			return False
 
-		self.content_type = TYPES[os.path.splitext(parts[2])[1].lower()]
+		self.content_type = self.types[os.path.splitext(parts[2])[1].lower()]
 		return True
+
+	def find(self, folder: str, filename: str) -> str | None:
+		return asset_path(folder, filename)
 
 	def render(self):
 		"""The file's bytes, with the header the opaque origin needs."""
@@ -134,7 +149,7 @@ class SketchRuntimeRenderer(BaseRenderer):
 				# "*" and no Allow-Credentials: the answer is the same public
 				# build for everybody, and it must never be varied by a cookie.
 				"Access-Control-Allow-Origin": "*",
-				"Cache-Control": IMMUTABLE,
+				"Cache-Control": self.cache,
 				"Content-Type": self.content_type,
 				"X-Content-Type-Options": "nosniff",
 			},

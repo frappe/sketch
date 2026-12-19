@@ -8,7 +8,8 @@
   is recorded and, for rows stored before that rule, when it is counted.
 - `utm_source=test` is test traffic: not recorded, and left out of the counts.
 - The visitors chart names the five busiest named sources, folds the rest into
-  Other, and puts `direct` then `unknown` last.
+  Other, and puts `direct` then `unknown` last. The Sources table sorts by
+  visitors alone, `direct` and `unknown` included.
 - Microsoft Teams is one source, `teams`, whatever host it arrived from, and a
   row stored with the raw host before that rule counts under it.
 """
@@ -210,7 +211,7 @@ class TestOldRowsReadClean(IntegrationTestCase):
 		self.assertNotIn("test", found["charts"]["sources"])
 		self.assertEqual(analytics.report(7, "test")["summary"]["visitors"], 0)
 
-	def test_direct_and_unknown_sort_last_in_the_table(self):
+	def test_the_table_sorts_by_visitors_with_direct_and_unknown_among_the_rest(self):
 		for source in (
 			visits.UNKNOWN,
 			visits.UNKNOWN,
@@ -220,9 +221,13 @@ class TestOldRowsReadClean(IntegrationTestCase):
 			"d2tcsname",
 		):
 			self.plant(source)
-		names = [row["source"] for row in analytics.sources(add_days(self.today, -1))]
-		self.assertEqual(names[-2:], [visits.DIRECT, visits.UNKNOWN])
-		self.assertLess(names.index("d2tcsname"), names.index(visits.DIRECT))
+		rows = analytics.sources(add_days(self.today, -1))
+		names = [row["source"] for row in rows]
+		self.assertEqual(
+			rows, sorted(rows, key=lambda row: (-row["visitors"], -row["signed_up"], row["source"]))
+		)
+		self.assertLess(names.index(visits.DIRECT), names.index("d2tcsname"))
+		self.assertLess(names.index(visits.UNKNOWN), names.index("d2tcsname"))
 
 	def test_a_teams_host_stored_raw_counts_as_teams(self):
 		before = self.counts()

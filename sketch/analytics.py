@@ -247,15 +247,13 @@ def sources(since: str, until: str | None = None) -> list:
 	for user, (_, found) in people.items():
 		rows[found]["signed_up"] += 1
 		rows[found]["prototype"] += user in makers
-	return sorted(
-		rows.values(),
-		key=lambda row: (_last(row["source"]), -row["visitors"], -row["signed_up"], row["source"]),
-	)
+	return sorted(rows.values(), key=lambda row: (-row["visitors"], -row["signed_up"], row["source"]))
 
 
 def _last(name: str) -> int:
-	"""Where a source sorts among the rest: named ones first, then `direct`,
-	then `unknown`, which says least about where a person came from."""
+	"""Where a source sorts on the visitors chart (`chart_series`): named ones
+	first, then `direct`, then `unknown`, which says least about where a person
+	came from. The Sources table sorts by visitors alone."""
 	return {visits.DIRECT: 1, UNKNOWN: 2}.get(name, 0)
 
 

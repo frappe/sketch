@@ -200,6 +200,25 @@ def visitors(since: str, source: str | None = None, until: str | None = None) ->
 	return unique_visitors(events.VISIT, since, source, until)
 
 
+def devices(since: str, source: str | None = None, until: str | None = None) -> dict:
+	"""Unique visitors in [since, until) split into `desktop` and `phone`, with
+	the same filters as `visitors`, so the two add up to it.
+
+	Each visitor counts once. One seen on a phone even once is a phone visitor.
+	Every other visitor is desktop, a row with no device stored included: the
+	device was not read on that row, and desktop is what `visits.device` calls
+	anything that is not a phone."""
+	total, phone = frappe.db.sql(
+		f"""
+		SELECT COUNT(DISTINCT visitor), COUNT(DISTINCT CASE WHEN device = 'phone' THEN visitor END)
+		FROM `tabSketch Event`
+		WHERE event = %(event)s {_window_clause(until)} {_source_clause(source)}
+		""",
+		{"event": events.VISIT, "since": since, "until": until, "source": source},
+	)[0]
+	return {"desktop": int(total or 0) - int(phone or 0), "phone": int(phone or 0)}
+
+
 def unique_visitors(event: str, since: str, source: str | None = None, until: str | None = None) -> int:
 	"""Unique visitor ids on `event` rows in [since, until), of one first source."""
 	return frappe.db.sql(
@@ -674,6 +693,7 @@ def report(days: int = 7, source: str | None = None) -> dict:
 			{"step": "Came back", "count": current["came_back"]},
 		],
 		"sources": sources(since),
+		"devices": devices(since, source),
 		"charts": daily(since, source),
 		"median_minutes": median(minutes),
 		"made_prototype": len(minutes),

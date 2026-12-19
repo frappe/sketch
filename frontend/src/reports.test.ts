@@ -1,7 +1,7 @@
 // Run with `yarn test` (Node's own runner; Node 22.6+ strips the types).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { change, delta, deltaCaption, duration, longDate, percent, sourceLabel, sourceOptions } from './reports.ts'
+import { change, delta, deltaCaption, deviceColors, deviceSlices, duration, longDate, percent, sourceLabel, sourceOptions } from './reports.ts'
 
 test('a share of nothing is 0%, and a sliver is <1%', () => {
   assert.equal(percent(3, 0), '0%')
@@ -65,4 +65,25 @@ test('a source reads as its name, with Direct and Not known for the two that nam
     ),
     ['All sources', 'Not known', 'LinkedIn'],
   )
+})
+
+test('the devices donut keeps both slices, with shares of the whole', () => {
+  assert.deepEqual(deviceSlices({ desktop: 611, phone: 170 }), [
+    { key: 'desktop', device: 'Desktop', visitors: 611, share: '78%' },
+    { key: 'phone', device: 'Phone', visitors: 170, share: '22%' },
+  ])
+  assert.deepEqual(
+    deviceSlices({ desktop: 0, phone: 4 }).map((slice) => [slice.visitors, slice.share]),
+    [
+      [0, '0%'],
+      [4, '100%'],
+    ],
+  )
+})
+
+test('Desktop keeps the stronger colour whichever slice is bigger', () => {
+  const colors = { desktop: 'strong', phone: 'light' }
+  assert.deepEqual(deviceColors(deviceSlices({ desktop: 9, phone: 3 }), colors), ['strong', 'light'])
+  assert.deepEqual(deviceColors(deviceSlices({ desktop: 3, phone: 9 }), colors), ['light', 'strong'])
+  assert.deepEqual(deviceColors(deviceSlices({ desktop: 5, phone: 5 }), colors), ['strong', 'light'])
 })

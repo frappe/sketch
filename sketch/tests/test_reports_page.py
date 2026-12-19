@@ -179,6 +179,24 @@ class TestReportNumbers(IntegrationTestCase):
 		self.assertEqual((today["date"], today["signups"], today["first_prototypes"]), (str(getdate()), 3, 1))
 		self.assertEqual(found["charts"]["visitors"][-1][SOURCE], 3)
 
+	def test_devices_count_each_visitor_once_and_add_up_to_the_visitors(self):
+		visit = {"detail": "feed", "source": SOURCE}
+		# Phone once, desktop after: one phone visitor.
+		self.plant(events.VISIT, self.start, visitor="d2tdboth", device="phone", **visit)
+		self.plant(events.VISIT, self.start, visitor="d2tdboth", device="desktop", **visit)
+		self.plant(events.VISIT, self.start, visitor="d2tddesk", device="desktop", **visit)
+		self.plant(events.VISIT, self.start, visitor="d2tddesk", device="desktop", **visit)
+		# No device stored: desktop.
+		self.plant(events.VISIT, self.start, visitor="d2tdnone", **visit)
+		# Before the 7-day window: not counted in it.
+		self.plant(events.VISIT, add_days(self.start, -10), visitor="d2tdold", device="phone", **visit)
+
+		found = analytics.report(7, SOURCE)
+		self.assertEqual(found["devices"], {"desktop": 2, "phone": 1})
+		self.assertEqual(sum(found["devices"].values()), found["summary"]["visitors"])
+		self.assertEqual(analytics.report(30, SOURCE)["devices"], {"desktop": 2, "phone": 2})
+		self.assertEqual(analytics.report(7, "d2tnobody")["devices"], {"desktop": 0, "phone": 0})
+
 	def test_another_source_sees_none_of_it_and_draws_zeros(self):
 		found = analytics.report(7, "d2tnobody")
 		self.assertEqual(found["summary"], {"visitors": 0, "signed_in": 0, "first_prototype": 0, "came_back": 0})

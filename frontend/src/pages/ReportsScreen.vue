@@ -17,12 +17,14 @@
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Button, Select, Skeleton, TabButtons, useCall } from 'frappe-ui'
-import { BarChart, ChartCard, FunnelChart, NumberCard, useChartTokens } from 'frappe-ui/charts'
+import { BarChart, ChartCard, DonutChart, FunnelChart, NumberCard, useChartTokens } from 'frappe-ui/charts'
 import { errorText, method, session, sessionSettled } from '../store'
 import {
   change,
   delta,
   deltaCaption,
+  deviceColors,
+  deviceSlices,
   duration,
   longDate,
   percent,
@@ -135,6 +137,18 @@ const visitorLabels = computed(() =>
     visitorSeries.value.map((name) => [name, { label: sourceLabel(name), color: plainColors.value[name] }]),
   ),
 )
+
+/**
+ * Devices: every visitor in the period once, desktop or phone, the same visitors the Visitors card counts (so it
+ * follows the Source picker too). Desktop takes the categorical palette's first, stronger colour and Phone its second.
+ */
+const devices = computed(() => deviceSlices(data.value?.devices ?? { desktop: 0, phone: 0 }))
+const deviceTotal = computed(() => devices.value.reduce((sum, slice) => sum + slice.visitors, 0))
+const deviceColor = computed(() => {
+  const [desktop, phone] = chartTokens.value?.categorical ?? []
+  return { desktop, phone }
+})
+const devicePalette = computed(() => deviceColors(devices.value, deviceColor.value))
 
 /** People come in whole numbers: no 0.5 tick. */
 const COUNT_AXIS = { echartOptions: { minInterval: 1 } }
@@ -324,6 +338,34 @@ const PEOPLE_SERIES = {
         </ChartCard>
       </div>
 
+      <!-- Devices: its own row, since Funnel and Sources fill theirs. The donut's own legend has no counts, so the list
+           beside it stands in for it (hidden in the style block). -->
+      <ChartCard class="mt-3">
+        <h2 class="text-p-base text-ink-gray-8">Devices</h2>
+        <p class="text-p-sm text-ink-gray-5">What people visited on</p>
+        <Skeleton v-if="loading" class="mt-3 h-44 w-full rounded-4" />
+        <p v-else-if="!deviceTotal" class="mt-3 py-6 text-center text-sm text-ink-gray-5">No visitors in this period</p>
+        <div v-else class="devices mt-3 flex flex-col items-center gap-5 sm:flex-row sm:gap-10">
+          <div class="size-44 shrink-0">
+            <DonutChart
+              :data="devices"
+              category="device"
+              value="visitors"
+              center-label="Visitors"
+              :palette="devicePalette"
+            />
+          </div>
+          <ul class="grid w-full grid-cols-[auto_1fr_auto_auto] items-center gap-x-3 gap-y-2.5 text-sm tabular-nums sm:w-64">
+            <li v-for="slice in devices" :key="slice.key" class="contents">
+              <span class="size-2 rounded-full" :style="{ backgroundColor: deviceColor[slice.key] }" aria-hidden="true" />
+              <span class="text-ink-gray-8">{{ slice.device }}</span>
+              <span class="text-right text-ink-gray-8">{{ slice.visitors }}</span>
+              <span class="w-10 text-right text-ink-gray-5">{{ slice.share }}</span>
+            </li>
+          </ul>
+        </div>
+      </ChartCard>
+
       <div class="mt-3 grid gap-3 sm:grid-cols-3">
         <NumberCard
           title="Time to first prototype"
@@ -398,6 +440,12 @@ const PEOPLE_SERIES = {
 </template>
 
 <style scoped>
+/* The Devices card lists every slice with its count beside the donut, so the donut's own legend (names and shares
+   only) would say it twice. */
+.devices :deep([data-slot='chart-legend']) {
+  display: none;
+}
+
 /* The funnel's step names wrap instead of cutting off, so every name reads at half width.
    Each name keeps two lines' room so every count sits on one baseline. */
 .funnel :deep(.truncate.text-sm) {

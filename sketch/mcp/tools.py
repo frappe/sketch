@@ -281,7 +281,8 @@ def record(doc, pins: list[str] | None = None) -> dict:
 		"title": doc.title,
 		"slug": doc.slug,
 		"pin": doc.pin,
-		"upgrade_to": upgrade_to(doc.pin, pins),
+		# A Prototype that uses a design system renders on the system's Pin, and only the system moves it.
+		"upgrade_to": None if doc.get("system") else upgrade_to(doc.pin, pins),
 		"is_public": bool(doc.is_public),
 		"url": prototype.public_url(doc),
 		"role": "owner",
@@ -301,7 +302,7 @@ def upgrade_note(doc) -> list[dict]:
 	Empty when the Prototype already uses the newest installed runtime. Agents
 	often skip list_prototypes, so the file tools carry this note too.
 	"""
-	latest = upgrade_to(doc.pin, prototype.available_pins())
+	latest = None if doc.get("system") else upgrade_to(doc.pin, prototype.available_pins())
 	if not latest:
 		return []
 	text = (

@@ -20,11 +20,13 @@ class SketchPrototype(Document):
 		annotations: DF.LongText | None
 		annotations_epoch: DF.Int
 		is_public: DF.Check
+		kind: DF.Literal["Prototype", "System"]
 		like_count: DF.Int
 		pending_changes: DF.LongText | None
 		moved_from_pin: DF.Data | None
 		pin: DF.Data
 		slug: DF.Data
+		system: DF.Link | None
 		title: DF.Data
 		tree_modified: DF.Datetime | None
 	# end: auto-generated types
@@ -56,7 +58,14 @@ class SketchPrototype(Document):
 		from sketch import events, prototype
 
 		prototype.check_room(self.owner)
-		first = not frappe.db.exists("Sketch Prototype", {"owner": self.owner, "name": ("!=", self.name)})
+		# A design system is not a prototype made: the "time to first prototype" report reads this event.
+		if self.kind == prototype.KIND_SYSTEM:
+			return
+
+		first = not frappe.db.exists(
+			"Sketch Prototype",
+			{"owner": self.owner, "kind": prototype.KIND_PROTOTYPE, "name": ("!=", self.name)},
+		)
 		events.record(
 			events.PROTOTYPE_CREATED,
 			user=self.owner,
@@ -67,10 +76,45 @@ class SketchPrototype(Document):
 	def validate(self):
 		from sketch import prototype
 
+		if self.system:
+			self._follow_system()
+
 		if self.has_value_changed("pin"):
 			prototype.check_pin(self.pin)
 
+		if self.kind == prototype.KIND_SYSTEM and self.is_public:
+			frappe.throw(
+				frappe._("A design system can't be public yet. Share it with people instead."),
+				frappe.ValidationError,
+			)
+
 		self._keep_fixed_fields()
+
+	def on_update(self):
+		"""A design system's Pin is its Prototypes' Pin too, so a change to it moves theirs."""
+		from sketch import prototype
+
+		if self.kind == prototype.KIND_SYSTEM and self.has_value_changed("pin"):
+			frappe.db.set_value(
+				"Sketch Prototype", {"system": self.name}, "pin", self.pin, update_modified=False
+			)
+
+	def _follow_system(self):
+		"""The Pin rule: a Prototype that uses a design system renders on the system's Pin.
+
+		The system's atoms are written for its Runtime, so the Prototype's own Pin
+		is never set apart from it. Who may use the system is checked when the
+		link is set, not on every later save.
+		"""
+		from sketch import prototype
+
+		pin = frappe.db.get_value("Sketch Prototype", self.system, "pin") or self.pin
+		if self.has_value_changed("system"):
+			prototype.check_system(self)
+		elif self.has_value_changed("pin") and self.pin != pin:
+			frappe.throw(frappe._("Change the design system's runtime"), frappe.ValidationError)
+
+		self.pin = pin
 
 	def _keep_fixed_fields(self):
 		"""Keep what Sketch alone writes. The slug, in every shared link, is `set_only_once`.

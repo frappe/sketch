@@ -22,6 +22,14 @@ MAX_PROTOTYPES_PER_USER = 100
 #: Undone when the account cap refuses a row already inserted.
 ROOM = "sketch_prototype_room"
 
+#: What a Sketch Prototype row is (`kind`): a Prototype, or a design system whose `src/system/`
+#: tree other Prototypes use (`prototype_files.overlay`). Every list of prototypes shows the first
+#: kind only: filter on `KIND_PROTOTYPE`, or pass a list of ids through `prototypes_only`.
+KIND_PROTOTYPE = "Prototype"
+KIND_SYSTEM = "System"
+
+PROTOTYPE = "Sketch Prototype"
+
 
 def slugify(title: str) -> str:
 	"""Lowercase, [a-z0-9-], no doubled or trailing hyphen. Raises if empty."""
@@ -125,6 +133,41 @@ def check_room(owner: str) -> None:
 		"Sketch Prototype",
 		owner=owner,
 	)
+
+
+def prototypes_only(names: list[str]) -> list[str]:
+	"""`names` without the design systems among them, in the same order."""
+	if not names:
+		return []
+
+	kept = set(
+		frappe.get_all(PROTOTYPE, filters={"name": ["in", names], "kind": KIND_PROTOTYPE}, pluck="name")
+	)
+	return [name for name in names if name in kept]
+
+
+def dependents(system: str) -> list[str]:
+	"""The Prototypes that use this design system."""
+	return frappe.get_all(PROTOTYPE, filters={"system": system}, pluck="name", limit_page_length=0)
+
+
+def check_system(doc) -> None:
+	"""Refuse a design system `doc` may not use.
+
+	It must be a row of kind System that the Prototype's owner owns or was
+	invited to, and a design system never uses another one.
+	"""
+	if doc.kind == KIND_SYSTEM:
+		frappe.throw(frappe._("A design system cannot use another design system."), frappe.ValidationError)
+
+	row = frappe.db.get_value(PROTOTYPE, doc.system, ["kind", "owner"], as_dict=True)
+	if not row or row.kind != KIND_SYSTEM:
+		frappe.throw(frappe._("{0} is not a design system.").format(doc.system), frappe.ValidationError)
+
+	if row.owner != doc.owner and not sharing.is_editor(doc.system, doc.owner):
+		frappe.throw(
+			frappe._("This design system is not shared with the prototype's owner."), frappe.PermissionError
+		)
 
 
 def check_pin(pin: str) -> None:

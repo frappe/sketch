@@ -10,6 +10,8 @@
   "title",
   "slug",
   "pin",
+  "kind",
+  "system",
   "moved_from_pin",
   "is_public",
   "tree_modified",
@@ -42,6 +44,25 @@
    "label": "Pin",
    "read_only": 1,
    "reqd": 1
+  },
+  {
+   "default": "Prototype",
+   "description": "System: a design system, whose src/system/ tree other Prototypes use. Set once, at creation.",
+   "fieldname": "kind",
+   "fieldtype": "Select",
+   "in_standard_filter": 1,
+   "label": "Kind",
+   "options": "Prototype\nSystem",
+   "reqd": 1,
+   "set_only_once": 1
+  },
+  {
+   "description": "The design system this Prototype uses: its src/system/ files are laid over this tree, read-only, and it renders on the system's Pin.",
+   "fieldname": "system",
+   "fieldtype": "Link",
+   "label": "Design System",
+   "options": "Sketch Prototype",
+   "search_index": 1
   },
   {
    "description": "The Pin a retired Runtime left behind. Set by the patch that moved it, cleared when the owner dismisses the notice.",
@@ -100,7 +121,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-15 00:00:00.000000",
+ "modified": "2026-12-20 00:00:00.000000",
  "modified_by": "Administrator",
  "module": "Sketch",
  "name": "Sketch Prototype",

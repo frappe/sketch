@@ -29,6 +29,8 @@ from frappe.query_builder import DocType
 from frappe.query_builder.functions import Count
 from frappe.utils import get_datetime
 
+from sketch import prototype
+
 #: The batch the feed asks for, and the most one call returns.
 DEFAULT_LIMIT = 24
 MAX_LIMIT = 48
@@ -134,12 +136,13 @@ def owners() -> list[dict]:
 
 
 def _public():
-	"""Public Prototypes joined to an owner who has a username."""
+	"""Public Prototypes joined to an owner who has a username. Never a design system."""
 	return (
 		frappe.qb.from_(Prototype)
 		.join(User)
 		.on(User.name == Prototype.owner)
 		.where(Prototype.is_public == 1)
+		.where(Prototype.kind == prototype.KIND_PROTOTYPE)
 		.where(User.username.isnotnull())
 		.where(User.username != "")
 	)

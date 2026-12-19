@@ -469,7 +469,7 @@ def list_prototypes() -> list[dict]:
 	"""
 	rows = frappe.get_list(
 		"Sketch Prototype",
-		filters={"owner": frappe.session.user},
+		filters={"owner": frappe.session.user, "kind": prototype.KIND_PROTOTYPE},
 		fields=[
 			"name",
 			"title",
@@ -1138,7 +1138,8 @@ def shared_prototypes() -> list[dict]:
 	the order a person thinks in.
 	"""
 	user = frappe.session.user
-	rows = (_shared_row(name, user) for name in shared_list.visible(sharing.shared_with(user), user))
+	names = prototype.prototypes_only(shared_list.visible(sharing.shared_with(user), user))
+	rows = (_shared_row(name, user) for name in names)
 	return [row for row in rows if row]
 
 
@@ -1150,10 +1151,8 @@ def conversations() -> list[dict]:
 	editor still reaches them (decision 43). A Prototype made private since is not listed: they can no longer open it.
 	"""
 	user = frappe.session.user
-	rows = (
-		_shared_row(name, user)
-		for name in shared_list.visible(comments.conversations(_username(), user), user)
-	)
+	names = prototype.prototypes_only(shared_list.visible(comments.conversations(_username(), user), user))
+	rows = (_shared_row(name, user) for name in names)
 	return [row for row in rows if row]
 
 

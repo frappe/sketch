@@ -37,6 +37,7 @@ for.
 import frappe
 
 from sketch import events, visits
+from sketch.prototype import KIND_PROTOTYPE
 
 #: The role every Sketch account holds. It is what makes a User a Sketch user
 #: rather than an Administrator or a system account.
@@ -538,7 +539,7 @@ def daily(since, source: str | None = None, until=None) -> dict:
 
 	from frappe.utils import getdate, now_datetime
 
-	params = {"since": since, "until": until, "source": source, "role": ROLE}
+	params = {"since": since, "until": until, "source": source, "role": ROLE, "prototype": KIND_PROTOTYPE}
 	seen = frappe.db.sql(
 		f"""
 		SELECT DATE(creation), {source_sql()}, COUNT(DISTINCT visitor) FROM `tabSketch Event`
@@ -562,7 +563,8 @@ def daily(since, source: str | None = None, until=None) -> dict:
 			SELECT MIN(p.creation) AS first FROM `tabSketch Prototype` p
 			JOIN `tabUser` u ON u.name = p.owner
 			JOIN `tabHas Role` r ON r.parent = u.name AND r.parenttype = 'User'
-			WHERE r.role = %(role)s AND u.enabled = 1 {_people_clause(source, None, signed_up_in_window=False)}
+			WHERE r.role = %(role)s AND u.enabled = 1 AND p.kind = %(prototype)s
+			{_people_clause(source, None, signed_up_in_window=False)}
 			GROUP BY p.owner
 		) firsts
 		WHERE first >= %(since)s {"AND first < %(until)s" if until else ""}

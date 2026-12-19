@@ -357,10 +357,11 @@ def do_list_prototypes(args: dict) -> ToolResult:
 	# The owner filter is explicit. `if_owner` is per role, so a token held by a
 	# System Manager would otherwise list every user's Prototypes. get_list, and
 	# never get_all, because get_all drops the permission check as well.
+	fields = ["name", "title", "slug", "pin", "is_public", "owner", "system"]
 	rows = frappe.get_list(
 		"Sketch Prototype",
-		filters={"owner": frappe.session.user},
-		fields=["name", "title", "slug", "pin", "is_public", "owner"],
+		filters={"owner": frappe.session.user, "kind": prototype.KIND_PROTOTYPE},
+		fields=fields,
 		order_by="modified desc",
 		limit_page_length=0,
 	)
@@ -368,10 +369,8 @@ def do_list_prototypes(args: dict) -> ToolResult:
 	items = [record(frappe._dict(row), pins) for row in rows]
 	# Prototypes somebody invited this user to. Their owner is not the caller,
 	# so `record` marks them as editor.
-	for name in sharing.shared_with(frappe.session.user):
-		shared = frappe.db.get_value(
-			"Sketch Prototype", name, ["name", "title", "slug", "pin", "is_public", "owner"], as_dict=True
-		)
+	for name in prototype.prototypes_only(sharing.shared_with(frappe.session.user)):
+		shared = frappe.db.get_value("Sketch Prototype", name, fields, as_dict=True)
 		if shared:
 			items.append(record(frappe._dict(shared), pins))
 

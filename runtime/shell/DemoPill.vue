@@ -1,17 +1,31 @@
 <script setup lang="ts">
-// The Demo pill at the bottom right, drawn by the Viewer shell over the frame. It opens a card with the app-wide states (Role), this page's states and this
-// page's Variants sets, one row each, as the frame reports them (demo.ts): a name and its picker. Make default and Keep
-// only this live on the canvas tile's ⋯ only (TileMenu.vue).
+// The Viewer's one floating pill, drawn by the shell over the frame: [annotate button | device toggle | theme toggle | Demo]. The
+// annotate button opens the Note, Tweak and Comment bar (Toolbar.vue), which stays its own bar. The device and
+// theme toggles are one icon button each, there for everyone. Demo, only when the page has demo states, opens a card with the app-wide states (Role),
+// this page's states and this page's Variants sets, one row each, as the frame reports them (demo.ts): a name and its
+// picker. Make default and Keep only this live on the canvas tile's ⋯ only (TileMenu.vue).
+// The pill rests at 60% opacity until it is hovered, focused, dragged or a menu is open. It drags by its background
+// and snaps to a corner, as the annotate bar does.
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import { createReusableTemplate, onClickOutside, useElementBounding, useElementSize, useEventListener } from '@vueuse/core'
-import { Button, Dropdown } from 'frappe-ui'
+import { createReusableTemplate, onClickOutside, useElementBounding, useEventListener } from '@vueuse/core'
+import { Button, Divider, Dropdown, Tooltip, providePortalTarget } from 'frappe-ui'
 import type { ModelSet, ModelState, Rect } from '../shared/protocol'
-import { badges, freshIn, lookAt, pageHasNew } from './badges'
+import { badges, freshIn, hasUnreadThreads, lookAt, pageHasNew } from './badges'
 import { choose, demo, measure } from './demo'
 import { onFrame, page, post } from './frame'
 import LensMenu from './LensMenu.vue'
 import { canvas, showView } from './canvas'
 import { menuBind } from '../shared/menus'
+import { active, enabled, mode, setEnabled } from './annotate'
+import { tweakCount } from './tweaks'
+import { INSET, useCorner, type Aside, type Corner } from './corner'
+import { DIVIDER, TOOLBAR, float } from './floating'
+import { WIDE, chrome, phone, setView, view } from './view'
+import { applyTheme, setTheme, shown as themeShown } from './theme'
+
+// `annotate`: the pill carries the annotate button (a signed-in person on a Prototype with a toolbar). `noter`: it is
+// the owner's, or an invited editor's own, Note; a reader's button is Comment.
+const props = defineProps<{ annotate: boolean; noter: boolean }>()
 
 type Row = ModelSet | ModelState
 
@@ -29,12 +43,14 @@ const pageStateRows = computed(() => demo.states.filter((s) => s.path !== ''))
 const count = computed(() => appRows.value.length + pageStateRows.value.length + setRows.value.length)
 
 // What is new for this person on this page: options teammates made that nobody here has looked at. Unread threads mark
-// the Comment tool instead.
+// the annotate button instead.
 const optionsOf = (s: ModelSet) => s.options.map((o) => o.value)
 const freshOf = (s: Row) => (isState(s) ? 0 : freshIn(optionsOf(s)))
 const dot = computed(() => pageHasNew(page.path, setRows.value.flatMap(optionsOf)))
+const unread = computed(() => hasUnreadThreads(page.path))
 
 const open = ref(false)
+const el = ref<HTMLElement | null>(null)
 const pill = ref<HTMLElement | null>(null)
 // The pill sat in the page, so a press on it was a press outside the page's open menu or popover: it closes, as before.
 // A menu hands the focus back to its trigger in the page, which is no press outside the card it opens: the card keeps
@@ -45,8 +61,8 @@ function pressed() {
 	post('outside', {})
 }
 // A page dialog's backdrop covered the pill: it shows through the same tint, and a press on it is a press on the
-// backdrop, which is outside the card too.
-const covered = computed(() => !!page.backdrop)
+// backdrop, which is outside the card too. Only where the pill is over the page: a phone's frame keeps the page apart.
+const covered = computed(() => !!page.backdrop && !phone.value)
 function onBackdrop() {
 	close()
 	post('outside', {})
@@ -59,7 +75,7 @@ const focusCard = () => document.querySelector<HTMLElement>('#sketch-demo-card b
 const toggle = () => {
 	open.value = !open.value
 	if (open.value) {
-		// Opening the card is looking at the page's news: the pill's dot clears. The rows keep theirs until opened.
+		// Opening the card is looking at the page's news: the dot clears. The rows keep theirs until opened.
 		badges.opened[page.path] = true
 		// The rows in page order, as the sets sit now.
 		measure()
@@ -72,8 +88,9 @@ watch(() => page.path, () => (open.value = false))
 const close = (refocus = false) => {
 	if (!open.value) return
 	open.value = false
-	if (refocus) pill.value?.querySelector('button')?.focus()
+	if (refocus) demoButton.value?.querySelector('button')?.focus()
 }
+const demoButton = ref<HTMLElement | null>(null)
 // An open menu takes the Esc first: one of ours here, or the page's own (the frame says a layer was open).
 useEventListener(document, 'keydown', (e: KeyboardEvent) => {
 	if (e.key !== 'Escape' || !open.value || document.querySelector('[role="menu"]')) return
@@ -81,35 +98,104 @@ useEventListener(document, 'keydown', (e: KeyboardEvent) => {
 })
 onBeforeUnmount(onFrame('key', (k) => k.key === 'Escape' && !k.layer && !document.querySelector('[role="menu"]') && close()))
 
-const stack = ref<HTMLElement | null>(null)
-// A menu opened from a row is portalled out of the stack; picking from it must not close the card. A press in the page
+// A menu opened from a row is portalled out of the card; picking from it must not close the card. A press in the page
 // (the frame) is outside too.
+const stack = ref<HTMLElement | null>(null)
 onClickOutside(stack, (e) => (e.type === 'blur' && performance.now() - pressedAt < 500 ? focusCard() : close()), { ignore: ['[role="menu"]'], detectIframe: true })
-const { height } = useElementSize(stack, { width: 0, height: 0 }, { box: 'border-box' })
-const { width: pillW } = useElementSize(pill, { width: 0, height: 0 }, { box: 'border-box' })
-// On a phone the stack sits above the page's MobileNav bar, when it has one (the frame measures it), so the toolbar's
-// trigger and the toasts rise with it. The stack rides the bar's height plus its own 12px, the same as the toolbar.
-const lift = computed(() => {
-	const bar = page.navBottom
-	// The open toolbar on a phone sits at the bottom edge; the pill rides above it (the stack is 0.75rem, 12px, up already).
-	const inTheWay = demo.toolbarLift > 0 && demo.toolbarRight + 8 > page.vw - 12 - pillW.value
-	return Math.max(bar, inTheWay ? demo.toolbarLift - 12 : 0)
-})
-// The pill rides with the stack: where a page panel meets it is measured from where it is now.
-watch(lift, () => nextTick(pillBox.update), { flush: 'post' })
-const shown = computed(() => count.value > 0 && !canvas.open)
+
+// ---- Where the pill sits ------------------------------------------------------------------
+const KEY = 'sketch:pill-corner'
+const isCorner = (v: unknown): v is Corner => v === 'top-left' || v === 'top-right' || v === 'bottom-left' || v === 'bottom-right'
+function stored(): Corner {
+	try {
+		const v = localStorage.getItem(KEY)
+		if (isCorner(v)) return v
+	} catch {
+		// No storage: it rests bottom right until it is moved.
+	}
+	return 'bottom-right'
+}
+const anchor = ref<Corner>(stored())
+const remember = (c: Corner) => {
+	try {
+		localStorage.setItem(KEY, c)
+	} catch {
+		// Kept for this visit only.
+	}
+}
+// The page's own bottom bar (a phone's MobileNav, which the frame measures) holds the bottom corners up; the open
+// annotate bar holds up the corner it sits in, beside it with room, above or below it without.
+const aside: Aside = (c, at) => {
+	let x = 0
+	let y = c.startsWith('bottom') && !phone.value ? page.navBottom : 0
+	const b = chrome.bar
+	if (b) {
+		const top = at.top - (c.startsWith('bottom') ? y : -y)
+		const meet = at.left < b.right + 8 && at.left + at.w > b.left - 8 && top < b.bottom + 8 && top + at.h > b.top - 8
+		if (meet) {
+			if (b.anchor === c && window.innerWidth >= WIDE) x = b.right - b.left + 8
+			else y = Math.max(y, c.startsWith('bottom') ? window.innerHeight - b.top + 8 - INSET : b.bottom + 8 - INSET)
+		}
+	}
+	return { x, y }
+}
+const { style, dragging, pos, width: pillW, height: pillH, vw, bind } = useCorner(el, anchor, aside, remember)
+const vertical = computed(() => anchor.value.split('-')[0])
+const horizontal = computed(() => anchor.value.split('-')[1])
+watch(dragging, (d) => d && (open.value = false))
+
+// The toolbar's trigger and the toasts stand above the pill in the bottom-right corner: its height plus what holds it up.
+const shown = computed(() => !canvas.open)
 watch(
-	[height, shown, lift, pillW],
-	([h, on, bar]) => {
-		// Under the canvas the pill is hidden, as the frame's was covered: what floats keeps the room it had.
-		if (canvas.open) return
-		demo.stackH = on && h ? h + bar : 0
+	[pos, pillH, pillW, anchor, shown],
+	() => {
+		const on = shown.value && anchor.value === 'bottom-right' && pillH.value > 0
+		demo.stackH = on ? Math.max(0, window.innerHeight - pos.value.top - INSET) : 0
 		demo.pillW = on ? pillW.value : 0
 		if (demo.stackH) document.documentElement.style.setProperty('--sketch-variants-h', `${demo.stackH}px`)
 		else document.documentElement.style.removeProperty('--sketch-variants-h')
 	},
 	{ immediate: true },
 )
+onBeforeUnmount(() => {
+	document.documentElement.style.removeProperty('--sketch-variants-h')
+	demo.stackH = demo.pillW = 0
+})
+
+// ---- The annotate button -----------------------------------------------------------------
+const toggleAnnotate = () => {
+	if (enabled.value) return setEnabled(false)
+	setEnabled(true)
+	mode.value = props.noter ? 'note' : 'comment'
+	active.value = true
+}
+const annotateTip = computed(() =>
+	tweakCount.value ? `Annotate (N), ${tweakCount.value} ${tweakCount.value === 1 ? 'tweak' : 'tweaks'} applied` : props.noter ? 'Annotate (N)' : 'Comment (C)',
+)
+// A press on the pill keeps the focus where it was (in the page, say), so a page menu or popover that is open stays open
+// and the tool keys still reach the frame.
+const keepFocus = (e: MouseEvent) => e.preventDefault()
+
+// ---- Desktop / Phone ---------------------------------------------------------------------
+// A window under 640px is a phone already, so there is nothing to switch.
+const showSwitch = computed(() => vw.value >= WIDE)
+// One button: its icon is the mode now, a click switches, and the tooltip names the click.
+const inPhone = computed(() => view.device !== 'desktop')
+const switchDevice = () => setView(inPhone.value ? 'desktop' : view.lastPhone)
+
+// ---- Light / Dark ------------------------------------------------------------------------
+// The icon is the theme shown now (a "system" preference included); a click picks the other one explicitly. The same
+// path as the Prototype's own switch (theme.ts), saved for a reader on their account and for a guest for the visit.
+const dark = computed(() => themeShown.value === 'dark')
+function switchTheme() {
+	const next = dark.value ? 'light' : 'dark'
+	setTheme(next)
+	post('theme:set', { theme: next })
+	applyTheme(next)
+}
+
+const hasDemo = computed(() => count.value > 0)
+const full = computed(() => dragging.value || open.value || enabled.value)
 
 // Hovering a Variants row outlines the set on the page, where the frame last measured it.
 const hovered = ref<string | null>(null)
@@ -128,20 +214,20 @@ const menuOf = (s: ModelSet) =>
 		onClick: () => choose(s.id, o.value),
 	}))
 
-// Leaving for the canvas: Esc there, and Back, land on the Demo pill again.
+// Leaving for the canvas: Esc there, and Back, land on the Demo button again.
 let opener: HTMLElement | null = null
 watch(
 	() => canvas.open,
 	(on) => {
 		if (on || !opener) return
-		const el = opener
+		const target = opener
 		opener = null
-		nextTick(() => el.isConnected && el.focus())
+		nextTick(() => target.isConnected && target.focus())
 	},
 )
 function go(view: string) {
 	close()
-	opener = pill.value?.querySelector('button') ?? null
+	opener = demoButton.value?.querySelector('button') ?? null
 	showView(view)
 }
 // The foot of the card: this page's first set, else its states, else the first thing the canvas has.
@@ -150,6 +236,9 @@ function openHere() {
 	go(first ? first.view : pageStateRows.value.length ? `page:${pageStateRows.value[0].path}` : 'auto')
 }
 
+// Our tooltips open in a plain host inside ours, so they keep their own z-index.
+const portalHost = ref<HTMLElement | null>(null)
+providePortalTarget(() => portalHost.value ?? undefined)
 </script>
 
 <template>
@@ -198,42 +287,82 @@ function openHere() {
 		</div>
 	</DefineRow>
 
-	<div
-		v-if="shown"
-		ref="stack"
-		data-sketch-ui="variants"
-		class="pointer-events-none fixed inset-x-3 z-50 flex flex-col items-end gap-2"
-		:style="{ bottom: `calc(0.75rem + ${lift}px)` }"
-	>
-		<div
-			v-if="open"
-			id="sketch-demo-card"
-			class="pointer-events-auto max-h-[60vh] w-max max-w-full overflow-y-auto rounded-[16px] bg-surface-elevation-2 p-2 shadow-lg ring-1 ring-outline-gray-2"
-		>
-			<div class="grid grid-cols-[auto_minmax(0,max-content)] items-center gap-x-2">
-				<RowOf v-for="s in appRows" :key="s.id" :s="s" />
-				<RowOf v-for="s in pageStateRows" :key="s.id" :s="s" />
-				<RowOf v-for="s in setRows" :key="s.id" :s="s" />
-			</div>
-			<Button v-if="demo.canOpen" class="mt-0.5 w-full !justify-start" variant="ghost" icon-left="lucide-layout-grid" label="Open canvas" @click="openHere" />
-		</div>
-		<div ref="pill" data-pill="demo" :class="pillUnder ? 'invisible' : ''" class="pointer-events-auto relative rounded-5 bg-surface-elevation-2 p-1 shadow-lg ring-1 ring-outline-gray-2">
-			<Button variant="ghost" aria-controls="sketch-demo-card" :aria-expanded="open" :class="open ? '!bg-surface-gray-3' : ''" :inert="covered" @pointerdown="pressed" @click="toggle">
-				<span class="flex items-center gap-1.5">
-					<span class="text-p-sm text-ink-gray-8">Demo</span>
-					<span v-if="dot && !open" class="size-1.5 shrink-0 rounded-full bg-surface-blue-6" role="img" aria-label="New on this page" />
-					<span class="size-3.5 text-ink-gray-5" :class="open ? 'lucide-chevron-up' : 'lucide-chevron-down'" aria-hidden="true" />
-				</span>
-			</Button>
-			<!-- The backdrop's tint over the pill and its ring (the ring is a 1px shadow, so is this). -->
+	<div v-if="shown" ref="el" data-sketch-ui="variants" class="pointer-events-none fixed z-50" :style="style">
+		<div ref="stack" class="relative">
 			<div
-				v-if="covered"
-				class="absolute inset-0 rounded-[inherit]"
-				:style="{ backgroundColor: page.backdrop, boxShadow: `0 0 0 1px ${page.backdrop}` }"
-				aria-hidden="true"
-				@pointerdown="onBackdrop"
-			/>
+				v-if="open"
+				id="sketch-demo-card"
+				class="pointer-events-auto absolute max-h-[60vh] w-max max-w-[calc(100vw-24px)] overflow-y-auto rounded-[16px] border border-outline-gray-1 p-2 shadow-lg"
+				:class="[float, vertical === 'top' ? 'top-full mt-1' : 'bottom-full mb-1', horizontal === 'left' ? 'left-0' : 'right-0']"
+			>
+				<div class="grid grid-cols-[auto_minmax(0,max-content)] items-center gap-x-2">
+					<RowOf v-for="s in appRows" :key="s.id" :s="s" />
+					<RowOf v-for="s in pageStateRows" :key="s.id" :s="s" />
+					<RowOf v-for="s in setRows" :key="s.id" :s="s" />
+				</div>
+				<Button v-if="demo.canOpen" class="mt-0.5 w-full !justify-start" variant="ghost" icon-left="lucide-layout-grid" label="Open canvas" @click="openHere" />
+			</div>
+			<div
+				ref="pill"
+				data-pill="device"
+				role="toolbar"
+				aria-label="View"
+				class="pointer-events-auto relative !gap-0.5 opacity-60 transition-opacity duration-150 ease-out focus-within:opacity-100 hover:opacity-100"
+				:class="[TOOLBAR, float, full ? '!opacity-100' : '', pillUnder ? 'invisible' : '', dragging ? '!cursor-grabbing' : '']"
+				v-bind="bind"
+			>
+				<Tooltip v-if="annotate" :text="annotateTip" :hover-delay="600">
+					<span class="relative z-10 inline-flex">
+						<Button
+							:variant="enabled ? 'subtle' : 'ghost'"
+							:icon="noter ? 'lucide-mouse-pointer-click' : 'lucide-message-circle'"
+							:aria-label="noter ? 'Annotate' : 'Comment'"
+							:aria-pressed="enabled"
+							@mousedown="keepFocus"
+							@click="toggleAnnotate"
+						/>
+						<!-- Tweaks stay applied with the bar closed; the dot says the page isn't as built. -->
+						<span v-if="tweakCount && !enabled" class="pointer-events-none absolute right-0 size-1.5 rounded-full bg-annotate" :class="unread ? 'bottom-0' : 'top-0'" aria-hidden="true" />
+						<!-- Unread comments: the dot on the door to them. -->
+						<span v-if="unread && !enabled" class="pointer-events-none absolute right-0 top-0 size-1.5 rounded-full bg-surface-blue-6" role="img" aria-label="Unread comments" />
+					</span>
+				</Tooltip>
+
+				<template v-if="showSwitch">
+					<Divider v-if="annotate" orientation="vertical" flex-item :class="DIVIDER" />
+					<Tooltip :text="inPhone ? 'Desktop view' : 'Phone view'" :hover-delay="600">
+						<Button variant="ghost" :icon="inPhone ? 'lucide-smartphone' : 'lucide-monitor'" :aria-label="inPhone ? 'Desktop view' : 'Phone view'" @click="switchDevice" />
+					</Tooltip>
+				</template>
+
+				<Divider v-if="annotate || showSwitch" orientation="vertical" flex-item :class="DIVIDER" />
+				<Tooltip :text="dark ? 'Light mode' : 'Dark mode'" :hover-delay="600">
+					<Button variant="ghost" :icon="dark ? 'lucide-moon' : 'lucide-sun'" :aria-label="dark ? 'Light mode' : 'Dark mode'" @click="switchTheme" />
+				</Tooltip>
+
+				<template v-if="hasDemo">
+					<Divider orientation="vertical" flex-item :class="DIVIDER" />
+					<div ref="demoButton" class="inline-flex">
+						<Button variant="ghost" aria-controls="sketch-demo-card" :aria-expanded="open" :class="open ? '!bg-surface-gray-3' : ''" :inert="covered" @pointerdown="pressed" @click="toggle">
+							<span class="flex items-center gap-1.5">
+								<span class="text-p-sm text-ink-gray-8">Demo</span>
+								<span v-if="dot && !open" class="size-1.5 shrink-0 rounded-full bg-surface-blue-6" role="img" aria-label="New on this page" />
+								<span class="size-3.5 text-ink-gray-5" :class="open ? 'lucide-chevron-up' : 'lucide-chevron-down'" aria-hidden="true" />
+							</span>
+						</Button>
+					</div>
+				</template>
+				<!-- The backdrop's tint over the pill and its ring (the ring is a 1px shadow, so is this). -->
+				<div
+					v-if="covered"
+					class="absolute inset-0 rounded-[inherit]"
+					:style="{ backgroundColor: page.backdrop, boxShadow: `0 0 0 1px ${page.backdrop}` }"
+					aria-hidden="true"
+					@pointerdown="onBackdrop"
+				/>
+			</div>
 		</div>
+		<div ref="portalHost" />
 	</div>
 
 	<!-- The outline over the hovered set's rect. -->

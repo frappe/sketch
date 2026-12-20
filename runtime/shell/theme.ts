@@ -3,6 +3,7 @@
 // their account, `boot.prototype_theme`; a Guest's lives for the visit in this tab's sessionStorage), then system.
 // The shell hands the parameter and the preference to the frame in its URL; the frame paints the Prototype and reports
 // the theme it shows, and the shell's chrome follows it, as it did inside the page.
+import { ref } from 'vue'
 import { CHOICES, THEMES, type Choice, type Theme } from '../shared/protocol'
 import { call } from './api'
 
@@ -35,8 +36,11 @@ export const preferenceNow = () => preference
 export const resolveTheme = (): Theme =>
 	urlTheme() || pick(preference) || (window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
 
+// The theme the chrome shows now, for what floats over the page (floating.ts).
+export const shown = ref<Theme>('light')
 export function applyTheme(theme: Theme) {
 	document.documentElement.dataset.theme = theme
+	shown.value = theme
 }
 
 // The Prototype's own switch chose a theme (the frame's `theme:choose`), the one way the preference changes. It is one
@@ -46,6 +50,13 @@ export function applyTheme(theme: Theme) {
 // preference already saved (a link's theme on top of it).
 export function chooseTheme(next: Choice) {
 	if (!navigator.userActivation?.isActive) return
+	saveChoice(next)
+}
+
+// The pill's theme toggle: the click is in the shell, so there is no frame activation to check. Takes the same path.
+export const setTheme = saveChoice
+
+function saveChoice(next: Choice) {
 	const url = new URL(location.href)
 	if (url.searchParams.has('theme')) {
 		url.searchParams.delete('theme')

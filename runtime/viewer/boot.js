@@ -157,6 +157,17 @@ function saveTheme(value) {
   if (parent !== window) parent.postMessage({ channel: 'sketch-shell', type: 'theme:choose', data: { theme: next } }, '*')
 }
 
+// The shell's theme toggle (runtime/shell/DemoPill.vue) picked light or dark: paint it and keep it as the preference, so the
+// Prototype's own switch reads it. The shell saved it already, so nothing goes back.
+window.addEventListener('message', (e) => {
+  const m = e.data
+  if (e.source !== parent || parent === window || !m || m.channel !== 'sketch-shell' || m.type !== 'theme:set') return
+  const next = pick(m.data?.theme)
+  if (!next) return
+  preference = next
+  paintTheme()
+})
+
 // System follows the computer while the page is open.
 dark?.addEventListener?.('change', () => {
   if (preference === 'system') paintTheme()

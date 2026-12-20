@@ -160,7 +160,7 @@ try {
 		)
 	async function commentTool() {
 		if (!(await bar.isVisible().catch(() => false))) await page.getByRole('button', { name: 'Annotate' }).first().click()
-		await bar.getByText('Comment', { exact: true }).first().click()
+		await bar.locator('[data-value="comment"]').first().click()
 		await sleep(700)
 	}
 	async function filters() {

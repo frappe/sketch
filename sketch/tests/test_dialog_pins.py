@@ -7,7 +7,7 @@ The page's "New project" dialog opens by plain state (frappe-ui 1.1.0's Dialog h
 made in it was found again by a short selector, unique only while the dialog was open: once it closed, its pin sat
 faded on whatever the selector's prefixes found (a sidebar link, a card), or solid on another element its whole
 selector now matched (a row on the Shared tab). Now a pin's element must agree in tag, words, component and layer;
-with none, the note is listed under "Not on screen now". A note made in the dialog keeps the button pressed to open it,
+with none, the note is a row of the flat list. A note made in the dialog keeps the button pressed to open it,
 once focus went back to that button on close: with the dialog closed its notes sit on that button as one "N notes"
 marker, and a click on it opens the dialog with each pin on its own element. While the dialog is open, only the pins
 of what is in it show: a note, a comment or a marker whose element sits behind it waits, and comes back to the same
@@ -184,11 +184,11 @@ class TestDialogPins(IntegrationTestCase):
 			self.assertTrue(pin and not pin["faded"] and (pin["on"] or "").startswith(text), self.say(on))
 
 	def test_notes_with_no_way_are_listed_as_not_on_screen(self):
-		"""No group heading of "On this page" with none on it; each row its number, what it was on (the component, the
-		element's words and kind), and its words."""
+		"""The list is flat, one row per note, whether or not it is on screen: its number, what it was on (the component,
+		the element's words and kind), and its words."""
 		self.assertEqual(
 			self.answer["list"],
-			"Not on screen now · 5"
+			"Notes | 5"
 			" | 1 | Projects · “Pick how you want to start. You can chan…” | old help"
 			" | 2 | Projects · “From a template” button | old option"
 			" | 3 | Projects · “Projects are private until you share the…” | old hint"
@@ -196,12 +196,9 @@ class TestDialogPins(IntegrationTestCase):
 			" | 5 | Projects · “Pick how you want to start. You can chan…” | layered"
 			" | Saved | Clear all",
 		)
-		self.assertTrue(
-			self.answer["markerList"].startswith(
-				"On this page · 2 | 6 | Projects | new help | 7 | Projects | new option | Not on screen now · 5"
-			),
-			self.say(),
-		)
+		marker = self.answer["markerList"]
+		self.assertTrue(marker.startswith("Notes | 7 | 1 | Projects"), self.say())
+		self.assertIn("| 6 | Projects | new help | 7 | Projects | new option | Saved", marker, self.say())
 
 	def test_a_row_not_on_screen_does_nothing_when_clicked(self):
 		"""It is not a button: no pointer, no hover colour, and a click leaves the list open and the dialog shut."""

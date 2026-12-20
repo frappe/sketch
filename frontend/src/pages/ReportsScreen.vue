@@ -185,7 +185,7 @@ const PEOPLE_SERIES = {
       <div class="flex w-full flex-wrap items-center gap-2 sm:w-auto">
         <TabButtons v-model="days" :options="PERIODS" size="sm" />
         <Select v-model="source" :options="sources" class="w-full sm:w-44" size="sm">
-          <template #item-suffix="{ option }">
+          <template #item-suffix="{ item: option }">
             <span v-if="option.count !== undefined" class="ml-auto pl-3 tabular-nums text-ink-gray-5">
               {{ option.count }}
             </span>

@@ -36,8 +36,9 @@ told apart.
    the dashboard" is several pieces. Pick the one that changes the most for the
    user, say which and why, and offer the rest as the next round.
 2. **List the set first, in your reply**: each option's name and what its UI
-   does differently. Mix the kinds of difference below across a set, not three
-   of one kind. When the user names what to vary, vary that.
+   does differently. In each set, at least one option changes the container
+   or the surface, not only the order or the spacing. When the user names what
+   to vary, vary that.
 
    | What differs | Example |
    |---|---|
@@ -50,7 +51,8 @@ told apart.
 3. **Check for convergence.** Two options that differ only in colour, copy,
    spacing or which fields they show are one option: replace one with a real
    alternative. Each option must be a direction you would defend shipping on
-   its own.
+   its own. A tighter option keeps every field: shorten it, shrink it or move
+   it. Never drop it or hide it behind a hover.
 4. **2 to 4 options, 3 by default.** If two converge while you build, cut one
    and say so: two real options beat three padded ones.
 

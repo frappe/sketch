@@ -82,7 +82,7 @@ watch([() => sharedPrototypes.data, () => conversationPrototypes.data], () => {
   for (const name of removingShared.value) if (!listedAsShared(name)) removingShared.value.delete(name)
 })
 
-function reloadShared(): Promise<unknown> {
+export function reloadShared(): Promise<unknown> {
   return Promise.all([sharedPrototypes.reload(), conversationPrototypes.reload()])
 }
 

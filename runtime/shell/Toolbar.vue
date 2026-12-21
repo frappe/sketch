@@ -1755,8 +1755,8 @@ const draftReviewBox = computed(() => (draftReview.value && noteSelected.value ?
 					<Button :variant="panelShown ? 'subtle' : 'ghost'" icon="lucide-panel-right" :aria-label="panelShown ? 'Hide comments' : 'Show comments'" :aria-pressed="panelShown" @click="togglePanel" />
 				</Tooltip>
 
-				<span v-if="noter && count && !canvasOpen" data-notes-trigger class="inline-flex" @click="listOpen = !listOpen">
-					<CountButton :tool="mode === 'tweak' ? 'tweak' : 'note'" :unsent="mode === 'tweak' ? tweakCount : unsent.length" :open="listOpen" :tip="countLabel" :name="countLabel" />
+				<span v-if="noter && count && !canvasOpen" data-notes-trigger class="inline-flex">
+					<CountButton :tool="mode === 'tweak' ? 'tweak' : 'note'" :unsent="mode === 'tweak' ? tweakCount : unsent.length" :open="listOpen" :label="countLabel" @click="listOpen = !listOpen" />
 				</span>
 
 				<!-- The prompt is the owner's, and never holds a comment. -->

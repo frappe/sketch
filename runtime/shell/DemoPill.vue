@@ -21,7 +21,7 @@ import { tweakCount } from './tweaks'
 import { CORNERS, INSET, localAnchor, useCorner, type Corner } from './corner'
 import { DIVIDER, TOOLBAR, float } from './floating'
 import { WIDE, chrome, phone, screenClip, setView, view } from './view'
-import { applyTheme, setTheme, shown as themeShown } from './theme'
+import { pickTheme, shown as themeShown } from './theme'
 
 // `annotate`: the pill carries the annotate button (a signed-in person on a Prototype with a toolbar). `noter`: it is
 // the owner's, or an invited editor's own, Note; a reader's button is Comment.
@@ -192,12 +192,7 @@ const switchDevice = () => setView(inPhone.value ? 'desktop' : view.lastPhone)
 // The icon is the theme shown now (a "system" preference included); a click picks the other one explicitly. The same
 // path as the Prototype's own switch (theme.ts), saved for a reader on their account and for a guest for the visit.
 const dark = computed(() => themeShown.value === 'dark')
-function switchTheme() {
-	const next = dark.value ? 'light' : 'dark'
-	setTheme(next)
-	post('theme:set', { theme: next })
-	applyTheme(next)
-}
+const switchTheme = () => pickTheme(dark.value ? 'light' : 'dark')
 
 const hasDemo = computed(() => count.value > 0)
 const full = computed(() => dragging.value || open.value || enabled.value)

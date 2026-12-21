@@ -6,6 +6,7 @@
 import { ref } from 'vue'
 import { CHOICES, THEMES, type Choice, type Theme } from '../shared/protocol'
 import { call } from './api'
+import { post } from './frame'
 
 const pick = (v: unknown): Theme | null => ((THEMES as readonly unknown[]).includes(v) ? (v as Theme) : null)
 const choice = (v: unknown): Choice | null => ((CHOICES as readonly unknown[]).includes(v) ? (v as Choice) : null)
@@ -53,8 +54,13 @@ export function chooseTheme(next: Choice) {
 	saveChoice(next)
 }
 
-// The pill's theme toggle: the click is in the shell, so there is no frame activation to check. Takes the same path.
-export const setTheme = saveChoice
+// The pill's theme toggle: the click is in the shell, so there is no frame activation to check. Takes the same path,
+// tells the frame, and paints the chrome at once.
+export function pickTheme(next: Theme) {
+	saveChoice(next)
+	post('theme:set', { theme: next })
+	applyTheme(next)
+}
 
 function saveChoice(next: Choice) {
 	const url = new URL(location.href)

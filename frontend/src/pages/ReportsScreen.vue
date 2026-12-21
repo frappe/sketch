@@ -277,7 +277,7 @@ const PEOPLE_SERIES = {
       </div>
 
       <div class="mt-3 grid gap-3 lg:grid-cols-2">
-        <!-- The funnel beside Sources. Step names wrap rather than cut off at half width; a phone scrolls it. -->
+        <!-- The funnel beside Devices. Step names wrap rather than cut off at half width; a phone scrolls it. -->
         <ChartCard class="overflow-x-auto">
           <div class="funnel h-full min-h-64 min-w-[560px] lg:min-w-0">
             <FunnelChart
@@ -292,79 +292,80 @@ const PEOPLE_SERIES = {
           </div>
         </ChartCard>
 
-        <!-- Sources: every source in the period, whatever the picker holds; the picked one is lit. -->
+        <!-- Devices beside the funnel. The donut's own legend has no counts, so the list
+             beside it stands in for it (hidden in the style block). -->
         <ChartCard>
-          <h2 class="text-p-base text-ink-gray-8">Sources</h2>
-          <p class="text-p-sm text-ink-gray-5">Where people first came from</p>
-          <div class="-mx-4 mt-2 overflow-x-auto px-4">
-            <table class="w-full min-w-[520px] text-sm">
-              <thead>
-                <tr class="text-left text-ink-gray-5">
-                  <th class="py-2 pr-3 font-normal">Source</th>
-                  <th class="py-2 pr-3 text-right font-normal">Visitors</th>
-                  <th class="py-2 pr-3 text-right font-normal">Clicked sign in</th>
-                  <th class="py-2 pr-3 text-right font-normal">Signed in</th>
-                  <th class="py-2 pr-3 text-right font-normal">Signup rate</th>
-                  <th class="py-2 text-right font-normal">First prototype</th>
-                </tr>
-              </thead>
-              <tbody v-if="loading">
-                <tr v-for="index in 4" :key="index">
-                  <td colspan="6" class="py-1.5"><Skeleton class="h-5 w-full rounded-3" /></td>
-                </tr>
-              </tbody>
-              <tbody v-else-if="tableRows.length">
-                <tr
-                  v-for="row in tableRows"
-                  :key="row.source"
-                  class="border-t border-outline-gray-1 tabular-nums"
-                  :class="row.source === source ? 'bg-surface-gray-2' : ''"
-                >
-                  <td class="py-2 pr-3 text-ink-gray-8">{{ sourceLabel(row.source) }}</td>
-                  <td class="py-2 pr-3 text-right text-ink-gray-8">{{ row.visitors }}</td>
-                  <td class="py-2 pr-3 text-right text-ink-gray-8">{{ row.clicked }}</td>
-                  <td class="py-2 pr-3 text-right text-ink-gray-8">{{ row.signed_up }}</td>
-                  <td class="py-2 pr-3 text-right text-ink-gray-6">{{ row.visitors ? percent(row.signed_up, row.visitors) : '—' }}</td>
-                  <td class="py-2 text-right text-ink-gray-8">{{ row.prototype }}</td>
-                </tr>
-              </tbody>
-              <tbody v-else>
-                <tr class="border-t border-outline-gray-1">
-                  <td colspan="6" class="py-6 text-center text-ink-gray-5">No visitors in this period</td>
-                </tr>
-              </tbody>
-            </table>
+          <h2 class="text-p-base text-ink-gray-8">Devices</h2>
+          <p class="text-p-sm text-ink-gray-5">What people visited on</p>
+          <Skeleton v-if="loading" class="mt-3 h-44 w-full rounded-4" />
+          <p v-else-if="!deviceTotal" class="mt-3 py-6 text-center text-sm text-ink-gray-5">No visitors in this period</p>
+          <div v-else class="devices mt-3 flex flex-col items-center gap-5 sm:flex-row sm:gap-10">
+            <div class="size-44 shrink-0">
+              <DonutChart
+                :data="devices"
+                category="device"
+                value="visitors"
+                center-label="Visitors"
+                :palette="devicePalette"
+              />
+            </div>
+            <ul class="grid w-full grid-cols-[auto_1fr_auto_auto] items-center gap-x-3 gap-y-2.5 text-sm tabular-nums sm:w-64">
+              <li v-for="slice in devices" :key="slice.key" class="contents">
+                <span class="size-2 rounded-full" :style="{ backgroundColor: deviceColor[slice.key] }" aria-hidden="true" />
+                <span class="text-ink-gray-8">{{ slice.device }}</span>
+                <span class="text-right text-ink-gray-8">{{ slice.visitors }}</span>
+                <span class="w-10 text-right text-ink-gray-5">{{ slice.share }}</span>
+              </li>
+            </ul>
           </div>
         </ChartCard>
       </div>
 
-      <!-- Devices: its own row, since Funnel and Sources fill theirs. The donut's own legend has no counts, so the list
-           beside it stands in for it (hidden in the style block). -->
+      <!-- Sources: its own row under Funnel and Devices. Every source in the period, whatever the picker holds; the picked one is lit. -->
       <ChartCard class="mt-3">
-        <h2 class="text-p-base text-ink-gray-8">Devices</h2>
-        <p class="text-p-sm text-ink-gray-5">What people visited on</p>
-        <Skeleton v-if="loading" class="mt-3 h-44 w-full rounded-4" />
-        <p v-else-if="!deviceTotal" class="mt-3 py-6 text-center text-sm text-ink-gray-5">No visitors in this period</p>
-        <div v-else class="devices mt-3 flex flex-col items-center gap-5 sm:flex-row sm:gap-10">
-          <div class="size-44 shrink-0">
-            <DonutChart
-              :data="devices"
-              category="device"
-              value="visitors"
-              center-label="Visitors"
-              :palette="devicePalette"
-            />
-          </div>
-          <ul class="grid w-full grid-cols-[auto_1fr_auto_auto] items-center gap-x-3 gap-y-2.5 text-sm tabular-nums sm:w-64">
-            <li v-for="slice in devices" :key="slice.key" class="contents">
-              <span class="size-2 rounded-full" :style="{ backgroundColor: deviceColor[slice.key] }" aria-hidden="true" />
-              <span class="text-ink-gray-8">{{ slice.device }}</span>
-              <span class="text-right text-ink-gray-8">{{ slice.visitors }}</span>
-              <span class="w-10 text-right text-ink-gray-5">{{ slice.share }}</span>
-            </li>
-          </ul>
+        <h2 class="text-p-base text-ink-gray-8">Sources</h2>
+        <p class="text-p-sm text-ink-gray-5">Where people first came from</p>
+        <div class="-mx-4 mt-2 overflow-x-auto px-4">
+          <table class="w-full min-w-[520px] text-sm">
+            <thead>
+              <tr class="text-left text-ink-gray-5">
+                <th class="py-2 pr-3 font-normal">Source</th>
+                <th class="py-2 pr-3 text-right font-normal">Visitors</th>
+                <th class="py-2 pr-3 text-right font-normal">Clicked sign in</th>
+                <th class="py-2 pr-3 text-right font-normal">Signed in</th>
+                <th class="py-2 pr-3 text-right font-normal">Signup rate</th>
+                <th class="py-2 text-right font-normal">First prototype</th>
+              </tr>
+            </thead>
+            <tbody v-if="loading">
+              <tr v-for="index in 4" :key="index">
+                <td colspan="6" class="py-1.5"><Skeleton class="h-5 w-full rounded-3" /></td>
+              </tr>
+            </tbody>
+            <tbody v-else-if="tableRows.length">
+              <tr
+                v-for="row in tableRows"
+                :key="row.source"
+                class="border-t border-outline-gray-1 tabular-nums"
+                :class="row.source === source ? 'bg-surface-gray-2' : ''"
+              >
+                <td class="py-2 pr-3 text-ink-gray-8">{{ sourceLabel(row.source) }}</td>
+                <td class="py-2 pr-3 text-right text-ink-gray-8">{{ row.visitors }}</td>
+                <td class="py-2 pr-3 text-right text-ink-gray-8">{{ row.clicked }}</td>
+                <td class="py-2 pr-3 text-right text-ink-gray-8">{{ row.signed_up }}</td>
+                <td class="py-2 pr-3 text-right text-ink-gray-6">{{ row.visitors ? percent(row.signed_up, row.visitors) : '—' }}</td>
+                <td class="py-2 text-right text-ink-gray-8">{{ row.prototype }}</td>
+              </tr>
+            </tbody>
+            <tbody v-else>
+              <tr class="border-t border-outline-gray-1">
+                <td colspan="6" class="py-6 text-center text-ink-gray-5">No visitors in this period</td>
+              </tr>
+            </tbody>
+          </table>
         </div>
       </ChartCard>
+
 
       <div class="mt-3 grid gap-3 sm:grid-cols-3">
         <NumberCard

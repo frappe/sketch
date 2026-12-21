@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { RouterLink } from 'vue-router'
 import { Avatar, Dropdown, SidebarRail, SidebarRailItem } from 'frappe-ui'
+import { photo } from 'sketch:people'
 import { activeCommunity, communities, showSettings } from '../data'
 
 const userMenu = [
@@ -68,7 +69,7 @@ const userMenu = [
             aria-label="Account"
           >
             <Avatar
-              image="https://avatars.githubusercontent.com/u/499550?v=4"
+              :image="photo('Evan You')"
               label="Evan You"
               size="lg"
               class="size-7"

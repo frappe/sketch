@@ -20,6 +20,7 @@ import SidebarEdgeToggle from '../shell/SidebarEdgeToggle.vue'
 import SidebarFooter from '../shell/SidebarFooter.vue'
 import { list, projects, seedList, tasks } from '../lib/tasks'
 import { taskSettings } from '../lib/taskSettings'
+import { logo } from 'sketch:people'
 
 // `/tasks/:id` renders this same page with the detail in place of the list, so
 // the sidebar stays put.
@@ -82,7 +83,7 @@ const openCount = (project) =>
           <SidebarHeader
             title="Halcyon Studio"
             subtitle="Workspace"
-            logo="https://api.dicebear.com/10.x/disco/svg?seed=Halcyon"
+            :logo="logo('Halcyon')"
             :menu-items="workspaceMenu"
           />
 

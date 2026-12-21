@@ -17,6 +17,7 @@ import DealPage from '../components/DealPage.vue'
 import DealsListPage from '../components/DealsListPage.vue'
 import SidebarEdgeToggle from '../shell/SidebarEdgeToggle.vue'
 import SidebarFooter from '../shell/SidebarFooter.vue'
+import { logo } from 'sketch:people'
 import {
   clearFilters,
   dealById,
@@ -132,7 +133,7 @@ const workspaceMenu = [
           <SidebarHeader
             title="Deals"
             subtitle="brightloom.frappe.cloud"
-            logo="https://api.dicebear.com/10.x/disco/svg?seed=Brightloom"
+            :logo="logo('Brightloom')"
             :menu-items="workspaceMenu"
           />
 

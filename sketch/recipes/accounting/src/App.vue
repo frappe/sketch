@@ -9,6 +9,7 @@ import {
   SidebarLabel,
 } from 'frappe-ui'
 import { navGroups } from './data'
+import { logo } from 'sketch:people'
 </script>
 
 <template>
@@ -19,7 +20,7 @@ import { navGroups } from './data'
           <SidebarHeader
             title="Everdusk Trading"
             subtitle="everdusk.frappe.cloud"
-            logo="https://api.dicebear.com/10.x/disco/svg?seed=Everdusk"
+            :logo="logo('Everdusk')"
             :menu-items="[
               { label: 'Switch company', icon: 'lucide-arrow-left-right' },
               { label: 'Import data', icon: 'lucide-upload' },

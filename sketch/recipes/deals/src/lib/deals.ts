@@ -1,5 +1,6 @@
 import { computed, reactive } from 'vue'
 import dayjs from 'dayjs'
+import { logo as companyLogo, photo } from 'sketch:people'
 
 // ---------------------------------------------------------------------------
 // People
@@ -9,25 +10,25 @@ export const owners = {
   evan: {
     name: 'Evan You',
     title: 'Account Executive',
-    image: 'https://avatars.githubusercontent.com/u/499550?v=4',
+    image: photo('Evan You'),
     deals: 8,
   },
   priya: {
     name: 'Priya Nair',
     title: 'Sales Manager',
-    image: 'https://i.pravatar.cc/150?img=5',
+    image: photo('Priya Nair'),
     deals: 12,
   },
   sam: {
     name: 'Sam Rivera',
     title: 'Account Executive',
-    image: 'https://i.pravatar.cc/150?img=12',
+    image: photo('Sam Rivera'),
     deals: 5,
   },
   ana: {
     name: 'Ana Costa',
     title: 'SDR',
-    image: 'https://i.pravatar.cc/150?img=9',
+    image: photo('Ana Costa'),
     deals: 9,
   },
 }
@@ -35,8 +36,7 @@ export const ownerKeys = Object.keys(owners)
 export const ownerKeyOf = (name) =>
   ownerKeys.find((k) => owners[k].name === name)
 export const imageOf = (name) => owners[ownerKeyOf(name)]?.image
-export const logo = (org) =>
-  `https://api.dicebear.com/9.x/shapes/svg?seed=${encodeURIComponent(org)}`
+export const logo = (org) => companyLogo(org)
 
 // ---------------------------------------------------------------------------
 // Vocabulary

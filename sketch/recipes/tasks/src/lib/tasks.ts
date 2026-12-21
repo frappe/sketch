@@ -1,5 +1,6 @@
 import { computed, reactive, watch } from 'vue'
 import dayjs from 'dayjs'
+import { photo } from 'sketch:people'
 
 export const statuses = ['Backlog', 'Todo', 'In Progress', 'Done', 'Canceled']
 export const statusIcon = {
@@ -56,15 +57,15 @@ export const labelDotClass = (label) => themeDot[labelTheme[label]]
 
 export const me = 'Rhea Kapoor'
 export const people = [
-  { name: 'Rhea Kapoor', image: 'https://i.pravatar.cc/150?img=1' },
+  { name: 'Rhea Kapoor', image: photo('Rhea Kapoor') },
   {
     name: 'Evan You',
-    image: 'https://avatars.githubusercontent.com/u/499550?v=4',
+    image: photo('Evan You'),
   },
-  { name: 'Priya Nair', image: 'https://i.pravatar.cc/150?img=5' },
-  { name: 'Sam Rivera', image: 'https://i.pravatar.cc/150?img=12' },
-  { name: 'Ana Costa', image: 'https://i.pravatar.cc/150?img=20' },
-  { name: 'Maya Iyer', image: 'https://i.pravatar.cc/150?img=27' },
+  { name: 'Priya Nair', image: photo('Priya Nair') },
+  { name: 'Sam Rivera', image: photo('Sam Rivera') },
+  { name: 'Ana Costa', image: photo('Ana Costa') },
+  { name: 'Maya Iyer', image: photo('Maya Iyer') },
 ]
 export const imageOf = (name) => people.find((p) => p.name === name)?.image
 

@@ -59,9 +59,9 @@ def slot_key(user: str) -> bytes:
 def claim_slot() -> None:
 	"""One inline browser run per user at a time. Raises when a run is live.
 
-	`run` blocks a web worker for up to TIMEOUT seconds, and two doors reach it
-	with a session: `mcp.tools.do_check` and `api.refresh_preview`. Without
-	this, one account holds every worker on the site.
+	`run` blocks a web worker for up to TIMEOUT seconds, and `mcp.tools.do_check`
+	reaches it with a session. Without this, one account with many agents holds
+	every worker on the site.
 
 	`cache().set_value` has no `if_not_exists` on this Frappe version, so this
 	uses the Redis SET NX EX under it. A cache that is down allows the run: the
@@ -108,6 +108,7 @@ def run(
 	screenshot: bool = False,
 	thumbnails: bool = False,
 	*,
+	thumbnail_route: str | None = None,
 	routes: list[str] | None = None,
 	viewport: dict | None = None,
 	full_page: bool = False,
@@ -118,7 +119,8 @@ def run(
 	viewport select the captures; full_page includes content below the fold.
 	`thumbnails` is the card images: the page a visitor lands on, once per
 	theme. They are independent, and a caller that wants neither pays for
-	neither.
+	neither. `thumbnail_route` is a cover page (`sketch/covers.py`) the card
+	images take in place of the landing page.
 
 	The claim `claim_slot` took is released here, on every way out. A run that
 	throws must free the slot too, or one crashed check locks the account out
@@ -133,6 +135,8 @@ def run(
 		"thumbnails": thumbnails,
 	}
 
+	if thumbnail_route:
+		body["thumbnailRoute"] = thumbnail_route
 	if routes is not None:
 		body["routes"] = routes
 	if viewport is not None:

@@ -184,7 +184,7 @@ class TestThumbnailStore(IntegrationTestCase):
 		self.assertEqual(url, f"/t/d2tthumbstore/d2t-store/light.png?rev={stamp}")
 
 	def test_two_captures_of_one_tree_land_at_two_urls(self):
-		"""The Refresh preview case. A capture leaves the tree untouched, so
+		"""A re-capture of an unchanged tree. A capture leaves the tree untouched, so
 		keying the URL on the tree revision would send the second picture to a
 		URL the browser already holds under a year-long cache, and the user
 		would go on seeing the old one."""
@@ -451,42 +451,6 @@ class TestThumbnailCapture(IntegrationTestCase):
 		self.assertNotEqual(
 			thumbnails.read(self.doc.name, "light"), thumbnails.read(self.doc.name, "dark")
 		)
-
-	def test_refresh_preview_re_takes_the_picture_and_answers_with_the_row(self):
-		"""The manual door. The reply carries a URL the browser has not seen,
-		even though the tree did not move."""
-		with self.set_user(self.user):
-			thumbnails.capture(self.doc.name)
-			before = api.list_prototypes()
-			before_url = [r for r in before if r["name"] == self.doc.name][0]["thumbnail"]["light"]
-
-			row = api.refresh_preview("d2t-capture")
-
-		self.assertEqual(sorted(row["thumbnail"]), ["dark", "light"])
-		self.assertNotEqual(row["thumbnail"]["light"], before_url)
-
-	def test_refresh_preview_says_so_when_the_prototype_does_not_render(self):
-		"""A queued job that dies leaves the same stale picture with nothing
-		said. This one was asked for, so it fails out loud."""
-		with self.set_user(self.user):
-			prototype_files.write_files(
-				self.doc.name, [{"path": "src/App.vue", "content": "<template><h1>unclosed\n"}]
-			)
-			with self.assertRaises(frappe.ValidationError) as caught:
-				api.refresh_preview("d2t-capture")
-
-		self.assertIn("did not render", str(caught.exception))
-
-	def test_refresh_preview_is_not_a_door_into_somebody_elses_prototype(self):
-		"""`resolve_owned` is the guard, the same one every other action on
-		this menu uses. The test is here because this method reaches a browser
-		and a private file, which the others do not."""
-		stranger = utils.make_user("thumbstranger", "d2tthumbstranger")
-		self.addCleanup(utils.drop_user, stranger)
-
-		with self.set_user(stranger):
-			with self.assertRaises(frappe.DoesNotExistError):
-				api.refresh_preview("d2t-capture")
 
 	def test_a_tree_that_never_mounts_keeps_the_picture_it_has(self):
 		"""checkd answers a broken tree with no thumbnails, and no thumbnails

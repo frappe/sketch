@@ -191,6 +191,11 @@ export function validateCheckOptions(options) {
 		if (options[key] !== undefined && typeof options[key] !== 'boolean')
 			throw new Error(`${key} must be a boolean`)
 	}
+	if (options.thumbnailRoute !== undefined && options.thumbnailRoute !== null) {
+		const path = options.thumbnailRoute
+		if (typeof path !== 'string' || !/^\/(?!\/)[^\\\s?#]*$/.test(path) || path.length > 2048 || !isStatic(path))
+			throw new Error('thumbnailRoute must be a static path starting with /, such as /cover')
+	}
 	if (options.routes !== undefined && options.routes !== null) {
 		if (
 			!Array.isArray(options.routes) ||
@@ -240,13 +245,14 @@ export async function runCheck(
 		url,
 		screenshot = false,
 		thumbnails = false,
+		thumbnailRoute = null,
 		routes: selectedRoutes = null,
 		viewport = VIEWPORT,
 		fullPage = false,
 		timeoutMs = CHECK_TIMEOUT_MS,
 	} = {},
 ) {
-	validateCheckOptions({ screenshot, thumbnails, routes: selectedRoutes, viewport, fullPage })
+	validateCheckOptions({ screenshot, thumbnails, thumbnailRoute, routes: selectedRoutes, viewport, fullPage })
 	const start = Date.now()
 	const deadline = start + timeoutMs
 	const left = () => Math.max(500, deadline - Date.now())
@@ -320,7 +326,8 @@ export async function runCheck(
 		// The card images. After the walk, so the walk spends the time budget
 		// first, and never on the failed-status path above: a tree that did not
 		// mount has no picture to take.
-		const shots = thumbnails ? await takeThumbnails(browser, url, routes, left, refused) : []
+		const target = thumbnailRoute ?? cardRoute(routes)
+		const shots = thumbnails && target ? await takeThumbnails(browser, url, target, left, refused) : []
 
 		const final = await page.evaluate(() => window.__sketch)
 		return body(final, {
@@ -362,14 +369,14 @@ function cardRoute(routes) {
  * resolves the theme once, at boot (spec 12), and Playwright fixes
  * `colorScheme` when the context is made.
  *
+ * `target` is `cardRoute`, or the cover page the owner chose in its place
+ * (`sketch/covers.py`).
+ *
  * A failure here returns fewer images and never throws. The check is the
  * agent's answer about their code; a missing card image is not their bug, and
  * it must not turn a passing check into a failing one.
  */
-async function takeThumbnails(browser, url, routes, left, refused) {
-	const target = cardRoute(routes)
-	if (!target) return []
-
+async function takeThumbnails(browser, url, target, left, refused) {
 	const shots = []
 	for (const theme of ['light', 'dark']) {
 		const shot = await takeThumbnail(browser, url, theme, target, left, refused)

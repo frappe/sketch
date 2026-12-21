@@ -36,6 +36,7 @@ from sketch import (
 	badges,
 	build_state,
 	comments,
+	covers,
 	prototype,
 	prototype_files,
 	prototype_theme,
@@ -368,8 +369,9 @@ class SketchViewerRenderer(BaseRenderer):
 		"""The <title>, the tab icon, and the Open Graph tags a link preview reads.
 
 		A crawler runs no script, so boot.js setting the title is too late for
-		it. The image is the light Thumbnail, and only on a public Prototype:
-		the crawler is a Guest, and a Guest gets 404 from a private picture.
+		it. The image is the card's: an uploaded cover, else the light
+		Thumbnail. Only on a public Prototype: the crawler is a Guest, and a
+		Guest gets 404 from a private picture.
 		"""
 		author = frappe.db.get_value("User", self.doc.owner, "full_name") or self.username
 		url = f"{prototype.site_url()}/u/{self.username}/{self.doc.slug}"
@@ -380,13 +382,13 @@ class SketchViewerRenderer(BaseRenderer):
 			"og:description": f"A prototype by {author}, built with frappe-ui on Sketch.",
 			"og:url": url,
 		}
-		image = self.preview_image_url()
+		image, size = self.preview_image()
 		if image:
 			properties.update(
 				{
 					"og:image": image,
-					"og:image:width": str(THUMBNAIL_SIZE[0]),
-					"og:image:height": str(THUMBNAIL_SIZE[1]),
+					"og:image:width": str(size[0]),
+					"og:image:height": str(size[1]),
 					"og:image:alt": self.doc.title,
 				}
 			)
@@ -400,13 +402,21 @@ class SketchViewerRenderer(BaseRenderer):
 		tags += [meta_tag("property", key, value) for key, value in properties.items()]
 		return "\n    ".join(tags)
 
-	def preview_image_url(self) -> str | None:
-		"""The absolute URL of the light Thumbnail, or None when a crawler cannot read one."""
-		if not self.doc.is_public or "light" not in thumbnails.meta(self.doc.name).get("themes", []):
-			return None
+	def preview_image(self) -> tuple[str | None, tuple[int, int]]:
+		"""The absolute URL of the card picture and its size, or None when a crawler cannot read one."""
+		if not self.doc.is_public:
+			return None, THUMBNAIL_SIZE
+
+		cover = covers.get(self.doc.name)
+		if cover.get("image"):
+			path = thumbnail.cover_url(self.username, self.doc.slug, cover["image"], cover.get("stamp", ""))
+			return f"{prototype.site_url()}{path}", (cover.get("width"), cover.get("height"))
+
+		if "light" not in thumbnails.meta(self.doc.name).get("themes", []):
+			return None, THUMBNAIL_SIZE
 
 		path = thumbnail.url(self.username, self.doc.slug, "light", thumbnails.stamp(self.doc.name))
-		return f"{prototype.site_url()}{path}"
+		return f"{prototype.site_url()}{path}", THUMBNAIL_SIZE
 
 	def is_live(self) -> bool:
 		"""True when the shell reloads the frame as the agent writes: the owner, signed in.

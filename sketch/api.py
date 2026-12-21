@@ -26,8 +26,8 @@ from sketch import (
 	analytics,
 	badges,
 	build_state,
-	checkd,
 	comments,
+	covers,
 	feed,
 	likes,
 	profile,
@@ -180,6 +180,9 @@ def _tree_stamp(name: str, files: list[dict]) -> tuple[str, str]:
 def _card_image(name: str, username: str, slug: str, rev: str, owner: str) -> dict | None:
 	"""The card pictures, one URL per theme, and a refresh when they are old.
 
+	An uploaded cover wins over everything below: the same picture for both
+	themes, and no capture asked for (`sketch/covers.py`).
+
 	Returns None when this Prototype has never been captured. The card then
 	draws its placeholder until a background capture completes.
 
@@ -194,8 +197,7 @@ def _card_image(name: str, username: str, slug: str, rev: str, owner: str) -> di
 
 	The URL is keyed on the capture stamp, never on `rev`. `rev` says which
 	tree the picture is of, which is the staleness question above; it does not
-	change when a picture is re-taken of a tree that did not move, and that is
-	what Refresh preview does.
+	change when a picture is re-taken of a tree that did not move.
 
 	Only the owner's own read asks for a refresh. `public_prototypes` carries
 	`allow_guest`, and a POST to it commits, so the queued jobs fire: a
@@ -204,6 +206,11 @@ def _card_image(name: str, username: str, slug: str, rev: str, owner: str) -> di
 	(review 3.9). `owner` is passed in, because both callers already hold it.
 	A stranger still sees the picture on disk; only the capture is the owner's.
 	"""
+	cover = covers.get(name)
+	if cover.get("image"):
+		src = thumbnail.cover_url(username, slug, cover["image"], cover.get("stamp", ""))
+		return {theme: src for theme in thumbnails.THEMES}
+
 	state = thumbnails.state(name, rev)
 	if state != "fresh" and frappe.session.user == owner:
 		thumbnails.request_refresh(name)
@@ -286,6 +293,8 @@ def _row(doc_or_dict, username: str | None = None, new_for: str = "") -> dict:
 		# The gallery draws a picture, never a live Viewer: twelve iframes meant
 		# twelve Runtimes (`sketch/thumbnails.py`).
 		"thumbnail": _card_image(name, username, slug, rev, owner),
+		# "image" or "route" while a cover is set, so the card offers Replace and Remove.
+		"cover": covers.kind(name),
 		# The pin is deliberately out of this line. It used to lead it, which
 		# made the frappe-ui version the loudest fact about a Prototype and told
 		# a new user nothing they could act on (review 5.8). It stays in the
@@ -1189,46 +1198,49 @@ def restore_to_shared(name: str) -> dict:
 
 
 @frappe.whitelist(methods=["POST"])
-def refresh_preview(slug: str) -> dict:
-	"""Re-take this Prototype's card pictures now, and answer with the new row.
+def upload_cover(slug: str, username: str = "") -> dict:
+	"""Make the uploaded file (multipart field `file`) the card's cover. Answers with the new row.
 
-	Commits, runtime changes, and owner gallery reads request background captures.
-	This manual action retries a missing or stale preview immediately, including
-	when a worker or checkd was unavailable.
-
-	It runs the browser inline rather than queueing, which is the point: the
-	user asked for this one and is watching the card. It costs about two
-	seconds, and it fails loudly, because a queued job that dies leaves the
-	same stale picture with nothing said.
-
-	One run per account at a time (`checkd.claim_slot`). The browser runs on
-	the web worker, so without the claim one account fires this from many tabs
-	and holds every worker on the site for the checkd deadline (review 3.6).
-	The claim is taken after `resolve_owned`, so a slug the caller does not own
-	costs no cooldown. `checkd.run` gives it back; the `finally` here covers
-	the path where `capture` finds no tree and opens no browser at all.
-
-	The reply is the whole row, so the caller can draw the new picture without
-	a second read. Its URL is new even when no file changed: the stamp is the
-	capture's, not the tree's (`sketch/thumbnails.py` `store`).
+	The owner names their own `slug`. An invited editor names the owner's
+	`username` too, as their Shared card does.
 	"""
-	doc = prototype.resolve_owned(slug)
-	checkd.claim_slot()
-	try:
-		written = thumbnails.capture(doc.name)
-	finally:
-		checkd.release_slot()
+	doc = _editable(slug, username)
+	upload = frappe.request.files.get("file") if frappe.request else None
+	covers.set_image(doc.name, upload.stream.read(covers.MAX_BYTES + 1) if upload else None)
+	return _editable_row(doc, username)
 
-	if not written:
-		# `capture` returns nothing for a tree that did not mount, and leaves
-		# the last good picture alone. Say which of the two happened, because
-		# "nothing changed" and "your code is broken" ask for different next
-		# steps from the user.
-		frappe.throw(
-			frappe._("The prototype did not render, so there is no new picture. Run check to see why.")
-		)
 
-	return _row(doc.as_dict())
+@frappe.whitelist(methods=["POST"])
+def remove_cover(slug: str, username: str = "") -> dict:
+	"""Back to the automatic picture of `/`, from an uploaded cover or a cover page alike."""
+	doc = _editable(slug, username)
+	covers.clear(doc.name)
+	return _editable_row(doc, username)
+
+
+def _editable(slug: str, username: str = ""):
+	"""The Prototype at `username`/`slug` when the caller owns it or is invited to edit it.
+
+	DoesNotExistError otherwise, never PermissionError: a 403 would confirm the
+	address exists.
+	"""
+	if not username:
+		return prototype.resolve_owned(slug)
+
+	doc = prototype.resolve_public(username, slug)
+	user = frappe.session.user
+	if not doc or not (doc.owner == user or sharing.is_editor(doc.name, user)):
+		raise frappe.DoesNotExistError(frappe._("No prototype with slug {0}").format(slug))
+
+	return doc
+
+
+def _editable_row(doc, username: str) -> dict:
+	"""The caller's card for `doc`: their own gallery row, or the Shared row an editor sees."""
+	if doc.owner == frappe.session.user:
+		return _row(doc.as_dict())
+
+	return _shared_row(doc.name, frappe.session.user)
 
 
 @frappe.whitelist(methods=["POST"])

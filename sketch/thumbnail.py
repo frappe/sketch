@@ -3,6 +3,9 @@
 
 """The card image page_renderer on /t/<username>/<slug>/<theme>.png.
 
+Also /t/<username>/<slug>/cover.<ext>, an uploaded cover (`sketch/covers.py`),
+behind the same ladder and the same cache rules.
+
 The one door to a thumbnail. `sketch/thumbnails.py` writes them under
 `private/files`, which no web request can reach, so this renderer is what turns
 a private file into an `<img src>` for the two callers that may see it.
@@ -26,7 +29,7 @@ ordinary case and not an error.
 import frappe
 from frappe.website.page_renderers.base_renderer import BaseRenderer
 
-from sketch import prototype, sharing, thumbnails
+from sketch import covers, prototype, sharing, thumbnails
 
 #: A year, for the owner's own copy. The URL carries the capture stamp
 #: (`sketch/thumbnails.py` `stamp`), so the bytes at one URL never change and
@@ -50,6 +53,7 @@ class SketchThumbnailRenderer(BaseRenderer):
 		super().__init__(path=path, http_status_code=http_status_code)
 		self.doc = None
 		self.theme = ""
+		self.cover = ""
 
 	def can_render(self) -> bool:
 		"""True only when this path is a picture the caller may see."""
@@ -62,11 +66,11 @@ class SketchThumbnailRenderer(BaseRenderer):
 			return False
 
 		leaf = parts[3]
-		if not leaf.endswith(".png"):
-			return False
-
-		self.theme = leaf[: -len(".png")]
-		if self.theme not in thumbnails.THEMES:
+		if leaf in covers.image_leaves():
+			self.cover = leaf
+		elif leaf.endswith(".png") and leaf[: -len(".png")] in thumbnails.THEMES:
+			self.theme = leaf[: -len(".png")]
+		else:
 			return False
 
 		self.doc = prototype.resolve_public(parts[1], parts[2])
@@ -76,8 +80,11 @@ class SketchThumbnailRenderer(BaseRenderer):
 		return sharing.can_view(self.doc.name, frappe.session.user)
 
 	def render(self):
-		"""The PNG, or a 404 for a Prototype that has not been captured yet."""
-		data = thumbnails.read(self.doc.name, self.theme)
+		"""The picture, or a 404 for a Prototype that has not been captured yet."""
+		if self.cover:
+			data = covers.read_image(self.doc.name, self.cover)
+		else:
+			data = thumbnails.read(self.doc.name, self.theme)
 		if data is None:
 			# An empty body, because the caller is an <img>. A missing picture
 			# is not a page and there is nobody to read a sentence about it.
@@ -120,3 +127,8 @@ def url(username: str, slug: str, theme: str, stamp: str) -> str:
 	"""
 	suffix = f"?rev={stamp}" if stamp else ""
 	return f"/t/{username}/{slug}/{theme}.png{suffix}"
+
+
+def cover_url(username: str, slug: str, leaf: str, stamp: str) -> str:
+	"""`url` for an uploaded cover. `leaf` is its file name, such as cover.jpg."""
+	return f"/t/{username}/{slug}/{leaf}?rev={stamp}"

@@ -15,6 +15,8 @@ Tools with structured output declare an `outputSchema` and answer with
 `structuredContent`. `isError` is explicit, never guessed from the text.
 """
 
+import base64
+import binascii
 import json
 import os
 import re
@@ -32,6 +34,7 @@ from sketch import (
 	build_state,
 	checkd,
 	comments,
+	covers,
 	events,
 	prototype,
 	prototype_files,
@@ -694,6 +697,9 @@ WORDS = {"type": "string", "maxLength": 200}
 ONE_OR_LIST = {"type": ["string", "array"], "minItems": 1, "maxItems": 10}
 #: At most this many findings in one review, so the page stays readable.
 MAX_REVIEW_NOTES = 15
+#: A module `upload_asset` wrote, and the data URL inside it.
+ASSET_PATH = re.compile(r"^src/(assets|variants/@[a-z0-9-]+/assets)/[^\s]+\.js$")
+ASSET_DATA_URL = re.compile(r'export default "(data:image/[a-z+]+;base64,[A-Za-z0-9+/=]+)"')
 #: A route record's `path` in src/router.ts.
 ROUTE_PATH = re.compile(r"""\bpath\s*:\s*(['"`])(.*?)\1""")
 #: A selector step with nothing that names an element: a bare tag, maybe with a position.
@@ -837,6 +843,54 @@ def do_set_name(args: dict) -> ToolResult:
 	doc.title = title
 	doc.save()
 	return ToolResult(text=as_json(record(doc)))
+
+
+def do_set_cover(args: dict) -> ToolResult:
+	"""Choose the card picture: an image, a page to capture, or back to `/` (`sketch/covers.py`)."""
+	doc, _role = reachable(args)
+	given = [key for key in ("image", "route", "clear") if args.get(key) not in (None, False, "")]
+	if len(given) != 1:
+		frappe.throw(frappe._("Pass exactly one of image, route or clear: true."))
+
+	if given[0] == "clear":
+		covers.clear(doc.name)
+		return ToolResult(text="Cover removed. The card goes back to the automatic picture of /.")
+
+	if given[0] == "image":
+		covers.set_image(doc.name, cover_bytes(doc.name, args["image"]))
+		return ToolResult(text="Cover set. The card and the link preview show this image, in both themes.")
+
+	route = args["route"]
+	if not any(route_matches(route, p) for p in prototype_routes(doc.name) if ":" not in p and "*" not in p):
+		frappe.throw(
+			frappe._("No static route {0} in src/router.ts. Add the page and its route first.").format(route)
+		)
+
+	covers.set_route(doc.name, route)
+	text = f"Cover page set to {route}. The card captures it in light and dark in the background, and again after each commit."
+	if covers.kind(doc.name) == "image":
+		text += " An uploaded image still shows on the card, because it wins over a page. Call set_cover with clear: true, then set the route again, to show the page."
+	return ToolResult(text=text)
+
+
+def cover_bytes(name: str, image: str) -> bytes:
+	"""The bytes `set_cover` was given: a module `upload_asset` wrote, or base64 with or without a data URL prefix."""
+	if ASSET_PATH.match(image):
+		content = prototype_files.read_text(name, image, limit=1_000_000)["content"]
+		found = ASSET_DATA_URL.search(content)
+		if not found:
+			frappe.throw(frappe._("{0} is not an image module from upload_asset.").format(image))
+		image = found.group(1)
+
+	data = image.split(",", 1)[1] if image.startswith("data:") else image
+	try:
+		return base64.b64decode(data, validate=True)
+	except (binascii.Error, ValueError):
+		frappe.throw(
+			frappe._(
+				"image must be a path from upload_asset, such as src/assets/cover.js, or base64 image bytes."
+			)
+		)
 
 
 def do_check(args: dict) -> ToolResult:
@@ -1505,6 +1559,42 @@ def build_tools() -> dict[str, Tool]:
 				},
 				handler=do_set_public,
 				output_schema=RECORD_SCHEMA,
+			),
+			Tool(
+				name="set_cover",
+				description=(
+					"Choose the picture on a Prototype's card in the gallery and feed, and in its shared-link preview. "
+					"By default it is an automatic screenshot of /. Pass exactly one of: `image` (a module you made with "
+					"upload_asset, or base64 PNG/JPG/WebP up to 5 MB, shown in both themes), `route` (a static page Sketch "
+					"captures in place of /, light and dark, again after every commit), or `clear: true` (back to /). "
+					"An uploaded image wins over a route. "
+					"When the user asks for a cover: design a page at /cover, a 1280x800 poster for the prototype, "
+					"rendered outside the app layout with no sidebar or top bar. Add it to src/router.ts, check that it "
+					'renders, then call set_cover with route: "/cover".'
+				),
+				parameters={
+					"type": "object",
+					"properties": {
+						"prototype": PROTOTYPE_PARAM,
+						"image": {
+							"type": "string",
+							"minLength": 4,
+							"maxLength": ((covers.MAX_BYTES + 2) // 3) * 4 + 64,
+							"description": "A path upload_asset wrote, such as src/assets/cover.js, or base64 image bytes.",
+						},
+						"route": {
+							"type": "string",
+							"pattern": r"^/[A-Za-z0-9_\-./~]*$",
+							"description": "A static page path in src/router.ts, such as /cover.",
+						},
+						"clear": {
+							"type": "boolean",
+							"description": "true to go back to the automatic picture of /.",
+						},
+					},
+					"required": ["prototype"],
+				},
+				handler=do_set_cover,
 			),
 			Tool(
 				name="set_name",

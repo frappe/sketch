@@ -672,11 +672,12 @@ useEventListener(document, 'keydown', (e: KeyboardEvent) => {
     return
   }
   if (liveId.value && t.closest?.('[data-live]')) return
-  if (e.key === '+' || e.key === '=') pz.zoomBy(STEP)
-  else if (e.key === '-') pz.zoomBy(1 / STEP)
-  else if (e.code === 'Digit1' && e.shiftKey) applyFit()
+  // The physical Shift+digit keys first: on German and Nordic layouts Shift+0 types '='.
+  if (e.code === 'Digit1' && e.shiftKey) applyFit()
   else if (e.code === 'Digit0' && e.shiftKey) pz.zoomTo(1)
   else if (e.code === 'Digit2' && e.shiftKey) zoomSelection()
+  else if (e.key === '+' || e.key === '=') pz.zoomBy(STEP)
+  else if (e.key === '-') pz.zoomBy(1 / STEP)
 })
 
 // Zoom to selection: the live tile, with 48px around it. With no live tile there is nothing to do.

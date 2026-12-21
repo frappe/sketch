@@ -18,7 +18,7 @@ import { canvas, showView } from './canvas'
 import { menuBind } from '../shared/menus'
 import { active, enabled, mode, setEnabled } from './annotate'
 import { tweakCount } from './tweaks'
-import { INSET, useCorner, type Aside, type Corner } from './corner'
+import { CORNERS, INSET, localAnchor, useCorner, type Corner } from './corner'
 import { DIVIDER, TOOLBAR, float } from './floating'
 import { WIDE, chrome, phone, screenClip, setView, view } from './view'
 import { applyTheme, setTheme, shown as themeShown } from './theme'
@@ -104,28 +104,9 @@ const stack = ref<HTMLElement | null>(null)
 onClickOutside(stack, (e) => (e.type === 'blur' && performance.now() - pressedAt < 500 ? focusCard() : close()), { ignore: ['[role="menu"]'], detectIframe: true })
 
 // ---- Where the pill sits ------------------------------------------------------------------
-const KEY = 'sketch:pill-corner'
-const isCorner = (v: unknown): v is Corner => v === 'top-left' || v === 'top-right' || v === 'bottom-left' || v === 'bottom-right'
-function stored(): Corner {
-	try {
-		const v = localStorage.getItem(KEY)
-		if (isCorner(v)) return v
-	} catch {
-		// No storage: it rests bottom right until it is moved.
-	}
-	return 'bottom-right'
-}
-const anchor = ref<Corner>(stored())
-const remember = (c: Corner) => {
-	try {
-		localStorage.setItem(KEY, c)
-	} catch {
-		// Kept for this visit only.
-	}
-}
 // The page's own bottom bar (a phone's MobileNav, which the frame measures) holds the bottom corners up; the open
 // annotate bar holds up the corner it sits in, beside it with room, above or below it without.
-const aside: Aside = (c, at) => {
+const aside = (c: Corner, at: { left: number; top: number; w: number; h: number }) => {
 	let x = 0
 	let y = c.startsWith('bottom') && !phone.value ? page.navBottom : 0
 	const b = chrome.bar
@@ -139,7 +120,31 @@ const aside: Aside = (c, at) => {
 	}
 	return { x, y }
 }
-const { style, dragging, pos, width: pillW, height: pillH, vw, bind } = useCorner(el, anchor, aside, remember)
+// Where it rests at a corner, held in from it by what is there.
+function place(c: Corner, avoid: boolean) {
+	const [v, hz] = c.split('-')
+	const at = {
+		left: hz === 'left' ? INSET : vw.value - pillW.value - INSET,
+		top: v === 'top' ? INSET : vh.value - pillH.value - INSET,
+		w: pillW.value,
+		h: pillH.value,
+	}
+	const a = avoid ? aside(c, at) : { x: 0, y: 0 }
+	const left = at.left + (hz === 'left' ? a.x : -a.x)
+	const top = at.top + (v === 'top' ? a.y : -a.y)
+	return { left: Math.max(0, left), top: Math.max(0, top) }
+}
+const { anchor, style, dragging, ready, rest, slide, pos, width: pillW, height: pillH, vw, vh, bind } = useCorner(
+	el,
+	CORNERS,
+	localAnchor<Corner>('sketch:pill-corner', CORNERS, 'bottom-right'),
+	place,
+)
+// Anything that moves the resting place slides there, except the first paint.
+watch(
+	() => [rest.value.left, rest.value.top],
+	() => ready.value && !dragging.value && slide(),
+)
 const vertical = computed(() => anchor.value.split('-')[0])
 const horizontal = computed(() => anchor.value.split('-')[1])
 watch(dragging, (d) => d && (open.value = false))

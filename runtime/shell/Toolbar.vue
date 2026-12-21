@@ -43,6 +43,7 @@ import type { Mode } from '../shared/protocol'
 import { heldDrafts, load, openCount, openThread, read, spotOfThread, startListening, status, stopListening, threadById, type Anchor as PinAnchor, type Thread } from './comments'
 import { host, isGuest, pageNameOf } from './host'
 import CountButton from './CountButton.vue'
+import { useCorner } from './corner'
 import { DIVIDER, TOOLBAR, float } from './floating'
 import { chrome, screenClip, toShellRect, toFrameRect, view } from './view'
 import CanvasComments from './CanvasComments.vue'
@@ -1062,14 +1063,23 @@ useEventListener(document, 'click', (e: MouseEvent) => {
 
 // ---- Toolbar position ------------------------------------------------------------------
 const LIVE_INSET = 12
-const anchor = ref<Anchor>(readAnchor())
 // On a phone, everything at the bottom edge rides above the Prototype's own bottom bar.
 const navH = computed(() => page.navBottom)
 // The canvas's panel covers the right edge: the toolbar sits in the room left of it.
 const reserve = computed(() => (canvasOpen.value ? canvas.reserve : 0))
 const bar = ref<HTMLElement | null>(null)
-const { width: bw, height: bh } = useElementSize(bar, { width: 0, height: 0 }, { box: 'border-box' })
-const ready = computed(() => bw.value > 0 && bh.value > 0)
+// The toolbar drags by its background and snaps to the nearest anchor (corner.ts); its anchor is saved with the notes.
+const {
+	anchor,
+	dragging: barDragging,
+	snapping,
+	slide,
+	ready,
+	pos,
+	width: bw,
+	height: bh,
+	bind: barBind,
+} = useCorner(bar, ANCHORS, { read: readAnchor, write: writeAnchor }, place)
 
 // Resizing the window re-places the toolbar: every position is derived from the anchor.
 // The tabs stay under the pointer when the mode changes, and the bar stays centred: the owner's bar is always as wide as
@@ -1094,8 +1104,6 @@ function place(a: Anchor) {
 	const top = v === 'top' ? INSET : vh.value - bh.value - INSET - navH.value
 	return { left: clamp(left, 0, Math.max(0, vw.value - bw.value)), top: clamp(top, 0, Math.max(0, vh.value - bh.value)) }
 }
-const dragPos = ref<{ left: number; top: number } | null>(null)
-const pos = computed(() => dragPos.value ?? place(anchor.value))
 const barBox = computed(() => ({ left: pos.value.left, top: pos.value.top, right: pos.value.left + bw.value, bottom: pos.value.top + bh.value }))
 // The pill steps aside for the open bar (DemoPill.vue): it reads where the bar is from here.
 watch(
@@ -1103,76 +1111,10 @@ watch(
 	([b, on, a]) => (chrome.bar = on ? { left: b.left, top: b.top, right: b.right, bottom: b.bottom, anchor: a } : null),
 	{ immediate: true },
 )
-onBeforeUnmount(() => {
-	chrome.bar = null
-	document.body.style.cursor = ''
-})
-
-// The toolbar drags by its background. A press anywhere on it may become a drag: past 4px of
-// travel it is one, and the click that ends it is swallowed so no button fires.
-const snapping = ref(false)
-const barDragging = ref(false)
-let snapTimer = 0
+onBeforeUnmount(() => (chrome.bar = null))
 // The panel opening or closing slides the toolbar to its new place.
-watch(reserve, () => {
-	clearTimeout(snapTimer)
-	snapping.value = true
-	snapTimer = window.setTimeout(() => (snapping.value = false), 200)
-})
-let grab: { x: number; y: number; left: number; top: number } | null = null
-let swallowBarClick = false
-function barDown(e: PointerEvent) {
-	if (e.button !== 0) return
-	grab = { x: e.clientX, y: e.clientY, ...pos.value }
-}
-function barMove(e: PointerEvent) {
-	if (!grab) return
-	if (!barDragging.value) {
-		if (Math.hypot(e.clientX - grab.x, e.clientY - grab.y) <= 4) return
-		barDragging.value = true
-		// The grabbing hand holds on the whole page while the drag lasts, so it does not flicker over other things.
-		document.body.style.cursor = 'grabbing'
-		;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
-		listOpen.value = false
-		clearTimeout(snapTimer)
-		snapping.value = false
-	}
-	dragPos.value = {
-		left: clamp(grab.left + e.clientX - grab.x, 0, vw.value - bw.value),
-		top: clamp(grab.top + e.clientY - grab.y, 0, vh.value - bh.value),
-	}
-}
-function barUp() {
-	const p = dragPos.value
-	const was = barDragging.value
-	grab = null
-	barDragging.value = false
-	document.body.style.cursor = ''
-	if (!was || !p) return
-	swallowBarClick = true
-	window.setTimeout(() => (swallowBarClick = false), 50)
-	let best = anchor.value
-	let min = Infinity
-	for (const a of ANCHORS) {
-		const q = place(a)
-		const dist = Math.hypot(q.left - p.left, q.top - p.top)
-		if (dist < min) {
-			min = dist
-			best = a
-		}
-	}
-	anchor.value = best
-	writeAnchor(best)
-	snapping.value = true
-	dragPos.value = null
-	snapTimer = window.setTimeout(() => (snapping.value = false), 200)
-}
-function barClick(e: MouseEvent) {
-	if (!swallowBarClick) return
-	swallowBarClick = false
-	e.stopPropagation()
-	e.preventDefault()
-}
+watch(reserve, slide)
+watch(barDragging, (d) => d && (listOpen.value = false), { flush: 'sync' })
 // A press on the toolbar keeps the focus where it was (in the page, say), so a page menu or popover that is open stays
 // open and the tool keys still reach the frame. Typing into the toolbar is never needed.
 const keepFocus = (e: MouseEvent) => e.preventDefault()
@@ -1786,12 +1728,7 @@ const draftReviewBox = computed(() => (draftReview.value && noteSelected.value ?
 				:class="[TOOLBAR, float, barDragging && '!cursor-grabbing', ready ? '' : 'opacity-0', snapping && 'transition-[left,top] duration-150 ease-out motion-reduce:transition-none']"
 				:style="{ left: `${pos.left}px`, top: `${pos.top}px` }"
 				@mousedown="keepFocus"
-				@pointerdown="barDown"
-				@pointermove="barMove"
-				@pointerup="barUp"
-				@pointercancel="barUp"
-				@lostpointercapture="barUp"
-				@click.capture="barClick"
+				v-bind="barBind"
 			>
 				<!-- Tool switch. The current tab stays lit while its tool is on; Escape or close is the way off, and then no tab is lit
 				     ('' and not undefined: given undefined, TabButtons keeps the last tab clicked lit). -->

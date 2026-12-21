@@ -104,7 +104,8 @@ export function clearSent() {
 }
 
 // ---- Toolbar anchor --------------------------------------------------------------------
-export const ANCHORS = ['top-left', 'top-center', 'top-right', 'bottom-left', 'bottom-center', 'bottom-right'] as const
+// The last two are the Demo pill's: beside it (on the side away from the window's edge) or above it, wherever it rests.
+export const ANCHORS = ['top-left', 'top-center', 'top-right', 'bottom-left', 'bottom-center', 'bottom-right', 'pill-side', 'pill-above'] as const
 export type Anchor = (typeof ANCHORS)[number]
 // null until the toolbar has been moved once. notes.ts restores and saves it with the notes.
 export const anchorPref = ref<Anchor | null>(null)

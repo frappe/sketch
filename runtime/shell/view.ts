@@ -8,6 +8,7 @@ import { useWindowSize } from '@vueuse/core'
 import { canvas } from './canvas'
 import { DEFAULT_PHONE, deviceOf } from './devices'
 import type { FromFrame, Rect } from '../shared/protocol'
+import type { Corner } from './corner'
 
 export const ZOOMS = ['100', '75', '50'] as const
 
@@ -21,9 +22,9 @@ function read() {
 	}
 }
 
-// Where the annotate bar is, while it is open: the pill steps aside for it (DemoPill.vue).
+// Where the Demo pill rests, while it shows: the annotate bar sits beside or above it (Toolbar.vue). The pill never moves for the bar.
 export const chrome = reactive({
-	bar: null as null | { left: number; top: number; right: number; bottom: number; anchor: string },
+	pill: null as null | { left: number; top: number; right: number; bottom: number; corner: Corner },
 })
 
 export const view = reactive({

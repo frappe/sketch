@@ -106,34 +106,14 @@ const stack = ref<HTMLElement | null>(null)
 onClickOutside(stack, (e) => (e.type === 'blur' && performance.now() - pressedAt < 500 ? focusCard() : close()), { ignore: ['[role="menu"]'], detectIframe: true })
 
 // ---- Where the pill sits ------------------------------------------------------------------
-// The page's own bottom bar (a phone's MobileNav, which the frame measures) holds the bottom corners up; the open
-// annotate bar holds up the corner it sits in, beside it with room, above or below it without.
-const aside = (c: Corner, at: { left: number; top: number; w: number; h: number }) => {
-	let x = 0
-	let y = c.startsWith('bottom') && !phone.value ? page.navBottom : 0
-	const b = chrome.bar
-	if (b) {
-		const top = at.top - (c.startsWith('bottom') ? y : -y)
-		const meet = at.left < b.right + 8 && at.left + at.w > b.left - 8 && top < b.bottom + 8 && top + at.h > b.top - 8
-		if (meet) {
-			if (b.anchor === c && window.innerWidth >= WIDE) x = b.right - b.left + 8
-			else y = Math.max(y, c.startsWith('bottom') ? window.innerHeight - b.top + 8 - INSET : b.bottom + 8 - INSET)
-		}
-	}
-	return { x, y }
-}
-// Where it rests at a corner, held in from it by what is there.
+// The page's own bottom bar (a phone's MobileNav, which the frame measures) holds the bottom corners up. Nothing else
+// moves the pill: the annotate bar finds its place beside or above it (Toolbar.vue).
+const navLift = (c: Corner) => (c.startsWith('bottom') && !phone.value ? page.navBottom : 0)
+// Where it rests at a corner, held up by the page's bottom bar.
 function place(c: Corner, avoid: boolean) {
 	const [v, hz] = c.split('-')
-	const at = {
-		left: hz === 'left' ? INSET : vw.value - pillW.value - INSET,
-		top: v === 'top' ? INSET : vh.value - pillH.value - INSET,
-		w: pillW.value,
-		h: pillH.value,
-	}
-	const a = avoid ? aside(c, at) : { x: 0, y: 0 }
-	const left = at.left + (hz === 'left' ? a.x : -a.x)
-	const top = at.top + (v === 'top' ? a.y : -a.y)
+	const left = hz === 'left' ? INSET : vw.value - pillW.value - INSET
+	const top = v === 'top' ? INSET : vh.value - pillH.value - INSET - (avoid ? navLift(c) : 0)
 	return { left: Math.max(0, left), top: Math.max(0, top) }
 }
 const { anchor, style, dragging, ready, rest, slide, pos, width: pillW, height: pillH, vw, vh, bind } = useCorner(
@@ -147,6 +127,13 @@ watch(
 	() => [rest.value.left, rest.value.top],
 	() => ready.value && !dragging.value && slide(),
 )
+// The annotate bar sits beside or above the pill: it reads where the pill rests from here.
+watch(
+	[rest, pillW, pillH, anchor],
+	() => (chrome.pill = pillH.value > 0 ? { left: rest.value.left, top: rest.value.top, right: rest.value.left + pillW.value, bottom: rest.value.top + pillH.value, corner: anchor.value } : null),
+	{ immediate: true },
+)
+onBeforeUnmount(() => (chrome.pill = null))
 const vertical = computed(() => anchor.value.split('-')[0])
 const horizontal = computed(() => anchor.value.split('-')[1])
 watch(dragging, (d) => d && (open.value = false))
@@ -322,7 +309,7 @@ providePortalTarget(() => portalHost.value ?? undefined)
 				role="toolbar"
 				aria-label="View"
 				class="pointer-events-auto relative !gap-0.5 opacity-60 transition-opacity duration-150 ease-out focus-within:opacity-100 hover:opacity-100"
-				:class="[TOOLBAR, float, full ? '!opacity-100' : '', pillUnder ? 'invisible' : '', dragging ? '!cursor-grabbing' : '']"
+				:class="[TOOLBAR, full ? '!opacity-100' : '', pillUnder ? 'invisible' : '', dragging ? '!cursor-grabbing' : '']"
 				v-bind="bind"
 			>
 				<Tooltip v-if="annotate" :text="annotateTip" :hover-delay="600">

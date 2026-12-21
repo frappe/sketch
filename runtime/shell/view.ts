@@ -1,0 +1,116 @@
+// The Desktop / Phone view of the Viewer. Which phone, whether its frame is drawn and the zoom live in the shell's URL
+// (?device=iphone-16&bezel=0&zoom=75), so a link opens the same view. No device means Desktop. In Phone view the
+// Prototype's frame is drawn at the device's exact CSS size and scaled; every rect the frame reports is then mapped onto
+// the shell's own coordinates here (`toShell`), and the few the shell sends back are mapped the other way, so the pins,
+// outlines and boxes drawn over the frame sit where they did in Desktop view.
+import { computed, reactive } from 'vue'
+import { useWindowSize } from '@vueuse/core'
+import { canvas } from './canvas'
+import { DEFAULT_PHONE, deviceOf } from './devices'
+import type { FromFrame, Rect } from '../shared/protocol'
+
+export const ZOOMS = ['100', '75', '50'] as const
+
+function read() {
+	const q = new URLSearchParams(location.search)
+	const d = q.get('device') ?? ''
+	return {
+		device: d === 'phone' ? DEFAULT_PHONE : deviceOf(d) ? d : 'desktop',
+		frame: q.get('bezel') !== '0',
+		zoom: (ZOOMS as readonly string[]).includes(q.get('zoom') ?? '') ? (q.get('zoom') as string) : 'fit',
+	}
+}
+
+// Where the annotate bar is, while it is open: the pill steps aside for it (DemoPill.vue).
+export const chrome = reactive({
+	bar: null as null | { left: number; top: number; right: number; bottom: number; anchor: string },
+})
+
+export const view = reactive({
+	...read(),
+	// The phone the Phone button goes back to.
+	lastPhone: DEFAULT_PHONE,
+	// Where the frame's screen is on the shell, its size there, and how much it is scaled (Shell.vue measures it).
+	ox: 0,
+	oy: 0,
+	w: 0,
+	h: 0,
+	s: 1,
+})
+if (view.device !== 'desktop') view.lastPhone = view.device
+
+const { width: vw } = useWindowSize()
+// A window under 640px is a phone already: the page fills it, as it always did, and there is nothing to switch. The
+// canvas is drawn across the whole window, so it leaves the phone while it is open.
+export const WIDE = 640
+export const phone = computed(() => view.device !== 'desktop' && vw.value >= WIDE && !canvas.open)
+// In Phone view what is drawn over the frame is cut to its screen: an element scrolled out of it has no pin or outline on
+// the bezel. clip-path, not overflow, since the layers inside are position: fixed.
+export const screenClip = computed(() =>
+	phone.value
+		? { position: 'fixed', left: `${view.ox}px`, top: `${view.oy}px`, width: `${view.w}px`, height: `${view.h}px`, clipPath: 'inset(0)' }
+		: null,
+)
+
+// The URL carries only what is not the default, and only the parts that matter to the device.
+export function setView(device: string, frame = view.frame, zoom = view.zoom) {
+	view.device = device
+	view.frame = frame
+	view.zoom = zoom
+	if (device !== 'desktop') view.lastPhone = device
+	const q = new URLSearchParams(location.search)
+	for (const k of ['device', 'bezel', 'zoom']) q.delete(k)
+	if (device !== 'desktop') q.set('device', device)
+	if (device !== 'desktop' && !frame) q.set('bezel', '0')
+	if (device !== 'desktop' && zoom !== 'fit') q.set('zoom', zoom)
+	const search = q.toString()
+	history.replaceState(history.state, '', location.pathname + (search ? `?${search}` : '') + location.hash)
+}
+
+// ---- Frame coordinates <-> shell coordinates --------------------------------------------------
+const R = (r: Rect): Rect => ({ x: r.x * view.s + view.ox, y: r.y * view.s + view.oy, w: r.w * view.s, h: r.h * view.s })
+const Rn = (r: Rect | null | undefined) => (r ? R(r) : (r ?? null))
+const X = (x: number) => x * view.s + view.ox
+const Y = (y: number) => y * view.s + view.oy
+const rectMap = <T extends Rect | null>(m: Record<string, T>) => Object.fromEntries(Object.entries(m).map(([k, r]) => [k, Rn(r)]))
+
+export const toShellRect = (r: Rect): Rect => (phone.value ? R(r) : r)
+export const toFrameRect = (r: Rect): Rect =>
+	phone.value ? { x: (r.x - view.ox) / view.s, y: (r.y - view.oy) / view.s, w: r.w / view.s, h: r.h / view.s } : r
+
+// What the frame said, in the shell's coordinates. Desktop view is the identity.
+export function toShell<K extends keyof FromFrame>(type: K, data: FromFrame[K]): FromFrame[K] {
+	if (!phone.value) return data
+	const d = data as any
+	switch (type) {
+		case 'layout':
+			return { ...d, layers: d.layers.map(R) }
+		case 'hover':
+			return { ...d, rect: Rn(d.rect), lines: d.lines.map((l: any) => ({ ...l, ...R(l), lx: X(l.lx), ly: Y(l.ly) })) }
+		case 'drag':
+			return { rect: Rn(d.rect) } as any
+		case 'pick':
+			return { ...d, rect: R(d.rect), x: X(d.x), y: Y(d.y) }
+		case 'rects':
+			return { ...d, map: rectMap(d.map) }
+		case 'track':
+			return { ...d, map: rectMap(d.map), near: rectMap(d.near) }
+		case 'model':
+			return { ...d, sets: d.sets.map((s: any) => ({ ...s, rect: Rn(s.rect) })) }
+		case 'review:boxes':
+			return { ...d, boxes: d.boxes.map((b: any) => ({ ...b, rect: Rn(b.rect) ?? undefined })) }
+		case 'tweak:rects':
+			return {
+				...d,
+				sel: Rn(d.sel),
+				others: d.others.map(R),
+				faint: d.faint.map(R),
+				hover: Rn(d.hover),
+				hl: d.hl.map(R),
+			}
+		case 'tweak:info':
+			return d.say ? { ...d, say: { ...d.say, x: X(d.say.x), y: Y(d.say.y) } } : d
+		default:
+			return data
+	}
+}

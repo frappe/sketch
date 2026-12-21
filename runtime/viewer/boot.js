@@ -157,6 +157,17 @@ function saveTheme(value) {
   if (parent !== window) parent.postMessage({ channel: 'sketch-shell', type: 'theme:choose', data: { theme: next } }, '*')
 }
 
+// The shell's theme toggle (runtime/shell/DemoPill.vue) picked light or dark: paint it and keep it as the preference, so the
+// Prototype's own switch reads it. The shell saved it already, so nothing goes back.
+window.addEventListener('message', (e) => {
+  const m = e.data
+  if (e.source !== parent || parent === window || !m || m.channel !== 'sketch-shell' || m.type !== 'theme:set') return
+  const next = pick(m.data?.theme)
+  if (!next) return
+  preference = next
+  paintTheme()
+})
+
 // System follows the computer while the page is open.
 dark?.addEventListener?.('change', () => {
   if (preference === 'system') paintTheme()
@@ -571,8 +582,10 @@ function fixOwner(box, data) {
   box.append(actions, errorBox, more)
 }
 
-// Which screen a status shows: first use, the agent still building, or a fix to make.
-const screenKey = (shape, data) => (shape === 'empty' ? 'first-use' : buildingNow(data) ? 'building' : 'fix')
+// Which screen a status shows: the agent still building (an empty tree included, while the agent is at work on it),
+// first use, or a fix to make.
+const screenKey = (shape, data) =>
+  buildingNow(data) ? 'building' : shape === 'empty' ? 'first-use' : 'fix'
 
 // The screen for each key, as [the box's width, what goes in it].
 function screenFor(key, data) {

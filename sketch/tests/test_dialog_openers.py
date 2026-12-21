@@ -5,7 +5,7 @@
 
 A note left in a dialog that a plain button opens keeps that button once focus goes back to it on close. Safari never
 focuses a button it clicks, so the dialog had nothing to hand focus back to and the notes lost their way: no "2 notes"
-pill on the button, both under "Not on screen now". The frame now focuses the control a person presses, as Chrome does,
+pill on the button, both without a way. The frame now focuses the control a person presses, as Chrome does,
 so the same run passes in WebKit and in Chromium.
 
 One component that writes two dialogs alike (a Delete and a Rename, each with a Cancel) used to show a note on Delete's

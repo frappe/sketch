@@ -6,7 +6,7 @@
 `canvas_zoom_keys.mjs` opens the owner's Viewer on a canvas of eight tiles and reports what each key and gesture did:
 ⌘ or Ctrl with = and −, Shift+0, Shift+2, Space and middle-button drag, the Z tool and its marquee, and typing in a field
 of the live tile. With the focus in the frame and in the shell. It reports the toolbar too: the key on each tab, the one tip
-after the 3rd mouse click, and the launcher, a pill until the toolbar was opened once and a faint square after.
+after the 3rd mouse click, and the pill's Annotate button, labelled until the toolbar was opened once and a square after.
 
 Skips when node, Playwright, the web server or the built shell is absent. A skip is not a pass.
 """
@@ -135,9 +135,9 @@ class TestCanvasZoomKeys(IntegrationTestCase):
 		self.assertEqual(self.answer["tipsSeen"], [0, 0, 1, 0], self.say())
 		self.assertEqual(self.answer["tip"], ["Next time, press N to add a note"], self.say())
 
-	def test_the_launcher_is_a_pill_until_the_toolbar_was_opened_then_a_faint_square(self):
+	def test_the_annotate_button_is_labelled_until_the_toolbar_was_opened_then_a_square(self):
 		a = self.answer
 		self.assertEqual(a["pill"], {"text": "Annotate N", "key": 1, "opacity": "1"}, self.say())
 		self.assertEqual(a["square"]["text"], "", self.say())
-		self.assertEqual(a["square"]["width"], 32, self.say())
+		self.assertEqual(a["square"]["width"], 28, self.say())
 		self.assertEqual(a["square"]["opacity"], "0.6", self.say())

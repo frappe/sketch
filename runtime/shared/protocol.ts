@@ -821,6 +821,8 @@ export type ToFrame = {
 	// Press a control on the way to an element (a RevealStep), unless it is open already.
 	open: RevealStep
 	nav: { path: string }
+	// The pill's theme toggle chose light or dark: the frame paints it now (runtime/viewer/boot.js) and keeps it as its preference.
+	'theme:set': { theme: Theme }
 	'state:set': { id: string; value: string }
 	'picks:apply': { picks: PickRef[] }
 	// Open the canvas on a view, or show another view in it when it is open.
@@ -952,6 +954,7 @@ export const toFrame: { [K in keyof ToFrame]: (d: Obj) => ToFrame[K] | null } = 
 	},
 	open: revealStep,
 	nav: (d) => all({ path: str(d.path, CAPS.route) }),
+	'theme:set': (d) => all({ theme: oneOf(d.theme, THEMES) }),
 	'state:set': (d) => all({ id: str(d.id), value: str(d.value) }),
 	'picks:apply': (d) => all({ picks: list(d.picks, CAPS.sets, pickRef) }),
 	'canvas:open': (d) => some({ view: str(d.view, CAPS.route) }),

@@ -23,12 +23,14 @@ that path.
 """
 
 import datetime
+import os
+import time
 from unittest.mock import patch
 
 import frappe
 from frappe.tests import IntegrationTestCase
 
-from sketch import api, versions
+from sketch import api, build_state, prototype_files, versions
 from sketch.mcp import tools
 from sketch.tests import utils
 
@@ -184,14 +186,59 @@ class TestVersions(IntegrationTestCase):
 		self.commit("build it")
 		self.assertEqual((row()["writing"], row()["committed"], row()["building"]), ([], True, False))
 
-	def test_an_uncommitted_prototype_stops_reading_as_building_once_the_agent_goes_quiet(self):
-		def building():
-			return next(item for item in api.list_prototypes() if item["slug"] == SLUG)["building"]
+	def test_an_uncommitted_prototype_reads_as_paused_once_the_agent_goes_quiet_for_five_minutes(self):
+		def row():
+			return next(item for item in api.list_prototypes() if item["slug"] == SLUG)
 
-		self.assertTrue(building())
-		later = frappe.utils.now_datetime() + api.BUILDING_FOR + datetime.timedelta(minutes=1)
-		with patch.object(api, "now_datetime", return_value=later):
-			self.assertFalse(building())
+		self.assertEqual(api.BUILDING_FOR, datetime.timedelta(minutes=5))
+		self.assertEqual((row()["building"], row()["paused"]), (True, False))
+
+		def after(delta):
+			"""The gallery read `delta` later: the clock the file stamp uses, and the one the tool touch uses."""
+			return (
+				patch.object(api, "now_datetime", return_value=frappe.utils.now_datetime() + delta),
+				patch("time.time", return_value=time.time() + delta.total_seconds()),
+			)
+
+		for delta, expected in (
+			(api.BUILDING_FOR + datetime.timedelta(minutes=1), (False, True)),
+			# A long time later it is still paused, not an ordinary card.
+			(datetime.timedelta(days=3), (False, True)),
+		):
+			clock, wall = after(delta)
+			with clock, wall:
+				self.assertEqual((row()["building"], row()["paused"]), expected)
+		# Committed: no longer paused.
+		self.write({"src/done.txt": "done\n"})
+		self.commit("done")
+		clock, wall = after(datetime.timedelta(days=3))
+		with clock, wall:
+			self.assertEqual((row()["building"], row()["paused"]), (False, False))
+
+	def test_a_tool_call_that_is_not_a_write_keeps_it_building_for_five_minutes(self):
+		def row():
+			return next(item for item in api.list_prototypes() if item["slug"] == SLUG)
+
+		# The files are old: the last write was an hour ago.
+		past = time.time() - 3600
+		for _rel, absolute in prototype_files._walk(self.doc.name):
+			os.utime(absolute, (past, past))
+		prototype_files.sync_tree_modified(self.doc.name)
+		old = frappe.utils.add_to_date(None, hours=-1)
+		frappe.db.set_value("Sketch Prototype", self.doc.name, "creation", old, update_modified=False)
+
+		build_state.settle(self.doc.name)
+		self.addCleanup(build_state.settle, self.doc.name)
+		self.assertEqual((row()["building"], row()["paused"]), (False, True))
+
+		# The agent read something four minutes ago: still building, and the Viewer's 90 seconds have long passed.
+		build_state.touch(self.doc.name, at=time.time() - 240)
+		self.assertFalse(build_state.building(self.doc.name))
+		self.assertEqual((row()["building"], row()["paused"]), (True, False))
+
+		# Six minutes ago: paused again.
+		build_state.touch(self.doc.name, at=time.time() - 360)
+		self.assertEqual((row()["building"], row()["paused"]), (False, True))
 
 	def test_the_write_tools_record_nothing_on_their_own(self):
 		self.write({"src/hero.vue": "<template><b/></template>\n"})

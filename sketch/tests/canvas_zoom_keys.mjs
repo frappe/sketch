@@ -21,17 +21,19 @@ try {
 	page.on('console', (m) => m.type() === 'error' && logs.push(m.text().slice(0, 300)))
 	page.on('pageerror', (e) => logs.push(String(e).slice(0, 300)))
 
-	// A fresh browser: the launcher is a pill until the toolbar has been opened once.
+	// A fresh browser: the pill's Annotate button is labelled, and the pill at full opacity, until the toolbar has been opened once.
 	await page.goto(`${ORIGIN}${viewerPath}#/`, { waitUntil: 'load', timeout: BOOT_MS })
-	const launcher = page.locator('button[aria-label="Annotate"]')
+	const launcher = page.locator('[data-pill="device"] button[aria-label="Annotate"]')
+	const pillOpacity = () => page.locator('[data-pill="device"]').evaluate((b) => getComputedStyle(b).opacity)
+	const bar = page.getByRole('toolbar', { name: 'Annotate' })
 	await launcher.waitFor({ timeout: BOOT_MS })
-	answer.pill = { text: (await launcher.innerText()).replace(/\s+/g, ' ').trim(), key: await launcher.locator('[data-slot="keyboard-shortcut"]').count(), opacity: await launcher.evaluate((b) => getComputedStyle(b).opacity) }
+	answer.pill = { text: (await launcher.innerText()).replace(/\s+/g, ' ').trim(), key: await launcher.locator('[data-slot="keyboard-shortcut"]').count(), opacity: await pillOpacity() }
 	await launcher.click()
-	await page.locator('[role="toolbar"]').waitFor({ timeout: BOOT_MS })
-	answer.chips = await page.locator('[role="toolbar"] [data-slot="keyboard-shortcut"]').allInnerTexts()
+	await bar.waitFor({ timeout: BOOT_MS })
+	answer.chips = await bar.locator('[data-slot="keyboard-shortcut"]').allInnerTexts()
 	// The 3rd mouse click on Note says its key, once.
 	const toasts = () => page.locator('[data-sonner-toast]').allInnerTexts().then((t) => t.map((x) => x.replace(/\s+/g, ' ')))
-	const note = page.locator('[role="toolbar"] [role="radio"]', { hasText: 'Note' })
+	const note = bar.locator('[role="radio"]', { hasText: 'Note' })
 	const seen = []
 	for (let i = 0; i < 4; i++) {
 		await note.click()
@@ -41,12 +43,12 @@ try {
 		if (i === 2) await sleep(4500)
 	}
 	answer.tipsSeen = seen
-	// Closed and reloaded: the small square, faint.
+	// Closed and reloaded: the small square, the pill at rest.
 	await page.keyboard.press('Escape')
 	await page.keyboard.press('Escape')
 	await page.reload({ waitUntil: 'load' })
 	await launcher.waitFor({ timeout: BOOT_MS })
-	answer.square = { text: (await launcher.innerText()).trim(), width: (await launcher.boundingBox()).width, opacity: await launcher.evaluate((b) => getComputedStyle(b).opacity) }
+	answer.square = { text: (await launcher.innerText()).trim(), width: (await launcher.boundingBox()).width, opacity: await pillOpacity() }
 
 	await page.goto(`${ORIGIN}${viewerPath}#/?canvas=set:home/cards`, { waitUntil: 'load', timeout: BOOT_MS })
 	const frame = await (async () => {

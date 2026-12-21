@@ -15,7 +15,7 @@
 // from here.
 import { computed, defineComponent, h, markRaw, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useElementSize, useEventListener, useWindowSize } from '@vueuse/core'
-import { Badge, BottomSheet, Button, KeyboardShortcut, TabButtons, Tooltip, providePortalTarget, toast } from 'frappe-ui'
+import { Badge, BottomSheet, Button, Divider, KeyboardShortcut, TabButtons, Tooltip, providePortalTarget, toast } from 'frappe-ui'
 import {
 	ANCHORS,
 	active,
@@ -42,7 +42,11 @@ import { clamp, typing } from '../shared/dom'
 import { KEYS, createKeyTips } from './keyTips'
 import type { Mode } from '../shared/protocol'
 import { heldDrafts, load, openCount, openThread, read, spotOfThread, startListening, status, stopListening, threadById, type Anchor as PinAnchor, type Thread } from './comments'
-import { host, isGuest } from './host'
+import { host, isGuest, pageNameOf } from './host'
+import CountButton from './CountButton.vue'
+import { useCorner } from './corner'
+import { DIVIDER, TOOLBAR, float } from './floating'
+import { chrome, screenClip, toShellRect, toFrameRect, view } from './view'
 import CanvasComments from './CanvasComments.vue'
 import CanvasNotes from './CanvasNotes.vue'
 import CommentPopover from './CommentPopover.vue'
@@ -256,7 +260,7 @@ function anchorOf(d: Draft, note = false): PinAnchor {
 	const [info, ...rest] = d.els.map((e) => e.info!)
 	return {
 		route: key.value,
-		viewport: `${window.innerWidth}x${window.innerHeight}`,
+		viewport: page.vw && page.vh ? `${page.vw}x${page.vh}` : `${window.innerWidth}x${window.innerHeight}`,
 		selector: info.selector,
 		component: c.component,
 		componentChain: c.chain,
@@ -272,9 +276,11 @@ function anchorOf(d: Draft, note = false): PinAnchor {
 			x: r.w ? clamp((d.x - r.x) / r.w, 0, 1) : 0,
 			y: r.h ? clamp((d.y - r.y) / r.h, 0, 1) : 0,
 		},
-		rect: { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.w), h: Math.round(r.h) },
+		// Saved in the frame's own coordinates, whatever the view (a Phone view scales the shell's).
+		rect: roundRect(toFrameRect(r)),
 	}
 }
+const roundRect = (r: Rect): Rect => ({ x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.w), h: Math.round(r.h) })
 
 function save() {
 	const d = draft.value
@@ -469,7 +475,10 @@ async function bringOut(a: Findable & { reveal?: RevealStep[] }, ms = 1500): Pro
 	return !!way.length && until(target, 1000)
 }
 // Where a pin is drawn now (its element, else its stand-in), for a box whose element could not be brought out.
-const pinSpot = (id: string, a: { offset: Point; rect: Rect }): Point => pinAt(id, a.offset) ?? { x: a.rect.x + a.offset.x * a.rect.w, y: a.rect.y + a.offset.y * a.rect.h }
+const pinSpot = (id: string, a: { offset: Point; rect: Rect }): Point => {
+	const r = toShellRect(a.rect)
+	return pinAt(id, a.offset) ?? { x: r.x + a.offset.x * r.w, y: r.y + a.offset.y * r.h }
+}
 // A pin on its element opens the box there; one sitting in for an element that has gone first opens the way to it.
 const onNotePin = (n: Note, x: number, y: number, found: boolean) => hold(found && isOpen('note', n.id), () => (found ? openEdit(n, x, y) : edit(n)))
 // A marker of several notes behind one closed control opens the way to them, and each pin lands on its own element.
@@ -1056,28 +1065,23 @@ useEventListener(document, 'click', (e: MouseEvent) => {
 
 // ---- Toolbar position ------------------------------------------------------------------
 const LIVE_INSET = 12
-const anchor = ref<Anchor>(readAnchor())
-// Until the toolbar has been moved once, the trigger keeps to the bottom-right corner.
-const moved = ref(storedAnchor() !== null)
 // On a phone, everything at the bottom edge rides above the Prototype's own bottom bar.
 const navH = computed(() => page.navBottom)
-// Above the Variants pill when there is one: the shell's pill publishes its height in --sketch-variants-h (DemoPill.vue).
-// The faint trigger sits where the toolbar last snapped: 12px in from a corner, centred on a centre anchor.
-// The canvas's panel covers the right edge: the toolbar and its trigger sit in the room left of it.
+// The canvas's panel covers the right edge: the toolbar sits in the room left of it.
 const reserve = computed(() => (canvasOpen.value ? canvas.reserve : 0))
-const triggerStyle = computed(() => {
-	const [v, h] = (moved.value ? anchor.value : 'bottom-right').split('-')
-	const s: Record<string, string> = v === 'top' ? { top: '12px' } : { bottom: `${12 + navH.value}px` }
-	// Above the Variants pill when there is one: --sketch-variants-h is its own height plus the bar's, and the -8px fallback cancels the +8px.
-	if (v === 'bottom' && h === 'right') s.bottom = `calc(12px + max(var(--sketch-variants-h, -8px) + 8px, ${navH.value}px))`
-	if (h === 'left') s.left = '12px'
-	else if (h === 'right') s.right = `${12 + reserve.value}px`
-	else s.left = 'calc(50% - 16px)'
-	return s
-})
 const bar = ref<HTMLElement | null>(null)
-const { width: bw, height: bh } = useElementSize(bar, { width: 0, height: 0 }, { box: 'border-box' })
-const ready = computed(() => bw.value > 0 && bh.value > 0)
+// The toolbar drags by its background and snaps to the nearest anchor (corner.ts); its anchor is saved with the notes.
+const {
+	anchor,
+	dragging: barDragging,
+	snapping,
+	slide,
+	ready,
+	pos,
+	width: bw,
+	height: bh,
+	bind: barBind,
+} = useCorner(bar, ANCHORS, { read: readAnchor, write: writeAnchor }, place)
 
 // Resizing the window re-places the toolbar: every position is derived from the anchor.
 // The tabs stay under the pointer when the mode changes, and the bar stays centred: the owner's bar is always as wide as
@@ -1087,8 +1091,8 @@ const widest = ref(0)
 const ghost = ref<HTMLElement | null>(null)
 const { width: gw } = useElementSize(ghost, { width: 0, height: 0 }, { box: 'border-box' })
 watch([bw, gw], ([w, g]) => (widest.value = Math.max(widest.value, w, g)))
-const phone = computed(() => vw.value < 640)
-watch(phone, () => (widest.value = bw.value))
+const narrow = computed(() => vw.value < 640)
+watch(narrow, () => (widest.value = bw.value))
 // On the canvas the bar is as wide as its own widest mode (the twin below, without Close and the count), never the live page's.
 const slotW = computed(() => (canvasOpen.value ? Math.max(bw.value, gw.value) : Math.max(bw.value, widest.value)))
 function place(a: Anchor) {
@@ -1102,80 +1106,17 @@ function place(a: Anchor) {
 	const top = v === 'top' ? INSET : vh.value - bh.value - INSET - navH.value
 	return { left: clamp(left, 0, Math.max(0, vw.value - bw.value)), top: clamp(top, 0, Math.max(0, vh.value - bh.value)) }
 }
-const dragPos = ref<{ left: number; top: number } | null>(null)
-const pos = computed(() => dragPos.value ?? place(anchor.value))
 const barBox = computed(() => ({ left: pos.value.left, top: pos.value.top, right: pos.value.left + bw.value, bottom: pos.value.top + bh.value }))
-// On a phone the open toolbar and the Demo pill both live at the bottom edge: the pill rides above the toolbar only when
-// the two would sit on each other, which the pill works out from where the toolbar ends.
+// The pill steps aside for the open bar (DemoPill.vue): it reads where the bar is from here.
 watch(
-	[() => enabled.value && phone.value && !canvasOpen.value && anchor.value.startsWith('bottom') && !!bh.value, bh, navH, () => barBox.value.right, () => page.ready],
-	([on, , , right]) => Object.assign(demo, { toolbarLift: on ? LIVE_INSET + navH.value + bh.value + 8 : 0, toolbarRight: on ? right : 0 }),
+	[barBox, () => enabled.value && !!bh.value && !canvasOpen.value, anchor],
+	([b, on, a]) => (chrome.bar = on ? { left: b.left, top: b.top, right: b.right, bottom: b.bottom, anchor: a } : null),
 	{ immediate: true },
 )
-
-// The toolbar drags by its background. A press anywhere on it may become a drag: past 4px of
-// travel it is one, and the click that ends it is swallowed so no button fires.
-const snapping = ref(false)
-const barDragging = ref(false)
-let snapTimer = 0
+onBeforeUnmount(() => (chrome.bar = null))
 // The panel opening or closing slides the toolbar to its new place.
-watch(reserve, () => {
-	clearTimeout(snapTimer)
-	snapping.value = true
-	snapTimer = window.setTimeout(() => (snapping.value = false), 200)
-})
-let grab: { x: number; y: number; left: number; top: number } | null = null
-let swallowBarClick = false
-function barDown(e: PointerEvent) {
-	if (e.button !== 0) return
-	grab = { x: e.clientX, y: e.clientY, ...pos.value }
-}
-function barMove(e: PointerEvent) {
-	if (!grab) return
-	if (!barDragging.value) {
-		if (Math.hypot(e.clientX - grab.x, e.clientY - grab.y) <= 4) return
-		barDragging.value = true
-		;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
-		listOpen.value = false
-		clearTimeout(snapTimer)
-		snapping.value = false
-	}
-	dragPos.value = {
-		left: clamp(grab.left + e.clientX - grab.x, 0, vw.value - bw.value),
-		top: clamp(grab.top + e.clientY - grab.y, 0, vh.value - bh.value),
-	}
-}
-function barUp() {
-	const p = dragPos.value
-	const was = barDragging.value
-	grab = null
-	barDragging.value = false
-	if (!was || !p) return
-	swallowBarClick = true
-	window.setTimeout(() => (swallowBarClick = false), 50)
-	let best = anchor.value
-	let min = Infinity
-	for (const a of ANCHORS) {
-		const q = place(a)
-		const dist = Math.hypot(q.left - p.left, q.top - p.top)
-		if (dist < min) {
-			min = dist
-			best = a
-		}
-	}
-	anchor.value = best
-	moved.value = true
-	writeAnchor(best)
-	snapping.value = true
-	dragPos.value = null
-	snapTimer = window.setTimeout(() => (snapping.value = false), 200)
-}
-function barClick(e: MouseEvent) {
-	if (!swallowBarClick) return
-	swallowBarClick = false
-	e.stopPropagation()
-	e.preventDefault()
-}
+watch(reserve, slide)
+watch(barDragging, (d) => d && (listOpen.value = false), { flush: 'sync' })
 // A press on the toolbar keeps the focus where it was (in the page, say), so a page menu or popover that is open stays
 // open and the tool keys still reach the frame. Typing into the toolbar is never needed.
 const keepFocus = (e: MouseEvent) => e.preventDefault()
@@ -1195,29 +1136,28 @@ const countLabel = computed(() => (mode.value === 'tweak' ? plural(tweakCount.va
 
 // Tabs: one tooltip for the three, worded for the tab under the pointer. The Comment tab carries
 // the number of threads still open.
-// Under 640px the tabs are icons: the three labels would not fit. Each keeps its name for assistive tech.
+// The tabs are icons at every width, like the rest of the bar; each keeps its name for assistive tech.
 // A reader's one tool toggles: pressing it again puts it down.
 const tool = (m: Mode) => (noter ? use(m) : pick(m))
 // What the toolbar remembers about keys, per browser (keyTips.ts): the 3rd mouse click on a tab says its key, once.
 const keyTips = createKeyTips()
 const TIP_TEXT: Record<Mode, string> = { note: 'to add a note', tweak: 'to tweak', comment: 'to comment' }
-// Never on a phone, nor for a touch or a keyboard click: only a mouse click counts.
-const mouseClick = (e: MouseEvent) => !phone.value && e.detail > 0 && (e as PointerEvent).pointerType !== 'touch' && !window.matchMedia('(pointer: coarse)').matches
+// Never on a narrow window, nor for a touch or a keyboard click: only a mouse click counts.
+const mouseClick = (e: MouseEvent) => !narrow.value && e.detail > 0 && (e as PointerEvent).pointerType !== 'touch' && !window.matchMedia('(pointer: coarse)').matches
 function clicked(m: Mode, e: MouseEvent) {
 	tool(m)
 	if (!mouseClick(e) || !keyTips.clickedTab(m)) return
 	toast.message(h('span', { class: 'inline-flex items-center gap-1.5' }, ['Next time, press', h(KeyboardShortcut, { combo: KEYS[m], bg: true }), TIP_TEXT[m]]))
 }
-const tab = (label: string, value: Mode, icon: string, name = label) =>
-	phone.value ? { label: name, value, icon, onClick: (e: MouseEvent) => clicked(value, e) } : { label, value, iconLeft: icon, onClick: (e: MouseEvent) => clicked(value, e) }
+const tab = (name: string, value: Mode, icon: string) => ({ label: name, value, icon, onClick: (e: MouseEvent) => clicked(value, e) })
 // With a count beside it the Comment icon is no longer a square: it sizes to its content, the tab's own padding around both,
 // and its name moves to screen-reader text beside the count.
 // On the canvas the panel's Comments tab carries the number, so the toolbar does not say it twice.
 const shownOpen = computed(() => (canvasOpen.value ? 0 : openCount.value))
 const commentTab = () =>
-	phone.value && shownOpen.value
+	shownOpen.value
 		? { label: '', name: `Comment, ${shownOpen.value} open`, value: 'comment' as Mode, iconLeft: 'lucide-message-circle', onClick: (e: MouseEvent) => clicked('comment', e) }
-		: tab('Comment', 'comment', 'lucide-message-circle', shownOpen.value ? `Comment, ${shownOpen.value} open` : 'Comment')
+		: tab('Comment', 'comment', 'lucide-message-circle')
 // The canvas has no Tweak: tokens change on the live page.
 const tabOptions = computed(() =>
 	(noter ? [tab('Note', 'note', 'lucide-sticky-note'), tab('Tweak', 'tweak', 'lucide-paintbrush'), commentTab()] : [commentTab()]).filter((o) => !(canvasOpen.value && o.value === 'tweak')),
@@ -1228,28 +1168,16 @@ function onTabHover(e: PointerEvent) {
 	if (v === 'note' || v === 'comment' || v === 'tweak') tabHover.value = v
 }
 const TIPS: Record<Mode, string> = {
-	note: 'Leave notes for your agent (N)',
-	tweak: 'Try token changes live (T)',
-	comment: 'Talk it through with people (C)',
+	note: 'Note (N)',
+	tweak: 'Tweak (T)',
+	comment: 'Comment (C)',
 }
 const tabTip = computed(() => TIPS[tabHover.value])
-
-// The launcher is a labelled pill until the toolbar has been opened once on this browser, then the faint square. It keeps
-// its shape while the toolbar is open, so it doesn't shrink while it fades.
-const launcherPill = ref(!keyTips.opened())
-watch(enabled, (on) => {
-	// Only a toolbar the person opens counts: the canvas opens it on its own.
-	if (on && !guest && !canvasOpen.value) keyTips.markOpened()
-	else if (!on && keyTips.opened()) launcherPill.value = false
-})
-function openFromTrigger() {
-	setEnabled(true)
-	use(noter ? 'note' : 'comment')
-}
 
 // The comments panel: a floating card on the right, collapsed from its own button; on a phone a bottom sheet.
 const panelOpen = ref(true)
 const showPanel = computed(() => enabled.value && active.value && mode.value === 'comment' && !guest)
+const showCommentsToggle = computed(() => mode.value === 'comment' && !guest && (!canvasOpen.value || canvas.phone))
 const togglePanel = () => (sheetMode.value ? (sheetOpen.value = !sheetOpen.value) : (panelOpen.value = !panelOpen.value))
 const panelShown = computed(() => (sheetMode.value ? sheetOpen.value : panelOpen.value))
 // The card starts below a typical page header (its action buttons sit top right), so it never covers them and the page never moves.
@@ -1257,11 +1185,11 @@ const panelShown = computed(() => (sheetMode.value ? sheetOpen.value : panelOpen
 const PANEL_TOP = 72
 const panelTop = computed(() => {
 	const right = anchor.value.endsWith('right')
-	return Math.max(PANEL_TOP, anchor.value.startsWith('top') && right ? barBox.value.bottom + 8 : 0)
+	return Math.max(PANEL_TOP, anchor.value.startsWith('top') && right ? barBox.value.bottom + POP_GAP : 0)
 })
 const panelBox = computed(() => {
 	const right = anchor.value.endsWith('right')
-	const bottom = anchor.value.startsWith('bottom') && right ? vh.value - barBox.value.top + 8 : 12
+	const bottom = anchor.value.startsWith('bottom') && right ? vh.value - barBox.value.top + POP_GAP : 12
 	return { top: `${panelTop.value}px`, '--comments-list-max': `${Math.max(120, vh.value - panelTop.value - bottom - 96)}px` }
 })
 // Where the card really is, so a comment box can keep off it.
@@ -1273,7 +1201,7 @@ const panelRect = computed(() =>
 		? reserve.value && !sheetMode.value
 			? { left: vw.value - reserve.value, right: vw.value, top: 0, bottom: vh.value }
 			: null
-		: showPanel.value && !phone.value && panelOpen.value && panelH.value
+		: showPanel.value && !narrow.value && panelOpen.value && panelH.value
 			? { left: vw.value - 12 - panelW.value, right: vw.value - 12, top: panelTop.value, bottom: panelTop.value + panelH.value }
 			: null,
 )
@@ -1317,19 +1245,7 @@ watch([mode, enabled], () => (confirming.value = false))
 
 // ---- The notes list --------------------------------------------------------------------
 const listOpen = ref(false)
-// A note on a tile is listed under the tile, in words; the others under their page.
-const groups = computed(() => {
-	const m = new Map<string, Note[]>()
-	for (const n of notes.value) {
-		const k = n.tile ? whereOf({ route: n.route, tile: n.tile }) : n.route
-		m.set(k, [...(m.get(k) ?? []), n])
-	}
-	return [...m]
-})
-// The list's rows in order, with their headings: a page's name when there are several, and this page's notes split in
-// two when some have no pin now (their element is not on the page and nothing on the way to it is): "On this page",
-// then "Not on screen now". Notes of other pages are not judged: their pins are not tracked.
-type ListRow = { head: string; count?: number } | { note: Note; gone: boolean }
+// The list is one flat list, in note order. A note from another page names its page in front, muted.
 // A review's finding whose element was not found: it stays in its place in the list, marked, and only reads.
 // A note whose element is not on the page is named by what it was on: its component, then the element's words, and
 // what kind of element held them ("NewProjectDialog · “Create” button").
@@ -1340,7 +1256,8 @@ function goneTitle(n: Note): string {
 	const words = n.text.length > 40 ? `${n.text.slice(0, 40).trimEnd()}…` : n.text
 	return words ? `${name} · “${words}”${KINDS[tag] ? ` ${KINDS[tag]}` : ''}` : name
 }
-const rowTitle = (n: Note, gone: boolean) => (isReview(n) ? n.note : gone ? goneTitle(n) : n.component || n.element.split(/[.\s]/)[0])
+const rowTitle = (n: Note, gone: boolean) =>
+	isReview(n) ? n.note : n.tile ? whereOf({ route: n.route, tile: n.tile }) : gone ? goneTitle(n) : n.component || n.element.split(/[.\s]/)[0]
 // A row that can bring its element into view: one with a pin to go to, or a review's finding it can show (review.ts).
 const canJump = ({ note: n, gone }: { note: Note; gone: boolean }) => (isReview(n) ? !n.tile && canGo(n) : !gone)
 // Hovering or focusing a row outlines its element, as hovering its pin does; a review's finding deepens its box.
@@ -1372,28 +1289,12 @@ watch(
 	},
 	{ immediate: true },
 )
-const listRows = computed<ListRow[]>(() => {
-	const out: ListRow[] = []
-	for (const [r, list] of groups.value) {
-		const gone = r === key.value ? list.filter((n) => !n.tile && !isReview(n) && isGone(`note:${n.id}`)) : []
-		if (!gone.length) {
-			if (groups.value.length > 1) out.push({ head: r })
-			for (const n of list) out.push({ note: n, gone: false })
-			continue
-		}
-		const here = list.filter((n) => !gone.includes(n))
-		if (here.length) out.push({ head: 'On this page', count: here.length })
-		for (const n of here) out.push({ note: n, gone: false })
-		out.push({ head: 'Not on screen now', count: gone.length })
-		for (const n of gone) out.push({ note: n, gone: true })
-	}
-	return out
-})
-const tweakGroups = computed(() => {
-	const m = new Map<string, typeof tweakItems.value>()
-	for (const t of tweakItems.value) m.set(t.route, [...(m.get(t.route) ?? []), t])
-	return [...m]
-})
+const listRows = computed(() => notes.value.map((note) => ({ note, gone: note.route === key.value && !note.tile && !isReview(note) && isGone(`note:${note.id}`) })))
+// What stands in front of a row's title when its note is on another page: the page's name. A note on a canvas tile has
+// the tile's place in words for its title instead.
+// The page's name prefixes a row only when the notes span several pages, as the page headings did.
+const manyPages = computed(() => new Set(notes.value.map((n) => n.route)).size > 1)
+const pageOf = (route: string, tile?: boolean) => (tile || !manyPages.value || route === key.value ? '' : pageNameOf(route))
 // The list has nothing left to show at zero, and a hovered tweak row must not leave its highlight behind.
 watch(count, (n) => !n && (listOpen.value = false))
 watch(listOpen, (on) => {
@@ -1403,6 +1304,8 @@ watch(listOpen, (on) => {
 	}
 })
 
+// The gap frappe-ui's Dropdown leaves between its trigger and its menu (offset 4); every card the bar opens keeps it.
+const POP_GAP = 4
 const panelBelow = computed(() => anchor.value.startsWith('top'))
 const panelStyle = computed(() => {
 	const b = barBox.value
@@ -1414,11 +1317,11 @@ const panelStyle = computed(() => {
 	const LIST_MAX = 640
 	const room = (edge: number) => `${Math.min(LIST_MAX, vh.value - edge - 12)}px`
 	// Below the toolbar when the toolbar sits at the top.
-	if (panelBelow.value) return { left, top: `${b.bottom + 8}px`, maxHeight: room(b.bottom + 8) }
+	if (panelBelow.value) return { left, top: `${b.bottom + POP_GAP}px`, maxHeight: room(b.bottom + POP_GAP) }
 	// Above it, and above the Demo pill too where the two would meet (on a phone the pill rides just over the toolbar), so
 	// Demo stays in reach while the list is open.
-	let bottom = vh.value - b.top + 8
-	const pill = demo.stackH && x + w > vw.value - 12 - demo.pillW - 8 ? 12 + demo.stackH + 8 : 0
+	let bottom = vh.value - b.top + POP_GAP
+	const pill = demo.stackH && x + w > vw.value - 12 - demo.pillW - 8 ? 12 + demo.stackH + POP_GAP : 0
 	bottom = Math.max(bottom, pill)
 	return { left, bottom: `${bottom}px`, maxHeight: room(bottom) }
 })
@@ -1524,65 +1427,38 @@ const draftReviewBox = computed(() => (draftReview.value && noteSelected.value ?
 
 <template>
 	<div ref="portalHost" />
-	<!-- The faint way in. Stays mounted so it can fade out as the toolbar fades in at the same spot. -->
-	<Tooltip v-if="!guest && !canvasOpen" :text="tweakCount ? `Annotate (N), ${plural(tweakCount, 'tweak')} applied` : noter ? 'Annotate (N)' : 'Comment (C)'">
-		<button
-			type="button"
-			:aria-label="noter ? 'Annotate' : 'Comment'"
-			:aria-hidden="enabled"
-			:tabindex="enabled ? -1 : 0"
-			:style="triggerStyle"
-			class="fixed z-[2147482995] flex h-8 items-center justify-center rounded-[10px] bg-black-overlay-800 text-white shadow-sm ring-1 ring-white-overlay-100 transition-opacity duration-150"
-			:class="[
-				launcherPill ? 'gap-1.5 px-2.5' : 'w-8',
-				enabled ? 'pointer-events-none opacity-0' : launcherPill ? 'pointer-events-auto hover:bg-black-overlay-900' : 'pointer-events-auto opacity-60 hover:opacity-100 focus-visible:opacity-100',
-			]"
-			@mousedown="keepFocus"
-			@click="openFromTrigger"
-		>
-			<span :class="noter ? 'lucide-mouse-pointer-click' : 'lucide-message-circle'" class="size-4 shrink-0" aria-hidden="true" />
-			<!-- Until the toolbar has been opened once, the launcher says what it is and which key opens it. -->
-			<template v-if="launcherPill">
-				<span class="text-base font-medium">{{ noter ? 'Annotate' : 'Comment' }}</span>
-				<KeyboardShortcut v-if="!phone" class="!text-white opacity-70" :combo="noter ? KEYS.note : KEYS.comment" />
-			</template>
-			<!-- Tweaks stay applied with the toolbar closed; the dot says the page isn't as built. -->
-			<span v-if="tweakCount" class="absolute -right-1 size-2.5 rounded-full bg-annotate ring-2 ring-surface-base" :class="unread ? '-bottom-1' : '-top-1'" aria-hidden="true" />
-			<!-- Unread comments: the dot on the door to them. -->
-			<span v-if="unread" class="absolute -right-1 -top-1 size-2.5 rounded-full bg-surface-blue-6 ring-2 ring-surface-base" role="img" aria-label="Unread comments" />
-		</button>
-	</Tooltip>
-
 	<!-- Always mounted so a hovered list row still outlines its elements with the picker off. -->
 	<TweakLayer v-if="noter" :live="tweakLive" />
 
 	<template v-if="enabled">
-		<NotePins v-if="mode === 'note' && !canvasOpen" :route="key" :selected="noteSelected" :refs="noteRefs" @open="onNotePin" @way="openWay" @peek="peekNote" @unpeek="unpeek" />
-		<ReviewBoxes v-if="mode === 'note' && !canvasOpen" :route="key" :selected="noteSelected" @open="openReview" @peek="peekNote" @unpeek="unpeek" />
-		<CommentPins
-			v-if="active && mode === 'comment' && !guest && !canvasOpen && !(phone && sheetOpen)"
-			:route="key"
-			@open="onThreadPin"
-			@draft="reopenDraft"
-			@peek="peekThread"
-			@unpeek="unpeek"
-		/>
+		<!-- Pins and outlines: in Phone view only on the phone's screen (view.ts). -->
+		<div class="pointer-events-none z-[2147482995]" :style="screenClip ?? undefined">
+			<NotePins v-if="mode === 'note' && !canvasOpen" :route="key" :selected="noteSelected" :refs="noteRefs" @open="onNotePin" @way="openWay" @peek="peekNote" @unpeek="unpeek" />
+			<ReviewBoxes v-if="mode === 'note' && !canvasOpen" :route="key" :selected="noteSelected" @open="openReview" @peek="peekNote" @unpeek="unpeek" />
+			<CommentPins
+				v-if="active && mode === 'comment' && !guest && !canvasOpen && !(narrow && sheetOpen)"
+				:route="key"
+				@open="onThreadPin"
+				@draft="reopenDraft"
+				@peek="peekThread"
+				@unpeek="unpeek"
+			/>
 
-		<!-- The hover outline: one element that glides, fades out when picking ends. -->
-		<div
-			class="pointer-events-none fixed left-0 top-0 z-[2147482995] rounded-[4px] border-[1.5px] border-outline-blue-6"
-			:class="[hoverOn ? 'opacity-100' : 'opacity-0', glide && !scrolling ? 'transition-[transform,width,height,opacity] duration-[90ms] ease-out motion-reduce:transition-opacity' : 'transition-opacity duration-100']"
-			:style="hoverBox ? { transform: `translate(${hoverBox.x}px, ${hoverBox.y}px)`, width: `${hoverBox.w}px`, height: `${hoverBox.h}px` } : { display: 'none' }"
-			aria-hidden="true"
-		>
-			<!-- Own layer so the tint can be faint while the border stays solid. -->
-			<span class="absolute inset-0 bg-surface-blue-7 opacity-[0.06]" />
-			<span
-				v-if="hoverLabel"
-				data-hover-tag
-				class="absolute left-0 max-w-xs truncate whitespace-pre rounded-[4px] bg-surface-blue-7 px-1.5 py-0.5 text-xs font-medium text-white"
-				:class="hoverBox && hoverBox.y < 30 ? 'top-full mt-1' : 'bottom-full mb-1'"
-			>{{ hoverLabel }}</span>
+			<!-- The hover outline: one element that glides, fades out when picking ends. -->
+			<div
+				class="pointer-events-none fixed left-0 top-0 z-[2147482995] rounded-[4px] border-[1.5px] border-outline-blue-6"
+				:class="[hoverOn ? 'opacity-100' : 'opacity-0', glide && !scrolling ? 'transition-[transform,width,height,opacity] duration-[90ms] ease-out motion-reduce:transition-opacity' : 'transition-opacity duration-100']"
+				:style="hoverBox ? { transform: `translate(${hoverBox.x}px, ${hoverBox.y}px)`, width: `${hoverBox.w}px`, height: `${hoverBox.h}px` } : { display: 'none' }"
+				aria-hidden="true"
+			>
+				<!-- Own layer so the tint can be faint while the border stays solid. -->
+				<span class="absolute inset-0 bg-surface-blue-7 opacity-[0.06]" />
+				<span
+					v-if="hoverLabel"
+					data-hover-tag
+					class="absolute left-0 max-w-xs truncate whitespace-pre rounded-[4px] bg-surface-blue-7 px-1.5 py-0.5 text-xs font-medium text-white"
+					:class="hoverBox && hoverBox.y - view.oy < 30 ? 'top-full mt-1' : 'bottom-full mb-1'"
+				>{{ hoverLabel }}</span>
 		</div>
 
 		<!-- Selected elements, the box of a note, the flash after a jump. Never catch the pointer. -->
@@ -1626,6 +1502,7 @@ const draftReviewBox = computed(() => (draftReview.value && noteSelected.value ?
 				aria-hidden="true"
 			>{{ l.label }}</div>
 		</template>
+		</div>
 
 		<Transition
 			enter-from-class="opacity-0 scale-[0.96] motion-reduce:scale-100"
@@ -1716,14 +1593,17 @@ const draftReviewBox = computed(() => (draftReview.value && noteSelected.value ?
 				:style="panelStyle"
 			>
 				<div class="min-h-0 flex-1 overflow-y-auto p-1.5">
+					<p class="flex items-center gap-1.5 px-2 pt-2 pb-1 text-sm text-ink-gray-5">
+						{{ mode === 'tweak' ? 'Tweaks' : 'Notes' }}
+						<Badge theme="gray" variant="subtle" size="sm" :label="String(count)" />
+					</p>
 					<!-- Notes -->
 					<template v-if="mode === 'note'">
-					<template v-for="row in listRows" :key="'head' in row ? `head:${row.head}` : row.note.id">
-						<p v-if="'head' in row" class="px-2 pt-2 pb-1 text-sm text-ink-gray-5">{{ row.head }}<span v-if="row.count !== undefined" class="tabular-nums"> · {{ row.count }}</span></p>
 						<!-- A row whose note has no pin now cannot jump to it: it only reads, and keeps its edit and delete. A review's
 						     finding reads its title, then its fix, and has nothing to edit. -->
 						<div
-							v-else
+							v-for="row in listRows"
+							:key="row.note.id"
 							:role="canJump(row) ? 'button' : undefined"
 							tabindex="0"
 							:data-review-row="isReview(row.note) || undefined"
@@ -1737,18 +1617,18 @@ const draftReviewBox = computed(() => (draftReview.value && noteSelected.value ?
 							@blur="leaveRow"
 						>
 							<span
-								class="mt-px flex size-5 shrink-0 items-center justify-center rounded-full text-xs font-semibold tabular-nums text-white"
+								class="mt-px flex size-4 shrink-0 items-center justify-center rounded-full text-2xs font-semibold tabular-nums text-white"
 								:class="row.note.sent ? 'bg-surface-gray-6' : 'bg-annotate'"
 							>
 								{{ noteNumber(row.note) }}
 							</span>
 							<div class="min-w-0 flex-1">
 								<p class="flex items-baseline gap-2">
-									<span class="truncate text-base font-medium text-ink-gray-8">{{ rowTitle(row.note, row.gone) }}</span>
-									<span v-if="row.note.sent" class="shrink-0 text-sm text-ink-gray-5">Sent</span>
+									<span class="truncate text-sm font-medium text-ink-gray-8"><span v-if="pageOf(row.note.route, !!row.note.tile)" class="text-ink-gray-5">{{ pageOf(row.note.route, !!row.note.tile) }} · </span>{{ rowTitle(row.note, row.gone) }}</span>
+									<span v-if="row.note.sent" class="shrink-0 text-xs text-ink-gray-5">Sent</span>
 								</p>
-								<p v-if="isReview(row.note)" class="text-base text-ink-gray-6">Fix: {{ row.note.fix }}</p>
-								<p v-else class="line-clamp-2 text-base text-ink-gray-6">{{ row.note.note }}</p>
+								<p v-if="isReview(row.note)" class="text-p-xs text-ink-gray-6">Fix: {{ row.note.fix }}</p>
+								<p v-else class="line-clamp-2 text-p-xs text-ink-gray-6">{{ row.note.note }}</p>
 								<p v-if="isReview(row.note) && reviewWhere(row.note)" data-review-where class="mt-0.5 text-sm text-ink-gray-5">{{ reviewWhere(row.note) }}</p>
 							</div>
 							<span class="hidden shrink-0 items-start group-hover:flex group-focus-within:flex">
@@ -1757,48 +1637,41 @@ const draftReviewBox = computed(() => (draftReview.value && noteSelected.value ?
 							</span>
 						</div>
 					</template>
-					</template>
 
 					<!-- Tweaks -->
 					<template v-else>
-						<template v-for="[r, list] in tweakGroups" :key="r">
-							<p class="flex items-baseline gap-1.5 px-2 pt-2 pb-1 text-sm text-ink-gray-5">
-								{{ list[0].page }}
-								<span class="tabular-nums text-ink-gray-4">{{ list.length }}</span>
-							</p>
-							<div
-								v-for="t in list"
-								:key="t.id"
-								role="button"
-								tabindex="0"
-								class="group flex cursor-pointer gap-2 rounded-4 px-2 py-1.5 transition-colors duration-100 hover:bg-surface-gray-2"
-								@mouseenter="highlight(t.id)"
-								@mouseleave="highlight(null)"
-								@click="revealTweak(t.id)"
-								@keydown.enter.self="revealTweak(t.id)"
-							>
-								<div class="min-w-0 flex-1">
-									<p class="flex items-center gap-2">
-										<span class="min-w-0 truncate text-base font-medium text-ink-gray-8">{{ t.title }}</span>
-										<Badge v-if="t.badge" class="shrink-0" theme="gray" variant="subtle" size="sm" :label="t.badge" />
-									</p>
-									<p v-if="t.changes.length" class="mt-0.5 flex flex-wrap items-center gap-2 text-p-sm text-ink-gray-6">
-										<span v-for="(c, ci) in t.changes" :key="ci" class="inline-flex items-center gap-1">
-											<span v-if="c.icon" class="size-3.5 shrink-0 text-ink-gray-5" :class="c.icon" aria-hidden="true" />
-											<span v-else-if="c.swatch?.kind === 'ink'" class="size-2.5 shrink-0 rounded-full bg-current" :class="c.swatch.cls" aria-hidden="true" />
-											<span v-else-if="c.swatch?.kind === 'bg'" class="size-2.5 shrink-0 rounded-full border border-outline-gray-2" :class="c.swatch.cls" aria-hidden="true" />
-											<span v-else-if="c.swatch" class="size-2.5 shrink-0 rounded-full border-2 border-solid" :class="c.swatch.cls" aria-hidden="true" />
-											{{ c.text }}
-										</span>
-									</p>
-								</div>
-								<span class="hidden shrink-0 items-start group-hover:flex group-focus-within:flex">
-									<Tooltip text="Revert" :hover-delay="600">
-										<Button variant="ghost" icon="lucide-x" aria-label="Revert tweak" @click.stop="removeTweak(t.id)" />
-									</Tooltip>
-								</span>
+						<div
+							v-for="t in tweakItems"
+							:key="t.id"
+							role="button"
+							tabindex="0"
+							class="group flex cursor-pointer gap-2 rounded-4 px-2 py-1.5 transition-colors duration-100 hover:bg-surface-gray-2"
+							@mouseenter="highlight(t.id)"
+							@mouseleave="highlight(null)"
+							@click="revealTweak(t.id)"
+							@keydown.enter.self="revealTweak(t.id)"
+						>
+							<div class="min-w-0 flex-1">
+								<p class="flex items-center gap-2">
+									<span class="min-w-0 truncate text-sm font-medium text-ink-gray-8"><span v-if="t.route !== key" class="text-ink-gray-5">{{ t.page }} · </span>{{ t.title }}</span>
+									<Badge v-if="t.badge" class="shrink-0" theme="gray" variant="subtle" size="sm" :label="t.badge" />
+								</p>
+								<p v-if="t.changes.length" class="mt-0.5 flex flex-wrap items-center gap-2 text-p-xs text-ink-gray-6">
+									<span v-for="(c, ci) in t.changes" :key="ci" class="inline-flex items-center gap-1">
+										<span v-if="c.icon" class="size-3.5 shrink-0 text-ink-gray-5" :class="c.icon" aria-hidden="true" />
+										<span v-else-if="c.swatch?.kind === 'ink'" class="size-2.5 shrink-0 rounded-full bg-current" :class="c.swatch.cls" aria-hidden="true" />
+										<span v-else-if="c.swatch?.kind === 'bg'" class="size-2.5 shrink-0 rounded-full border border-outline-gray-2" :class="c.swatch.cls" aria-hidden="true" />
+										<span v-else-if="c.swatch" class="size-2.5 shrink-0 rounded-full border-2 border-solid" :class="c.swatch.cls" aria-hidden="true" />
+										{{ c.text }}
+									</span>
+								</p>
 							</div>
-						</template>
+							<span class="hidden shrink-0 items-start group-hover:flex group-focus-within:flex">
+								<Tooltip text="Revert" :hover-delay="600">
+									<Button variant="ghost" icon="lucide-x" aria-label="Revert tweak" @click.stop="removeTweak(t.id)" />
+								</Tooltip>
+							</span>
+						</div>
 					</template>
 				</div>
 
@@ -1833,22 +1706,24 @@ const draftReviewBox = computed(() => (draftReview.value && noteSelected.value ?
 
 		<!-- Never seen: the owner's widest toolbar (Note, with a count), only to be measured.
 			The count is measured at two digits, so the tabs hold still when it passes 9. -->
-		<div v-if="noter" ref="ghost" aria-hidden="true" inert class="pointer-events-none invisible fixed left-0 top-0 flex w-max items-center gap-1.5 rounded-5 border p-1.5">
-			<TabButtons :options="tabOptions" model-value="note">
+		<div v-if="noter" ref="ghost" aria-hidden="true" inert :class="TOOLBAR" class="pointer-events-none invisible fixed left-0 top-0 w-max">
+			<TabButtons variant="ghost" class="[&_[data-slot=tab-buttons]]:!bg-transparent" :options="tabOptions" model-value="note">
 				<template #suffix="{ button }">
-					<KeyboardShortcut v-if="!phone" :combo="KEYS[button.value as Mode]" />
+					<KeyboardShortcut v-if="!narrow" :combo="KEYS[button.value as Mode]" />
 					<template v-if="button.value === 'comment'">
 						<template v-if="shownOpen">
 							<span v-if="button.name" class="sr-only">{{ button.name }}</span>
 							<span class="tabular-nums text-ink-gray-5" :aria-hidden="button.name ? 'true' : undefined">{{ Math.max(shownOpen, 10) }}</span>
 						</template>
-						<span v-if="unread" class="size-1.5 shrink-0 rounded-full" :class="phone && !openCount ? '' : 'ml-1.5'" />
+						<span v-if="unread" class="size-1.5 shrink-0 rounded-full" :class="openCount ? 'ml-1.5' : ''" />
 					</template>
 				</template>
 			</TabButtons>
-			<Button v-if="!canvasOpen" variant="ghost" label="12 notes" />
-			<Button v-if="phone" variant="ghost" icon="lucide-copy" aria-label="Copy prompt" />
-			<Button v-else variant="ghost" icon-left="lucide-copy" label="Copy prompt" />
+			<Divider v-if="!canvasOpen" orientation="vertical" flex-item :class="DIVIDER" />
+			<Button v-if="!canvasOpen" variant="ghost" icon="lucide-panel-right" aria-label="Comments" />
+			<Button v-if="!canvasOpen" variant="ghost" icon="lucide-sticky-note" label="12" />
+			<Button variant="ghost" icon="lucide-copy" aria-label="Copy prompt" />
+			<Divider v-if="!canvasOpen" orientation="vertical" flex-item :class="DIVIDER" />
 			<Button v-if="!canvasOpen" variant="ghost" icon="lucide-x" aria-label="Close toolbar" />
 		</div>
 
@@ -1861,61 +1736,61 @@ const draftReviewBox = computed(() => (draftReview.value && noteSelected.value ?
 				ref="bar"
 				role="toolbar"
 				aria-label="Annotate"
-				class="pointer-events-auto fixed z-[2147482995] flex touch-none items-center gap-1.5 rounded-5 border border-outline-gray-2 bg-surface-elevation-2 p-1.5 shadow-lg"
-				:class="[barDragging ? 'cursor-grabbing' : 'cursor-grab', ready ? '' : 'opacity-0', snapping && 'transition-[left,top] duration-150 ease-out motion-reduce:transition-none']"
+				data-annotate-bar
+				class="pointer-events-auto fixed z-[2147482995]"
+				:class="[TOOLBAR, float, barDragging && '!cursor-grabbing', ready ? '' : 'opacity-0', snapping && 'transition-[left,top] duration-150 ease-out motion-reduce:transition-none']"
 				:style="{ left: `${pos.left}px`, top: `${pos.top}px` }"
 				@mousedown="keepFocus"
-				@pointerdown="barDown"
-				@pointermove="barMove"
-				@pointerup="barUp"
-				@pointercancel="barUp"
-				@click.capture="barClick"
+				v-bind="barBind"
 			>
 				<!-- Tool switch. The current tab stays lit while its tool is on; Escape or close is the way off, and then no tab is lit
 				     ('' and not undefined: given undefined, TabButtons keeps the last tab clicked lit). -->
 				<Button v-if="guest" variant="subtle" icon-left="lucide-log-in" label="Sign in to comment" @click="signIn" />
 				<Tooltip v-else :text="noter ? tabTip : active ? 'Stop commenting (C)' : TIPS.comment" :hover-delay="600">
 					<div class="inline-flex" @pointerover="onTabHover">
-						<TabButtons :options="tabOptions" :model-value="active ? mode : ''">
+						<TabButtons variant="ghost" class="[&_[data-slot=tab-buttons]]:!bg-transparent" :options="tabOptions" :model-value="active ? mode : ''">
 							<template #suffix="{ button }">
-								<KeyboardShortcut v-if="!phone" :combo="KEYS[button.value as Mode]" />
+								<KeyboardShortcut v-if="!narrow" :combo="KEYS[button.value as Mode]" />
 								<template v-if="button.value === 'comment'">
 									<template v-if="shownOpen">
 										<span v-if="button.name" class="sr-only">{{ button.name }}</span>
 										<span class="tabular-nums text-ink-gray-5" :aria-hidden="button.name ? 'true' : undefined">{{ shownOpen }}</span>
 									</template>
-									<span v-if="unreadDot" class="size-1.5 shrink-0 rounded-full bg-surface-blue-6" :class="phone && !openCount ? '' : 'ml-1.5'" role="img" aria-label="Unread comments" />
+									<span v-if="unreadDot" class="size-1.5 shrink-0 rounded-full bg-surface-blue-6" :class="openCount ? 'ml-1.5' : ''" role="img" aria-label="Unread comments" />
 								</template>
 							</template>
 						</TabButtons>
 					</div>
 				</Tooltip>
 
-				<Tooltip v-if="mode === 'comment' && !guest && (!canvasOpen || canvas.phone)" :text="panelShown ? 'Hide comments' : 'Show comments'" :hover-delay="600" :disabled="phone">
+				<Divider v-if="!guest && (showCommentsToggle || (noter && mode !== 'comment'))" orientation="vertical" flex-item :class="DIVIDER" />
+
+				<Tooltip v-if="showCommentsToggle" :text="panelShown ? 'Hide comments' : 'Show comments'" :hover-delay="600" :disabled="narrow">
 					<Button :variant="panelShown ? 'subtle' : 'ghost'" icon="lucide-panel-right" :aria-label="panelShown ? 'Hide comments' : 'Show comments'" :aria-pressed="panelShown" @click="togglePanel" />
 				</Tooltip>
 
-				<span v-if="noter && count && !canvasOpen" data-notes-trigger>
-					<Tooltip :text="mode === 'tweak' ? 'Show tweaks' : 'Show notes'" :hover-delay="600">
-						<Button :variant="listOpen ? 'subtle' : 'ghost'" :label="countLabel" @click="listOpen = !listOpen" />
-					</Tooltip>
+				<span v-if="noter && count && !canvasOpen" data-notes-trigger class="inline-flex">
+					<CountButton :tool="mode === 'tweak' ? 'tweak' : 'note'" :unsent="mode === 'tweak' ? tweakCount : unsent.length" :open="listOpen" :label="countLabel" @click="listOpen = !listOpen" />
 				</span>
 
 				<!-- The prompt is the owner's, and never holds a comment. -->
 				<template v-if="noter && mode !== 'comment'">
 					<Tooltip v-if="!count" :text="`No ${noun}s yet`" :hover-delay="600">
 						<span class="inline-flex" tabindex="0">
-							<Button variant="ghost" :icon-left="phone ? undefined : 'lucide-copy'" :icon="phone ? 'lucide-copy' : undefined" :label="phone ? undefined : 'Copy prompt'" aria-label="Copy prompt" disabled />
+							<Button variant="ghost" icon="lucide-copy" aria-label="Copy prompt" disabled />
 						</span>
 					</Tooltip>
-					<Tooltip v-else text="Copy prompt for Claude" :hover-delay="600">
-						<Button variant="ghost" :icon-left="phone ? undefined : 'lucide-copy'" :icon="phone ? 'lucide-copy' : undefined" :label="phone ? undefined : 'Copy prompt'" aria-label="Copy prompt" @click="copy" />
+					<Tooltip v-else text="Copy prompt" :hover-delay="600">
+						<Button variant="ghost" icon="lucide-copy" aria-label="Copy prompt" @click="copy" />
 					</Tooltip>
 				</template>
 
-				<Tooltip v-if="!guest && !canvasOpen" text="Hide toolbar" :hover-delay="600">
-					<Button class="ml-auto" variant="ghost" icon="lucide-x" aria-label="Close toolbar" @click="setEnabled(false)" />
-				</Tooltip>
+				<template v-if="!guest && !canvasOpen">
+					<Divider orientation="vertical" flex-item :class="DIVIDER" />
+					<Tooltip text="Close" :hover-delay="600">
+						<Button variant="ghost" icon="lucide-x" aria-label="Close toolbar" @click="setEnabled(false)" />
+					</Tooltip>
+				</template>
 			</div>
 		</Transition>
 	</template>

@@ -15,7 +15,7 @@
 // from here.
 import { computed, defineComponent, h, markRaw, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useElementSize, useEventListener, useWindowSize } from '@vueuse/core'
-import { Badge, BottomSheet, Button, Divider, KeyboardShortcut, TabButtons, Tooltip, providePortalTarget, toast } from 'frappe-ui'
+import { Badge, BottomSheet, Button, Divider, TabButtons, Tooltip, providePortalTarget, toast } from 'frappe-ui'
 import {
 	ANCHORS,
 	active,
@@ -1148,7 +1148,7 @@ const mouseClick = (e: MouseEvent) => !narrow.value && e.detail > 0 && (e as Poi
 function clicked(m: Mode, e: MouseEvent) {
 	tool(m)
 	if (!mouseClick(e) || !keyTips.clickedTab(m)) return
-	toast.message(h('span', { class: 'inline-flex items-center gap-1.5' }, ['Next time, press', h(KeyboardShortcut, { combo: KEYS[m], bg: true }), TIP_TEXT[m]]))
+	toast.message(h('span', { class: 'inline-flex items-center gap-1.5' }, ['Next time, press', h(Keycap, { combo: KEYS[m], on: 'toast' }), TIP_TEXT[m]]))
 }
 const tab = (name: string, value: Mode, icon: string) => ({ label: name, value, icon, onClick: (e: MouseEvent) => clicked(value, e) })
 // With a count beside it the Comment icon is no longer a square: it sizes to its content, the tab's own padding around both,
@@ -1745,7 +1745,7 @@ const draftReviewBox = computed(() => (draftReview.value && noteSelected.value ?
 				<Button v-if="guest" variant="subtle" icon-left="lucide-log-in" label="Sign in to comment" @click="signIn" />
 				<Tooltip v-else :hover-delay="600">
 					<template #content>
-						<span class="inline-flex items-center gap-1.5">{{ tabTip.name }}<Keycap dark :combo="tabTip.key" /></span>
+						<span class="inline-flex items-center gap-1.5">{{ tabTip.name }}<Keycap on="tooltip" :combo="tabTip.key" /></span>
 					</template>
 					<div class="inline-flex" @pointerover="onTabHover">
 						<TabButtons variant="ghost" class="[&_[data-slot=tab-buttons]]:!bg-transparent" :options="tabOptions" :model-value="active ? mode : ''">

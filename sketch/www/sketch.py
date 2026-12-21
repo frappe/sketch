@@ -69,6 +69,12 @@ AFTER_LOGIN_COOKIE = "sketch_after_login"
 AFTER_LOGIN_MAX_AGE = 600
 
 
+#: The public pages. Signing in from one lands on My prototypes at "/", so none
+#: is remembered. A prototype (`/u/...`) and an app route a Guest was turned
+#: away from (`/settings`) are. `frontend/src/afterLogin.ts` keeps the same list.
+PUBLIC_PAGES = ("/", "/index", "/feed", "/about", "/features", "/changelog")
+
+
 #: The page kind a visit to each SPA path is filed under (`sketch.visits`).
 #: Anything else here (`/settings`, `/sketch/...`) is the app itself.
 PAGE_KINDS = {
@@ -246,7 +252,7 @@ def _remember_path(path: str) -> None:
 	An unsafe path is dropped without a word. The visitor still signs in, and
 	after that core sends them to the home page.
 	"""
-	if is_safe_path(path):
+	if is_safe_path(path) and is_worth_remembering(path):
 		_set_cookie(AFTER_LOGIN_COOKIE, path, AFTER_LOGIN_MAX_AGE)
 
 
@@ -264,6 +270,14 @@ def _set_cookie(name: str, value: str, max_age: int) -> None:
 		return
 
 	cookie_manager.set_cookie(name, value, max_age=max_age, httponly=False, samesite="Lax")
+
+
+def is_worth_remembering(path: str) -> bool:
+	"""False for a public page, with any query, or its `/sketch` form."""
+	page = path.split("?")[0].split("#")[0]
+	if page == "/sketch" or page.startswith("/sketch/"):
+		page = page[len("/sketch") :]
+	return (page.rstrip("/") or "/") not in PUBLIC_PAGES
 
 
 def is_safe_path(path: str) -> bool:

@@ -32,6 +32,7 @@ import PrototypeMarker from './PrototypeMarker.vue'
 import PrototypePreview from './PrototypePreview.vue'
 import ShareDialog from './ShareDialog.vue'
 import { copyText, downloadPrototypeZip, method, errorText } from '../store'
+import { usePrototypeDelete } from '../usePrototypeDelete'
 import type { Prototype } from '../types'
 
 const props = defineProps<{ prototype: Prototype }>()
@@ -71,16 +72,7 @@ const refresh = useCall<Prototype, { slug: string }>({
   onError: (error) => toast.error(errorText(error)),
 })
 
-const remove = useCall<{ name: string }, { slug: string }>({
-  url: method('delete_prototype'),
-  method: 'POST',
-  immediate: false,
-  onSuccess: () => {
-    toast.success('Deleted')
-    emit('removed')
-  },
-  onError: (error) => toast.error(errorText(error)),
-})
+const { remove, askDelete: confirmDelete } = usePrototypeDelete(() => emit('removed'))
 
 // Both dialogs fetch on open, so the gallery never loads history or source
 // per card.
@@ -163,16 +155,7 @@ function askRename(): void {
   })
 }
 
-function askDelete(): void {
-  dialog.danger({
-    title: `Delete ${props.prototype.title}?`,
-    message: 'The prototype and every file in it are removed. This cannot be undone.',
-    confirmLabel: 'Delete',
-    onConfirm: async () => {
-      await remove.submit({ slug: props.prototype.slug })
-    },
-  })
-}
+const askDelete = () => confirmDelete(props.prototype)
 
 // A write's `submit` rejects on failure. Its `onError` already shows a toast,
 // so each menu row drops the rejection with `.catch(() => {})`.

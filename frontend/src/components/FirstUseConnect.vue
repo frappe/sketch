@@ -13,7 +13,7 @@ import type { FirstUseStep } from '../firstUse'
 import type { Prototype } from '../types'
 
 const props = defineProps<{ step: FirstUseStep; prototype?: Prototype | null }>()
-const emit = defineEmits<{ copy: []; open: [] }>()
+const emit = defineEmits<{ copy: []; open: []; view: []; removed: [] }>()
 
 const showSetup = computed(() => props.step === 'Not connected' || props.step === 'Waiting')
 </script>
@@ -35,6 +35,8 @@ const showSetup = computed(() => props.step === 'Not connected' || props.step ==
       :prototype="prototype"
       :step="step"
       @open="emit('open')"
+      @removed="emit('removed')"
+      @view="emit('view')"
     />
   </div>
 </template>

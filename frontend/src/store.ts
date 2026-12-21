@@ -8,6 +8,7 @@
  */
 import { computed, ref, watch } from 'vue'
 import { call, toast, useCall } from 'frappe-ui'
+import { worthRemembering } from './afterLogin'
 import { agentRows } from './agentClients'
 import type {
   AgentToken,
@@ -208,9 +209,9 @@ function readCookie(name: string): string | undefined {
   return entry?.slice(prefix.length)
 }
 
-/** Remember where to come back to after login. Stores nothing unsafe. */
+/** Remember where to come back to after login. Stores nothing unsafe, and no public page (`afterLogin.ts`). */
 export function rememberAfterLogin(path: string): void {
-  if (!isSafePath(path)) return
+  if (!isSafePath(path) || !worthRemembering(path)) return
 
   writeCookie(AFTER_LOGIN_COOKIE, encodeURIComponent(path), AFTER_LOGIN_MAX_AGE)
 }
@@ -235,7 +236,7 @@ export function takeAfterLogin(): string {
     return ''
   }
 
-  return isSafePath(path) ? path : ''
+  return isSafePath(path) && worthRemembering(path) ? path : ''
 }
 
 /**

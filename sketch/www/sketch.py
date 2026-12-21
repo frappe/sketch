@@ -69,12 +69,6 @@ AFTER_LOGIN_COOKIE = "sketch_after_login"
 AFTER_LOGIN_MAX_AGE = 600
 
 
-#: The public pages. Signing in from one lands on My prototypes at "/", so none
-#: is remembered. A prototype (`/u/...`) and an app route a Guest was turned
-#: away from (`/settings`) are. `frontend/src/afterLogin.ts` keeps the same list.
-PUBLIC_PAGES = ("/", "/index", "/feed", "/about", "/features", "/changelog")
-
-
 #: The page kind a visit to each SPA path is filed under (`sketch.visits`).
 #: Anything else here (`/settings`, `/sketch/...`) is the app itself.
 PAGE_KINDS = {
@@ -85,6 +79,13 @@ PAGE_KINDS = {
 	"/features": "features",
 	"/changelog": "changelog",
 }
+
+
+#: The public pages: the paths PAGE_KINDS files, with the root as "/". Signing
+#: in from one lands on My prototypes at "/", so none is remembered. A prototype
+#: (`/u/...`) and an app route a Guest was turned away from (`/settings`) are.
+#: `frontend/src/afterLogin.ts` keeps the same list.
+PUBLIC_PAGES = tuple(p or "/" for p in PAGE_KINDS)
 
 
 #: The operator's Reports page. Only a System Manager is served it; anybody

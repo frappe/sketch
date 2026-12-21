@@ -12,6 +12,7 @@ is set in hooks.py.
 """
 
 import os
+import time
 from datetime import timedelta
 from zoneinfo import ZoneInfo
 
@@ -520,11 +521,15 @@ def _with_progress(item: dict, row, committed: bool) -> dict:
 	for a Prototype the agent created over MCP and has not committed yet: `create_prototype` over
 	MCP records no version, while the app's own create and fork record "Created". `building` is
 	true while it is uncommitted or has pending writes, and its tree changed in the last
-	`BUILDING_FOR`. `paused` is an uncommitted Prototype whose last write is older than that: it stays
-	paused until it is committed or deleted. `last_write` is that last write's time (`modified`).
+	`BUILDING_FOR`, or the agent touched it with any tool call in that time (reading, checking, planning: the
+	Viewer says building then too). `paused` is an uncommitted Prototype with neither: it stays paused until it
+	is committed or deleted.
 	"""
 	pending = [change.get("path") for change in versions._parse(row.get("pending_changes"))]
-	recent = bool(item["modified"]) and get_datetime(item["modified"]) > now_datetime() - BUILDING_FOR
+	written = bool(item["modified"]) and get_datetime(item["modified"]) > now_datetime() - BUILDING_FOR
+	touched_at = build_state.last_touch(row.name)
+	touched = touched_at is not None and time.time() - touched_at < BUILDING_FOR.total_seconds()
+	recent = written or touched
 	return {
 		**item,
 		"writing": [path for path in pending if path][-WRITING_SHOWN:],

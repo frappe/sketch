@@ -42,12 +42,16 @@ const line = computed(() => {
 const copied = ref(false)
 let timer: number | undefined
 
-/** What the agent is told to pick the build up again. The same words with or without files. */
+/** What the agent is told: continue when it has files, build when there is nothing yet (the button says "start again"). */
 async function copyContinue(): Promise<void> {
   if (!props.prototype) return
   // `copyText` shows its own error toast and rethrows, so a refused copy changes nothing here.
   try {
-    await copyText(`Continue building my Sketch prototype '${props.prototype.title}'`)
+    await copyText(
+      files.value
+        ? `Continue building my Sketch prototype '${props.prototype.title}'`
+        : `Build my Sketch prototype '${props.prototype.title}'`,
+    )
   } catch {
     return
   }

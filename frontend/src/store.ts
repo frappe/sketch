@@ -211,7 +211,12 @@ function readCookie(name: string): string | undefined {
 
 /** Remember where to come back to after login. Stores nothing unsafe, and no public page (`afterLogin.ts`). */
 export function rememberAfterLogin(path: string): void {
-  if (!isSafePath(path) || !worthRemembering(path)) return
+  // Not worth remembering also clears an older cookie, which lives ten minutes: someone who backed out of /settings
+  // and signs in from the feed must land on My prototypes.
+  if (!isSafePath(path) || !worthRemembering(path)) {
+    document.cookie = `${AFTER_LOGIN_COOKIE}=; path=/; max-age=0`
+    return
+  }
 
   writeCookie(AFTER_LOGIN_COOKIE, encodeURIComponent(path), AFTER_LOGIN_MAX_AGE)
 }

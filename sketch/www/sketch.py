@@ -250,10 +250,17 @@ def _remember_path(path: str) -> None:
 	"""Store the path to come back to, or store nothing.
 
 	An unsafe path is dropped without a word. The visitor still signs in, and
-	after that core sends them to the home page.
+	after that core sends them to the home page. A path not worth remembering
+	(the feed) also clears an older cookie, which lives ten minutes: a guest who
+	backed out of /settings and signs in from /feed must land on My prototypes.
 	"""
 	if is_safe_path(path) and is_worth_remembering(path):
 		_set_cookie(AFTER_LOGIN_COOKIE, path, AFTER_LOGIN_MAX_AGE)
+		return
+
+	cookie_manager = getattr(frappe.local, "cookie_manager", None)
+	if cookie_manager is not None:
+		cookie_manager.delete_cookie(AFTER_LOGIN_COOKIE)
 
 
 def _set_cookie(name: str, value: str, max_age: int) -> None:

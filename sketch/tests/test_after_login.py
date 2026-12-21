@@ -161,6 +161,21 @@ class TestAfterLoginCookie(BounceCase):
 
 				self.assertIsNone(self.cookie())
 
+	def test_a_public_page_clears_an_older_cookie(self):
+		"""A guest who backed out of /settings and signs in from /feed must not land on /settings."""
+		for path in ("/feed?", "/?", "/about?"):
+			with self.subTest(path=path):
+				self.cookies.to_delete.clear()
+				self.bounce(path, cookies={sketch_page.AFTER_LOGIN_COOKIE: "/settings"})
+
+				self.assertIn(sketch_page.AFTER_LOGIN_COOKIE, self.cookies.to_delete)
+
+	def test_a_remembered_path_does_not_clear_its_own_cookie(self):
+		self.bounce("/settings?")
+
+		self.assertEqual(self.cookies.to_delete, [])
+		self.assertEqual(self.cookie()["value"], "/settings")
+
 	def test_a_prototype_and_an_app_route_are_remembered(self):
 		for path in ("/u/ana/dashboard", "/settings", "/reports"):
 			with self.subTest(path=path):

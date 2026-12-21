@@ -6,7 +6,7 @@
  * - Building: the agent has made the first prototype and is still writing it. The count is the files in the tree, the
  *   list is the newest three written since the last commit, so it keeps its size while the count climbs. The prototype
  *   shows as a row: Open (once it has a file) and Start over.
- * - Paused: no file written for 5 minutes and still uncommitted. The line carries the title, and the row offers Open,
+ * - Paused: no file written for 5 minutes and still uncommitted. The line reads "Paused · title", and the row keeps Building's layout with Open,
  *   a copy of the prompt that continues it, and Start over. It goes back to Building if the agent writes again.
  * - Arrival: the first prototype is committed. A small card with Open, until the person opens it.
  *
@@ -21,7 +21,7 @@ import type { ConnectStep, Prototype } from '../types'
 
 const props = defineProps<{ step: ConnectStep; prototype?: Prototype | null }>()
 const emit = defineEmits<{ open: []; view: []; removed: [] }>()
-const { remove, askStartOver } = usePrototypeDelete(() => emit('removed'))
+const { remove, askStartOver } = usePrototypeDelete(() => emit('removed'), { toast: false })
 
 const files = computed(() => props.prototype?.file_count ?? 0)
 const written = computed(() => props.prototype?.writing ?? [])
@@ -71,7 +71,7 @@ onBeforeUnmount(() => window.clearTimeout(timer))
       >
         {{ line.text }}
       </p>
-      <span v-if="step === 'Building' && files" class="shrink-0 text-xs tabular-nums text-ink-gray-5">
+      <span v-if="step === 'Paused' || (step === 'Building' && files)" class="shrink-0 text-xs tabular-nums text-ink-gray-5">
         {{ files }} {{ files === 1 ? 'file' : 'files' }}
       </span>
     </div>
@@ -82,7 +82,6 @@ onBeforeUnmount(() => window.clearTimeout(timer))
       class="mt-3 flex flex-wrap items-center gap-x-1 gap-y-2 rounded-6 border border-outline-gray-1 py-2 pl-3 pr-2"
     >
       <p
-        v-if="step === 'Building'"
         class="min-w-0 basis-full truncate text-base-medium text-ink-gray-8 sm:flex-1 sm:basis-0"
         :title="prototype.title"
       >
@@ -106,7 +105,7 @@ onBeforeUnmount(() => window.clearTimeout(timer))
       </Button>
       <span aria-live="polite" class="sr-only">{{ copied ? 'Prompt copied' : '' }}</span>
       <Button
-        class="shrink-0"
+        class="shrink-0 !text-ink-gray-5 hover:!text-ink-gray-7"
         :disabled="remove.loading"
         label="Start over"
         theme="gray"

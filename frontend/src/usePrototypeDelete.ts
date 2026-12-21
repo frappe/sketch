@@ -5,13 +5,13 @@
 import { dialog, toast, useCall } from 'frappe-ui'
 import { errorText, method } from './store'
 
-export function usePrototypeDelete(onRemoved: () => void) {
+export function usePrototypeDelete(onRemoved: () => void, options: { toast?: boolean } = {}) {
   const remove = useCall<{ name: string }, { slug: string }>({
     url: method('delete_prototype'),
     method: 'POST',
     immediate: false,
     onSuccess: () => {
-      toast.success('Deleted')
+      if (options.toast !== false) toast.success('Deleted')
       onRemoved()
     },
     onError: (error) => toast.error(errorText(error)),

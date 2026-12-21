@@ -50,29 +50,10 @@ export const DEVICES: Device[] = [
 	// 16 Pro Max: body 1407x2956 px = 469x985.3 pt around 440x956; frame 43/44 px side = 14.33 pt, 44 px top and bottom = 14.67 pt;
 	// body radius 78; island 374x108 px = 124.67x36 pt, 43 px = 14.33 pt below the screen's top.
 	{ id: 'iphone-16-pro-max', name: 'iPhone 16 Pro Max', group: 'iPhone', kind: 'iphone', w: 440, h: 956, radius: 62, status: 62, bar: 34, cutout: { type: 'island', w: 124.67, h: 36, top: 14.33 }, bezel: { side: 14.33, top: 14.67, bottom: 14.67 }, bodyRadius: 78, rim: { w: 5.33, light: '#8f8c85', dark: '#222222', edge: '#1f1f1f' }, buttonDepth: 3, buttons: [ { side: 'left', top: 185.3, h: 42 }, { side: 'left', top: 258, h: 67.7 }, { side: 'left', top: 343.7, h: 67.7 }, { side: 'right', top: 281.3, h: 106.7 } ] },
-	// Pixel 9: 1080x2424 px at 420 dpi = 2.625 px per dp, so every dp below is px / 2.625. Screen 412x923 holds (411.4x923.4).
-	// Body, bezel, display radius and punch-hole are from Android Studio's official Pixel 9 device skin
-	// (plugins/android/resources/device-art-resources/pixel_9: layout, back.webp, mask.webp): the layout's display corner_radius of
-	// 87 px = 33.14 dp is not the visible screen's (the emulator masks the display with it and the skin art draws its own): the screen
-	// radius is 59.9 dp, area-fitted to Google's store front render (the screen's outline is 117 px wide there, so 3.52 dp per
-	// px: radius 17 px; the body's fits 23 px = 81 dp, the same as the skin's 80.76; screen 59.9 is the body less the bezel, so the
-	// corners are concentric and the black border is even round them); the display sits at (55, 58) in a 1191x2531 px body (the layout's 1198 counts the power button), so the
-	// bezel is 55.5 px = 21.14 dp each side, 58 px above and 49 px below. The skin's art is uneven, the phone is not: 72.0 x 152.8 mm
-	// body (Google spec) around a 6.3" 1080x2424 screen of 65.1 x 146.2 mm gives 3.45 mm = 21.8 dp at the sides and 3.3 mm = 20.9 dp
-	// top and bottom, and Google's store front render (store.google.com/product/pixel_9, the pair of fronts on green) shows
-	// 19.9 dp at the side and 17.7 dp at the top; so the bezel is even. Re-measured on the render's pixels (row profile: rim 107-109, black 110-112, screen from 113; 116 px = 412 dp, 3.55 dp per px) it is 5.5 px = 19.5 dp of which the metal rim reads about 6 dp, the rest black; 19.5 dp is used, body 451 dp = 71.5 mm against the spec's 72.0; the body corner, fitted as a circle
-	// to back.webp's outline, is 212 px = 80.76 dp; the mask's punch-hole is 80x80 px = 30.48 dp (Google's store front render agrees: the dark disk is 7.3% of the screen's width = 30 dp, 17.7 dp below its top), centred, its top 46 px = 17.52 dp
-	// below the screen's top. Gesture bar 24 dp: the 63 px navigationBars inset of a running Android 15 (API 35) emulator with
-	// gesture navigation. Status bar 48 dp: Android takes the status bar as tall as the cutout's bottom when that is taller than
-	// the default (the emulator confirms it: its own 136 px cutout gives a 136 px bar), and the skin's hole ends 126 px = 48 dp
-	// down. The emulator's own cutout and 47 px corners are generic, not the Pixel 9's, so only the skin gives those.
-	// Final fit, from a sharper front render (OnLeaks x 91mobiles, pre-release Pixel 9 Pro; the 9 Pro shares the Pixel 9's 72.0 x 152.8 mm
-	// body and front, so this is a near-match, not the retail Pixel 9): scale from the screen, 364 px = 412 dp (1.132 dp per px; the body then
-	// reads 400 px = 453 dp). Boundary points of each outline circle-fitted at all four corners (residual under 1 px): screen corner 53.7 px = 60.8 dp,
-	// black glass's outer corner 63 px = 71.3 dp. Left, top and bottom edges read an even 17.9 px = 20.3 dp from screen to body edge (the right
-	// side shows the side wall, so it is not used), of which the rim band is 8.2 px = 9.3 dp and the black glass the rest; body corner = glass
-	// corner + rim = 80.6 dp. Punch-hole 23 px = 26 dp across, centred, its centre 29.3 px = 33.1 dp below the screen's top, so its top is 20.4 dp.
-	// These replace the values above where they differ (screen radius 60.8, bezel 20.3, rim 9.3, hole 26 at top 20.4, body radius 80.6).
+	// Pixel 9: 1080x2424 px at 420 dpi = 412x923 dp. Screen radius 60.8, bezel 20.3 (rim 9.3 of it), punch-hole 26 dp with
+	// its top 20.4 dp down, body radius 80.6: circle-fitted on a pre-release front render (OnLeaks x 91mobiles, Pixel 9 Pro,
+	// same 72.0 x 152.8 mm body), scaled from its 412 dp screen. Gesture bar 24 dp from an Android 15 emulator's inset; status
+	// bar 48 dp, as tall as the cutout's bottom in Android Studio's Pixel 9 skin.
 	{ id: 'pixel-9', name: 'Pixel 9', group: 'Android', kind: 'android', w: 412, h: 923, radius: 60.8, status: 48, bar: 24, cutout: { type: 'hole', w: 26, h: 26, top: 20.4 }, bezel: { side: 20.3, top: 20.3, bottom: 20.3 }, bodyRadius: 80.6, rim: { w: 9.3, light: '#a0a0a3', dark: '#626265', edge: '#3c3c3e' }, buttonDepth: 2.67, buttons: [ { side: 'right', top: 262.5, h: 75 }, { side: 'right', top: 381.3, h: 138.3 } ] },
 	// Galaxy S25 and S25 Ultra: ESTIMATES (Samsung's emulator skins need a Samsung login, so none was read). Built from public
 	// sources, scaled so the screen is its CSS size:

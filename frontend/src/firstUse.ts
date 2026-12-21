@@ -7,10 +7,10 @@
  * - Connected, nothing built: no step. The gallery's ordinary empty state, "Create your first prototype".
  * - Building: the only prototype is still being written. Either the agent made it over MCP and has not committed yet
  *   (`committed` false), or this person is watching their first one and the agent has written since its last commit.
- *   Either only while the agent wrote in the last 5 minutes (`building`).
+ *   Either only while the agent made a file write or tool call in the last 5 minutes (`building`).
  * - Paused: uncommitted and the agent neither wrote a file nor made a tool call for 5 minutes (`paused`), and only
  *   while the mark is "watching". It stays until it is committed (Arrival) or started over, and goes back to Building
- *   if the agent writes again.
+ *   on the agent's next file write or tool call.
  * - Otherwise an old uncommitted prototype, with no mark, is an ordinary gallery card with its own delete.
  * - Arrival: the first prototype the person watched being built is committed. Its card with Open, until it is opened
  *   or removed.

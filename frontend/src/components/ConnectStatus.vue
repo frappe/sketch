@@ -6,8 +6,9 @@
  * - Building: the agent has made the first prototype and is still writing it. The count is the files in the tree, the
  *   list is the newest three written since the last commit, so it keeps its size while the count climbs. The prototype
  *   shows as a row: Open (once it has a file) and Start over.
- * - Paused: no file written for 5 minutes and still uncommitted. The line reads "Paused · title", and the row keeps Building's layout with Open,
- *   a copy of the prompt that continues it, and Start over. It goes back to Building if the agent writes again.
+ * - Paused: no file write or agent tool call for 5 minutes and still uncommitted. The line reads "Paused · title", and
+ *   the row keeps Building's layout with Open, a copy of the prompt that continues it, and Start over. It goes back to
+ *   Building on the agent's next file write or tool call.
  * - Arrival: the first prototype is committed. A small card with Open, until the person opens it.
  *
  * The real app does not know which agent app wrote the prototype, so the arrival card says "your agent".

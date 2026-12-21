@@ -87,9 +87,15 @@ export interface Prototype {
   writing?: string[]
   /** False until the Prototype has a version: one the agent made over MCP and has not committed yet. Owned rows only. */
   committed?: boolean
-  /** Uncommitted or with pending writes, and written to in the last 5 minutes: the agent is still at it. Owned rows only. */
+  /**
+   * Uncommitted or with pending writes, and a file write or agent tool call in the last 5 minutes: the agent is still
+   * at it. Owned rows only.
+   */
   building?: boolean
-  /** Uncommitted and no file written for 5 minutes. Stays until it is committed or deleted. Owned rows only. */
+  /**
+   * Uncommitted and no file write or agent tool call for 5 minutes. Stays until it is committed or deleted. Owned rows
+   * only.
+   */
   paused?: boolean
 }
 

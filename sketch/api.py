@@ -497,9 +497,9 @@ def list_prototypes() -> list[dict]:
 #: How many of the newest pending paths a gallery row carries, for the first-use "Building" list.
 WRITING_SHOWN = 3
 
-#: How long after its last write a Prototype still reads as being built. Past it, an agent that never
-#: committed has stopped, and the gallery must not say "Building" forever.
-BUILDING_FOR = timedelta(minutes=30)
+#: How long after its last file write a Prototype still reads as being built. Past it, an uncommitted
+#: Prototype is paused: the gallery stops saying "Building" and offers a way to continue or start over.
+BUILDING_FOR = timedelta(minutes=5)
 
 
 def _committed(names: set[str]) -> set[str]:
@@ -520,7 +520,8 @@ def _with_progress(item: dict, row, committed: bool) -> dict:
 	for a Prototype the agent created over MCP and has not committed yet: `create_prototype` over
 	MCP records no version, while the app's own create and fork record "Created". `building` is
 	true while it is uncommitted or has pending writes, and its tree changed in the last
-	`BUILDING_FOR`.
+	`BUILDING_FOR`. `paused` is an uncommitted Prototype whose last write is older than that: it stays
+	paused until it is committed or deleted. `last_write` is that last write's time (`modified`).
 	"""
 	pending = [change.get("path") for change in versions._parse(row.get("pending_changes"))]
 	recent = bool(item["modified"]) and get_datetime(item["modified"]) > now_datetime() - BUILDING_FOR
@@ -529,6 +530,7 @@ def _with_progress(item: dict, row, committed: bool) -> dict:
 		"writing": [path for path in pending if path][-WRITING_SHOWN:],
 		"committed": committed,
 		"building": recent and (not committed or bool(pending)),
+		"paused": not recent and not committed,
 	}
 
 

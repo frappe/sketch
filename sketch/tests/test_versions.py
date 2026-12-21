@@ -184,14 +184,24 @@ class TestVersions(IntegrationTestCase):
 		self.commit("build it")
 		self.assertEqual((row()["writing"], row()["committed"], row()["building"]), ([], True, False))
 
-	def test_an_uncommitted_prototype_stops_reading_as_building_once_the_agent_goes_quiet(self):
-		def building():
-			return next(item for item in api.list_prototypes() if item["slug"] == SLUG)["building"]
+	def test_an_uncommitted_prototype_reads_as_paused_once_the_agent_goes_quiet_for_five_minutes(self):
+		def row():
+			return next(item for item in api.list_prototypes() if item["slug"] == SLUG)
 
-		self.assertTrue(building())
+		self.assertEqual(api.BUILDING_FOR, datetime.timedelta(minutes=5))
+		self.assertEqual((row()["building"], row()["paused"]), (True, False))
 		later = frappe.utils.now_datetime() + api.BUILDING_FOR + datetime.timedelta(minutes=1)
 		with patch.object(api, "now_datetime", return_value=later):
-			self.assertFalse(building())
+			self.assertEqual((row()["building"], row()["paused"]), (False, True))
+		# A long time later it is still paused, not an ordinary card.
+		much_later = frappe.utils.now_datetime() + datetime.timedelta(days=3)
+		with patch.object(api, "now_datetime", return_value=much_later):
+			self.assertTrue(row()["paused"])
+		# Committed: no longer paused.
+		self.write({"src/done.txt": "done\n"})
+		self.commit("done")
+		with patch.object(api, "now_datetime", return_value=much_later):
+			self.assertEqual((row()["building"], row()["paused"]), (False, False))
 
 	def test_the_write_tools_record_nothing_on_their_own(self):
 		self.write({"src/hero.vue": "<template><b/></template>\n"})

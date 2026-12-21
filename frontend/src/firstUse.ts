@@ -7,8 +7,9 @@
  * - Connected, nothing built: no step. The gallery's ordinary empty state, "Create your first prototype".
  * - Building: the only prototype is still being written. Either the agent made it over MCP and has not committed yet
  *   (`committed` false), or this person is watching their first one and the agent has written since its last commit.
- *   Either only while the agent wrote in the last half hour (`building`), so a build it abandoned does not spin forever.
- * - Abandoned: uncommitted and no longer building. No step: the ordinary gallery, whose card has Delete.
+ *   Either only while the agent wrote in the last 5 minutes (`building`).
+ * - Paused: uncommitted and no file written for 5 minutes (`paused`). It stays until it is committed (Arrival) or
+ *   started over, and goes back to Building if the agent writes again.
  * - Arrival: the first prototype the person watched being built is committed. Its card with Open, until it is opened
  *   or removed.
  *
@@ -78,8 +79,8 @@ export function useFirstUse({ items, sharedCount, connected, firstLoad, waiting,
     const first = only.value
     if (!first) return null
     if (first.building && (!first.committed || mark.value === 'watching')) return 'Building'
-    // The agent stopped before a commit: nothing is ready to arrive. The ordinary gallery shows the card and its
-    // Delete. The mark stays, so a later commit still gets its Arrival.
+    // The agent stopped before a commit: nothing is ready to arrive, and it is not abandoned either.
+    if (first.paused && !first.committed) return 'Paused'
     if (!first.committed) return null
     return mark.value === 'watching' ? 'Arrival' : null
   })
@@ -88,7 +89,7 @@ export function useFirstUse({ items, sharedCount, connected, firstLoad, waiting,
   const cardShown = computed(() => step.value === 'Not connected' || step.value === 'Waiting')
 
   watch(
-    () => step.value === 'Not connected' || step.value === 'Waiting' || step.value === 'Building',
+    () => ['Not connected', 'Waiting', 'Building', 'Paused'].includes(step.value ?? ''),
     (watching) => {
       if (watching && !mark.value) setMark('watching')
     },

@@ -87,12 +87,14 @@ export interface Prototype {
   writing?: string[]
   /** False until the Prototype has a version: one the agent made over MCP and has not committed yet. Owned rows only. */
   committed?: boolean
-  /** Uncommitted or with pending writes, and written to in the last half hour: the agent is still at it. Owned rows only. */
+  /** Uncommitted or with pending writes, and written to in the last 5 minutes: the agent is still at it. Owned rows only. */
   building?: boolean
+  /** Uncommitted and no file written for 5 minutes. Stays until it is committed or deleted. Owned rows only. */
+  paused?: boolean
 }
 
 /** The first-use steps after the prompt is copied (`ConnectStatus.vue`). */
-export type ConnectStep = 'Waiting' | 'Building' | 'Arrival'
+export type ConnectStep = 'Waiting' | 'Building' | 'Paused' | 'Arrival'
 
 /** A person as the Share dialog and the shared cards draw them. */
 export interface SharePerson {

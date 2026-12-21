@@ -66,12 +66,8 @@ const shown = ref(false)
 // The pill is there for everyone once the Prototype has drawn, and stays through a live reload; nothing on a status screen.
 const pillShown = ref(false)
 watch(
-	() => page.ready && !STATUS_SCREENS.includes(page.status),
-	(ok) => ok && (pillShown.value = true),
-)
-watch(
-	() => page.ready && STATUS_SCREENS.includes(page.status),
-	(bad) => bad && (pillShown.value = false),
+	() => (page.ready ? !STATUS_SCREENS.includes(page.status) : null),
+	(ok) => ok !== null && (pillShown.value = ok),
 )
 watch(
 	() => page.ready && !STATUS_SCREENS.includes(page.status),

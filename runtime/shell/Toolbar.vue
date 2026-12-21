@@ -41,6 +41,7 @@ import {
 import { clamp, typing } from '../shared/dom'
 import { KEYS, createKeyTips } from './keyTips'
 import Keycap from './Keycap.vue'
+import { shown as themeShown } from './theme'
 import type { Mode } from '../shared/protocol'
 import { heldDrafts, load, openCount, openThread, read, spotOfThread, startListening, status, stopListening, threadById, type Anchor as PinAnchor, type Thread } from './comments'
 import { host, isGuest, pageNameOf } from './host'
@@ -1148,7 +1149,7 @@ const mouseClick = (e: MouseEvent) => !narrow.value && e.detail > 0 && (e as Poi
 function clicked(m: Mode, e: MouseEvent) {
 	tool(m)
 	if (!mouseClick(e) || !keyTips.clickedTab(m)) return
-	toast.message(h('span', { class: 'inline-flex items-center gap-1.5' }, ['Next time, press', h(Keycap, { combo: KEYS[m], on: 'toast' }), TIP_TEXT[m]]))
+	toast.message(h('span', { class: 'inline-flex items-center gap-1.5' }, ['Next time, press', h(Keycap, { combo: KEYS[m], look: keyLook.value }), TIP_TEXT[m]]))
 }
 const tab = (name: string, value: Mode, icon: string) => ({ label: name, value, icon, onClick: (e: MouseEvent) => clicked(value, e) })
 // With a count beside it the Comment icon is no longer a square: it sizes to its content, the tab's own padding around both,
@@ -1168,6 +1169,8 @@ function onTabHover(e: PointerEvent) {
 	const v = (e.target as Element).closest('[data-value]')?.getAttribute('data-value')
 	if (v === 'note' || v === 'comment' || v === 'tweak') tabHover.value = v
 }
+// The tooltip and the tip toast are the inverse of the theme, so their key takes the other look.
+const keyLook = computed(() => (themeShown.value === 'dark' ? 'light' : 'dark'))
 const TIPS: Record<Mode, string> = { note: 'Note', tweak: 'Tweak', comment: 'Comment' }
 // The tab's tooltip: its name, then its key.
 const tabTip = computed(() => ({ name: noter ? TIPS[tabHover.value] : active.value ? 'Stop commenting' : TIPS.comment, key: KEYS[noter ? tabHover.value : 'comment'] }))
@@ -1745,7 +1748,7 @@ const draftReviewBox = computed(() => (draftReview.value && noteSelected.value ?
 				<Button v-if="guest" variant="subtle" icon-left="lucide-log-in" label="Sign in to comment" @click="signIn" />
 				<Tooltip v-else :hover-delay="600">
 					<template #content>
-						<span class="inline-flex items-center gap-1.5">{{ tabTip.name }}<Keycap on="tooltip" :combo="tabTip.key" /></span>
+						<span class="inline-flex items-center gap-1.5">{{ tabTip.name }}<Keycap :look="keyLook" :combo="tabTip.key" /></span>
 					</template>
 					<div class="inline-flex" @pointerover="onTabHover">
 						<TabButtons variant="ghost" class="[&_[data-slot=tab-buttons]]:!bg-transparent" :options="tabOptions" :model-value="active ? mode : ''">

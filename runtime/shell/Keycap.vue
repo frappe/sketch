@@ -1,23 +1,19 @@
 <script setup lang="ts">
-// A key drawn as a key: a small raised box around frappe-ui's KeyboardShortcut. On a light surface (the pill) it is the
-// elevated surface, white in the light theme. `tooltip` and `toast` are the inverse surfaces (surface-gray-10 and
-// surface-gray-8): the key is one step lighter than the one it sits on, in that surface's own ink.
-import { KeyboardShortcut } from 'frappe-ui'
-
-defineProps<{ combo: string; on?: 'tooltip' | 'toast' }>()
+// A key drawn as a key: a small raised box. It has two looks, picked by the surface it sits on, not by the theme:
+// light (the elevated surface in the light theme, white) and dark (the same surface in the dark theme). With no
+// `look` it follows the theme, as the pill does. The dark look is the theme's own tokens resolved under the dark theme
+// (frappe-ui only defines [data-theme="dark"], so the light look reaches for the light ramp directly: white, gray-700,
+// which are surface-elevation-2 and ink-gray-6 in the light theme). The letter is centred by the box itself: the UA's monospace and the pill's letter-spacing both pushed it off, and a 12px line in the 18px box keeps it on whole pixels.
+defineProps<{ combo: string; look?: 'light' | 'dark' }>()
 </script>
 
 <template>
-	<KeyboardShortcut
-		bg
-		:combo="combo"
-		class="[&_kbd]:!inline-flex [&_kbd]:!items-center [&_kbd]:!justify-center [&_kbd]:!leading-none [&_kbd]:!h-[18px] [&_kbd]:!min-w-[18px] [&_kbd]:!rounded-[4px] [&_kbd]:!px-1 [&_kbd]:!text-[11px] [&_kbd]:shadow-sm"
-		:class="
-			on === 'tooltip'
-				? '[&_kbd]:!bg-surface-gray-9 [&_kbd]:!text-ink-base'
-				: on === 'toast'
-					? '[&_kbd]:!bg-surface-gray-7 [&_kbd]:!text-ink-base'
-					: '[&_kbd]:!bg-surface-elevation-2 [&_kbd]:!text-ink-gray-6'
-		"
-	/>
+	<kbd
+		:data-theme="look"
+		data-slot="keyboard-shortcut"
+		class="inline-flex size-[18px] shrink-0 items-center justify-center rounded-[4px] font-sans text-[11px] font-medium tracking-normal shadow-sm"
+		:class="look === 'light' ? 'bg-white text-gray-700' : 'bg-surface-elevation-2 text-ink-gray-6'"
+	>
+		<span class="block h-3 leading-3">{{ combo }}</span>
+	</kbd>
 </template>

@@ -42,6 +42,8 @@ class SaltFolder(IntegrationTestCase):
 		self.addCleanup(patcher.stop)
 		salts._known.clear()
 		self.addCleanup(salts._known.clear)
+		salts._warned.clear()
+		self.addCleanup(salts._warned.clear)
 
 	def on(self, day: str):
 		return patch("frappe.utils.nowdate", return_value=day)
@@ -81,6 +83,61 @@ class TestDailyId(SaltFolder):
 		with self.on("2026-12-22"):
 			salts.clean()
 		self.assertEqual(os.listdir(folder), ["2026-12-22"])
+
+
+class TestNoSalt(SaltFolder):
+	"""With no usable salt nothing is counted, and nothing breaks or waits."""
+
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		cls.owner = utils.make_user("dv-nosalt", "d2tdvnosalt")
+		cls.addClassCleanup(utils.drop_user, cls.owner)
+		cls.doc = utils.make_prototype(cls.owner, "d2t-dv-nosalt", is_public=True)
+		frappe.db.commit()
+
+	def setUp(self):
+		super().setUp()
+		frappe.set_user("Guest")
+		self.addCleanup(frappe.set_user, "Administrator")
+		events._buffer()[:] = []
+		self.addCleanup(lambda: events._buffer().clear())
+		for name in ("request", "request_ip", "form_dict"):
+			self.addCleanup(setattr, frappe.local, name, getattr(frappe.local, name, None))
+		frappe.local.form_dict = frappe._dict()
+		frappe.cache().delete_keys("sketch-visit")
+		self.folder = frappe.get_site_path(salts.FOLDER)
+		os.makedirs(self.folder)
+
+	def load_everything(self):
+		"""Two guest loads of every counting entry point. None may raise, and
+		the missing salt is logged once, not per request."""
+		with patch.object(frappe, "logger") as logger:
+			for _ in range(2):
+				fake_request(DESKTOP)
+				renderer = viewer.SketchViewerRenderer(path="x")
+				renderer.doc = self.doc
+				renderer.count_open()
+				visits.track("feed")
+				visits.sign_in_clicked("top_bar")
+				visits.forget_automated()
+				self.assertFalse(visits.is_automated())
+		self.assertEqual(events._buffer(), [])
+		self.assertEqual(logger.return_value.error.call_count, 1, logger.return_value.error.call_args_list)
+		self.assertNotIn(IP, str(logger.mock_calls))
+
+	def test_an_empty_salt_file_counts_nothing(self):
+		with self.on("2026-12-21"):
+			open(os.path.join(self.folder, "2026-12-21"), "w").close()
+			self.load_everything()
+			self.assertIsNone(salts.today())
+
+	def test_a_folder_that_cannot_be_written_counts_nothing(self):
+		os.chmod(self.folder, 0o500)
+		self.addCleanup(os.chmod, self.folder, 0o700)
+		with self.on("2026-12-21"):
+			self.load_everything()
+		self.assertEqual(os.listdir(self.folder), [])
 
 
 def fake_request(agent: str, ip: str = IP, referrer: str | None = None) -> None:

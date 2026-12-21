@@ -150,7 +150,7 @@ def track(page: str, prototype: str | None = None) -> None:
 			return
 
 		found = context()
-		if is_test(request, found) or is_automated():
+		if not found["visitor"] or is_test(request, found) or is_automated():
 			return
 		# SET NX: the first load inside the window wins, and two loads at once
 		# cannot both count.
@@ -182,7 +182,7 @@ def sign_in_clicked(place: str | None) -> None:
 			return
 		place = place if place in SIGN_IN_PLACES else "other"
 		found = context()
-		if is_test(request, found) or is_automated():
+		if not found["visitor"] or is_test(request, found) or is_automated():
 			return
 		events.record(events.SIGN_IN_CLICKED, user="", detail=place, **found)
 	except Exception:
@@ -209,8 +209,9 @@ def context() -> dict:
 	}
 
 
-def visitor_id(request) -> str:
-	"""This request's visitor for the day: `daily_id` of its IP and User-Agent.
+def visitor_id(request) -> str | None:
+	"""This request's visitor for the day: `daily_id` of its IP and User-Agent,
+	or None when there is no salt today (`salts.today`): count nothing then.
 
 	Signed in or not: a signed-in person is also counted by account wherever a
 	report does (`user`), and this id keeps the guest they were before signing
@@ -222,11 +223,14 @@ def visitor_id(request) -> str:
 	return found
 
 
-def daily_id(ip: str, user_agent: str) -> str:
+def daily_id(ip: str, user_agent: str) -> str | None:
 	"""hash(day's salt + site + IP + User-Agent), 32 hex characters. The same
 	address and browser give the same id all day, and a new one the next."""
+	salt = salts.today()
+	if not salt:
+		return None
 	message = "|".join((frappe.local.site or "", ip or "", user_agent or ""))
-	return hmac.new(salts.today().encode(), message.encode(), hashlib.sha256).hexdigest()[:32]
+	return hmac.new(salt.encode(), message.encode(), hashlib.sha256).hexdigest()[:32]
 
 
 def client_ip(request) -> str:
@@ -250,39 +254,43 @@ def forget_automated() -> None:
 	Came back, `analytics.active_days`) stay, and later ones still count."""
 	from frappe.utils import get_datetime, nowdate
 
-	request = getattr(frappe.local, "request", None)
-	if request is None:
-		return
-	visitor = visitor_id(request)
-	cache = frappe.cache()
-	cache.set(cache.make_key(AUTOMATED_KEY.format(visitor)), 1, ex=24 * 3600)
-	since = get_datetime(nowdate())
-	frappe.db.delete(
-		"Sketch Event",
-		{
-			"visitor": visitor,
-			"event": ("in", (events.VISIT, events.SIGN_IN_CLICKED)),
-			"creation": (">=", since),
-		},
-	)
-	frappe.db.delete(
-		"Sketch Event",
-		{
-			"visitor": visitor,
-			"event": events.VIEWER_OPEN,
-			"user": ("is", "not set"),
-			"creation": (">=", since),
-		},
-	)
+	try:
+		request = getattr(frappe.local, "request", None)
+		visitor = visitor_id(request) if request is not None else None
+		if not visitor:
+			return
+		cache = frappe.cache()
+		cache.set(cache.make_key(AUTOMATED_KEY.format(visitor)), 1, ex=24 * 3600)
+		since = get_datetime(nowdate())
+		frappe.db.delete(
+			"Sketch Event",
+			{
+				"visitor": visitor,
+				"event": ("in", (events.VISIT, events.SIGN_IN_CLICKED)),
+				"creation": (">=", since),
+			},
+		)
+		frappe.db.delete(
+			"Sketch Event",
+			{
+				"visitor": visitor,
+				"event": events.VIEWER_OPEN,
+				"user": ("is", "not set"),
+				"creation": (">=", since),
+			},
+		)
+	except Exception:
+		frappe.logger("sketch.events").error("could not drop an automated visitor", exc_info=True)
 
 
 def is_automated() -> bool:
 	"""True when this request's browser reported automation earlier today."""
 	request = getattr(frappe.local, "request", None)
-	if request is None:
+	visitor = visitor_id(request) if request is not None else None
+	if not visitor:
 		return False
 	cache = frappe.cache()
-	return bool(cache.get(cache.make_key(AUTOMATED_KEY.format(visitor_id(request)))))
+	return bool(cache.get(cache.make_key(AUTOMATED_KEY.format(visitor))))
 
 
 def arrival(request) -> tuple | None:

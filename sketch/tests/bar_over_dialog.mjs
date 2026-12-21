@@ -5,8 +5,7 @@
 //
 // Desktop: the bar with no dialog, then with the dialog open: the tint's colour against the page's backdrop, whether
 // any button paints above the tint, the tint on hover and on focus, a press on Annotate and on Demo, and Escape in the
-// Demo card. Then a 390px
-// phone window: the tint, and whether the bar meets the dialog.
+// Demo card. Then a 390px phone window: the tint, and whether the bar meets the dialog.
 import { pathToFileURL } from 'node:url'
 
 const [, , playwrightEntry, host, port, viewerPath, sid] = process.argv

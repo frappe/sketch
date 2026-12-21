@@ -123,3 +123,11 @@ def _delete_all_but(day: str) -> None:
 				os.remove(os.path.join(folder, name))
 			except FileNotFoundError:
 				pass
+			except OSError as error:
+				# An old salt that will not go must not cost today's: keep counting, say so once.
+				key = (frappe.local.site, day, "delete")
+				if key not in _warned:
+					_warned.add(key)
+					frappe.logger("sketch.events").error(
+						f"could not delete the old visit salt {name} in {folder}: {error.strerror}"
+					)

@@ -146,6 +146,14 @@ class TestNoSalt(SaltFolder):
 			[(row["user"], row["detail"], row["visitor"]) for row in opens], [(self.owner, "owner", None)]
 		)
 
+	def test_an_old_salt_that_cannot_be_deleted_keeps_todays(self):
+		# A folder in an old salt's place: removing it fails with an OSError.
+		os.makedirs(os.path.join(self.folder, "2026-12-20", "x"))
+		with patch.object(frappe, "logger") as logger, self.on("2026-12-21"):
+			self.assertRegex(salts.today() or "", r"^[a-f0-9]{32}$")
+		self.assertEqual(logger.return_value.error.call_count, 1)
+		self.assertIn("could not delete the old visit salt", str(logger.mock_calls))
+
 	def test_a_folder_that_cannot_be_written_counts_nothing(self):
 		os.chmod(self.folder, 0o500)
 		self.addCleanup(os.chmod, self.folder, 0o700)

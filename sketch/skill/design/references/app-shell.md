@@ -73,7 +73,7 @@ screens; a detail page hides it and shows Back instead.
   <MobileNavItem label="Notifications" icon="lucide-bell" @click="notificationsOpen = true" />
   <MobileNavItem label="You" :active="youOpen" @click="youOpen = true">
     <template #default="{ active }">
-      <Avatar :label="me.name" size="md" :class="active ? 'ring-2 ring-outline-gray-4' : ''" />
+      <Avatar :label="me.name" :image="photo(me.name)" size="md" :class="active ? 'ring-2 ring-outline-gray-4' : ''" />
     </template>
   </MobileNavItem>
 </MobileNav>

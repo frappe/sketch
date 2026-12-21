@@ -61,7 +61,7 @@ stand, what happened, what do I do next".
 
 ## The field panel
 
-- **Identity first**: a large avatar or logo (`size="3xl"`), the name in
+- **Identity first**: a large photo or logo (`size="3xl"`), the name in
   `text-base-medium text-ink-gray-8`, then one or two lines of
   `text-p-sm text-ink-gray-5` (email, organisation). Under it, the few
   facts that are running clocks or money, in plain rows.

@@ -51,7 +51,7 @@ Adapted from the sales pipeline (`DealCard.vue`):
 </div>
 <div class="mt-3 flex items-center justify-between">
   <span class="flex items-center gap-1.5">
-    <Avatar :label="owner.name" :image="owner.image" size="sm" />
+    <Avatar :label="owner.name" :image="photo(owner.name)" size="sm" />
     <span class="text-sm text-ink-gray-6">{{ owner.name }}</span>
   </span>
   <span class="flex items-center gap-1 text-sm text-ink-gray-5">

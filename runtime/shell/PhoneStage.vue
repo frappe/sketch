@@ -10,7 +10,7 @@ import { useElementSize, useWindowSize } from '@vueuse/core'
 import { Button, Dropdown } from 'frappe-ui'
 import { DARK_RIM, DEVICES, deviceOf, flatRadius } from './devices'
 import { shown as themeShown } from './theme'
-import { phone, setView, view } from './view'
+import { ZOOMS, phone, setView, view } from './view'
 import { menuBind } from '../shared/menus'
 
 const emit = defineEmits<{ moved: [] }>()
@@ -135,7 +135,7 @@ const deviceMenu = computed(() => [
 // Zoom: Fit to window, then fixed sizes.
 const zoomLabel = computed(() => (view.zoom !== 'fit' ? `${view.zoom}%` : fits.value ? '100%' : `Fit (${Math.round(fitScale.value * 100)}%)`))
 const zoomMenu = computed(() =>
-	[{ value: 'fit', label: 'Fit to window' }, ...['100', '75', '50'].map((z) => ({ value: z, label: `${z}%` }))].map((o) => ({
+	[{ value: 'fit', label: 'Fit to window' }, ...ZOOMS.map((z) => ({ value: z, label: `${z}%` }))].map((o) => ({
 		label: o.label,
 		selected: view.zoom === o.value,
 		slots: { prefix: () => check(view.zoom === o.value) },

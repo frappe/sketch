@@ -2,8 +2,6 @@ import { createRouter, createWebHistory } from 'vue-router'
 
 import { toSpaPath } from './afterLogin'
 
-export { toSpaPath }
-
 // The rewrite runs before createWebHistory reads the location, and the user
 // never sees the old path.
 const path = window.location.pathname

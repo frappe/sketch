@@ -82,7 +82,7 @@ def rows(since: str, source: str | None) -> list:
 	add("Viewing", _("Opens by the owner"), seen["owner"])
 	add("Viewing", _("Opens by others signed in"), seen["others"])
 	add("Viewing", _("Opens by guests"), seen["guests"])
-	add("Viewing", _("Unique viewers, not the owner"), seen["viewers"])
+	add("Viewing", _("Unique visitors, not the owner"), seen["viewers"])
 	for row in analytics.top_viewed(since):
 		add("Most viewed", row.title, row.opens, row.viewers, detail=row.url)
 	for referrer, opens in analytics.outside_views(since):

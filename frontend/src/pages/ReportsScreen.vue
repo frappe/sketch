@@ -155,7 +155,7 @@ const COUNT_AXIS = { echartOptions: { minInterval: 1 } }
 
 /**
  * Opens of a Prototype's Viewer, split by who opened it. "Signed in" and "Guests" are both people other than the
- * owner, which is who the Most viewed list counts.
+ * owner, which is who the Most visited list counts.
  */
 const VIEW_KINDS = [
   { label: 'By the owner', key: 'owner' },
@@ -386,7 +386,7 @@ const PEOPLE_SERIES = {
           :loading="loading"
         />
         <ChartCard>
-          <div class="text-sm text-ink-gray-5">Prototype opens</div>
+          <div class="text-sm text-ink-gray-5">Prototype visits</div>
           <div v-if="loading" class="mt-2"><Skeleton class="h-9 w-full rounded-4" /></div>
           <dl v-else class="mt-1.5 grid grid-cols-3 gap-2">
             <div v-for="kind in VIEW_KINDS" :key="kind.key">
@@ -399,16 +399,16 @@ const PEOPLE_SERIES = {
 
       <!-- The ten public prototypes people other than the owner opened most. Each opens its Viewer in a new tab. -->
       <ChartCard class="mt-3">
-        <h2 class="text-p-base text-ink-gray-8">Most viewed public prototypes</h2>
-        <p class="text-p-sm text-ink-gray-5">Opens by anyone but the owner: others signed in and guests together</p>
+        <h2 class="text-p-base text-ink-gray-8">Most visited public prototypes</h2>
+        <p class="text-p-sm text-ink-gray-5">Visits by anyone but the owner: others signed in and guests together</p>
         <div class="-mx-4 mt-2 overflow-x-auto px-4">
           <table class="w-full min-w-[480px] text-sm">
             <thead>
               <tr class="text-left text-ink-gray-5">
                 <th class="py-2 pr-3 font-normal">Prototype</th>
                 <th class="py-2 pr-3 font-normal">Owner</th>
-                <th class="py-2 pr-3 text-right font-normal">Opens</th>
-                <th class="py-2 text-right font-normal">Unique viewers</th>
+                <th class="py-2 pr-3 text-right font-normal">Visits</th>
+                <th class="py-2 text-right font-normal">Unique visitors</th>
               </tr>
             </thead>
             <tbody v-if="loading">

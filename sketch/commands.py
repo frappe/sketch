@@ -115,7 +115,7 @@ def viewing_section(since: str, window: str) -> list:
 			("by the owner", found["owner"]),
 			("by others signed in", found["others"]),
 			("by guests", found["guests"]),
-			("unique viewers", found["viewers"]),
+			("unique visitors", found["viewers"]),
 		],
 	)
 	lines += table(

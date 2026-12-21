@@ -30,7 +30,14 @@ try {
 	answer.pill = { text: (await launcher.innerText()).replace(/\s+/g, ' ').trim(), key: await launcher.locator('[data-slot="keyboard-shortcut"]').count(), opacity: await pillOpacity() }
 	await launcher.click()
 	await bar.waitFor({ timeout: BOOT_MS })
+	// The tabs are icons only: no key chip beside them. Their tooltip says the name and the key.
 	answer.chips = await bar.locator('[data-slot="keyboard-shortcut"]').allInnerTexts()
+	await bar.locator('[role="radio"]', { hasText: 'Tweak' }).hover()
+	await sleep(1000)
+	const tip = page.locator('[data-slot="bubble"]').first()
+	const tipKey = await tip.locator('[data-slot="keyboard-shortcut"]').innerText()
+	answer.tabTip = `${(await tip.innerText()).trim().slice(0, -tipKey.length).trim()} ${tipKey}`
+	await page.mouse.move(5, 5)
 	// The 3rd mouse click on Note says its key, once.
 	const toasts = () => page.locator('[data-sonner-toast]').allInnerTexts().then((t) => t.map((x) => x.replace(/\s+/g, ' ')))
 	const note = bar.locator('[role="radio"]', { hasText: 'Note' })

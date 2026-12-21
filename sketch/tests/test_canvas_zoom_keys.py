@@ -5,7 +5,7 @@
 
 `canvas_zoom_keys.mjs` opens the owner's Viewer on a canvas of eight tiles and reports what each key and gesture did:
 ⌘ or Ctrl with = and −, Shift+0, Shift+2, Space and middle-button drag, the Z tool and its marquee, and typing in a field
-of the live tile. With the focus in the frame and in the shell. It reports the toolbar too: the key on each tab, the one tip
+of the live tile. With the focus in the frame and in the shell. It reports the toolbar too: the key in each tab's tooltip, the one tip
 after the 3rd mouse click, and the pill's Annotate button, labelled until the toolbar was opened once and a square after.
 
 Skips when node, Playwright, the web server or the built shell is absent. A skip is not a pass.
@@ -128,8 +128,9 @@ class TestCanvasZoomKeys(IntegrationTestCase):
 		self.assertEqual(self.answer["typed"], "a z+- b", self.say())
 		self.assertEqual(self.answer["zoomWhileTyping"], self.answer["fit"], self.say())
 
-	def test_the_tabs_show_their_keys(self):
-		self.assertEqual(self.answer["chips"], ["N", "T", "C"], self.say())
+	def test_the_tabs_are_icons_and_their_tooltip_shows_the_key(self):
+		self.assertEqual(self.answer["chips"], [], self.say())
+		self.assertEqual(self.answer["tabTip"], "Tweak T", self.say())
 
 	def test_the_third_mouse_click_on_a_tab_tips_its_key_once(self):
 		self.assertEqual(self.answer["tipsSeen"], [0, 0, 1, 0], self.say())

@@ -8,7 +8,7 @@
 // and snaps to a corner, as the annotate bar does.
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { createReusableTemplate, onClickOutside, useElementBounding, useEventListener } from '@vueuse/core'
-import { Button, Divider, Dropdown, KeyboardShortcut, Tooltip, providePortalTarget } from 'frappe-ui'
+import { Button, Divider, Dropdown, Tooltip, providePortalTarget } from 'frappe-ui'
 import type { ModelSet, ModelState, Rect } from '../shared/protocol'
 import { badges, freshIn, hasUnreadThreads, lookAt, pageHasNew } from './badges'
 import { choose, demo, measure } from './demo'
@@ -19,6 +19,7 @@ import { menuBind } from '../shared/menus'
 import { active, enabled, mode, setEnabled } from './annotate'
 import { tweakCount } from './tweaks'
 import { KEYS, createKeyTips } from './keyTips'
+import Keycap from './Keycap.vue'
 import { CORNERS, INSET, localAnchor, useCorner, type Corner } from './corner'
 import { DIVIDER, TOOLBAR, float } from './floating'
 import { WIDE, chrome, phone, screenClip, setView, view } from './view'
@@ -335,7 +336,7 @@ providePortalTarget(() => portalHost.value ?? undefined)
 							@click="toggleAnnotate"
 						>
 							<!-- Until the bar has been opened once, the button says what it is and which key opens it. -->
-							<template v-if="labelled && !narrow" #suffix><KeyboardShortcut :combo="noter ? KEYS.note : KEYS.comment" /></template>
+							<template v-if="labelled && !narrow" #suffix><Keycap :combo="noter ? KEYS.note : KEYS.comment" /></template>
 						</Button>
 						<!-- Tweaks stay applied with the bar closed; the dot says the page isn't as built. -->
 						<span v-if="tweakCount && !enabled" class="pointer-events-none absolute right-0 size-1.5 rounded-full bg-annotate" :class="unread ? 'bottom-0' : 'top-0'" aria-hidden="true" />

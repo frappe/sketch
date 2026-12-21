@@ -40,6 +40,7 @@ import {
 } from './annotate'
 import { clamp, typing } from '../shared/dom'
 import { KEYS, createKeyTips } from './keyTips'
+import Keycap from './Keycap.vue'
 import type { Mode } from '../shared/protocol'
 import { heldDrafts, load, openCount, openThread, read, spotOfThread, startListening, status, stopListening, threadById, type Anchor as PinAnchor, type Thread } from './comments'
 import { host, isGuest, pageNameOf } from './host'
@@ -1167,12 +1168,9 @@ function onTabHover(e: PointerEvent) {
 	const v = (e.target as Element).closest('[data-value]')?.getAttribute('data-value')
 	if (v === 'note' || v === 'comment' || v === 'tweak') tabHover.value = v
 }
-const TIPS: Record<Mode, string> = {
-	note: 'Note (N)',
-	tweak: 'Tweak (T)',
-	comment: 'Comment (C)',
-}
-const tabTip = computed(() => TIPS[tabHover.value])
+const TIPS: Record<Mode, string> = { note: 'Note', tweak: 'Tweak', comment: 'Comment' }
+// The tab's tooltip: its name, then its key.
+const tabTip = computed(() => ({ name: noter ? TIPS[tabHover.value] : active.value ? 'Stop commenting' : TIPS.comment, key: KEYS[noter ? tabHover.value : 'comment'] }))
 
 // The comments panel: a floating card on the right, collapsed from its own button; on a phone a bottom sheet.
 const panelOpen = ref(true)
@@ -1709,7 +1707,6 @@ const draftReviewBox = computed(() => (draftReview.value && noteSelected.value ?
 		<div v-if="noter" ref="ghost" aria-hidden="true" inert :class="TOOLBAR" class="pointer-events-none invisible fixed left-0 top-0 w-max">
 			<TabButtons variant="ghost" class="[&_[data-slot=tab-buttons]]:!bg-transparent" :options="tabOptions" model-value="note">
 				<template #suffix="{ button }">
-					<KeyboardShortcut v-if="!narrow" :combo="KEYS[button.value as Mode]" />
 					<template v-if="button.value === 'comment'">
 						<template v-if="shownOpen">
 							<span v-if="button.name" class="sr-only">{{ button.name }}</span>
@@ -1746,11 +1743,13 @@ const draftReviewBox = computed(() => (draftReview.value && noteSelected.value ?
 				<!-- Tool switch. The current tab stays lit while its tool is on; Escape or close is the way off, and then no tab is lit
 				     ('' and not undefined: given undefined, TabButtons keeps the last tab clicked lit). -->
 				<Button v-if="guest" variant="subtle" icon-left="lucide-log-in" label="Sign in to comment" @click="signIn" />
-				<Tooltip v-else :text="noter ? tabTip : active ? 'Stop commenting (C)' : TIPS.comment" :hover-delay="600">
+				<Tooltip v-else :hover-delay="600">
+					<template #content>
+						<span class="inline-flex items-center gap-1.5">{{ tabTip.name }}<Keycap dark :combo="tabTip.key" /></span>
+					</template>
 					<div class="inline-flex" @pointerover="onTabHover">
 						<TabButtons variant="ghost" class="[&_[data-slot=tab-buttons]]:!bg-transparent" :options="tabOptions" :model-value="active ? mode : ''">
 							<template #suffix="{ button }">
-								<KeyboardShortcut v-if="!narrow" :combo="KEYS[button.value as Mode]" />
 								<template v-if="button.value === 'comment'">
 									<template v-if="shownOpen">
 										<span v-if="button.name" class="sr-only">{{ button.name }}</span>

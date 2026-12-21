@@ -39,12 +39,7 @@ try {
 	// The lit tab's words, or '' when no tool is on.
 	const lit = () =>
 		bar
-			.evaluate((b) => {
-				// The key chip beside the name is not part of it.
-				const tab = b.querySelector('[role="radio"][aria-checked="true"]')?.cloneNode(true)
-				tab?.querySelectorAll('[data-slot="keyboard-shortcut"]').forEach((k) => k.remove())
-				return tab?.textContent.trim() ?? ''
-			})
+			.evaluate((b) => b.querySelector('[role="radio"][aria-checked="true"]')?.textContent.trim() ?? '')
 			.catch(() => '')
 	const dialogOpen = async () => (await frame.locator('[role="dialog"][data-state="open"]').count()) > 0
 	const state = async () => ({ tool: (await lit()).replace(/\d+$/, '').trim(), dialog: await dialogOpen(), bar: await bar.isVisible().catch(() => false) })

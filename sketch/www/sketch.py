@@ -81,6 +81,13 @@ PAGE_KINDS = {
 }
 
 
+#: The public pages: the paths PAGE_KINDS files, with the root as "/". Signing
+#: in from one lands on My prototypes at "/", so none is remembered. A prototype
+#: (`/u/...`) and an app route a Guest was turned away from (`/settings`) are.
+#: `frontend/src/afterLogin.ts` keeps the same list.
+PUBLIC_PAGES = tuple(p or "/" for p in PAGE_KINDS)
+
+
 #: The operator's Reports page. Only a System Manager is served it; anybody
 #: else, a Guest included, gets the site's ordinary not-found page, so the page
 #: does not admit it exists.
@@ -244,10 +251,17 @@ def _remember_path(path: str) -> None:
 	"""Store the path to come back to, or store nothing.
 
 	An unsafe path is dropped without a word. The visitor still signs in, and
-	after that core sends them to the home page.
+	after that core sends them to the home page. A path not worth remembering
+	(the feed) also clears an older cookie, which lives ten minutes: a guest who
+	backed out of /settings and signs in from /feed must land on My prototypes.
 	"""
-	if is_safe_path(path):
+	if is_safe_path(path) and is_worth_remembering(path):
 		_set_cookie(AFTER_LOGIN_COOKIE, path, AFTER_LOGIN_MAX_AGE)
+		return
+
+	cookie_manager = getattr(frappe.local, "cookie_manager", None)
+	if cookie_manager is not None:
+		cookie_manager.delete_cookie(AFTER_LOGIN_COOKIE)
 
 
 def _set_cookie(name: str, value: str, max_age: int) -> None:
@@ -264,6 +278,14 @@ def _set_cookie(name: str, value: str, max_age: int) -> None:
 		return
 
 	cookie_manager.set_cookie(name, value, max_age=max_age, httponly=False, samesite="Lax")
+
+
+def is_worth_remembering(path: str) -> bool:
+	"""False for a public page, with any query, or its `/sketch` form."""
+	page = path.split("?")[0].split("#")[0]
+	if page == "/sketch" or page.startswith("/sketch/"):
+		page = page[len("/sketch") :]
+	return (page.rstrip("/") or "/") not in PUBLIC_PAGES
 
 
 def is_safe_path(path: str) -> bool:

@@ -17,7 +17,7 @@ import { Button, SettingsRow, dialog, toast, useCall } from 'frappe-ui'
 import AgentLogo from './AgentLogo.vue'
 import { agents as agentLogos } from '../agents'
 import { usePoll } from '../poll'
-import { fillPrompt, SETUP_PROMPT } from '../setupPrompt'
+import { fillPrompt, SETUP_PROMPT, SETUP_SENTENCE } from '../setupPrompt'
 import { agentToken, connectedAgents, copyText, errorText, method, session } from '../store'
 import type { AgentToken } from '../types'
 
@@ -177,7 +177,7 @@ function askToRegenerate(): void {
     <div v-if="setupShown" id="settings-connect" class="mt-3">
       <h3 v-if="!rows.length" class="text-base-medium text-ink-gray-8">Connect an agent</h3>
       <p class="text-p-base text-ink-gray-6" :class="{ 'mt-1': !rows.length }">
-        Paste this prompt into your agent session. The agent sets Sketch up by itself.
+        {{ SETUP_SENTENCE }}
       </p>
       <div class="mt-4 flex flex-wrap items-center gap-2">
         <!-- Disabled until the token lands. A copy sent early carries the literal `<token>` placeholder, and the agent
@@ -198,7 +198,7 @@ function askToRegenerate(): void {
           variant="ghost"
           @click="promptOpen = !promptOpen"
         >
-          <span class="text-p-sm text-ink-gray-6">{{ promptOpen ? 'Hide the prompt' : 'See the prompt' }}</span>
+          <span class="text-p-sm text-ink-gray-6">See what your agent will read</span>
           <template #suffix>
             <span
               aria-hidden="true"

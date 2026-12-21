@@ -211,6 +211,7 @@ class TestStatusScreensInABrowser(IntegrationTestCase):
 		username = utils.username_of(cls.user)
 		trees = {
 			"empty": None,
+			"emptybuilding": None,
 			"building": broken(8),
 			"quiet": broken(8),
 			"commit": broken(3),
@@ -240,6 +241,7 @@ class TestStatusScreensInABrowser(IntegrationTestCase):
 		token = sketch_token.get_or_create(cls.user)
 
 		build_state.touch(cls.docs["building"].name)
+		build_state.touch(cls.docs["emptybuilding"].name)
 		build_state.touch(cls.docs["commit"].name)
 		# Runs out about twenty seconds in: the owner's open page must turn to "needs a fix" on its own.
 		build_state.touch(cls.docs["quiet"].name, at=time.time() - build_state.QUIET_SECONDS + 20)
@@ -296,6 +298,15 @@ class TestStatusScreensInABrowser(IntegrationTestCase):
 			self.assertEqual(visitor["title"], "No pages yet")
 			self.assertEqual(visitor["text"], "Its owner hasn't built anything yet.")
 			self.assertEqual(visitor["buttons"], [])
+
+	def test_an_empty_prototype_the_agent_is_working_on_reads_as_building(self):
+		for size, seen in self.each("empty-building-owner"):
+			self.assertEqual(seen["title"], "Your agent is building this")
+			self.assertEqual(seen["text"], "This page opens it when it's ready.")
+			self.assertEqual(seen["buttons"], [])
+		for _, seen in self.each("empty-building-visitor"):
+			self.assertEqual(seen["title"], "This prototype is being built")
+			self.assertEqual(seen["text"], "Refresh this page in a few minutes.")
 
 	def test_building_owner_shows_no_errors_and_no_buttons(self):
 		for size, seen in self.each("building-owner"):

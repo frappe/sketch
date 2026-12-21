@@ -157,7 +157,17 @@ watch(
  * wrong signal for the same reason. A prototype of their own also says an agent got in.
  */
 const connected = computed(() =>
-  Boolean(agentToken.data?.last_used || session.data?.last_used || items.value.length),
+  Boolean(agentToken.data?.last_used || session.data?.last_used || items.value.length || hadPrototype.value),
+)
+
+/** A prototype was seen here. Deleting it back to nothing leaves the agent connected: no "Connect your agent" again. */
+const hadPrototype = ref(false)
+watch(
+  () => items.value.length,
+  (count) => {
+    if (count) hadPrototype.value = true
+  },
+  { immediate: true },
 )
 
 /** True from "Copy prompt" until the agent arrives. The poll reads the token while it is set. */
@@ -190,6 +200,7 @@ const {
   only,
   cardShown,
   open: openFirst,
+  view: viewFirst,
 } = useFirstUse({
   items,
   sharedCount: computed(() => shared.value.length),
@@ -417,6 +428,8 @@ onMounted(() => {
       :step="firstUse"
       @copy="waiting = true"
       @open="openFirst"
+      @removed="prototypes.reload()"
+      @view="viewFirst"
     />
 
     <!--

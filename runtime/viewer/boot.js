@@ -582,8 +582,10 @@ function fixOwner(box, data) {
   box.append(actions, errorBox, more)
 }
 
-// Which screen a status shows: first use, the agent still building, or a fix to make.
-const screenKey = (shape, data) => (shape === 'empty' ? 'first-use' : buildingNow(data) ? 'building' : 'fix')
+// Which screen a status shows: the agent still building (an empty tree included, while the agent is at work on it),
+// first use, or a fix to make.
+const screenKey = (shape, data) =>
+  buildingNow(data) ? 'building' : shape === 'empty' ? 'first-use' : 'fix'
 
 // The screen for each key, as [the box's width, what goes in it].
 function screenFor(key, data) {

@@ -18,6 +18,8 @@ import { canvas, showView } from './canvas'
 import { menuBind } from '../shared/menus'
 import { active, enabled, mode, setEnabled } from './annotate'
 import { tweakCount } from './tweaks'
+import { KEYS, createKeyTips } from './keyTips'
+import Keycap from './Keycap.vue'
 import { CORNERS, INSET, localAnchor, useCorner, type Corner } from './corner'
 import { DIVIDER, TOOLBAR, float } from './floating'
 import { WIDE, chrome, phone, screenClip, setView, view } from './view'
@@ -174,6 +176,17 @@ const toggleAnnotate = () => {
 	mode.value = props.noter ? 'note' : 'comment'
 	active.value = true
 }
+// The button is labelled, and the whole pill stays at full opacity, until the bar has been opened once on this browser
+// (keyTips.ts). It keeps that shape while the bar is open, so it doesn't shrink while it is in use.
+const keyTips = createKeyTips()
+const labelled = ref(!keyTips.opened())
+watch(enabled, (on) => {
+	// Only a bar the person opens counts: the canvas opens it on its own.
+	if (on && props.annotate && !canvas.open) keyTips.markOpened()
+	else if (!on && keyTips.opened()) labelled.value = false
+})
+const annotateIcon = computed(() => (props.noter ? 'lucide-mouse-pointer-click' : 'lucide-message-circle'))
+const annotateName = computed(() => (props.noter ? 'Annotate' : 'Comment'))
 const annotateTip = computed(() =>
 	tweakCount.value ? `Annotate (N), ${tweakCount.value} ${tweakCount.value === 1 ? 'tweak' : 'tweaks'} applied` : props.noter ? 'Annotate (N)' : 'Comment (C)',
 )
@@ -184,6 +197,7 @@ const keepFocus = (e: MouseEvent) => e.preventDefault()
 // ---- Desktop / Phone ---------------------------------------------------------------------
 // A window under 640px is a phone already, so there is nothing to switch.
 const showSwitch = computed(() => vw.value >= WIDE)
+const narrow = computed(() => vw.value < WIDE)
 // One button: its icon is the mode now, a click switches, and the tooltip names the click.
 const inPhone = computed(() => view.device !== 'desktop')
 const switchDevice = () => setView(inPhone.value ? 'desktop' : view.lastPhone)
@@ -195,7 +209,7 @@ const dark = computed(() => themeShown.value === 'dark')
 const switchTheme = () => pickTheme(dark.value ? 'light' : 'dark')
 
 const hasDemo = computed(() => count.value > 0)
-const full = computed(() => dragging.value || open.value || enabled.value)
+const full = computed(() => dragging.value || open.value || enabled.value || (props.annotate && labelled.value))
 
 // Hovering a Variants row outlines the set on the page, where the frame last measured it.
 const hovered = ref<string | null>(null)
@@ -315,12 +329,15 @@ providePortalTarget(() => portalHost.value ?? undefined)
 					<span class="relative z-10 inline-flex">
 						<Button
 							:variant="enabled ? 'subtle' : 'ghost'"
-							:icon="noter ? 'lucide-mouse-pointer-click' : 'lucide-message-circle'"
-							:aria-label="noter ? 'Annotate' : 'Comment'"
+							v-bind="labelled ? { iconLeft: annotateIcon, label: annotateName } : { icon: annotateIcon }"
+							:aria-label="annotateName"
 							:aria-pressed="enabled"
 							@mousedown="keepFocus"
 							@click="toggleAnnotate"
-						/>
+						>
+							<!-- Until the bar has been opened once, the button says what it is and which key opens it. -->
+							<template v-if="labelled && !narrow" #suffix><Keycap :combo="noter ? KEYS.note : KEYS.comment" /></template>
+						</Button>
 						<!-- Tweaks stay applied with the bar closed; the dot says the page isn't as built. -->
 						<span v-if="tweakCount && !enabled" class="pointer-events-none absolute right-0 size-1.5 rounded-full bg-annotate" :class="unread ? 'bottom-0' : 'top-0'" aria-hidden="true" />
 						<!-- Unread comments: the dot on the door to them. -->

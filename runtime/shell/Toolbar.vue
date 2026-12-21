@@ -39,6 +39,9 @@ import {
 	type Note,
 } from './annotate'
 import { clamp, typing } from '../shared/dom'
+import { KEYS, createKeyTips } from './keyTips'
+import Keycap from './Keycap.vue'
+import { shown as themeShown } from './theme'
 import type { Mode } from '../shared/protocol'
 import { heldDrafts, load, openCount, openThread, read, spotOfThread, startListening, status, stopListening, threadById, type Anchor as PinAnchor, type Thread } from './comments'
 import { host, isGuest, pageNameOf } from './host'
@@ -999,6 +1002,7 @@ function onKey(k: Key, prevent: () => void) {
 	const key = k.key.toLowerCase()
 	const tool: Mode | null = guest ? null : key === 'c' ? 'comment' : noter && key === 'n' ? 'note' : noter && key === 't' && !canvasOpen.value ? 'tweak' : null
 	if (tool && !k.repeat) {
+		keyTips.usedKey(tool)
 		if (!enabled.value) {
 			setEnabled(true)
 			use(tool)
@@ -1137,14 +1141,24 @@ const countLabel = computed(() => (mode.value === 'tweak' ? plural(tweakCount.va
 // The tabs are icons at every width, like the rest of the bar; each keeps its name for assistive tech.
 // A reader's one tool toggles: pressing it again puts it down.
 const tool = (m: Mode) => (noter ? use(m) : pick(m))
-const tab = (name: string, value: Mode, icon: string) => ({ label: name, value, icon, onClick: () => tool(value) })
+// What the toolbar remembers about keys, per browser (keyTips.ts): the 3rd mouse click on a tab says its key, once.
+const keyTips = createKeyTips()
+const TIP_TEXT: Record<Mode, string> = { note: 'to add a note', tweak: 'to tweak', comment: 'to comment' }
+// Never on a narrow window, nor for a touch or a keyboard click: only a mouse click counts.
+const mouseClick = (e: MouseEvent) => !narrow.value && e.detail > 0 && (e as PointerEvent).pointerType !== 'touch' && !window.matchMedia('(pointer: coarse)').matches
+function clicked(m: Mode, e: MouseEvent) {
+	tool(m)
+	if (!mouseClick(e) || !keyTips.clickedTab(m)) return
+	toast.message(h('span', { class: 'inline-flex items-center gap-1.5' }, ['Next time, press', h(Keycap, { combo: KEYS[m], look: keyLook.value }), TIP_TEXT[m]]))
+}
+const tab = (name: string, value: Mode, icon: string) => ({ label: name, value, icon, onClick: (e: MouseEvent) => clicked(value, e) })
 // With a count beside it the Comment icon is no longer a square: it sizes to its content, the tab's own padding around both,
 // and its name moves to screen-reader text beside the count.
 // On the canvas the panel's Comments tab carries the number, so the toolbar does not say it twice.
 const shownOpen = computed(() => (canvasOpen.value ? 0 : openCount.value))
 const commentTab = () =>
 	shownOpen.value
-		? { label: '', name: `Comment, ${shownOpen.value} open`, value: 'comment' as Mode, iconLeft: 'lucide-message-circle', onClick: () => tool('comment') }
+		? { label: '', name: `Comment, ${shownOpen.value} open`, value: 'comment' as Mode, iconLeft: 'lucide-message-circle', onClick: (e: MouseEvent) => clicked('comment', e) }
 		: tab('Comment', 'comment', 'lucide-message-circle')
 // The canvas has no Tweak: tokens change on the live page.
 const tabOptions = computed(() =>
@@ -1155,12 +1169,11 @@ function onTabHover(e: PointerEvent) {
 	const v = (e.target as Element).closest('[data-value]')?.getAttribute('data-value')
 	if (v === 'note' || v === 'comment' || v === 'tweak') tabHover.value = v
 }
-const TIPS: Record<Mode, string> = {
-	note: 'Note (N)',
-	tweak: 'Tweak (T)',
-	comment: 'Comment (C)',
-}
-const tabTip = computed(() => TIPS[tabHover.value])
+// The tooltip and the tip toast are the inverse of the theme, so their key takes the other look.
+const keyLook = computed(() => (themeShown.value === 'dark' ? 'light' : 'dark'))
+const TIPS: Record<Mode, string> = { note: 'Note', tweak: 'Tweak', comment: 'Comment' }
+// The tab's tooltip: its name, then its key.
+const tabTip = computed(() => ({ name: noter ? TIPS[tabHover.value] : active.value ? 'Stop commenting' : TIPS.comment, key: KEYS[noter ? tabHover.value : 'comment'] }))
 
 // The comments panel: a floating card on the right, collapsed from its own button; on a phone a bottom sheet.
 const panelOpen = ref(true)
@@ -1733,7 +1746,10 @@ const draftReviewBox = computed(() => (draftReview.value && noteSelected.value ?
 				<!-- Tool switch. The current tab stays lit while its tool is on; Escape or close is the way off, and then no tab is lit
 				     ('' and not undefined: given undefined, TabButtons keeps the last tab clicked lit). -->
 				<Button v-if="guest" variant="subtle" icon-left="lucide-log-in" label="Sign in to comment" @click="signIn" />
-				<Tooltip v-else :text="noter ? tabTip : active ? 'Stop commenting (C)' : TIPS.comment" :hover-delay="600">
+				<Tooltip v-else :hover-delay="600">
+					<template #content>
+						<span class="inline-flex items-center gap-1.5">{{ tabTip.name }}<Keycap :look="keyLook" :combo="tabTip.key" /></span>
+					</template>
 					<div class="inline-flex" @pointerover="onTabHover">
 						<TabButtons variant="ghost" class="[&_[data-slot=tab-buttons]]:!bg-transparent" :options="tabOptions" :model-value="active ? mode : ''">
 							<template #suffix="{ button }">

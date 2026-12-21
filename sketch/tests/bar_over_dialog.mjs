@@ -4,7 +4,8 @@
 //   node bar_over_dialog.mjs <playwright entry> <host> <port> <viewer path> <sid>
 //
 // Desktop: the bar with no dialog, then with the dialog open: the tint's colour against the page's backdrop, whether
-// any button paints above the tint, the tint on hover and on focus, and a press on Annotate and on Demo. Then a 390px
+// any button paints above the tint, the tint on hover and on focus, a press on Annotate and on Demo, and Escape in the
+// Demo card. Then a 390px
 // phone window: the tint, and whether the bar meets the dialog.
 import { pathToFileURL } from 'node:url'
 
@@ -114,8 +115,11 @@ try {
 		await sleep(600)
 		d.cardOpen = await page.locator('#sketch-demo-card').isVisible()
 		d.dialogOpenAfterDemo = await dialogOpen(frame)
-		await page.locator(`${BAR} button[aria-controls="sketch-demo-card"]`).click()
-		await sleep(300)
+		// Escape closes the card, the topmost layer, and leaves the dialog under it open.
+		await page.keyboard.press('Escape')
+		await sleep(600)
+		d.cardOpenAfterEscape = await page.locator('#sketch-demo-card').isVisible()
+		d.dialogOpenAfterEscape = await dialogOpen(frame)
 
 		await frame.getByRole('button', { name: 'Cancel' }).click()
 		await frame.locator('[role="dialog"][data-state="open"]').waitFor({ state: 'detached', timeout: BOOT_MS })

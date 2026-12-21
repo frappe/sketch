@@ -121,6 +121,11 @@ class TestBarOverDialog(IntegrationTestCase):
 		self.assertTrue(under["cardOpen"], self.say())
 		self.assertTrue(under["dialogOpenAfterDemo"], self.say())
 
+	def test_escape_closes_the_card_and_not_the_dialog(self):
+		under = self.answer["desktop"]
+		self.assertFalse(under["cardOpenAfterEscape"], self.say())
+		self.assertTrue(under["dialogOpenAfterEscape"], self.say())
+
 	def test_the_tint_goes_with_the_dialog(self):
 		self.assertFalse(self.answer["desktop"]["tintAfterClose"], self.say())
 

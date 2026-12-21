@@ -89,11 +89,18 @@ const close = (refocus = false) => {
 	if (refocus) demoButton.value?.querySelector('button')?.focus()
 }
 const demoButton = ref<HTMLElement | null>(null)
-// An open menu takes the Esc first: one of ours here, or the page's own (the frame says a layer was open).
-useEventListener(document, 'keydown', (e: KeyboardEvent) => {
-	if (e.key !== 'Escape' || !open.value || document.querySelector('[role="menu"]')) return
-	close(true)
-})
+// An open menu takes the Esc first: one of ours here, or the page's own (the frame says a layer was open). Heard in the
+// capture phase and taken, so the toolbar does not pass it on to close a page dialog under the card too.
+useEventListener(
+	document,
+	'keydown',
+	(e: KeyboardEvent) => {
+		if (e.key !== 'Escape' || !open.value || document.querySelector('[role="menu"]')) return
+		e.preventDefault()
+		close(true)
+	},
+	{ capture: true },
+)
 onBeforeUnmount(onFrame('key', (k) => k.key === 'Escape' && !k.layer && !document.querySelector('[role="menu"]') && close()))
 
 // A menu opened from a row is portalled out of the card; picking from it must not close the card. A press in the page

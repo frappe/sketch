@@ -103,28 +103,28 @@ def repeat_section(days: int, source: str | None) -> list:
 		f"Repeat use, by signup{'':<6}{'all time':>10}{f'last {days}d':>10}",
 		*[f"  {label:<22}{all_time[key]:>10}{recent[key]:>10}" for label, key in labels],
 		"  Prototype counts read every account; active days add tool calls and",
-		"  own-Viewer opens only from the day analytics landed.",
+		"  visits to their own prototypes only from the day analytics landed.",
 	]
 
 
 def viewing_section(since: str, window: str) -> list:
 	found = analytics.viewing(since)
 	lines = section(
-		f"Viewer opens, {window}",
+		f"Prototype visits, {window}",
 		[
 			("by the owner", found["owner"]),
 			("by others signed in", found["others"]),
 			("by guests", found["guests"]),
-			("unique visitors", found["viewers"]),
+			("unique visitors, not the owner", found["viewers"]),
 		],
 	)
 	lines += table(
-		f"Most viewed public prototypes, {window}",
-		("opens", "viewers"),
+		f"Most visited public prototypes, {window}",
+		("visits", "unique visitors"),
 		[(row.url[:58], row.opens, row.viewers) for row in analytics.top_viewed(since)],
 		width=58,
 	)
-	lines += section(f"Viewer opens from other sites, {window}", analytics.outside_views(since))
+	lines += section(f"Prototype visits from other sites, {window}", analytics.outside_views(since))
 	return lines
 
 
@@ -146,9 +146,15 @@ def table(title: str, headers: tuple, rows: list, width: int = 22) -> list:
 	if not rows:
 		return ["", title, "  nothing recorded"]
 
-	head = f"{'':<{width + 2}}" + "".join(f"{name:>11}" for name in headers)
+	# A column is 11 wide, or wider when its header needs it.
+	sizes = [max(11, len(name) + 2) for name in headers]
+	head = f"{'':<{width + 2}}" + "".join(
+		f"{name:>{size}}" for name, size in zip(headers, sizes, strict=True)
+	)
 	return ["", title, head] + [
-		f"  {row[0]!s:<{width}}" + "".join(f"{value:>11}" for value in row[1:]) for row in rows
+		f"  {row[0]!s:<{width}}"
+		+ "".join(f"{value:>{size}}" for value, size in zip(row[1:], sizes, strict=True))
+		for row in rows
 	]
 
 
@@ -158,7 +164,8 @@ def section(title: str, rows: list) -> list:
 	if not rows:
 		return ["", title, "  nothing recorded"]
 
-	return ["", title] + [f"  {label!s:<22}{value:>10}" for label, value in rows]
+	width = max(22, *(len(str(label)) + 1 for label, _ in rows))
+	return ["", title] + [f"  {label!s:<{width}}{value:>10}" for label, value in rows]
 
 
 commands = [sketch_funnel]

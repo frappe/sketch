@@ -206,7 +206,7 @@ class TestCounts(IntegrationTestCase):
 	def test_the_traffic_report_reads_the_module(self):
 		_, data = sketch_traffic.execute({"days": 7})
 		groups = {row["group"] for row in data}
-		self.assertTrue({"Visitors", "Repeat use", "Viewing", "Agent setup"} <= groups)
+		self.assertTrue({"Visitors", "Repeat use", "Prototype visits", "Agent setup"} <= groups)
 
 
 class TestPulse(IntegrationTestCase):

@@ -132,6 +132,20 @@ class TestNoSalt(SaltFolder):
 			self.load_everything()
 			self.assertIsNone(salts.today())
 
+	def test_the_owner_is_still_counted_with_an_empty_salt(self):
+		"""Owner opens feed Came back: no salt drops the visitor id, not the open."""
+		frappe.set_user(self.owner)
+		with self.on("2026-12-21"):
+			open(os.path.join(self.folder, "2026-12-21"), "w").close()
+			fake_request(DESKTOP)
+			renderer = viewer.SketchViewerRenderer(path="x")
+			renderer.doc, renderer.is_owner = self.doc, True
+			renderer.count_open()
+		opens = [row for row in events._buffer() if row["event"] == events.VIEWER_OPEN]
+		self.assertEqual(
+			[(row["user"], row["detail"], row["visitor"]) for row in opens], [(self.owner, "owner", None)]
+		)
+
 	def test_a_folder_that_cannot_be_written_counts_nothing(self):
 		os.chmod(self.folder, 0o500)
 		self.addCleanup(os.chmod, self.folder, 0o700)

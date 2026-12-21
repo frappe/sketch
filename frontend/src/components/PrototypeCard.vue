@@ -72,7 +72,10 @@ const refresh = useCall<Prototype, { slug: string }>({
   onError: (error) => toast.error(errorText(error)),
 })
 
-const { remove, askDelete: confirmDelete } = usePrototypeDelete(() => emit('removed'))
+const { remove, askDelete: confirmDelete } = usePrototypeDelete(() => {
+  toast.success('Deleted')
+  emit('removed')
+})
 
 // Both dialogs fetch on open, so the gallery never loads history or source
 // per card.

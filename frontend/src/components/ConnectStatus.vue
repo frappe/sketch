@@ -21,7 +21,7 @@ import type { ConnectStep, Prototype } from '../types'
 
 const props = defineProps<{ step: ConnectStep; prototype?: Prototype | null }>()
 const emit = defineEmits<{ open: []; view: []; removed: [] }>()
-const { remove, askStartOver } = usePrototypeDelete(() => emit('removed'), { toast: false })
+const { remove, askStartOver } = usePrototypeDelete(() => emit('removed'))
 
 const files = computed(() => props.prototype?.file_count ?? 0)
 const written = computed(() => props.prototype?.writing ?? [])

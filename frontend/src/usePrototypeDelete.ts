@@ -1,26 +1,23 @@
 /**
- * The gallery's one way to delete a prototype: the destructive confirm, the call, and the toasts. The card's menu and
- * the first-use rows share it, so the dialog and the error read the same in both.
+ * The gallery's one way to delete a prototype: the destructive confirm, the call, and the error toast. The card's menu
+ * and the first-use rows share it, so the dialog and the error read the same in both.
  */
 import { dialog, toast, useCall } from 'frappe-ui'
 import { errorText, method } from './store'
 
-export function usePrototypeDelete(onRemoved: () => void, options: { toast?: boolean } = {}) {
+export function usePrototypeDelete(onRemoved: () => void) {
   const remove = useCall<{ name: string }, { slug: string }>({
     url: method('delete_prototype'),
     method: 'POST',
     immediate: false,
-    onSuccess: () => {
-      if (options.toast !== false) toast.success('Deleted')
-      onRemoved()
-    },
+    onSuccess: onRemoved,
     onError: (error) => toast.error(errorText(error)),
   })
 
-  function askDelete(prototype: { slug: string; title: string }, message?: string): void {
+  function askDelete(prototype: { slug: string; title: string }): void {
     dialog.danger({
       title: `Delete ${prototype.title}?`,
-      message: message ?? 'The prototype and every file in it are removed. This cannot be undone.',
+      message: 'The prototype and every file in it are removed. This cannot be undone.',
       confirmLabel: 'Delete',
       onConfirm: async () => {
         await remove.submit({ slug: prototype.slug })

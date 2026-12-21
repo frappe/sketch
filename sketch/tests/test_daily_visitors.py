@@ -21,7 +21,7 @@ from frappe.utils import add_days, get_datetime, getdate, now_datetime
 from werkzeug.test import EnvironBuilder
 from werkzeug.wrappers import Request
 
-from sketch import analytics, events, salts, visits
+from sketch import analytics, events, salts, viewer, visits
 from sketch.tests import utils
 
 DESKTOP = "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
@@ -222,6 +222,49 @@ class TestAutomated(RequestCase):
 		fake_request(DESKTOP)
 		visits.forget_automated()
 		self.assertTrue(frappe.db.exists("Sketch Event", old.name))
+
+	def test_a_signed_in_owner_keeps_their_viewer_opens(self):
+		"""Marking a browser automated drops guest counts only. The owner's
+		Viewer opens feed Came back, so they stay, and later ones still count."""
+		frappe.set_user("Administrator")
+		owner = utils.make_user("dv-auto", "d2tdvauto")
+		self.addCleanup(utils.drop_user, owner)
+		doc = utils.make_prototype(owner, "d2t-dv-auto", is_public=True)
+		self.addCleanup(setattr, frappe.local, "form_dict", frappe.local.form_dict)
+		frappe.local.form_dict = frappe._dict()
+
+		def open_as(user):
+			fake_request(DESKTOP)
+			frappe.set_user(user)
+			renderer = viewer.SketchViewerRenderer(path="x")
+			renderer.doc, renderer.is_owner = doc, user == owner
+			renderer.count_open()
+
+		def opens():
+			return [
+				(row["user"], row["detail"]) for row in events._buffer() if row["event"] == events.VIEWER_OPEN
+			]
+
+		open_as(owner)
+		open_as("Guest")
+		self.assertEqual(opens(), [(owner, "owner"), (None, "public")])
+		self.plant_buffer()
+
+		# The owner's own browser reports automation while signed in.
+		fake_request(DESKTOP)
+		frappe.set_user(owner)
+		visits.forget_automated()
+		kept = frappe.get_all(
+			"Sketch Event",
+			filters={"event": events.VIEWER_OPEN, "prototype": doc.name},
+			fields=["user", "detail"],
+		)
+		self.assertEqual([(row.user, row.detail) for row in kept], [(owner, "owner")])
+
+		# Later the same day: the owner still counts, a guest in that browser does not.
+		open_as(owner)
+		open_as("Guest")
+		self.assertEqual(opens(), [(owner, "owner")])
 
 	def test_the_endpoint_answers_a_guest_post(self):
 		utils.require_webserver()

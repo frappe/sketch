@@ -242,9 +242,12 @@ AUTOMATED_KEY = "sketch-automated|{}"
 
 def forget_automated() -> None:
 	"""This browser reports `navigator.webdriver`: it is driven by a script, not
-	a person. Delete what it was counted for today and count nothing from it for
-	the rest of the day. It is told from this request's own IP and User-Agent,
-	so a caller can only ever drop the visitor it is."""
+	a person. Delete what it was counted for today as a visitor and a source, and
+	count nothing from it for the rest of the day. It is told from this request's
+	own IP and User-Agent, so a caller can only ever drop the visitor it is.
+
+	Only guest counts go: a signed-in person's Viewer opens (the owner's feed
+	Came back, `analytics.active_days`) stay, and later ones still count."""
 	from frappe.utils import get_datetime, nowdate
 
 	request = getattr(frappe.local, "request", None)
@@ -253,12 +256,22 @@ def forget_automated() -> None:
 	visitor = visitor_id(request)
 	cache = frappe.cache()
 	cache.set(cache.make_key(AUTOMATED_KEY.format(visitor)), 1, ex=24 * 3600)
+	since = get_datetime(nowdate())
 	frappe.db.delete(
 		"Sketch Event",
 		{
 			"visitor": visitor,
-			"event": ("in", (events.VISIT, events.VIEWER_OPEN, events.SIGN_IN_CLICKED)),
-			"creation": (">=", get_datetime(nowdate())),
+			"event": ("in", (events.VISIT, events.SIGN_IN_CLICKED)),
+			"creation": (">=", since),
+		},
+	)
+	frappe.db.delete(
+		"Sketch Event",
+		{
+			"visitor": visitor,
+			"event": events.VIEWER_OPEN,
+			"user": ("is", "not set"),
+			"creation": (">=", since),
 		},
 	)
 

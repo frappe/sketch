@@ -216,7 +216,9 @@ class SketchViewerRenderer(BaseRenderer):
 			return False
 
 		username = sharing.username_of(frappe.session.user)
-		return bool(username) and bool(frappe.db.exists(comments.COMMENT, {"prototype": self.doc.name, "author": username}))
+		return bool(username) and bool(
+			frappe.db.exists(comments.COMMENT, {"prototype": self.doc.name, "author": username})
+		)
 
 	def response_headers(self) -> dict:
 		"""The response headers for this caller. can_render() ran first.
@@ -252,9 +254,7 @@ class SketchViewerRenderer(BaseRenderer):
 		Every caller reads the Runtime this way, because every caller is
 		sandboxed (`response_headers`).
 		"""
-		return document.replace(
-			f"{ASSET_PREFIX}{self.doc.pin}/", runtime_assets.url_prefix(self.doc.pin)
-		)
+		return document.replace(f"{ASSET_PREFIX}{self.doc.pin}/", runtime_assets.url_prefix(self.doc.pin))
 
 	def render(self):
 		"""The shell, or the pinned Runtime document with the tree in the data slot."""
@@ -316,8 +316,9 @@ class SketchViewerRenderer(BaseRenderer):
 		request = getattr(frappe.local, "request", None)
 		if request is not None and visits.is_bot(request.headers.get("User-Agent")):
 			return
-		# Nor a browser that said earlier today it is driven by a script.
-		if visits.is_automated():
+		# Nor a guest whose browser said earlier today it is driven by a script.
+		# A signed-in person is still counted: their opens are not guest counts.
+		if frappe.session.user == "Guest" and visits.is_automated():
 			return
 
 		# `user` is the session user, so a `public` row with no user is a guest

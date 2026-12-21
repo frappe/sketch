@@ -5,8 +5,8 @@
 //   node demo_pill_dialog_sets.mjs <playwright entry> <host> <port> <viewer path> <sid>
 //
 // On / with the dialog closed: what the Demo pill lists, what hovering its rows outlines, and a pick. Then the dialog
-// opens on that pick, the pill wears its backdrop's tint and Demo still opens, and the row is still there once it closes. Then /reports,
-// and /account with the dialog open over the page.
+// opens on that pick, and the row is still there once it closes. Then /reports, and /account with the dialog open over
+// the page.
 import { pathToFileURL } from 'node:url'
 
 const [, , playwrightEntry, host, port, viewerPath, sid] = process.argv
@@ -93,14 +93,8 @@ try {
   await sleep(400)
   answer.dialogShows = await dialogText(frame)
 
-  // With the dialog open the pill wears its backdrop's tint and stays usable: Demo opens its card over the dialog,
-  // which stays open. Once closed, the row is still listed, on the pick.
+  // Once the dialog closes, the row is still listed, on the pick. (The bar over an open dialog is test_bar_over_dialog's.)
   const under = {}
-  under.tint = (await page.locator('[data-pill="device"] > div[aria-hidden="true"]').count()) > 0
-  under.inert = await pill.evaluate((b) => b.inert || !!b.closest('[inert]'))
-  await openCard()
-  under.dialogOpenAfterPress = await dialogOpen(frame)
-  await closeCard()
   await frame.locator('[role="dialog"][data-state="open"]').press('Escape')
   await frame.locator('[role="dialog"][data-state="open"]').waitFor({ state: 'detached', timeout: BOOT_MS })
   await openCard()

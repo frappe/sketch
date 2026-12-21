@@ -10,8 +10,7 @@ the pill was under the dialog's backdrop: the set could never be switched.
 
 Now the frame finds the sets behind closed dialogs with a hidden render (`runtime/variants/Discover.vue`), the pill
 lists them after the sets on screen, a pick made while closed is what the dialog opens on, and the page copy and the
-dialog copy of one set are one row (`runtime/variants/model.ts`). Over an open dialog the pill wears the backdrop's
-tint and Demo still opens, with the dialog left open.
+dialog copy of one set are one row (`runtime/variants/model.ts`). The bar over an open dialog is `test_bar_over_dialog`'s.
 
 `demo_pill_dialog_sets.mjs` drives the Viewer in a real browser. Skips when node, Playwright, the web server or the
 built shell is absent. A skip is not a pass.
@@ -147,14 +146,7 @@ class TestDemoPillDialogSets(IntegrationTestCase):
 		self.assertEqual(self.answer["reportsRowsHidden"], ["Report filters", "Account style"], self.say())
 		self.assertNotIn("summary-style", self.answer["reportsHashHidden"], self.say())
 
-	# ---- The pill over an open dialog
-
-	def test_the_pill_is_tinted_and_usable_over_an_open_dialog(self):
-		under = self.answer["underDialog"]
-		self.assertTrue(under["tint"], self.say())
-		self.assertFalse(under["inert"], self.say())
-		# Demo opens its card, and the dialog stays open (test_bar_over_dialog covers the rest of the bar).
-		self.assertTrue(under["dialogOpenAfterPress"], self.say())
+	# ---- After the dialog closes
 
 	def test_the_row_stays_after_the_dialog_closes(self):
 		under = self.answer["underDialog"]

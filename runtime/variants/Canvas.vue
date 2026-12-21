@@ -11,6 +11,7 @@ import { bridge, findTile, landed, pagesOf, spotOf } from './bridge'
 import { heldOpen } from './dialogs'
 import { forget } from './badges'
 import { spotOn, tileExists } from '../shared/tiles'
+import { BAR } from '../shared/floating'
 import { placeToasts } from './toasts'
 import type { TileHit, TileSpot } from './bridge'
 import { asDrawn, fullOptionId, layoutPick, refOf, setOptionId } from './layout'
@@ -920,7 +921,7 @@ watch(
         ref="titlePill"
         data-ui
         data-canvas-title
-        class="absolute left-3 top-3 z-10 flex min-w-0 items-center gap-1 rounded-5 border border-outline-gray-2 bg-surface-elevation-2 p-1.5 shadow-lg"
+        :class="[BAR, 'absolute left-3 top-3 z-10 min-w-0']"
         :style="{ maxWidth: `calc(100% - ${panelShown ? PANEL_W + 12 : 24}px)` }"
       >
         <Tooltip text="Back (Esc)">
@@ -968,7 +969,7 @@ watch(
         ref="zoomPill"
         data-ui
         data-canvas-zoom
-        class="absolute bottom-3 z-10 flex items-center rounded-5 border border-outline-gray-2 bg-surface-elevation-2 p-1.5 shadow-lg"
+        :class="[BAR, 'absolute bottom-3 z-10']"
         :style="{ right: `${panelShown ? PANEL_W : 12}px` }"
       >
         <Button variant="ghost" icon="lucide-minus" aria-label="Zoom out" :disabled="atMin" @click="pz.zoomBy(1 / 1.25)" />

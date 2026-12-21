@@ -112,10 +112,12 @@ const aside = (c: Corner, at: { left: number; top: number; w: number; h: number 
 	const b = chrome.bar
 	if (b) {
 		const top = at.top - (c.startsWith('bottom') ? y : -y)
-		const meet = at.left < b.right + 8 && at.left + at.w > b.left - 8 && top < b.bottom + 8 && top + at.h > b.top - 8
+		const meet = at.left < b.right + INSET && at.left + at.w > b.left - INSET && top < b.bottom + INSET && top + at.h > b.top - INSET
 		if (meet) {
-			if (b.anchor === c && window.innerWidth >= WIDE) x = b.right - b.left + 8
-			else y = Math.max(y, c.startsWith('bottom') ? window.innerHeight - b.top + 8 - INSET : b.bottom + 8 - INSET)
+			// Beside the bar, from the window's edge to the bar's far side (the bar may rest short of its own edge); the gap
+			// is the one the pill keeps from the window.
+			if (b.anchor === c && window.innerWidth >= WIDE) x = c.endsWith('right') ? window.innerWidth - b.left : b.right
+			else y = Math.max(y, c.startsWith('bottom') ? window.innerHeight - b.top : b.bottom)
 		}
 	}
 	return { x, y }
@@ -308,7 +310,7 @@ providePortalTarget(() => portalHost.value ?? undefined)
 				role="toolbar"
 				aria-label="View"
 				class="pointer-events-auto relative !gap-0.5 opacity-60 transition-opacity duration-150 ease-out focus-within:opacity-100 hover:opacity-100"
-				:class="[TOOLBAR, float, full ? '!opacity-100' : '', pillUnder ? 'invisible' : '', dragging ? '!cursor-grabbing' : '']"
+				:class="[TOOLBAR, full ? '!opacity-100' : '', pillUnder ? 'invisible' : '', dragging ? '!cursor-grabbing' : '']"
 				v-bind="bind"
 			>
 				<Tooltip v-if="annotate" :text="annotateTip" :hover-delay="600">

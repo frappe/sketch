@@ -44,8 +44,8 @@ import { heldDrafts, load, openCount, openThread, read, spotOfThread, startListe
 import { host, isGuest, pageNameOf } from './host'
 import CountButton from './CountButton.vue'
 import { useCorner } from './corner'
-import { DIVIDER, TOOLBAR, float } from './floating'
-import { chrome, screenClip, toShellRect, toFrameRect, view } from './view'
+import { DIVIDER, TOOLBAR } from './floating'
+import { chrome, phone, screenClip, toShellRect, toFrameRect, view } from './view'
 import CanvasComments from './CanvasComments.vue'
 import CanvasNotes from './CanvasNotes.vue'
 import CommentPopover from './CommentPopover.vue'
@@ -1063,8 +1063,9 @@ useEventListener(document, 'click', (e: MouseEvent) => {
 
 // ---- Toolbar position ------------------------------------------------------------------
 const LIVE_INSET = 12
-// On a phone, everything at the bottom edge rides above the Prototype's own bottom bar.
-const navH = computed(() => page.navBottom)
+// In a narrow window everything at the bottom edge rides above the Prototype's own bottom bar. In Phone view that bar is
+// inside the phone's screen, not at the window's edge.
+const navH = computed(() => (phone.value ? 0 : page.navBottom))
 // The canvas's panel covers the right edge: the toolbar sits in the room left of it.
 const reserve = computed(() => (canvasOpen.value ? canvas.reserve : 0))
 const bar = ref<HTMLElement | null>(null)
@@ -1725,7 +1726,7 @@ const draftReviewBox = computed(() => (draftReview.value && noteSelected.value ?
 				aria-label="Annotate"
 				data-annotate-bar
 				class="pointer-events-auto fixed z-[2147482995]"
-				:class="[TOOLBAR, float, barDragging && '!cursor-grabbing', ready ? '' : 'opacity-0', snapping && 'transition-[left,top] duration-150 ease-out motion-reduce:transition-none']"
+				:class="[TOOLBAR, barDragging && '!cursor-grabbing', ready ? '' : 'opacity-0', snapping && 'transition-[left,top] duration-150 ease-out motion-reduce:transition-none']"
 				:style="{ left: `${pos.left}px`, top: `${pos.top}px` }"
 				@mousedown="keepFocus"
 				v-bind="barBind"

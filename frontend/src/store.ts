@@ -209,12 +209,17 @@ function readCookie(name: string): string | undefined {
   return entry?.slice(prefix.length)
 }
 
+/** Remove a cookie written by `writeCookie`. */
+function clearCookie(name: string): void {
+  document.cookie = `${name}=; path=/; max-age=0`
+}
+
 /** Remember where to come back to after login. Stores nothing unsafe, and no public page (`afterLogin.ts`). */
 export function rememberAfterLogin(path: string): void {
   // Not worth remembering also clears an older cookie, which lives ten minutes: someone who backed out of /settings
   // and signs in from the feed must land on My prototypes.
   if (!isSafePath(path) || !worthRemembering(path)) {
-    document.cookie = `${AFTER_LOGIN_COOKIE}=; path=/; max-age=0`
+    clearCookie(AFTER_LOGIN_COOKIE)
     return
   }
 
@@ -230,7 +235,7 @@ export function rememberAfterLogin(path: string): void {
  */
 export function takeAfterLogin(): string {
   const raw = readCookie(AFTER_LOGIN_COOKIE)
-  document.cookie = `${AFTER_LOGIN_COOKIE}=; path=/; max-age=0`
+  clearCookie(AFTER_LOGIN_COOKIE)
   if (raw === undefined) return ''
 
   let path = ''

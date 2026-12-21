@@ -56,7 +56,8 @@ ACCOUNT_SOURCE = "u.sketch_source"
 def source_sql(column: str = "source") -> str:
 	"""A source column as the reports read it: `unknown` when it is empty (the
 	visitor's first touch was lost, or the account predates the field) or one of
-	Sketch's own addresses, which older rows stored as if they were a source; and
+	Sketch's own addresses, which older rows stored as if they were a source;
+	`direct` for a Frappe Cloud admin page (`visits.ADMIN_HOST`); and
 	one name for each spelling in `visits.ALIASES` and each host in
 	`visits.SOURCES`, matched as `visits.normalise` matches it (the host or a
 	subdomain of it), so a host stored raw before its rule landed merges."""
@@ -74,8 +75,11 @@ def source_sql(column: str = "source") -> str:
 		f"THEN {frappe.db.escape(name)}"
 		for host, name in visits.SOURCES.items()
 	)
+	# A Frappe Cloud admin page is direct, before the rule that makes every
+	# other frappe.cloud host Sketch's own (`visits.ADMIN_HOST`).
+	admin = f"WHEN {column} LIKE {frappe.db.escape('admin-%.frappe.cloud')} THEN '{visits.DIRECT}'"
 	return (
-		f"CASE WHEN COALESCE({column}, '') = '' OR {column} IN ({own}) {suffixes} "
+		f"CASE {admin} WHEN COALESCE({column}, '') = '' OR {column} IN ({own}) {suffixes} "
 		f"THEN '{UNKNOWN}' {aliases} {hosts} ELSE {column} END"
 	)
 

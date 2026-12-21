@@ -276,7 +276,7 @@ after_install = "sketch.install.after_install"
 # One job: drop Sketch Event rows past their retention. The table holds one row
 # per MCP tool call, so it is the one table on this site that grows with use.
 scheduler_events = {
-	"daily": ["sketch.events.trim"],
+	"daily": ["sketch.events.trim", "sketch.salts.clean"],
 }
 
 # scheduler_events = {

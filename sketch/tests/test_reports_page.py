@@ -30,11 +30,18 @@ BROWSER = "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/537.36 (KHTM
 SOURCE = "d2trpt"
 
 
+def agent_of() -> str:
+	return frappe.local.request.headers.get("User-Agent") or ""
+
+
 def fake_request(cookie_source: str | None = SOURCE, agent: str = BROWSER) -> None:
 	headers = {"User-Agent": agent}
 	if cookie_source:
-		headers["Cookie"] = f"{visits.SOURCE_COOKIE}={cookie_source}|social|launch; {visits.VISITOR_COOKIE}=abcdef0123456789"
+		headers["Cookie"] = f"{visits.SOURCE_COOKIE}={cookie_source}|social|launch"
 	frappe.local.request = Request(EnvironBuilder(path="/api/method/x", headers=headers).get_environ())
+	for name in ("sketch_first_touch", visits.LOCAL_VISITOR):
+		if hasattr(frappe.local, name):
+			delattr(frappe.local, name)
 
 
 class TestSignInClicked(IntegrationTestCase):
@@ -56,7 +63,7 @@ class TestSignInClicked(IntegrationTestCase):
 		self.assertEqual(len(rows), 1)
 		self.assertEqual(
 			(rows[0]["detail"], rows[0]["source"], rows[0]["visitor"], rows[0]["user"]),
-			("feed_hero", SOURCE, "abcdef0123456789", None),
+			("feed_hero", SOURCE, visits.daily_id(visits.client_ip(frappe.local.request), agent_of()), None),
 		)
 
 	def test_the_servers_own_call_and_a_bot_are_not_presses(self):

@@ -257,6 +257,13 @@ class TestLiveVisits(IntegrationTestCase):
 	def setUp(self):
 		frappe.cache().delete_keys("sketch-visit")
 		self.seen = []
+		# A browser of this case's own, so its visitor id is no other run's.
+		self.browser = f"{BROWSER} d2t/{frappe.generate_hash(length=8)}"
+		self.phone = f"{PHONE} d2t/{frappe.generate_hash(length=8)}"
+
+	def visitor(self, agent: str) -> str:
+		"""The id the server gives a load from this machine in `agent`."""
+		return visits.daily_id("127.0.0.1", agent)
 
 	def tearDown(self):
 		for visitor in self.seen:
@@ -274,8 +281,10 @@ class TestLiveVisits(IntegrationTestCase):
 			order_by="creation",
 		)
 
-	def get(self, path: str, agent: str = BROWSER, cookies: dict | None = None, referrer: str | None = None):
-		headers = {"User-Agent": agent}
+	def get(
+		self, path: str, agent: str | None = None, cookies: dict | None = None, referrer: str | None = None
+	):
+		headers = {"User-Agent": agent or self.browser}
 		if referrer:
 			headers["Referer"] = referrer
 		return utils.request("GET", path, headers=headers, cookies=cookies or {})
@@ -283,17 +292,17 @@ class TestLiveVisits(IntegrationTestCase):
 	def test_a_visit_is_counted_once_and_keeps_its_source(self):
 		first = self.get("/feed", referrer="https://lnkd.in/xyz")
 		self.assertEqual(first.status_code, 200)
-		visitor = first.cookies.get(visits.VISITOR_COOKIE)
-		self.assertTrue(visitor)
+		# No visitor cookie: the id is made from the address and the browser.
+		self.assertNotIn("sketch_vid", first.cookies)
 		self.assertIn("linkedin", first.cookies.get(visits.SOURCE_COOKIE))
-		jar = {visits.VISITOR_COOKIE: visitor, visits.SOURCE_COOKIE: first.cookies.get(visits.SOURCE_COOKIE)}
+		jar = {visits.SOURCE_COOKIE: first.cookies.get(visits.SOURCE_COOKIE)}
 
 		# A reload inside the window is the same visit; a later page from Google
 		# is a new page kind, but the first source stays LinkedIn.
 		self.get("/feed", cookies=jar, referrer="https://lnkd.in/xyz")
 		self.get("/changelog", cookies=jar, referrer="https://www.google.com/")
 
-		rows = self.visit_rows(visitor)
+		rows = self.visit_rows(self.visitor(self.browser))
 		self.assertEqual([row.detail for row in rows], ["feed", "changelog"])
 		self.assertEqual({row.source for row in rows}, {"linkedin"})
 		self.assertEqual([row.referrer for row in rows], ["linkedin", "google"])
@@ -301,10 +310,9 @@ class TestLiveVisits(IntegrationTestCase):
 		self.assertFalse(any(row.user for row in rows))
 
 	def test_utm_on_the_root_survives_the_redirect_to_the_feed(self):
-		response = self.get("/?utm_source=LinkedIn&utm_medium=social&utm_campaign=launch", agent=PHONE)
+		response = self.get("/?utm_source=LinkedIn&utm_medium=social&utm_campaign=launch", agent=self.phone)
 		self.assertEqual(response.status_code, 302)
-		visitor = response.cookies.get(visits.VISITOR_COOKIE)
-		rows = self.visit_rows(visitor)
+		rows = self.visit_rows(self.visitor(self.phone))
 		self.assertEqual(len(rows), 1)
 		self.assertEqual(
 			(rows[0].detail, rows[0].source, rows[0].medium, rows[0].campaign, rows[0].device),
@@ -317,7 +325,7 @@ class TestLiveVisits(IntegrationTestCase):
 			with self.subTest(path=path):
 				response = self.get(path, agent=BOTS[0])
 				self.assertEqual(response.status_code, 200)
-				self.assertNotIn(visits.VISITOR_COOKIE, response.cookies)
+				self.assertNotIn(visits.SOURCE_COOKIE, response.cookies)
 		frappe.db.rollback()
 		self.assertFalse(
 			frappe.db.exists("Sketch Event", {"prototype": self.doc.name, "event": events.VIEWER_OPEN})
@@ -327,7 +335,7 @@ class TestLiveVisits(IntegrationTestCase):
 		url = f"/u/{utils.username_of(self.owner)}/{self.doc.slug}"
 		response = self.get(url, referrer="https://www.linkedin.com/feed/")
 		self.assertEqual(response.status_code, 200)
-		rows = self.visit_rows(response.cookies.get(visits.VISITOR_COOKIE))
+		rows = self.visit_rows(self.visitor(self.browser))
 		self.assertEqual(
 			sorted((row.event, row.detail, row.referrer) for row in rows),
 			[(events.VIEWER_OPEN, "public", "linkedin"), (events.VISIT, "viewer", "linkedin")],

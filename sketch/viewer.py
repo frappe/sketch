@@ -316,6 +316,9 @@ class SketchViewerRenderer(BaseRenderer):
 		request = getattr(frappe.local, "request", None)
 		if request is not None and visits.is_bot(request.headers.get("User-Agent")):
 			return
+		# Nor a browser that said earlier today it is driven by a script.
+		if visits.is_automated():
+			return
 
 		# `user` is the session user, so a `public` row with no user is a guest
 		# and one with a user is someone signed in who is not the owner.

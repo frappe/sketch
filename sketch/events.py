@@ -24,7 +24,7 @@ not states:
 - **viewer_open**, owner against public. A public link that nobody opens is a
   share feature nobody uses.
 - **visit**, a page load by anyone, signed in or not (`sketch.visits`), with
-  an anonymous cookie id and where the visitor came from.
+  an anonymous visitor id for the day and where the visitor came from.
 - **signed_up**, **prototype_created**, **version_committed**: states Sketch
   keeps anyway, recorded as moments too so Pulse (below) sees them.
 
@@ -41,9 +41,11 @@ goes as `Guest` with the anonymous visitor id in the properties.
 
 ## What is not stored
 
-No prompt text, no file content, no token, no request body, no IP, no user
-agent. A row is a name, a user, a Prototype id, a boolean, one short
-discriminator and a duration. A row from a page load adds a random visitor id,
+No prompt text, no file content, no token, no request body. No IP address and
+no User-Agent are stored: a page load's visitor id is a hash made from them
+with a salt that is deleted the next day, and the two are used for that and
+dropped. A row is a name, a user, a Prototype id, a boolean, one short
+discriminator and a duration. A row from a page load adds that visitor id,
 a normalised source and referrer host, UTM medium and campaign, and phone or
 desktop (`sketch.visits` lists exactly what). The prompt a user typed is already in
 `sketch.versions`, per Prototype, where it is readable in context and where the

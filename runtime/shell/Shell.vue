@@ -15,6 +15,7 @@ import { applyTheme, chooseTheme, initTheme, preferenceNow, resolveTheme, urlThe
 import { startLiveReload, type LiveReload } from './liveReload'
 import { initActions, placeToasts } from './actions'
 import { initApi } from './api'
+import { reportAutomated } from '../shared/automated'
 import { freshOptions, initBadges } from './badges'
 import { frameGone, page, post, receive, retrack, setFrameWindow } from './frame'
 import { refreshNotes, restoreNotes, startSaving } from './notes'
@@ -48,6 +49,7 @@ watch(frame, (el) => setFrameWindow(el?.contentWindow ?? null), { flush: 'sync' 
 // Note is the owner's, and an invited editor's own; Comment is anyone signed in who can open the page
 // (`me`); a signed-out visitor to a public Prototype gets "Sign in to comment". Nobody else gets a toolbar.
 const boot = props.boot
+reportAutomated(boot.csrf_token)
 const noter = boot.role === 'owner' || (boot.role === 'editor' && !!boot.me)
 const role: Role = noter ? (boot.role as Role) : boot.me ? 'reader' : 'guest'
 const toolbar = noter || !!boot.me || boot.sign_in

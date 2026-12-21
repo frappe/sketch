@@ -26,18 +26,20 @@ from sketch import analytics, events, visits
 
 BROWSER = "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
 
-#: The raw VM address production once stored as a source. Any `*.frappe.cloud` host matches.
-VM = "admin-vm-d2tcs.bom.frappe.cloud"
+#: A raw hosting address, as production once stored one as a source. Any `*.frappe.cloud`
+#: host matches, except a Frappe Cloud admin page (`admin-*`), which is direct
+#: (`test_daily_visitors.TestAdminReferrer`).
+VM = "vm-d2tcs.bom.frappe.cloud"
 
 
 def fake_request(query: str = "", referrer: str | None = None, cookie_source: str | None = None) -> None:
-	headers = {"User-Agent": BROWSER}
+	# A browser of its own per load, as a fresh visitor: the id is made from
+	# the address and the browser (`visits.daily_id`).
+	headers = {"User-Agent": f"{BROWSER} d2tcs/{secrets.token_hex(4)}"}
 	if referrer:
 		headers["Referer"] = referrer
-	cookies = [f"{visits.VISITOR_COOKIE}={secrets.token_hex(8)}"]
 	if cookie_source:
-		cookies.append(f"{visits.SOURCE_COOKIE}={cookie_source}||")
-	headers["Cookie"] = "; ".join(cookies)
+		headers["Cookie"] = f"{visits.SOURCE_COOKIE}={cookie_source}||"
 	frappe.local.request = Request(
 		EnvironBuilder(
 			path="/feed", query_string=query, headers=headers, base_url="http://d2tcs.example"

@@ -1089,8 +1089,8 @@ const widest = ref(0)
 const ghost = ref<HTMLElement | null>(null)
 const { width: gw } = useElementSize(ghost, { width: 0, height: 0 }, { box: 'border-box' })
 watch([bw, gw], ([w, g]) => (widest.value = Math.max(widest.value, w, g)))
-const phone = computed(() => vw.value < 640)
-watch(phone, () => (widest.value = bw.value))
+const narrow = computed(() => vw.value < 640)
+watch(narrow, () => (widest.value = bw.value))
 // On the canvas the bar is as wide as its own widest mode (the twin below, without Close and the count), never the live page's.
 const slotW = computed(() => (canvasOpen.value ? Math.max(bw.value, gw.value) : Math.max(bw.value, widest.value)))
 function place(a: Anchor) {
@@ -1189,7 +1189,7 @@ const panelRect = computed(() =>
 		? reserve.value && !sheetMode.value
 			? { left: vw.value - reserve.value, right: vw.value, top: 0, bottom: vh.value }
 			: null
-		: showPanel.value && !phone.value && panelOpen.value && panelH.value
+		: showPanel.value && !narrow.value && panelOpen.value && panelH.value
 			? { left: vw.value - 12 - panelW.value, right: vw.value - 12, top: panelTop.value, bottom: panelTop.value + panelH.value }
 			: null,
 )
@@ -1424,7 +1424,7 @@ const draftReviewBox = computed(() => (draftReview.value && noteSelected.value ?
 			<NotePins v-if="mode === 'note' && !canvasOpen" :route="key" :selected="noteSelected" :refs="noteRefs" @open="onNotePin" @way="openWay" @peek="peekNote" @unpeek="unpeek" />
 			<ReviewBoxes v-if="mode === 'note' && !canvasOpen" :route="key" :selected="noteSelected" @open="openReview" @peek="peekNote" @unpeek="unpeek" />
 			<CommentPins
-				v-if="active && mode === 'comment' && !guest && !canvasOpen && !(phone && sheetOpen)"
+				v-if="active && mode === 'comment' && !guest && !canvasOpen && !(narrow && sheetOpen)"
 				:route="key"
 				@open="onThreadPin"
 				@draft="reopenDraft"
@@ -1751,7 +1751,7 @@ const draftReviewBox = computed(() => (draftReview.value && noteSelected.value ?
 
 				<Divider v-if="!guest && (showCommentsToggle || (noter && mode !== 'comment'))" orientation="vertical" flex-item :class="DIVIDER" />
 
-				<Tooltip v-if="showCommentsToggle" :text="panelShown ? 'Hide comments' : 'Show comments'" :hover-delay="600" :disabled="phone">
+				<Tooltip v-if="showCommentsToggle" :text="panelShown ? 'Hide comments' : 'Show comments'" :hover-delay="600" :disabled="narrow">
 					<Button :variant="panelShown ? 'subtle' : 'ghost'" icon="lucide-panel-right" :aria-label="panelShown ? 'Hide comments' : 'Show comments'" :aria-pressed="panelShown" @click="togglePanel" />
 				</Tooltip>
 

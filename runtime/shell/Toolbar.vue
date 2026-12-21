@@ -43,7 +43,7 @@ import type { Mode } from '../shared/protocol'
 import { heldDrafts, load, openCount, openThread, read, spotOfThread, startListening, status, stopListening, threadById, type Anchor as PinAnchor, type Thread } from './comments'
 import { host, isGuest, pageNameOf } from './host'
 import CountButton from './CountButton.vue'
-import { useCorner } from './corner'
+import { CORNERS, localAnchor, useCorner, type Corner } from './corner'
 import { DIVIDER, TOOLBAR } from './floating'
 import { chrome, phone, screenClip, toShellRect, toFrameRect, view } from './view'
 import CanvasComments from './CanvasComments.vue'
@@ -1094,25 +1094,63 @@ const narrow = computed(() => vw.value < 640)
 watch(narrow, () => (widest.value = bw.value))
 // On the canvas the bar is as wide as its own widest mode (the twin below, without Close and the count), never the live page's.
 const slotW = computed(() => (canvasOpen.value ? Math.max(bw.value, gw.value) : Math.max(bw.value, widest.value)))
-function place(a: Anchor) {
+// Beside or above the Demo pill, which never moves: the pill's corner, from the pill itself or, with no pill, from where it
+// would rest. Beside is on the side away from the window's edge; above is flush with the pill's outer edge, and a pill at the
+// top has the bar below it.
+const pillCorner = localAnchor<Corner>('sketch:pill-corner', CORNERS, 'bottom-right')
+const pillSide = computed(() => {
+	const p = chrome.pill
+	return !!p && bw.value + LIVE_INSET + (p.right - p.left) + 2 * LIVE_INSET <= vw.value
+})
+function nearPill(a: 'pill-side' | 'pill-above') {
+	const p = chrome.pill
+	const corner = p?.corner ?? pillCorner.read()
+	const right = corner.endsWith('right')
+	const bottom = corner.startsWith('bottom')
+	// No pill: the bar takes the pill's own spot.
+	if (!p) return { left: right ? vw.value - LIVE_INSET - bw.value : LIVE_INSET, top: bottom ? vh.value - bh.value - LIVE_INSET - navH.value : LIVE_INSET }
+	if (a === 'pill-side' && pillSide.value) {
+		return { left: right ? p.left - LIVE_INSET - bw.value : p.right + LIVE_INSET, top: p.top + (p.bottom - p.top - bh.value) / 2 }
+	}
+	return { left: right ? p.right - bw.value : p.left, top: bottom ? p.top - LIVE_INSET - bh.value : p.bottom + LIVE_INSET }
+}
+// Whatever anchor was saved, the bar never lands on the pill: where it would, it sits above (below, for a pill at the top).
+function clearOfPill(pos: { left: number; top: number }) {
+	const p = chrome.pill
+	if (!p || canvasOpen.value) return pos
+	const meet = pos.left < p.right + LIVE_INSET && pos.left + bw.value > p.left - LIVE_INSET && pos.top < p.bottom + LIVE_INSET && pos.top + bh.value > p.top - LIVE_INSET
+	if (!meet) return pos
+	return { left: pos.left, top: p.corner.startsWith('bottom') ? p.top - LIVE_INSET - bh.value : p.bottom + LIVE_INSET }
+}
+// Where the bar is, as a corner or edge name: the popovers and the list lean on it.
+const edge = computed(() => {
+	const a = anchor.value
+	if (a !== 'pill-side' && a !== 'pill-above') return a
+	const c = chrome.pill?.corner ?? pillCorner.read()
+	return a === 'pill-side' && pillSide.value ? `${c.split('-')[0]}-center` : c
+})
+function place(a: Anchor, avoid = true) {
 	// On the canvas the toolbar keeps the panel's 12px from the edges.
 	const INSET = canvasOpen.value ? 12 : LIVE_INSET
+	if (a === 'pill-side' || a === 'pill-above') {
+		if (!canvasOpen.value) {
+			const q = nearPill(a)
+			return { left: clamp(q.left, 0, Math.max(0, vw.value - bw.value)), top: clamp(q.top, 0, Math.max(0, vh.value - bh.value)) }
+		}
+		a = 'bottom-right'
+	}
 	const [v, h] = a.split('-')
 	const room = vw.value - reserve.value
 	// On the canvas the zoom pill holds the bottom-right corner; parked there, the toolbar stands left of it.
 	const corner = canvasOpen.value && v === 'bottom' && h === 'right' ? canvas.corner : 0
 	const left = h === 'left' ? INSET : h === 'right' ? room - slotW.value - INSET - corner : (room - slotW.value) / 2
 	const top = v === 'top' ? INSET : vh.value - bh.value - INSET - navH.value
-	return { left: clamp(left, 0, Math.max(0, vw.value - bw.value)), top: clamp(top, 0, Math.max(0, vh.value - bh.value)) }
+	const q = { left: clamp(left, 0, Math.max(0, vw.value - bw.value)), top: clamp(top, 0, Math.max(0, vh.value - bh.value)) }
+	return avoid ? clearOfPill(q) : q
 }
 const barBox = computed(() => ({ left: pos.value.left, top: pos.value.top, right: pos.value.left + bw.value, bottom: pos.value.top + bh.value }))
-// The pill steps aside for the open bar (DemoPill.vue): it reads where the bar is from here.
-watch(
-	[barBox, () => enabled.value && !!bh.value && !canvasOpen.value, anchor],
-	([b, on, a]) => (chrome.bar = on ? { left: b.left, top: b.top, right: b.right, bottom: b.bottom, anchor: a } : null),
-	{ immediate: true },
-)
-onBeforeUnmount(() => (chrome.bar = null))
+// The pill never moves for the bar; when the pill's place changes, the bar slides to follow.
+watch(() => chrome.pill && `${chrome.pill.left},${chrome.pill.top}`, () => ready.value && !barDragging.value && slide())
 // The panel opening or closing slides the toolbar to its new place.
 watch(reserve, slide)
 watch(barDragging, (d) => d && (listOpen.value = false), { flush: 'sync' })
@@ -1173,12 +1211,12 @@ const panelShown = computed(() => (sheetMode.value ? sheetOpen.value : panelOpen
 // It also keeps clear of the toolbar when the toolbar is parked on the right edge.
 const PANEL_TOP = 72
 const panelTop = computed(() => {
-	const right = anchor.value.endsWith('right')
-	return Math.max(PANEL_TOP, anchor.value.startsWith('top') && right ? barBox.value.bottom + POP_GAP : 0)
+	const right = edge.value.endsWith('right')
+	return Math.max(PANEL_TOP, edge.value.startsWith('top') && right ? barBox.value.bottom + POP_GAP : 0)
 })
 const panelBox = computed(() => {
-	const right = anchor.value.endsWith('right')
-	const bottom = anchor.value.startsWith('bottom') && right ? vh.value - barBox.value.top + POP_GAP : 12
+	const right = edge.value.endsWith('right')
+	const bottom = edge.value.startsWith('bottom') && right ? vh.value - barBox.value.top + POP_GAP : 12
 	return { top: `${panelTop.value}px`, '--comments-list-max': `${Math.max(120, vh.value - panelTop.value - bottom - 96)}px` }
 })
 // Where the card really is, so a comment box can keep off it.
@@ -1295,7 +1333,7 @@ watch(listOpen, (on) => {
 
 // The gap frappe-ui's Dropdown leaves between its trigger and its menu (offset 4); every card the bar opens keeps it.
 const POP_GAP = 4
-const panelBelow = computed(() => anchor.value.startsWith('top'))
+const panelBelow = computed(() => edge.value.startsWith('top'))
 const panelStyle = computed(() => {
 	const b = barBox.value
 	const w = 320

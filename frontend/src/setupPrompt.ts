@@ -28,7 +28,7 @@ Use this client's own way to add an MCP server: its CLI command if it has one, o
 
 When that works, onboard me. Read Sketch's skills to learn how it works: use this client's MCP skills support if it has it, otherwise call \`get_skill\`. Then tell me in a few lines what a prototype is, how I ask you to build or change one, and where I open it. Offer to build a small one now.`
 /**
- * The setup card's sentence, in the gallery's first use and in Settings. The card copies the setup prompt: it sets up
+ * The setup sentence, in the gallery's first use card and in Settings > Agents. The card copies the setup prompt: it sets up
  * and onboards, and the person starts their first prototype from the empty gallery.
  */
 export const SETUP_SENTENCE = 'Paste this prompt into your agent.'

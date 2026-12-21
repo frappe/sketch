@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * The setup card, in the gallery's first use and in Settings > Agents: one plain sentence, "Copy prompt", and the full setup prompt behind "See what your agent
+ * The first-use connect card: one plain sentence, "Copy prompt", and the full setup prompt behind "See what your agent
  * will read".
  *
  * The link and Copy share a row in both states, so the link never moves under the pointer that clicked it. Open, the

@@ -9,17 +9,22 @@
  * The setup prompt covers every client. The per-client facts live inside `SETUP_PROMPT`, which the user's own agent
  * reads: it knows which client it runs in.
  *
- * The setup is `PromptCard.vue`, the same card as the gallery's first use. The token is never in a field: it appears
- * once, inside the prompt, as bullets until the person asks to see it.
+ * The token is never in a field. It appears once, inside the prompt, and only when the prompt is open; even then it
+ * reads as bullets until the person asks to see it.
  */
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Button, SettingsRow, dialog, toast, useCall } from 'frappe-ui'
 import AgentLogo from './AgentLogo.vue'
-import PromptCard from './PromptCard.vue'
 import { agents as agentLogos } from '../agents'
 import { usePoll } from '../poll'
-import { agentToken, connectedAgents, errorText, method, session } from '../store'
+import { fillPrompt, SETUP_PROMPT, SETUP_SENTENCE } from '../setupPrompt'
+import { agentToken, connectedAgents, copyText, errorText, method, session } from '../store'
 import type { AgentToken } from '../types'
+
+const promptOpen = ref(false)
+const revealed = ref(false)
+const copied = ref(false)
+let copiedTimer: number | undefined
 
 const regenerate = useCall<AgentToken>({
   url: method('regenerate_agent_token'),
@@ -33,6 +38,12 @@ const regenerate = useCall<AgentToken>({
   },
   onError: (error) => toast.error(errorText(error)),
 })
+
+const token = computed(() => agentToken.data?.token ?? '')
+const endpoint = computed(() => agentToken.data?.endpoint ?? '')
+
+/** The mask is the token's own length, so revealing it cannot rewrap the block and move everything below it. */
+const maskedToken = computed(() => '•'.repeat(token.value.length))
 
 /**
  * The connected apps, named. Only a good token on /mcp writes a row, so the list is the honest signal that an agent
@@ -77,6 +88,31 @@ usePoll(
 )
 
 onMounted(() => agentToken.reload())
+onBeforeUnmount(() => window.clearTimeout(copiedTimer))
+
+/** The prompt with the live endpoint and token in it. This is what Copy sends. */
+const filled = computed(() => fillPrompt(SETUP_PROMPT, endpoint.value, token.value))
+
+/** What the open prompt shows: the same text, with the token as bullets until the person asks for it. */
+const shown = computed(() => {
+  if (revealed.value || !token.value) return filled.value
+  return filled.value.split(token.value).join(maskedToken.value)
+})
+
+/**
+ * `copyText` shows its own error toast and rethrows (store.ts), so a refused clipboard write only needs catching. The
+ * button says Copied for two seconds, and a live region says it to a screen reader.
+ */
+async function copy(): Promise<void> {
+  try {
+    await copyText(filled.value)
+  } catch {
+    return
+  }
+  copied.value = true
+  window.clearTimeout(copiedTimer)
+  copiedTimer = window.setTimeout(() => (copied.value = false), 2000)
+}
 
 /** Regenerate breaks every connected agent at once, so it asks first. Returning the call keeps the confirm open until the server answers. */
 function askToRegenerate(): void {
@@ -140,7 +176,55 @@ function askToRegenerate(): void {
 
     <div v-if="setupShown" id="settings-connect" class="mt-3">
       <h3 v-if="!rows.length" class="text-base-medium text-ink-gray-8">Connect an agent</h3>
-      <PromptCard class="mt-4" />
+      <p class="text-p-base text-ink-gray-6" :class="{ 'mt-1': !rows.length }">
+        {{ SETUP_SENTENCE }}
+      </p>
+      <div class="mt-4 flex flex-wrap items-center gap-2">
+        <!-- Disabled until the token lands. A copy sent early carries the literal `<token>` placeholder, and the agent
+             then writes a config that fails with a 401 the person cannot explain. -->
+        <Button
+          :disabled="!token"
+          :icon-left="copied ? 'lucide-check' : 'lucide-copy'"
+          :label="copied ? 'Copied' : 'Copy prompt'"
+          theme="gray"
+          variant="solid"
+          @click="copy"
+        />
+        <span aria-live="polite" class="sr-only">{{ copied ? 'Prompt copied' : '' }}</span>
+        <Button
+          aria-controls="settings-setup-prompt"
+          :aria-expanded="promptOpen"
+          theme="gray"
+          variant="ghost"
+          @click="promptOpen = !promptOpen"
+        >
+          <span class="text-p-sm text-ink-gray-6">See what your agent will read</span>
+          <template #suffix>
+            <span
+              aria-hidden="true"
+              class="size-3.5 text-ink-gray-6"
+              :class="promptOpen ? 'lucide-chevron-up' : 'lucide-chevron-down'"
+            />
+          </template>
+        </Button>
+      </div>
+      <!-- Wraps, never scrolls sideways. `break-words` keeps words whole and still breaks the token. The right padding
+           keeps the text clear of Show token. A gray box, the same as the old Settings page; in dark the dialog itself
+           is `surface-gray-1`, so the box steps up to gray-2 to stay visible. -->
+      <div v-if="promptOpen" id="settings-setup-prompt" class="relative mt-3">
+        <pre
+          class="whitespace-pre-wrap break-words rounded-4 bg-surface-gray-1 p-3 pr-28 font-mono text-p-xs text-ink-gray-8 dark:bg-surface-gray-2"
+          >{{ shown }}</pre
+        >
+        <Button
+          class="absolute right-1.5 top-1.5"
+          :icon-left="revealed ? 'lucide-eye-off' : 'lucide-eye'"
+          :label="revealed ? 'Hide token' : 'Show token'"
+          theme="gray"
+          variant="ghost"
+          @click="revealed = !revealed"
+        />
+      </div>
     </div>
 
     <div class="mt-6 border-t border-outline-gray-1">

@@ -46,7 +46,7 @@ try {
     }
     throw new Error('the shell never framed the Prototype')
   }
-  const pill = page.locator('[data-pill="demo"] button').first()
+  const pill = page.locator('[data-pill="device"] button[aria-controls="sketch-demo-card"]').first()
   const card = page.locator('#sketch-demo-card')
   const rows = () => card.locator('.col-span-full > span:first-child').allInnerTexts()
   const openCard = async () => {
@@ -96,9 +96,9 @@ try {
   // With the dialog open the pill is under its backdrop, as before: tinted, inert, and a press on it is a press on the
   // backdrop, which closes the dialog. Once closed, the row is still listed, on the pick.
   const under = {}
-  under.tint = (await page.locator('[data-pill="demo"] > div[aria-hidden="true"]').count()) > 0
+  under.tint = (await page.locator('[data-pill="device"] > div[aria-hidden="true"]').count()) > 0
   under.inert = await pill.evaluate((b) => b.inert || !!b.closest('[inert]'))
-  await page.locator('[data-pill="demo"] > div[aria-hidden="true"]').click()
+  await page.locator('[data-pill="device"] > div[aria-hidden="true"]').click()
   await sleep(600)
   under.dialogOpenAfterPress = await dialogOpen(frame)
   await openCard()

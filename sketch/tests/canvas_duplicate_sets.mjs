@@ -58,7 +58,7 @@ try {
     await page.goto(`${ORIGIN}${v.viewer}#${v.hash}`, { waitUntil: 'load', timeout: BOOT_MS })
     const frame = await frameOf()
     if (v.demoOpen) {
-      const pill = page.locator('[data-pill="demo"] button').first()
+      const pill = page.locator('[data-pill="device"] button[aria-controls="sketch-demo-card"]').first()
       await pill.waitFor({ timeout: BOOT_MS })
       // A dialog the route opens covers the pill: shut it first, as a person would.
       if (await pill.getAttribute('inert').then((x) => x !== null)) {

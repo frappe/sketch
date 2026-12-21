@@ -4,7 +4,8 @@
 // Everything that acts as the reader, or shows a person's data, is drawn here, on Sketch's origin, over the
 // frame, and every write goes over the session (api.ts). The shell never scrolls; the frame's rects are the
 // shell's coordinates.
-import { computed, markRaw, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, markRaw, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { useElementBounding, useWindowSize } from '@vueuse/core'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { FrappeUIProvider, toast } from 'frappe-ui'
 import { fromFrame, read, type FromFrame, type Theme } from '../shared/protocol'
@@ -15,7 +16,7 @@ import { startLiveReload, type LiveReload } from './liveReload'
 import { initActions, placeToasts } from './actions'
 import { initApi } from './api'
 import { freshOptions, initBadges } from './badges'
-import { frameGone, page, post, receive, setFrameWindow } from './frame'
+import { frameGone, page, post, receive, retrack, setFrameWindow } from './frame'
 import { refreshNotes, restoreNotes, startSaving } from './notes'
 import CanvasLayer from './CanvasLayer.vue'
 import ConfirmVariantDialog from './ConfirmVariantDialog.vue'
@@ -24,6 +25,8 @@ import MovedNotice from './MovedNotice.vue'
 import TileMenu from './TileMenu.vue'
 import ZoomMenu from './ZoomMenu.vue'
 import Toolbar from './Toolbar.vue'
+import PhoneStage from './PhoneStage.vue'
+import { phone, toShell, view } from './view'
 
 const props = defineProps<{ boot: ShellBoot }>()
 
@@ -48,6 +51,7 @@ const boot = props.boot
 const noter = boot.role === 'owner' || (boot.role === 'editor' && !!boot.me)
 const role: Role = noter ? (boot.role as Role) : boot.me ? 'reader' : 'guest'
 const toolbar = noter || !!boot.me || boot.sign_in
+const guest = role === 'guest'
 if (toolbar) {
 	initApi(boot.name, boot.csrf_token)
 	Object.assign(host, { name: boot.name, title: (boot.title ?? '').trim(), role, me: boot.me?.username ?? '', openCount: Number(boot.comments_open) || 0 })
@@ -59,8 +63,12 @@ if (toolbar) {
 }
 // The toolbar comes once the Prototype has drawn, as it did in the frame, and stays through a live reload.
 const shown = ref(false)
-// The Demo pill shows whatever the frame's Demo has, for everyone; nothing on a status screen.
-const pillShown = computed(() => page.ready && !STATUS_SCREENS.includes(page.status))
+// The pill is there for everyone once the Prototype has drawn, and stays through a live reload; nothing on a status screen.
+const pillShown = ref(false)
+watch(
+	() => (page.ready ? !STATUS_SCREENS.includes(page.status) : null),
+	(ok) => ok !== null && (pillShown.value = ok),
+)
 watch(
 	() => page.ready && !STATUS_SCREENS.includes(page.status),
 	(ok) => {
@@ -126,8 +134,10 @@ function onMessage(e: MessageEvent) {
 	if (!frame.value || e.source !== frame.value.contentWindow || e.origin !== 'null') return
 	const msg = read<FromFrame>(e.data, fromFrame)
 	if (!msg) return
-	receive(msg.type, msg.data as never)
-	;(handlers[msg.type] as ((d: unknown) => void) | undefined)?.(msg.data)
+	// In Phone view the frame's rects are mapped onto the shell's own coordinates first (view.ts).
+	const data = toShell(msg.type, msg.data as never)
+	receive(msg.type, data as never)
+	;(handlers[msg.type] as ((d: unknown) => void) | undefined)?.(data)
 }
 
 // ---- Shell -> frame -------------------------------------------------------------------------
@@ -167,6 +177,27 @@ initActions({
 })
 // The owner's toasts stand clear of the pill and the toolbar's trigger from the start.
 if (boot.role === 'owner') placeToasts()
+// Where the frame's screen is on the shell, and how much it is scaled: what maps its rects onto ours (view.ts). It moves
+// with the device, the zoom, the window and the backdrop's scroll; the frame is asked to say where everything is again.
+const { width: vw, height: vh } = useWindowSize()
+const bounds = useElementBounding(frame)
+function measureFrame() {
+	bounds.update()
+	const w = frame.value?.offsetWidth || 1
+	Object.assign(
+		view,
+		phone.value
+			? { ox: bounds.left.value, oy: bounds.top.value, w: bounds.width.value, h: bounds.height.value, s: bounds.width.value / w }
+			: { ox: 0, oy: 0, w: 0, h: 0, s: 1 },
+	)
+}
+watch([phone, () => view.device, () => view.frame, () => view.zoom, vw, vh], () => nextTick(measureFrame), { flush: 'post' })
+watch([bounds.left, bounds.top, bounds.width, bounds.height], measureFrame)
+watch(
+	() => [view.ox, view.oy, view.s],
+	() => retrack(),
+	{ flush: 'post' },
+)
 onMounted(() => {
 	window.addEventListener('message', onMessage)
 	window.addEventListener('hashchange', onHashChange)
@@ -192,20 +223,21 @@ onBeforeUnmount(() => {
 <template>
 	<FrappeUIProvider>
 		<!-- allow-same-origin must never join these: it hands the frame Sketch's origin and the session. -->
-		<iframe
-			:key="generation"
-			ref="frame"
-			:src="src"
-			:title="boot.title"
-			sandbox="allow-scripts allow-forms allow-popups"
-			allow="clipboard-write"
-			class="fixed inset-0 block w-full border-0"
-			style="height: 100dvh"
-		/>
+		<PhoneStage @moved="measureFrame">
+			<iframe
+				:key="generation"
+				ref="frame"
+				:src="src"
+				:title="boot.title"
+				sandbox="allow-scripts allow-forms allow-popups"
+				allow="clipboard-write"
+				class="absolute inset-0 block size-full border-0"
+			/>
+		</PhoneStage>
 		<!-- Sketch's chrome over the frame. It takes no pointer events itself; each widget opts back in. -->
 		<div data-sketch-ui="shell" class="pointer-events-none fixed inset-0">
 			<CanvasLayer />
-			<DemoPill v-if="pillShown" />
+			<DemoPill v-if="pillShown" :annotate="toolbar && !guest" :noter="noter" />
 			<TileMenu />
 			<ConfirmVariantDialog />
 			<ZoomMenu />

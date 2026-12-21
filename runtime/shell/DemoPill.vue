@@ -20,7 +20,7 @@ import { active, enabled, mode, setEnabled } from './annotate'
 import { tweakCount } from './tweaks'
 import { INSET, useCorner, type Aside, type Corner } from './corner'
 import { DIVIDER, TOOLBAR, float } from './floating'
-import { WIDE, chrome, phone, setView, view } from './view'
+import { WIDE, chrome, phone, screenClip, setView, view } from './view'
 import { applyTheme, setTheme, shown as themeShown } from './theme'
 
 // `annotate`: the pill carries the annotate button (a signed-in person on a Prototype with a toolbar). `noter`: it is
@@ -365,12 +365,14 @@ providePortalTarget(() => portalHost.value ?? undefined)
 		<div ref="portalHost" />
 	</div>
 
-	<!-- The outline over the hovered set's rect. -->
-	<div
-		v-if="box && hovered && shown"
-		data-sketch-ui="variants"
-		class="pointer-events-none fixed z-50 rounded-4 border-2 border-outline-blue-6"
-		:style="{ left: `${box.x - 4}px`, top: `${box.y - 4}px`, width: `${box.w + 8}px`, height: `${box.h + 8}px` }"
-		aria-hidden="true"
-	/>
+	<!-- The outline over the hovered set's rect: in Phone view only on the phone's screen (view.ts). -->
+	<div class="pointer-events-none z-50" :style="screenClip ?? undefined">
+		<div
+			v-if="box && hovered && shown"
+			data-sketch-ui="variants"
+			class="pointer-events-none fixed z-50 rounded-4 border-2 border-outline-blue-6"
+			:style="{ left: `${box.x - 4}px`, top: `${box.y - 4}px`, width: `${box.w + 8}px`, height: `${box.h + 8}px` }"
+			aria-hidden="true"
+		/>
+	</div>
 </template>

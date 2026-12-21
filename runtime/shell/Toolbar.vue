@@ -44,7 +44,7 @@ import { heldDrafts, load, openCount, openThread, read, spotOfThread, startListe
 import { host, isGuest, pageNameOf } from './host'
 import CountButton from './CountButton.vue'
 import { DIVIDER, TOOLBAR, float } from './floating'
-import { chrome, toShellRect, toFrameRect } from './view'
+import { chrome, screenClip, toShellRect, toFrameRect, view } from './view'
 import CanvasComments from './CanvasComments.vue'
 import CanvasNotes from './CanvasNotes.vue'
 import CommentPopover from './CommentPopover.vue'
@@ -1477,32 +1477,34 @@ const draftReviewBox = computed(() => (draftReview.value && noteSelected.value ?
 	<TweakLayer v-if="noter" :live="tweakLive" />
 
 	<template v-if="enabled">
-		<NotePins v-if="mode === 'note' && !canvasOpen" :route="key" :selected="noteSelected" :refs="noteRefs" @open="onNotePin" @way="openWay" @peek="peekNote" @unpeek="unpeek" />
-		<ReviewBoxes v-if="mode === 'note' && !canvasOpen" :route="key" :selected="noteSelected" @open="openReview" @peek="peekNote" @unpeek="unpeek" />
-		<CommentPins
-			v-if="active && mode === 'comment' && !guest && !canvasOpen && !(phone && sheetOpen)"
-			:route="key"
-			@open="onThreadPin"
-			@draft="reopenDraft"
-			@peek="peekThread"
-			@unpeek="unpeek"
-		/>
+		<!-- Pins and outlines: in Phone view only on the phone's screen (view.ts). -->
+		<div class="pointer-events-none z-[2147482995]" :style="screenClip ?? undefined">
+			<NotePins v-if="mode === 'note' && !canvasOpen" :route="key" :selected="noteSelected" :refs="noteRefs" @open="onNotePin" @way="openWay" @peek="peekNote" @unpeek="unpeek" />
+			<ReviewBoxes v-if="mode === 'note' && !canvasOpen" :route="key" :selected="noteSelected" @open="openReview" @peek="peekNote" @unpeek="unpeek" />
+			<CommentPins
+				v-if="active && mode === 'comment' && !guest && !canvasOpen && !(phone && sheetOpen)"
+				:route="key"
+				@open="onThreadPin"
+				@draft="reopenDraft"
+				@peek="peekThread"
+				@unpeek="unpeek"
+			/>
 
-		<!-- The hover outline: one element that glides, fades out when picking ends. -->
-		<div
-			class="pointer-events-none fixed left-0 top-0 z-[2147482995] rounded-[4px] border-[1.5px] border-outline-blue-6"
-			:class="[hoverOn ? 'opacity-100' : 'opacity-0', glide && !scrolling ? 'transition-[transform,width,height,opacity] duration-[90ms] ease-out motion-reduce:transition-opacity' : 'transition-opacity duration-100']"
-			:style="hoverBox ? { transform: `translate(${hoverBox.x}px, ${hoverBox.y}px)`, width: `${hoverBox.w}px`, height: `${hoverBox.h}px` } : { display: 'none' }"
-			aria-hidden="true"
-		>
-			<!-- Own layer so the tint can be faint while the border stays solid. -->
-			<span class="absolute inset-0 bg-surface-blue-7 opacity-[0.06]" />
-			<span
-				v-if="hoverLabel"
-				data-hover-tag
-				class="absolute left-0 max-w-xs truncate whitespace-pre rounded-[4px] bg-surface-blue-7 px-1.5 py-0.5 text-xs font-medium text-white"
-				:class="hoverBox && hoverBox.y < 30 ? 'top-full mt-1' : 'bottom-full mb-1'"
-			>{{ hoverLabel }}</span>
+			<!-- The hover outline: one element that glides, fades out when picking ends. -->
+			<div
+				class="pointer-events-none fixed left-0 top-0 z-[2147482995] rounded-[4px] border-[1.5px] border-outline-blue-6"
+				:class="[hoverOn ? 'opacity-100' : 'opacity-0', glide && !scrolling ? 'transition-[transform,width,height,opacity] duration-[90ms] ease-out motion-reduce:transition-opacity' : 'transition-opacity duration-100']"
+				:style="hoverBox ? { transform: `translate(${hoverBox.x}px, ${hoverBox.y}px)`, width: `${hoverBox.w}px`, height: `${hoverBox.h}px` } : { display: 'none' }"
+				aria-hidden="true"
+			>
+				<!-- Own layer so the tint can be faint while the border stays solid. -->
+				<span class="absolute inset-0 bg-surface-blue-7 opacity-[0.06]" />
+				<span
+					v-if="hoverLabel"
+					data-hover-tag
+					class="absolute left-0 max-w-xs truncate whitespace-pre rounded-[4px] bg-surface-blue-7 px-1.5 py-0.5 text-xs font-medium text-white"
+					:class="hoverBox && hoverBox.y - view.oy < 30 ? 'top-full mt-1' : 'bottom-full mb-1'"
+				>{{ hoverLabel }}</span>
 		</div>
 
 		<!-- Selected elements, the box of a note, the flash after a jump. Never catch the pointer. -->
@@ -1546,6 +1548,7 @@ const draftReviewBox = computed(() => (draftReview.value && noteSelected.value ?
 				aria-hidden="true"
 			>{{ l.label }}</div>
 		</template>
+		</div>
 
 		<Transition
 			enter-from-class="opacity-0 scale-[0.96] motion-reduce:scale-100"

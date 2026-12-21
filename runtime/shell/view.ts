@@ -30,9 +30,11 @@ export const view = reactive({
 	...read(),
 	// The phone the Phone button goes back to.
 	lastPhone: DEFAULT_PHONE,
-	// Where the frame's screen is on the shell, and how much it is scaled (Shell.vue measures it).
+	// Where the frame's screen is on the shell, its size there, and how much it is scaled (Shell.vue measures it).
 	ox: 0,
 	oy: 0,
+	w: 0,
+	h: 0,
 	s: 1,
 })
 if (view.device !== 'desktop') view.lastPhone = view.device
@@ -42,6 +44,13 @@ const { width: vw } = useWindowSize()
 // canvas is drawn across the whole window, so it leaves the phone while it is open.
 export const WIDE = 640
 export const phone = computed(() => view.device !== 'desktop' && vw.value >= WIDE && !canvas.open)
+// In Phone view what is drawn over the frame is cut to its screen: an element scrolled out of it has no pin or outline on
+// the bezel. clip-path, not overflow, since the layers inside are position: fixed.
+export const screenClip = computed(() =>
+	phone.value
+		? { position: 'fixed', left: `${view.ox}px`, top: `${view.oy}px`, width: `${view.w}px`, height: `${view.h}px`, clipPath: 'inset(0)' }
+		: null,
+)
 
 // The URL carries only what is not the default, and only the parts that matter to the device.
 export function setView(device: string, frame = view.frame, zoom = view.zoom) {

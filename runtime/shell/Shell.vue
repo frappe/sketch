@@ -188,10 +188,15 @@ const bounds = useElementBounding(frame)
 function measureFrame() {
 	bounds.update()
 	const w = frame.value?.offsetWidth || 1
-	Object.assign(view, phone.value ? { ox: bounds.left.value, oy: bounds.top.value, s: bounds.width.value / w } : { ox: 0, oy: 0, s: 1 })
+	Object.assign(
+		view,
+		phone.value
+			? { ox: bounds.left.value, oy: bounds.top.value, w: bounds.width.value, h: bounds.height.value, s: bounds.width.value / w }
+			: { ox: 0, oy: 0, w: 0, h: 0, s: 1 },
+	)
 }
 watch([phone, () => view.device, () => view.frame, () => view.zoom, vw, vh], () => nextTick(measureFrame), { flush: 'post' })
-watch([bounds.left, bounds.top, bounds.width], measureFrame)
+watch([bounds.left, bounds.top, bounds.width, bounds.height], measureFrame)
 watch(
 	() => [view.ox, view.oy, view.s],
 	() => retrack(),

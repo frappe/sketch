@@ -216,7 +216,9 @@ class SketchViewerRenderer(BaseRenderer):
 			return False
 
 		username = sharing.username_of(frappe.session.user)
-		return bool(username) and bool(frappe.db.exists(comments.COMMENT, {"prototype": self.doc.name, "author": username}))
+		return bool(username) and bool(
+			frappe.db.exists(comments.COMMENT, {"prototype": self.doc.name, "author": username})
+		)
 
 	def response_headers(self) -> dict:
 		"""The response headers for this caller. can_render() ran first.
@@ -252,9 +254,7 @@ class SketchViewerRenderer(BaseRenderer):
 		Every caller reads the Runtime this way, because every caller is
 		sandboxed (`response_headers`).
 		"""
-		return document.replace(
-			f"{ASSET_PREFIX}{self.doc.pin}/", runtime_assets.url_prefix(self.doc.pin)
-		)
+		return document.replace(f"{ASSET_PREFIX}{self.doc.pin}/", runtime_assets.url_prefix(self.doc.pin))
 
 	def render(self):
 		"""The shell, or the pinned Runtime document with the tree in the data slot."""
@@ -299,7 +299,7 @@ class SketchViewerRenderer(BaseRenderer):
 		carrying the signature, so `is_owner` is false for it, and without this
 		test every check would be counted as a stranger reading a public link.
 		"""
-		from sketch import events, visits
+		from sketch import events
 
 		if not frappe.form_dict.get("sig"):
 			# An invited editor who opens it has seen the invitation and any default made of their variant.
@@ -312,16 +312,35 @@ class SketchViewerRenderer(BaseRenderer):
 			events.record(events.VIEWER_OPEN, prototype=self.doc.name, detail="check")
 			return
 
+		# Counting may never break the page: anything that fails here skips the count.
+		try:
+			self.count_visit()
+		except Exception:
+			frappe.logger("sketch.events").error("could not count a Viewer open", exc_info=True)
+
+	def count_visit(self) -> None:
+		"""The Viewer event and the visit for a reader's open (not a check)."""
+		from sketch import events, visits
+
 		# A link preview (LinkedInBot, Slackbot, ...) is not a reader.
 		request = getattr(frappe.local, "request", None)
 		if request is not None and visits.is_bot(request.headers.get("User-Agent")):
 			return
+		# Nor a guest whose browser said earlier today it is driven by a script.
+		# A signed-in person is still counted: their opens are not guest counts.
+		guest = frappe.session.user == "Guest"
+		if guest and visits.is_automated():
+			return
 
+		visits.track("viewer", prototype=self.doc.name)
+		found = visits.context()
+		if guest and not found.get("visitor"):
+			# No salt today (`sketch.salts`): a guest cannot be told apart, so is not counted.
+			return
 		# `user` is the session user, so a `public` row with no user is a guest
 		# and one with a user is someone signed in who is not the owner.
-		visits.track("viewer", prototype=self.doc.name)
 		who = "owner" if self.is_owner else "public"
-		events.record(events.VIEWER_OPEN, prototype=self.doc.name, detail=who, **visits.context())
+		events.record(events.VIEWER_OPEN, prototype=self.doc.name, detail=who, **found)
 
 	def render_shell(self):
 		"""Sketch's own page around the Prototype's iframe.

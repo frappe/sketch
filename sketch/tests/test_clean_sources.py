@@ -8,7 +8,10 @@
   is recorded and, for rows stored before that rule, when it is counted.
 - `utm_source=test` is test traffic: not recorded, and left out of the counts.
 - The visitors chart names the five busiest named sources, folds the rest into
-  Other, and puts `direct` then `unknown` last.
+  Other, and puts `direct` then `unknown` last. The Sources table sorts by
+  visitors alone, `direct` and `unknown` included.
+- Microsoft Teams is one source, `teams`, whatever host it arrived from, and a
+  row stored with the raw host before that rule counts under it.
 """
 
 import secrets
@@ -23,18 +26,20 @@ from sketch import analytics, events, visits
 
 BROWSER = "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
 
-#: The raw VM address production once stored as a source. Any `*.frappe.cloud` host matches.
-VM = "admin-vm-d2tcs.bom.frappe.cloud"
+#: A raw hosting address, as production once stored one as a source. Any `*.frappe.cloud`
+#: host matches, except a Frappe Cloud admin page (`admin-*`), which is direct
+#: (`test_daily_visitors.TestAdminReferrer`).
+VM = "vm-d2tcs.bom.frappe.cloud"
 
 
 def fake_request(query: str = "", referrer: str | None = None, cookie_source: str | None = None) -> None:
-	headers = {"User-Agent": BROWSER}
+	# A browser of its own per load, as a fresh visitor: the id is made from
+	# the address and the browser (`visits.daily_id`).
+	headers = {"User-Agent": f"{BROWSER} d2tcs/{secrets.token_hex(4)}"}
 	if referrer:
 		headers["Referer"] = referrer
-	cookies = [f"{visits.VISITOR_COOKIE}={secrets.token_hex(8)}"]
 	if cookie_source:
-		cookies.append(f"{visits.SOURCE_COOKIE}={cookie_source}||")
-	headers["Cookie"] = "; ".join(cookies)
+		headers["Cookie"] = f"{visits.SOURCE_COOKIE}={cookie_source}||"
 	frappe.local.request = Request(
 		EnvironBuilder(
 			path="/feed", query_string=query, headers=headers, base_url="http://d2tcs.example"
@@ -125,6 +130,21 @@ class TestSpellings(IntegrationTestCase):
 		self.assertNotIn("product-hunt", after)
 		self.assertNotIn("hn", after)
 
+	def test_teams_hosts_are_one_source_and_nothing_else_of_microsofts(self):
+		for host in (
+			"teams.public.onecdn.static.microsoft",
+			"teams.microsoft.com",
+			"www.teams.microsoft.com",
+			"teams.live.com",
+			"teams.cloud.microsoft",
+			"Teams",
+		):
+			with self.subTest(host=host):
+				self.assertEqual(visits.normalise(host), "teams")
+		for host in ("microsoft.com", "outlook.office.microsoft.com", "static.microsoft", "cloud.microsoft"):
+			with self.subTest(host=host):
+				self.assertNotEqual(visits.normalise(host), "teams")
+
 
 class TestTestTraffic(RequestCase):
 	def test_a_test_link_is_not_recorded(self):
@@ -193,7 +213,7 @@ class TestOldRowsReadClean(IntegrationTestCase):
 		self.assertNotIn("test", found["charts"]["sources"])
 		self.assertEqual(analytics.report(7, "test")["summary"]["visitors"], 0)
 
-	def test_direct_and_unknown_sort_last_in_the_table(self):
+	def test_the_table_sorts_by_visitors_with_direct_and_unknown_among_the_rest(self):
 		for source in (
 			visits.UNKNOWN,
 			visits.UNKNOWN,
@@ -203,9 +223,25 @@ class TestOldRowsReadClean(IntegrationTestCase):
 			"d2tcsname",
 		):
 			self.plant(source)
-		names = [row["source"] for row in analytics.sources(add_days(self.today, -1))]
-		self.assertEqual(names[-2:], [visits.DIRECT, visits.UNKNOWN])
-		self.assertLess(names.index("d2tcsname"), names.index(visits.DIRECT))
+		rows = analytics.sources(add_days(self.today, -1))
+		names = [row["source"] for row in rows]
+		self.assertEqual(
+			rows, sorted(rows, key=lambda row: (-row["visitors"], -row["signed_up"], row["source"]))
+		)
+		self.assertLess(names.index(visits.DIRECT), names.index("d2tcsname"))
+		self.assertLess(names.index(visits.UNKNOWN), names.index("d2tcsname"))
+
+	def test_a_teams_host_stored_raw_counts_as_teams(self):
+		before = self.counts()
+		picked = analytics.report(7, "teams")["summary"]["visitors"]
+		self.plant("teams.public.onecdn.static.microsoft")
+		self.plant("teams.microsoft.com")
+		after = self.counts()
+		self.assertEqual(after["teams"] - before.get("teams", 0), 2)
+		self.assertNotIn("teams.public.onecdn.static.microsoft", after)
+		self.assertNotIn("teams.microsoft.com", after)
+		# Picking Teams in the Source picker finds the raw rows too.
+		self.assertEqual(analytics.report(7, "teams")["summary"]["visitors"] - picked, 2)
 
 
 class TestChartFold(IntegrationTestCase):

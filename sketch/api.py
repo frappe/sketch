@@ -327,6 +327,16 @@ def _social_logins() -> list[str]:
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
+def automated_visit() -> None:
+	"""A page whose browser reports `navigator.webdriver` calls this once it loads:
+	it is a script, not a person, so its visits today are dropped
+	(`sketch.visits.forget_automated`)."""
+	from sketch import visits
+
+	visits.forget_automated()
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])
 def sign_in_url(place: str = "") -> str | None:
 	"""Where signing in goes, when the site has exactly one way in.
 

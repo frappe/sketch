@@ -30,11 +30,18 @@ BROWSER = "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/537.36 (KHTM
 SOURCE = "d2trpt"
 
 
+def agent_of() -> str:
+	return frappe.local.request.headers.get("User-Agent") or ""
+
+
 def fake_request(cookie_source: str | None = SOURCE, agent: str = BROWSER) -> None:
 	headers = {"User-Agent": agent}
 	if cookie_source:
-		headers["Cookie"] = f"{visits.SOURCE_COOKIE}={cookie_source}|social|launch; {visits.VISITOR_COOKIE}=abcdef0123456789"
+		headers["Cookie"] = f"{visits.SOURCE_COOKIE}={cookie_source}|social|launch"
 	frappe.local.request = Request(EnvironBuilder(path="/api/method/x", headers=headers).get_environ())
+	for name in ("sketch_first_touch", visits.LOCAL_VISITOR):
+		if hasattr(frappe.local, name):
+			delattr(frappe.local, name)
 
 
 class TestSignInClicked(IntegrationTestCase):
@@ -56,7 +63,7 @@ class TestSignInClicked(IntegrationTestCase):
 		self.assertEqual(len(rows), 1)
 		self.assertEqual(
 			(rows[0]["detail"], rows[0]["source"], rows[0]["visitor"], rows[0]["user"]),
-			("feed_hero", SOURCE, "abcdef0123456789", None),
+			("feed_hero", SOURCE, visits.daily_id(visits.client_ip(frappe.local.request), agent_of()), None),
 		)
 
 	def test_the_servers_own_call_and_a_bot_are_not_presses(self):
@@ -178,6 +185,24 @@ class TestReportNumbers(IntegrationTestCase):
 		today = found["charts"]["people"][-1]
 		self.assertEqual((today["date"], today["signups"], today["first_prototypes"]), (str(getdate()), 3, 1))
 		self.assertEqual(found["charts"]["visitors"][-1][SOURCE], 3)
+
+	def test_devices_count_each_visitor_once_and_add_up_to_the_visitors(self):
+		visit = {"detail": "feed", "source": SOURCE}
+		# Phone once, desktop after: one phone visitor.
+		self.plant(events.VISIT, self.start, visitor="d2tdboth", device="phone", **visit)
+		self.plant(events.VISIT, self.start, visitor="d2tdboth", device="desktop", **visit)
+		self.plant(events.VISIT, self.start, visitor="d2tddesk", device="desktop", **visit)
+		self.plant(events.VISIT, self.start, visitor="d2tddesk", device="desktop", **visit)
+		# No device stored: desktop.
+		self.plant(events.VISIT, self.start, visitor="d2tdnone", **visit)
+		# Before the 7-day window: not counted in it.
+		self.plant(events.VISIT, add_days(self.start, -10), visitor="d2tdold", device="phone", **visit)
+
+		found = analytics.report(7, SOURCE)
+		self.assertEqual(found["devices"], {"desktop": 2, "phone": 1})
+		self.assertEqual(sum(found["devices"].values()), found["summary"]["visitors"])
+		self.assertEqual(analytics.report(30, SOURCE)["devices"], {"desktop": 2, "phone": 2})
+		self.assertEqual(analytics.report(7, "d2tnobody")["devices"], {"desktop": 0, "phone": 0})
 
 	def test_another_source_sees_none_of_it_and_draws_zeros(self):
 		found = analytics.report(7, "d2tnobody")

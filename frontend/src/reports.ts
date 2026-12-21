@@ -31,6 +31,11 @@ export interface ReportSource {
   prototype: number
 }
 
+export interface ReportDevices {
+  desktop: number
+  phone: number
+}
+
 export interface ReportTopViewed {
   title: string
   url: string
@@ -47,6 +52,8 @@ export interface Report {
   previous: ReportSummary | null
   funnel: { step: string; count: number }[]
   sources: ReportSource[]
+  /** Unique visitors in the period by device, each counted once. Adds up to `summary.visitors`. */
+  devices: ReportDevices
   charts: {
     grain: 'day' | 'week'
     sources: string[]
@@ -129,6 +136,7 @@ const SOURCE_NAMES: Record<string, string> = {
   discord: 'Discord',
   bing: 'Bing',
   duckduckgo: 'DuckDuckGo',
+  teams: 'Teams',
 }
 
 export function sourceLabel(name: string): string {
@@ -146,6 +154,32 @@ export function sourceOptions(sources: ReportSource[], picked: string): { label:
   // A source picked in a longer period may not appear in a shorter one; keep it listed so the picker still names it.
   if (picked && !sources.some((row) => row.source === picked)) options.push({ label: sourceLabel(picked), value: picked, count: 0 })
   return options
+}
+
+/** One slice of the Devices donut, and the legend row beside it. */
+export interface DeviceSlice {
+  key: keyof ReportDevices
+  device: string
+  visitors: number
+  share: string
+}
+
+/** The Devices donut's two slices, Desktop then Phone, both always present so the legend keeps two rows. */
+export function deviceSlices(devices: ReportDevices): DeviceSlice[] {
+  const total = devices.desktop + devices.phone
+  return [
+    { key: 'desktop', device: 'Desktop', visitors: devices.desktop, share: percent(devices.desktop, total) },
+    { key: 'phone', device: 'Phone', visitors: devices.phone, share: percent(devices.phone, total) },
+  ]
+}
+
+/**
+ * The donut's colours in the order it draws its slices. frappe-ui's DonutChart draws the biggest slice first and
+ * colours by position, so the colours are handed over in that order: Desktop keeps the stronger one either way.
+ */
+export function deviceColors(slices: DeviceSlice[], colors: Record<DeviceSlice['key'], string>): string[] {
+  // Array.prototype.sort is stable, the same tie order the chart uses.
+  return [...slices].sort((a, b) => b.visitors - a.visitors).map((slice) => colors[slice.key])
 }
 
 /** "16 Dec 2026" from "2026-12-16". */

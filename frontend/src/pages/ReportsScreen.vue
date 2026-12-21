@@ -17,12 +17,14 @@
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Button, Select, Skeleton, TabButtons, useCall } from 'frappe-ui'
-import { BarChart, ChartCard, FunnelChart, NumberCard, useChartTokens } from 'frappe-ui/charts'
+import { BarChart, ChartCard, DonutChart, FunnelChart, NumberCard, useChartTokens } from 'frappe-ui/charts'
 import { errorText, method, session, sessionSettled } from '../store'
 import {
   change,
   delta,
   deltaCaption,
+  deviceColors,
+  deviceSlices,
   duration,
   longDate,
   percent,
@@ -136,12 +138,24 @@ const visitorLabels = computed(() =>
   ),
 )
 
+/**
+ * Devices: every visitor in the period once, desktop or phone, the same visitors the Visitors card counts (so it
+ * follows the Source picker too). Desktop takes the categorical palette's first, stronger colour and Phone its second.
+ */
+const devices = computed(() => deviceSlices(data.value?.devices ?? { desktop: 0, phone: 0 }))
+const deviceTotal = computed(() => devices.value.reduce((sum, slice) => sum + slice.visitors, 0))
+const deviceColor = computed(() => {
+  const [desktop, phone] = chartTokens.value?.categorical ?? []
+  return { desktop, phone }
+})
+const devicePalette = computed(() => deviceColors(devices.value, deviceColor.value))
+
 /** People come in whole numbers: no 0.5 tick. */
 const COUNT_AXIS = { echartOptions: { minInterval: 1 } }
 
 /**
  * Opens of a Prototype's Viewer, split by who opened it. "Signed in" and "Guests" are both people other than the
- * owner, which is who the Most viewed list counts.
+ * owner, which is who the Most visited list counts.
  */
 const VIEW_KINDS = [
   { label: 'By the owner', key: 'owner' },
@@ -171,7 +185,7 @@ const PEOPLE_SERIES = {
       <div class="flex w-full flex-wrap items-center gap-2 sm:w-auto">
         <TabButtons v-model="days" :options="PERIODS" size="sm" />
         <Select v-model="source" :options="sources" class="w-full sm:w-44" size="sm">
-          <template #item-suffix="{ option }">
+          <template #item-suffix="{ item: option }">
             <span v-if="option.count !== undefined" class="ml-auto pl-3 tabular-nums text-ink-gray-5">
               {{ option.count }}
             </span>
@@ -263,7 +277,7 @@ const PEOPLE_SERIES = {
       </div>
 
       <div class="mt-3 grid gap-3 lg:grid-cols-2">
-        <!-- The funnel beside Sources. Step names wrap rather than cut off at half width; a phone scrolls it. -->
+        <!-- The funnel beside Devices. Step names wrap rather than cut off at half width; a phone scrolls it. -->
         <ChartCard class="overflow-x-auto">
           <div class="funnel h-full min-h-64 min-w-[560px] lg:min-w-0">
             <FunnelChart
@@ -278,51 +292,80 @@ const PEOPLE_SERIES = {
           </div>
         </ChartCard>
 
-        <!-- Sources: every source in the period, whatever the picker holds; the picked one is lit. -->
+        <!-- Devices beside the funnel. The donut's own legend has no counts, so the list
+             beside it stands in for it (hidden in the style block). -->
         <ChartCard>
-          <h2 class="text-p-base text-ink-gray-8">Sources</h2>
-          <p class="text-p-sm text-ink-gray-5">Where people first came from</p>
-          <div class="-mx-4 mt-2 overflow-x-auto px-4">
-            <table class="w-full min-w-[520px] text-sm">
-              <thead>
-                <tr class="text-left text-ink-gray-5">
-                  <th class="py-2 pr-3 font-normal">Source</th>
-                  <th class="py-2 pr-3 text-right font-normal">Visitors</th>
-                  <th class="py-2 pr-3 text-right font-normal">Clicked sign in</th>
-                  <th class="py-2 pr-3 text-right font-normal">Signed in</th>
-                  <th class="py-2 pr-3 text-right font-normal">Signup rate</th>
-                  <th class="py-2 text-right font-normal">First prototype</th>
-                </tr>
-              </thead>
-              <tbody v-if="loading">
-                <tr v-for="index in 4" :key="index">
-                  <td colspan="6" class="py-1.5"><Skeleton class="h-5 w-full rounded-3" /></td>
-                </tr>
-              </tbody>
-              <tbody v-else-if="tableRows.length">
-                <tr
-                  v-for="row in tableRows"
-                  :key="row.source"
-                  class="border-t border-outline-gray-1 tabular-nums"
-                  :class="row.source === source ? 'bg-surface-gray-2' : ''"
-                >
-                  <td class="py-2 pr-3 text-ink-gray-8">{{ sourceLabel(row.source) }}</td>
-                  <td class="py-2 pr-3 text-right text-ink-gray-8">{{ row.visitors }}</td>
-                  <td class="py-2 pr-3 text-right text-ink-gray-8">{{ row.clicked }}</td>
-                  <td class="py-2 pr-3 text-right text-ink-gray-8">{{ row.signed_up }}</td>
-                  <td class="py-2 pr-3 text-right text-ink-gray-6">{{ row.visitors ? percent(row.signed_up, row.visitors) : '—' }}</td>
-                  <td class="py-2 text-right text-ink-gray-8">{{ row.prototype }}</td>
-                </tr>
-              </tbody>
-              <tbody v-else>
-                <tr class="border-t border-outline-gray-1">
-                  <td colspan="6" class="py-6 text-center text-ink-gray-5">No visitors in this period</td>
-                </tr>
-              </tbody>
-            </table>
+          <h2 class="text-p-base text-ink-gray-8">Devices</h2>
+          <p class="text-p-sm text-ink-gray-5">What people visited on</p>
+          <Skeleton v-if="loading" class="mt-3 h-44 w-full rounded-4" />
+          <p v-else-if="!deviceTotal" class="mt-3 py-6 text-center text-sm text-ink-gray-5">No visitors in this period</p>
+          <div v-else class="devices mt-3 flex flex-col items-center gap-5 sm:flex-row sm:gap-10">
+            <div class="size-44 shrink-0">
+              <DonutChart
+                :data="devices"
+                category="device"
+                value="visitors"
+                center-label="Visitors"
+                :palette="devicePalette"
+              />
+            </div>
+            <ul class="grid w-full grid-cols-[auto_1fr_auto_auto] items-center gap-x-3 gap-y-2.5 text-sm tabular-nums sm:w-64">
+              <li v-for="slice in devices" :key="slice.key" class="contents">
+                <span class="size-2 rounded-full" :style="{ backgroundColor: deviceColor[slice.key] }" aria-hidden="true" />
+                <span class="text-ink-gray-8">{{ slice.device }}</span>
+                <span class="text-right text-ink-gray-8">{{ slice.visitors }}</span>
+                <span class="w-10 text-right text-ink-gray-5">{{ slice.share }}</span>
+              </li>
+            </ul>
           </div>
         </ChartCard>
       </div>
+
+      <!-- Sources: its own row under Funnel and Devices. Every source in the period, whatever the picker holds; the picked one is lit. -->
+      <ChartCard class="mt-3">
+        <h2 class="text-p-base text-ink-gray-8">Sources</h2>
+        <p class="text-p-sm text-ink-gray-5">Where people first came from</p>
+        <div class="-mx-4 mt-2 overflow-x-auto px-4">
+          <table class="w-full min-w-[520px] text-sm">
+            <thead>
+              <tr class="text-left text-ink-gray-5">
+                <th class="py-2 pr-3 font-normal">Source</th>
+                <th class="py-2 pr-3 text-right font-normal">Visitors</th>
+                <th class="py-2 pr-3 text-right font-normal">Clicked sign in</th>
+                <th class="py-2 pr-3 text-right font-normal">Signed in</th>
+                <th class="py-2 pr-3 text-right font-normal">Signup rate</th>
+                <th class="py-2 text-right font-normal">First prototype</th>
+              </tr>
+            </thead>
+            <tbody v-if="loading">
+              <tr v-for="index in 4" :key="index">
+                <td colspan="6" class="py-1.5"><Skeleton class="h-5 w-full rounded-3" /></td>
+              </tr>
+            </tbody>
+            <tbody v-else-if="tableRows.length">
+              <tr
+                v-for="row in tableRows"
+                :key="row.source"
+                class="border-t border-outline-gray-1 tabular-nums"
+                :class="row.source === source ? 'bg-surface-gray-2' : ''"
+              >
+                <td class="py-2 pr-3 text-ink-gray-8">{{ sourceLabel(row.source) }}</td>
+                <td class="py-2 pr-3 text-right text-ink-gray-8">{{ row.visitors }}</td>
+                <td class="py-2 pr-3 text-right text-ink-gray-8">{{ row.clicked }}</td>
+                <td class="py-2 pr-3 text-right text-ink-gray-8">{{ row.signed_up }}</td>
+                <td class="py-2 pr-3 text-right text-ink-gray-6">{{ row.visitors ? percent(row.signed_up, row.visitors) : '—' }}</td>
+                <td class="py-2 text-right text-ink-gray-8">{{ row.prototype }}</td>
+              </tr>
+            </tbody>
+            <tbody v-else>
+              <tr class="border-t border-outline-gray-1">
+                <td colspan="6" class="py-6 text-center text-ink-gray-5">No visitors in this period</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </ChartCard>
+
 
       <div class="mt-3 grid gap-3 sm:grid-cols-3">
         <NumberCard
@@ -343,7 +386,7 @@ const PEOPLE_SERIES = {
           :loading="loading"
         />
         <ChartCard>
-          <div class="text-sm text-ink-gray-5">Prototype opens</div>
+          <div class="text-sm text-ink-gray-5">Prototype visits</div>
           <div v-if="loading" class="mt-2"><Skeleton class="h-9 w-full rounded-4" /></div>
           <dl v-else class="mt-1.5 grid grid-cols-3 gap-2">
             <div v-for="kind in VIEW_KINDS" :key="kind.key">
@@ -356,16 +399,16 @@ const PEOPLE_SERIES = {
 
       <!-- The ten public prototypes people other than the owner opened most. Each opens its Viewer in a new tab. -->
       <ChartCard class="mt-3">
-        <h2 class="text-p-base text-ink-gray-8">Most viewed public prototypes</h2>
-        <p class="text-p-sm text-ink-gray-5">Opens by anyone but the owner: others signed in and guests together</p>
+        <h2 class="text-p-base text-ink-gray-8">Most visited public prototypes</h2>
+        <p class="text-p-sm text-ink-gray-5">Visits by anyone but the owner: others signed in and guests together</p>
         <div class="-mx-4 mt-2 overflow-x-auto px-4">
           <table class="w-full min-w-[480px] text-sm">
             <thead>
               <tr class="text-left text-ink-gray-5">
                 <th class="py-2 pr-3 font-normal">Prototype</th>
                 <th class="py-2 pr-3 font-normal">Owner</th>
-                <th class="py-2 pr-3 text-right font-normal">Opens</th>
-                <th class="py-2 text-right font-normal">Unique viewers</th>
+                <th class="py-2 pr-3 text-right font-normal">Visits</th>
+                <th class="py-2 text-right font-normal">Unique visitors</th>
               </tr>
             </thead>
             <tbody v-if="loading">
@@ -398,6 +441,12 @@ const PEOPLE_SERIES = {
 </template>
 
 <style scoped>
+/* The Devices card lists every slice with its count beside the donut, so the donut's own legend (names and shares
+   only) would say it twice. */
+.devices :deep([data-slot='chart-legend']) {
+  display: none;
+}
+
 /* The funnel's step names wrap instead of cutting off, so every name reads at half width.
    Each name keeps two lines' room so every count sits on one baseline. */
 .funnel :deep(.truncate.text-sm) {

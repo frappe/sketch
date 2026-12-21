@@ -56,8 +56,11 @@ ACCOUNT_SOURCE = "u.sketch_source"
 def source_sql(column: str = "source") -> str:
 	"""A source column as the reports read it: `unknown` when it is empty (the
 	visitor's first touch was lost, or the account predates the field) or one of
-	Sketch's own addresses, which older rows stored as if they were a source; and
-	one name for each spelling in `visits.ALIASES`."""
+	Sketch's own addresses, which older rows stored as if they were a source;
+	`direct` for a Frappe Cloud admin page (`visits.ADMIN_HOST`); and
+	one name for each spelling in `visits.ALIASES` and each host in
+	`visits.SOURCES`, matched as `visits.normalise` matches it (the host or a
+	subdomain of it), so a host stored raw before its rule landed merges."""
 	own = ", ".join(frappe.db.escape(host) for host in sorted(visits.own_hosts()))
 	suffixes = " ".join(
 		f"OR {column} = {frappe.db.escape(suffix)} OR {column} LIKE {frappe.db.escape('%.' + suffix)}"
@@ -67,9 +70,17 @@ def source_sql(column: str = "source") -> str:
 		f"WHEN {column} = {frappe.db.escape(alias)} THEN {frappe.db.escape(name)}"
 		for alias, name in sorted(visits.ALIASES.items())
 	)
+	hosts = " ".join(
+		f"WHEN {column} = {frappe.db.escape(host)} OR {column} LIKE {frappe.db.escape('%.' + host)} "
+		f"THEN {frappe.db.escape(name)}"
+		for host, name in visits.SOURCES.items()
+	)
+	# A Frappe Cloud admin page is direct, before the rule that makes every
+	# other frappe.cloud host Sketch's own (`visits.ADMIN_HOST`).
+	admin = f"WHEN {column} LIKE {frappe.db.escape('admin-%.frappe.cloud')} THEN '{visits.DIRECT}'"
 	return (
-		f"CASE WHEN COALESCE({column}, '') = '' OR {column} IN ({own}) {suffixes} "
-		f"THEN '{UNKNOWN}' {aliases} ELSE {column} END"
+		f"CASE {admin} WHEN COALESCE({column}, '') = '' OR {column} IN ({own}) {suffixes} "
+		f"THEN '{UNKNOWN}' {aliases} {hosts} ELSE {column} END"
 	)
 
 
@@ -193,6 +204,25 @@ def visitors(since: str, source: str | None = None, until: str | None = None) ->
 	return unique_visitors(events.VISIT, since, source, until)
 
 
+def devices(since: str, source: str | None = None, until: str | None = None) -> dict:
+	"""Unique visitors in [since, until) split into `desktop` and `phone`, with
+	the same filters as `visitors`, so the two add up to it.
+
+	Each visitor counts once. One seen on a phone even once is a phone visitor.
+	Every other visitor is desktop, a row with no device stored included: the
+	device was not read on that row, and desktop is what `visits.device` calls
+	anything that is not a phone."""
+	total, phone = frappe.db.sql(
+		f"""
+		SELECT COUNT(DISTINCT visitor), COUNT(DISTINCT CASE WHEN device = 'phone' THEN visitor END)
+		FROM `tabSketch Event`
+		WHERE event = %(event)s {_window_clause(until)} {_source_clause(source)}
+		""",
+		{"event": events.VISIT, "since": since, "until": until, "source": source},
+	)[0]
+	return {"desktop": int(total or 0) - int(phone or 0), "phone": int(phone or 0)}
+
+
 def unique_visitors(event: str, since: str, source: str | None = None, until: str | None = None) -> int:
 	"""Unique visitor ids on `event` rows in [since, until), of one first source."""
 	return frappe.db.sql(
@@ -240,15 +270,13 @@ def sources(since: str, until: str | None = None) -> list:
 	for user, (_, found) in people.items():
 		rows[found]["signed_up"] += 1
 		rows[found]["prototype"] += user in makers
-	return sorted(
-		rows.values(),
-		key=lambda row: (_last(row["source"]), -row["visitors"], -row["signed_up"], row["source"]),
-	)
+	return sorted(rows.values(), key=lambda row: (-row["visitors"], -row["signed_up"], row["source"]))
 
 
 def _last(name: str) -> int:
-	"""Where a source sorts among the rest: named ones first, then `direct`,
-	then `unknown`, which says least about where a person came from."""
+	"""Where a source sorts on the visitors chart (`chart_series`): named ones
+	first, then `direct`, then `unknown`, which says least about where a person
+	came from. The Sources table sorts by visitors alone."""
 	return {visits.DIRECT: 1, UNKNOWN: 2}.get(name, 0)
 
 
@@ -669,6 +697,7 @@ def report(days: int = 7, source: str | None = None) -> dict:
 			{"step": "Came back", "count": current["came_back"]},
 		],
 		"sources": sources(since),
+		"devices": devices(since, source),
 		"charts": daily(since, source),
 		"median_minutes": median(minutes),
 		"made_prototype": len(minutes),

@@ -28,6 +28,12 @@ export function method(name: string): string {
   return `/api/v2/method/sketch.api.${name}`
 }
 
+/** The token `sketch/www/sketch.py` puts on `window`, the one frappe-ui's own calls send. */
+export function csrfToken(): string {
+  const token = (window as { csrf_token?: string }).csrf_token
+  return token && token !== '{{ csrf_token }}' ? token : ''
+}
+
 export const session = useCall<SketchSession>({
   url: method('get_session'),
   immediate: false,

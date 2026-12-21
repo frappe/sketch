@@ -79,14 +79,14 @@ def rows(since: str, source: str | None) -> list:
 		add("Repeat use", _(label), use[key], detail=_("people who signed up in the window"))
 
 	seen = analytics.viewing(since)
-	add("Viewing", _("Opens by the owner"), seen["owner"])
-	add("Viewing", _("Opens by others signed in"), seen["others"])
-	add("Viewing", _("Opens by guests"), seen["guests"])
-	add("Viewing", _("Unique viewers, not the owner"), seen["viewers"])
+	add("Prototype visits", _("Visits by the owner"), seen["owner"])
+	add("Prototype visits", _("Visits by others signed in"), seen["others"])
+	add("Prototype visits", _("Visits by guests"), seen["guests"])
+	add("Prototype visits", _("Unique visitors, not the owner"), seen["viewers"])
 	for row in analytics.top_viewed(since):
-		add("Most viewed", row.title, row.opens, row.viewers, detail=row.url)
+		add("Most visited public prototypes", row.title, row.opens, row.viewers, detail=row.url)
 	for referrer, opens in analytics.outside_views(since):
-		add("Viewed from other sites", referrer, opens)
+		add("Prototype visits from other sites", referrer, opens)
 
 	found = analytics.setup(since)
 	middle = analytics.median(found["minutes"])

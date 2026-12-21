@@ -12,6 +12,9 @@ export const VIEWPORT = { width: 1280, height: 800 }
 // A route with a parameter or a catch-all cannot be visited blind.
 const isStatic = (path) => !path.includes(':') && !path.includes('*')
 
+// The route the Viewer is on, after any redirect.
+const landedRoute = (page) => page.evaluate(() => location.hash.slice(1) || '/')
+
 const REASON_PARAM = 'route takes a parameter, so it cannot be visited blind'
 const REASON_WILDCARD = 'route is a catch-all pattern, so it cannot be visited blind'
 const REASON_CAP = `the route walk is capped at ${MAX_ROUTES} routes`
@@ -304,7 +307,7 @@ export async function runCheck(
 
 			// Drive the router directly. Never through the DOM (spec 7.4).
 			await page.evaluate((p) => window.__sketchGoto(p), path)
-			const actual = await page.evaluate(() => location.hash.slice(1) || '/')
+			const actual = await landedRoute(page)
 			visited.push(actual)
 			walked += 1
 			if (screenshot) {
@@ -314,9 +317,9 @@ export async function runCheck(
 		}
 		const walkedAt = Date.now()
 
-		// The card images. After the walk, so a thumbnail can never change what
-		// the walk reported, and never on the failed-status path above: a tree
-		// that did not mount has no picture to take.
+		// The card images. After the walk, so the walk spends the time budget
+		// first, and never on the failed-status path above: a tree that did not
+		// mount has no picture to take.
 		const shots = thumbnails ? await takeThumbnails(browser, url, routes, left, refused) : []
 
 		const final = await page.evaluate(() => window.__sketch)
@@ -388,7 +391,7 @@ async function takeThumbnail(browser, url, theme, target, left, refused) {
 		await page.goto(themed(url, theme), { waitUntil: 'commit', timeout: left() })
 		await page.waitForFunction(() => window.__sketch, null, { timeout: left() })
 		if (target !== '/') await page.evaluate((p) => window.__sketchGoto(p), target)
-		const route = await page.evaluate(() => location.hash.slice(1) || '/')
+		const route = await landedRoute(page)
 		const png = await page.screenshot({ type: 'png', timeout: left() })
 		return { theme, route, png_base64: png.toString('base64') }
 	} catch {

@@ -1,5 +1,6 @@
 // Fixture data for the Discussions prototype. There is no server.
 import { computed, ref } from 'vue'
+import { logo, photo } from 'sketch:people'
 
 export interface Community {
   id: string
@@ -38,18 +39,18 @@ export const communities: Community[] = [
   {
     id: 'design',
     name: 'Design',
-    image: 'https://github.com/figma.png?size=200',
+    image: logo('Design'),
   },
   {
     id: 'engineering',
     name: 'Engineering',
     unread: 4,
-    image: 'https://avatars.githubusercontent.com/u/6128107?v=4',
+    image: logo('Engineering'),
   },
   {
     id: 'marketing',
     name: 'Marketing',
-    image: 'https://avatars.githubusercontent.com/u/9919?v=4',
+    image: logo('Marketing'),
   },
 ]
 
@@ -73,8 +74,8 @@ export const spaces: Space[] = [
 const rawDiscussions = [
   {
     title: 'Design review: new onboarding flow',
-    author: 'Evan You',
-    image: 'https://avatars.githubusercontent.com/u/499550?v=4',
+    author: 'Daniel Mensah',
+    image: photo('Daniel Mensah'),
     excerpt:
       'I went through the latest prototype and left comments on the empty states…',
     comments: 14,
@@ -84,7 +85,7 @@ const rawDiscussions = [
   {
     title: 'Proposal: consolidate icon sizes to a 4px grid',
     author: 'Priya Nair',
-    image: 'https://i.pravatar.cc/150?img=5',
+    image: photo('Priya Nair'),
     excerpt:
       'We currently ship icons in 7 sizes. I propose we standardize on 16 / 20 / 24…',
     comments: 32,
@@ -94,7 +95,7 @@ const rawDiscussions = [
   {
     title: 'Dark mode tokens are ready for review',
     author: 'Sam Rivera',
-    image: 'https://i.pravatar.cc/150?img=12',
+    image: photo('Sam Rivera'),
     excerpt:
       'All semantic tokens now have dark values. The contrast checks pass except…',
     comments: 21,
@@ -104,7 +105,7 @@ const rawDiscussions = [
   {
     title: 'Q3 roadmap discussion',
     author: 'Ana Costa',
-    image: 'https://i.pravatar.cc/150?img=20',
+    image: photo('Ana Costa'),
     excerpt:
       'Carrying over from the planning call — here are the three themes we agreed on…',
     comments: 8,
@@ -114,7 +115,7 @@ const rawDiscussions = [
   {
     title: 'Weekly design crit — notes and action items',
     author: 'Maya Iyer',
-    image: 'https://i.pravatar.cc/150?img=27',
+    image: photo('Maya Iyer'),
     excerpt:
       'Thanks everyone for joining. Summary of the feedback on the settings redesign…',
     comments: 5,
@@ -124,7 +125,7 @@ const rawDiscussions = [
   {
     title: 'Rethinking the empty state illustrations',
     author: 'Leo Martins',
-    image: 'https://i.pravatar.cc/150?img=33',
+    image: photo('Leo Martins'),
     excerpt:
       'The current set feels dated. I sketched a lighter, more geometric direction…',
     comments: 17,
@@ -134,7 +135,7 @@ const rawDiscussions = [
   {
     title: 'Naming convention for spacing tokens',
     author: 'Nadia Haddad',
-    image: 'https://i.pravatar.cc/150?img=40',
+    image: photo('Nadia Haddad'),
     excerpt:
       'Are we going with t-shirt sizes or numeric steps? Both have tradeoffs for…',
     comments: 26,
@@ -144,7 +145,7 @@ const rawDiscussions = [
   {
     title: 'Accessibility audit results are in',
     author: 'Tom Becker',
-    image: 'https://i.pravatar.cc/150?img=47',
+    image: photo('Tom Becker'),
     excerpt:
       'We failed 6 of the WCAG AA checks, mostly around focus visibility and…',
     comments: 41,
@@ -154,7 +155,7 @@ const rawDiscussions = [
   {
     title: 'Should tooltips have a max width?',
     author: 'Yuki Tanaka',
-    image: 'https://i.pravatar.cc/150?img=53',
+    image: photo('Yuki Tanaka'),
     excerpt:
       'Long labels wrap awkwardly right now. I think capping at 240px reads better…',
     comments: 9,
@@ -164,7 +165,7 @@ const rawDiscussions = [
   {
     title: 'Migrating buttons to the new variant API',
     author: 'Chris Doyle',
-    image: 'https://i.pravatar.cc/150?img=60',
+    image: photo('Chris Doyle'),
     excerpt:
       'Codemod is ready. It covers ~90% of call sites; the rest need a manual pass…',
     comments: 18,
@@ -174,7 +175,7 @@ const rawDiscussions = [
   {
     title: 'Feedback wanted: revised color ramp',
     author: 'Isabel Ortiz',
-    image: 'https://i.pravatar.cc/150?img=64',
+    image: photo('Isabel Ortiz'),
     excerpt:
       'Bumped the mid-tones for better contrast. Take a look at gray-5 through 7…',
     comments: 23,
@@ -184,7 +185,7 @@ const rawDiscussions = [
   {
     title: 'Motion guidelines — first draft',
     author: 'Omar Farouk',
-    image: 'https://i.pravatar.cc/150?img=68',
+    image: photo('Omar Farouk'),
     excerpt:
       'Durations, easing curves, and when not to animate. Would love a sanity check…',
     comments: 12,
@@ -193,8 +194,8 @@ const rawDiscussions = [
   },
   {
     title: 'Consolidating our avatar sizes',
-    author: 'Evan You',
-    image: 'https://avatars.githubusercontent.com/u/499550?v=4',
+    author: 'Daniel Mensah',
+    image: photo('Daniel Mensah'),
     excerpt:
       'We have nine avatar sizes across the app. Proposing we trim to five…',
     comments: 15,
@@ -204,7 +205,7 @@ const rawDiscussions = [
   {
     title: 'New illustration style exploration',
     author: 'Priya Nair',
-    image: 'https://i.pravatar.cc/150?img=5',
+    image: photo('Priya Nair'),
     excerpt:
       'Playing with a two-tone approach that scales down cleanly to 16px marks…',
     comments: 7,
@@ -214,7 +215,7 @@ const rawDiscussions = [
   {
     title: 'Form validation patterns need a rethink',
     author: 'Sam Rivera',
-    image: 'https://i.pravatar.cc/150?img=12',
+    image: photo('Sam Rivera'),
     excerpt:
       'Inline vs. on-submit is inconsistent. Here is a proposal to unify the rules…',
     comments: 29,
@@ -224,7 +225,7 @@ const rawDiscussions = [
   {
     title: 'Grid system: 12 columns or 16?',
     author: 'Ana Costa',
-    image: 'https://i.pravatar.cc/150?img=20',
+    image: photo('Ana Costa'),
     excerpt:
       'Marketing pages want 16 for flexibility; app screens are fine with 12…',
     comments: 34,
@@ -234,7 +235,7 @@ const rawDiscussions = [
   {
     title: 'Deprecating the old card component',
     author: 'Maya Iyer',
-    image: 'https://i.pravatar.cc/150?img=27',
+    image: photo('Maya Iyer'),
     excerpt:
       'Usage is down to a handful of pages. Plan and timeline for removal inside…',
     comments: 11,
@@ -244,7 +245,7 @@ const rawDiscussions = [
   {
     title: 'Typography scale is drifting',
     author: 'Leo Martins',
-    image: 'https://i.pravatar.cc/150?img=33',
+    image: photo('Leo Martins'),
     excerpt:
       'Found four one-off font sizes shipped last month. We should lock the scale…',
     comments: 20,
@@ -254,7 +255,7 @@ const rawDiscussions = [
   {
     title: 'Redesigning the notification center',
     author: 'Nadia Haddad',
-    image: 'https://i.pravatar.cc/150?img=40',
+    image: photo('Nadia Haddad'),
     excerpt:
       'Grouping by source instead of time tested much better with the research group…',
     comments: 16,
@@ -264,7 +265,7 @@ const rawDiscussions = [
   {
     title: 'Loading states: skeletons vs. spinners',
     author: 'Tom Becker',
-    image: 'https://i.pravatar.cc/150?img=47',
+    image: photo('Tom Becker'),
     excerpt:
       'For lists, skeletons feel faster. For actions, a spinner is clearer. Thoughts?',
     comments: 13,
@@ -274,7 +275,7 @@ const rawDiscussions = [
   {
     title: 'Standardizing our elevation shadows',
     author: 'Yuki Tanaka',
-    image: 'https://i.pravatar.cc/150?img=53',
+    image: photo('Yuki Tanaka'),
     excerpt:
       'We have five ad-hoc shadow values. Proposing a three-step elevation scale…',
     comments: 10,
@@ -284,7 +285,7 @@ const rawDiscussions = [
   {
     title: 'Rewriting the getting-started docs',
     author: 'Chris Doyle',
-    image: 'https://i.pravatar.cc/150?img=60',
+    image: photo('Chris Doyle'),
     excerpt:
       'The install section is confusing newcomers. Drafted a shorter, task-first flow…',
     comments: 8,
@@ -294,7 +295,7 @@ const rawDiscussions = [
   {
     title: 'Should we ship a compact density mode?',
     author: 'Isabel Ortiz',
-    image: 'https://i.pravatar.cc/150?img=64',
+    image: photo('Isabel Ortiz'),
     excerpt:
       'Power users keep asking for tighter rows. Here is what a density toggle costs…',
     comments: 27,
@@ -304,7 +305,7 @@ const rawDiscussions = [
   {
     title: 'Iconography for the new task types',
     author: 'Omar Farouk',
-    image: 'https://i.pravatar.cc/150?img=68',
+    image: photo('Omar Farouk'),
     excerpt:
       'Need six new glyphs. First pass attached — the "blocked" one still feels off…',
     comments: 14,
@@ -313,8 +314,8 @@ const rawDiscussions = [
   },
   {
     title: 'Consistent focus-ring across components',
-    author: 'Evan You',
-    image: 'https://avatars.githubusercontent.com/u/499550?v=4',
+    author: 'Daniel Mensah',
+    image: photo('Daniel Mensah'),
     excerpt:
       'Some components use outline, others box-shadow. Unifying on the token now…',
     comments: 19,
@@ -324,7 +325,7 @@ const rawDiscussions = [
   {
     title: 'Rethinking our modal sizes',
     author: 'Priya Nair',
-    image: 'https://i.pravatar.cc/150?img=5',
+    image: photo('Priya Nair'),
     excerpt:
       'The 5xl modal is overused for content that would fit a drawer. A quick audit…',
     comments: 6,
@@ -334,7 +335,7 @@ const rawDiscussions = [
   {
     title: 'Brand refresh: logo lockups',
     author: 'Sam Rivera',
-    image: 'https://i.pravatar.cc/150?img=12',
+    image: photo('Sam Rivera'),
     excerpt:
       'Three lockup options for the wordmark. My vote is B, but curious what you think…',
     comments: 31,
@@ -344,7 +345,7 @@ const rawDiscussions = [
   {
     title: 'Data table: sticky headers and columns',
     author: 'Ana Costa',
-    image: 'https://i.pravatar.cc/150?img=20',
+    image: photo('Ana Costa'),
     excerpt:
       'Prototype works but perf drops past 500 rows. Looking for virtualization ideas…',
     comments: 22,
@@ -354,7 +355,7 @@ const rawDiscussions = [
   {
     title: 'Emoji reactions — which set to support?',
     author: 'Maya Iyer',
-    image: 'https://i.pravatar.cc/150?img=27',
+    image: photo('Maya Iyer'),
     excerpt:
       'Native vs. a custom curated set. Custom is on-brand but a maintenance cost…',
     comments: 17,
@@ -364,7 +365,7 @@ const rawDiscussions = [
   {
     title: 'Standard page header anatomy',
     author: 'Leo Martins',
-    image: 'https://i.pravatar.cc/150?img=33',
+    image: photo('Leo Martins'),
     excerpt:
       'Title, actions, tabs — where does each go? Documenting the canonical layout…',
     comments: 9,
@@ -374,7 +375,7 @@ const rawDiscussions = [
   {
     title: 'Onboarding checklist component',
     author: 'Nadia Haddad',
-    image: 'https://i.pravatar.cc/150?img=40',
+    image: photo('Nadia Haddad'),
     excerpt:
       'A reusable progress checklist for first-run. Spec and edge cases inside…',
     comments: 12,
@@ -384,7 +385,7 @@ const rawDiscussions = [
   {
     title: 'Retiring the legacy TextEditor styles',
     author: 'Tom Becker',
-    image: 'https://i.pravatar.cc/150?img=47',
+    image: photo('Tom Becker'),
     excerpt:
       'Old prose styles still bleed into the new editor. Mapped every conflict here…',
     comments: 24,
@@ -394,7 +395,7 @@ const rawDiscussions = [
   {
     title: 'Postmortem: the settings dialog regression',
     author: 'Yuki Tanaka',
-    image: 'https://i.pravatar.cc/150?img=53',
+    image: photo('Yuki Tanaka'),
     excerpt:
       'Cold-load rendered a blank panel. Root cause and the fix we shipped inside…',
     comments: 15,
@@ -428,25 +429,25 @@ export const threadBody: string[] = [
 export const threadReplies: Reply[] = [
   {
     author: 'Priya Nair',
-    image: 'https://i.pravatar.cc/150?img=5',
+    image: photo('Priya Nair'),
     time: '2h',
     text: 'Agreed on the checklist. The progress bar answers the one question every new user asks, so keep it.',
   },
   {
     author: 'Sam Rivera',
-    image: 'https://i.pravatar.cc/150?img=12',
+    image: photo('Sam Rivera'),
     time: '1h',
     text: 'Dark values pass contrast everywhere except the skipped state. I will send a corrected token today.',
   },
   {
     author: 'Ana Costa',
-    image: 'https://i.pravatar.cc/150?img=20',
+    image: photo('Ana Costa'),
     time: '48m',
     text: 'Can we seed the sample data behind a button? Automatic seeding surprised two people in the last round.',
   },
   {
     author: 'Maya Iyer',
-    image: 'https://i.pravatar.cc/150?img=27',
+    image: photo('Maya Iyer'),
     time: '20m',
     text: 'I wrote the SSO copy for the invite step. It is in the shared doc, second section.',
   },
@@ -464,7 +465,7 @@ export const firstName = ref('Rhea')
 export const lastName = ref('Kapoor')
 export const bio = ref('Product designer. I care about type scales and empty states.')
 export const fullName = computed(() => `${firstName.value} ${lastName.value}`.trim())
-export const userImage = 'https://i.pravatar.cc/150?img=3'
+export const userImage = photo('Rhea Kapoor')
 
 // Preferences
 export const theme = ref('system')
@@ -484,19 +485,19 @@ export const managedCommunities = [
     name: 'Design',
     spaces: 7,
     members: 18,
-    image: 'https://i.pravatar.cc/150?img=33',
+    image: logo('Design'),
   },
   {
     name: 'Engineering',
     spaces: 12,
     members: 34,
-    image: 'https://i.pravatar.cc/150?img=40',
+    image: logo('Engineering'),
   },
   {
     name: 'Marketing',
     spaces: 5,
     members: 11,
-    image: 'https://i.pravatar.cc/150?img=47',
+    image: logo('Marketing'),
   },
 ]
 
@@ -507,24 +508,24 @@ export const members = [
     name: 'Rhea Kapoor',
     email: 'rhea@example.com',
     role: 'Admin',
-    image: 'https://i.pravatar.cc/150?img=53',
+    image: photo('Rhea Kapoor'),
   },
   {
-    name: 'Evan You',
-    email: 'evan@example.com',
+    name: 'Daniel Mensah',
+    email: 'daniel@example.com',
     role: 'Member',
-    image: 'https://i.pravatar.cc/150?img=60',
+    image: photo('Daniel Mensah'),
   },
   {
     name: 'Priya Nair',
     email: 'priya@example.com',
     role: 'Member',
-    image: 'https://i.pravatar.cc/150?img=64',
+    image: photo('Priya Nair'),
   },
   {
     name: 'Sam Rivera',
     email: 'sam@example.com',
     role: 'Guest',
-    image: 'https://i.pravatar.cc/150?img=68',
+    image: photo('Sam Rivera'),
   },
 ]

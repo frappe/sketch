@@ -47,8 +47,10 @@ they decide whether a screen looks calm or loud.
 - **Badges are for the one thing that must stand out in a row on a phone**
   (the deadline, as `variant="subtle"` with its theme and a small icon in
   `#prefix`), and for counts (a ghost or subtle badge beside a heading).
-- **People are avatars.** An empty assignee is a dashed circle with
-  `lucide-user` at the same size, so columns keep their shape.
+- **People are avatars.** Take people and companies from `people` and
+  `companies` in `sketch:people` first, and use `photo(name)` and `logo(name)`
+  for the rest; initials only for "no photo". An empty assignee is a dashed
+  circle with `lucide-user` at the same size, so columns keep their shape.
 - **Unread is weight plus one blue dot**, never a coloured background.
 - **Icons are gray and everywhere a label is**: nav items, tabs, filter
   buttons, menu rows, field labels, meta (calendar before a date). Icons in a

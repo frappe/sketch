@@ -58,7 +58,7 @@ component with a toggle.
 
 ## What you can import
 
-Eleven specifiers resolve. A bare import of anything else fails to compile.
+Twelve specifiers resolve. A bare import of anything else fails to compile.
 
 | Specifier | Holds |
 |---|---|
@@ -73,6 +73,7 @@ Eleven specifiers resolve. A bare import of anything else fails to compile.
 | `dayjs` | dates, the instance frappe-ui configured |
 | `@vueuse/core` | Vue composables, the version frappe-ui uses |
 | `sketch:variants` | `Variants`, `useDemoState`: see the `variants` skill |
+| `sketch:people` | `people`, `companies`: names with their own photo or logo, seed from these first; `photo(name)`, `logo(company)` for other names |
 
 `frappe-ui/editor` and `frappe-ui/charts` are large. They download only when a
 prototype imports them, so import them only on the page that draws them.
@@ -106,7 +107,7 @@ built-ins: `Intl.NumberFormat`, `Intl.DateTimeFormat`, `structuredClone`,
    | a modal, confirm, prompt | `Dialog`; `dialog.confirm`, `dialog.prompt` |
    | a toast, inline notice | `toast`; `Alert` |
    | a status pill, count chip | `Badge` |
-   | an avatar or initials circle | `Avatar` |
+   | an avatar or initials circle | `Avatar` with `:image="photo(name)"` |
    | a progress bar, spinner, skeleton | `Progress`, `Spinner`, `Skeleton` |
    | a date or time input | `DatePicker`, `DateRangePicker`, `TimePicker` |
    | a list, table, grouped rows | `List` family from `frappe-ui/list` |

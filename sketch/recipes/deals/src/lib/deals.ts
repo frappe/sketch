@@ -1,33 +1,34 @@
 import { computed, reactive } from 'vue'
 import dayjs from 'dayjs'
+import { logo, photo } from 'sketch:people'
 
 // ---------------------------------------------------------------------------
 // People
 // ---------------------------------------------------------------------------
-export const me = 'Evan You'
+export const me = 'Daniel Mensah'
 export const owners = {
-  evan: {
-    name: 'Evan You',
+  daniel: {
+    name: 'Daniel Mensah',
     title: 'Account Executive',
-    image: 'https://avatars.githubusercontent.com/u/499550?v=4',
+    image: photo('Daniel Mensah'),
     deals: 8,
   },
   priya: {
     name: 'Priya Nair',
     title: 'Sales Manager',
-    image: 'https://i.pravatar.cc/150?img=5',
+    image: photo('Priya Nair'),
     deals: 12,
   },
   sam: {
     name: 'Sam Rivera',
     title: 'Account Executive',
-    image: 'https://i.pravatar.cc/150?img=12',
+    image: photo('Sam Rivera'),
     deals: 5,
   },
   ana: {
     name: 'Ana Costa',
     title: 'SDR',
-    image: 'https://i.pravatar.cc/150?img=9',
+    image: photo('Ana Costa'),
     deals: 9,
   },
 }
@@ -35,8 +36,7 @@ export const ownerKeys = Object.keys(owners)
 export const ownerKeyOf = (name) =>
   ownerKeys.find((k) => owners[k].name === name)
 export const imageOf = (name) => owners[ownerKeyOf(name)]?.image
-export const logo = (org) =>
-  `https://api.dicebear.com/9.x/shapes/svg?seed=${encodeURIComponent(org)}`
+export { logo }
 
 // ---------------------------------------------------------------------------
 // Vocabulary
@@ -343,7 +343,7 @@ const rows = [
     4,
     'Cyberdyne',
     76000,
-    'evan',
+    'daniel',
     '2027-08-09',
     'Outbound',
     'Qualification',
@@ -375,7 +375,7 @@ const rows = [
     6,
     'Acme Corp',
     120000,
-    'evan',
+    'daniel',
     '2027-07-12',
     'Inbound',
     'Negotiation',
@@ -439,7 +439,7 @@ const rows = [
     10,
     'Hooli',
     205000,
-    'evan',
+    'daniel',
     '2027-07-09',
     'Expansion',
     'Ready to Close',
@@ -503,7 +503,7 @@ const rows = [
     14,
     'Soylent Corp',
     96000,
-    'evan',
+    'daniel',
     '2026-06-28',
     'Expansion',
     'Won',
@@ -546,26 +546,26 @@ function basicTimeline(d) {
 const richTimeline = () => [
   ev('created', 'Priya Nair', '5d ago'),
   ev('converted', 'Priya Nair', '5d ago'),
-  ev('assigned', 'Priya Nair', '5d ago', 'Evan You'),
+  ev('assigned', 'Priya Nair', '5d ago', 'Daniel Mensah'),
   mail(
-    'Evan You',
-    'evan@brightloom.io',
+    'Daniel Mensah',
+    'daniel@brightloom.io',
     'dana@acme.com',
     '4d ago',
     'Acme rollout, next steps after the demo',
-    '<p>Hi Dana,</p><p>Great speaking with you and Frank earlier. As discussed, I will put together a quote covering all three plants, SSO and the audit log add-on, and send it by Thursday.</p><p>Regards,<br>Evan</p>',
+    '<p>Hi Dana,</p><p>Great speaking with you and Frank earlier. As discussed, I will put together a quote covering all three plants, SSO and the audit log add-on, and send it by Thursday.</p><p>Regards,<br>Daniel</p>',
   ),
-  ev('note', 'Evan You', '4d ago', 'Demo call, 7 Dec'),
-  ev('task', 'Evan You', '3d ago', 'Send revised quote to Dana'),
-  ev('field', 'Evan You', '3d ago', '$ 1,20,000', '$ 1,05,000', 'Amount'),
-  ev('status', 'Evan You', '3d ago', 'Negotiation', 'Qualification'),
+  ev('note', 'Daniel Mensah', '4d ago', 'Demo call, 7 Dec'),
+  ev('task', 'Daniel Mensah', '3d ago', 'Send revised quote to Dana'),
+  ev('field', 'Daniel Mensah', '3d ago', '$ 1,20,000', '$ 1,05,000', 'Amount'),
+  ev('status', 'Daniel Mensah', '3d ago', 'Negotiation', 'Qualification'),
   mail(
     'Dana Whitfield',
     'dana@acme.com',
-    'evan@brightloom.io',
+    'daniel@brightloom.io',
     '1d ago',
     'Re: Acme rollout, revised pricing',
-    '<p>Hi Evan,</p><p>Thanks for the walkthrough. The team is happy with the scope, but the licence tier for the Hamilton plant is above what we budgeted. Could you send a revised quote with the <strong>250-seat option</strong> and the 3-year term?</p><p>Frank is copied and will confirm the procurement timeline.</p><p>Best,<br>Dana</p>',
+    '<p>Hi Daniel,</p><p>Thanks for the walkthrough. The team is happy with the scope, but the licence tier for the Hamilton plant is above what we budgeted. Could you send a revised quote with the <strong>250-seat option</strong> and the 3-year term?</p><p>Frank is copied and will confirm the procurement timeline.</p><p>Best,<br>Dana</p>',
     [{ name: 'Acme-budget-2027.xlsx', size: '38 KB' }],
     ['frank@acme.com'],
   ),
@@ -575,27 +575,27 @@ const richTimeline = () => [
     '<p>Procurement usually takes 3 to 4 weeks at Acme. If we want this in the Q1 forecast, the quote has to go out by Friday.</p>',
   ),
   note(
-    'Evan You',
+    'Daniel Mensah',
     '20h ago',
     '<p><a href="#">@Priya Nair</a> can you approve a 10% discount on the 3-year term? Dana hinted that is what it takes to close.</p>',
   ),
   mail(
-    'Evan You',
-    'evan@brightloom.io',
+    'Daniel Mensah',
+    'daniel@brightloom.io',
     'dana@acme.com',
     '6h ago',
     'Revised quote for Acme',
-    '<p>Hi Dana,</p><p>The revised quote is attached: 250 seats, a 3-year term and the audit log add-on, with the pricing we discussed. Let me know if Frank needs anything for procurement.</p><p>Regards,<br>Evan</p>',
+    '<p>Hi Dana,</p><p>The revised quote is attached: 250 seats, a 3-year term and the audit log add-on, with the pricing we discussed. Let me know if Frank needs anything for procurement.</p><p>Regards,<br>Daniel</p>',
     [{ name: 'Acme-quote-v2.pdf', size: '212 KB' }],
     ['frank@acme.com'],
   ),
   mail(
     'Dana Whitfield',
     'dana@acme.com',
-    'evan@brightloom.io',
+    'daniel@brightloom.io',
     '2h ago',
     'Re: Revised quote for Acme',
-    '<p>Thanks Evan, this looks right. I am sending it to legal today and will come back with their comments early next week.</p><p>Dana</p>',
+    '<p>Thanks Daniel, this looks right. I am sending it to legal today and will come back with their comments early next week.</p><p>Dana</p>',
   ),
   note(
     'Priya Nair',
@@ -675,7 +675,7 @@ function fromRow(r) {
         status: 'Done',
         priority: 'High',
         due: '2026-12-10',
-        assignee: 'Evan You',
+        assignee: 'Daniel Mensah',
       },
       {
         id: 't2',
@@ -685,7 +685,7 @@ function fromRow(r) {
         status: 'In Progress',
         priority: 'High',
         due: '2026-12-14',
-        assignee: 'Evan You',
+        assignee: 'Daniel Mensah',
       },
       {
         id: 't3',
@@ -704,7 +704,7 @@ function fromRow(r) {
         status: 'Todo',
         priority: 'High',
         due: '2026-12-09',
-        assignee: 'Evan You',
+        assignee: 'Daniel Mensah',
       },
       {
         id: 't5',
@@ -722,7 +722,7 @@ function fromRow(r) {
         title: 'Demo call, 7 Dec',
         content:
           'Walked Dana and Frank through the plant dashboard. Frank asked about SSO and audit logs. Dana wants a single invoice across the three plants.',
-        author: 'Evan You',
+        author: 'Daniel Mensah',
         time: '4d ago',
       },
       {
@@ -1069,7 +1069,7 @@ export function sendEmail(d, html, subject) {
     id: nextId(d),
     type: 'email',
     from: me,
-    email: 'evan@brightloom.io',
+    email: 'daniel@brightloom.io',
     to: primaryOf(d)?.email ?? '',
     cc: [],
     time: 'Just now',

@@ -26,6 +26,7 @@ from sketch.tests import utils
 
 FACES = 18
 COMPANIES = 20
+WOMEN = {"Elena Rossi", "Amara Okafor", "Sofia Marin", "Mei Lin", "Hana Sato", "Clara Hughes", "Priya Nair"}
 
 TREE = {
 	"src/App.vue": "<template>\n  <RouterView />\n</template>\n",
@@ -63,7 +64,7 @@ class TestPeopleModule(IntegrationTestCase):
 		if run.returncode:
 			raise AssertionError(f"people_module.mjs failed: {run.stderr[-1500:]}")
 		cls.answer = json.loads(run.stdout)
-		cls.women = {p["photo"] for p in cls.answer["people"][:7]}
+		cls.women = {p["photo"] for p in cls.answer["people"] if p["name"] in WOMEN}
 
 	def test_the_lists_hold_every_face_and_logo_once(self):
 		people, companies = self.answer["people"], self.answer["companies"]

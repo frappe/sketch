@@ -7,21 +7,22 @@
 // thumbnail draw them too. The faces are 64-160 px photos (from frappe-ui's playground); the logos are SVG tiles of
 // companies that do not exist.
 
-// [name, 'f' | 'm']: face-01.png is the first. The name is who the face is when seeded from `people`.
+// [name, 'f' | 'm']: face-01.png is the first. The name is who the face is when seeded from `people`. Women and men
+// alternate, so the first few seeds are a mixed team.
 const FACES = [
   ['Elena Rossi', 'f'],
-  ['Amara Okafor', 'f'],
-  ['Sofia Marin', 'f'],
-  ['Mei Lin', 'f'],
-  ['Hana Sato', 'f'],
-  ['Clara Hughes', 'f'],
-  ['Priya Nair', 'f'],
   ['Daniel Mensah', 'm'],
+  ['Amara Okafor', 'f'],
   ['Arjun Mehta', 'm'],
+  ['Sofia Marin', 'f'],
   ['Leo Tan', 'm'],
+  ['Mei Lin', 'f'],
   ['Tom Becker', 'm'],
+  ['Hana Sato', 'f'],
   ['Diego Alvarez', 'm'],
+  ['Clara Hughes', 'f'],
   ['Ethan Ward', 'm'],
+  ['Priya Nair', 'f'],
   ['Omar Haddad', 'm'],
   ['Ravi Kumar', 'm'],
   ['Rohan Das', 'm'],

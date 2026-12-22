@@ -73,7 +73,7 @@ Twelve specifiers resolve. A bare import of anything else fails to compile.
 | `dayjs` | dates, the instance frappe-ui configured |
 | `@vueuse/core` | Vue composables, the version frappe-ui uses |
 | `sketch:variants` | `Variants`, `useDemoState`: see the `variants` skill |
-| `sketch:people` | `photo(name)`, `logo(company)`: the same name always gets the same face or logo; `people`, `companies` to seed data |
+| `sketch:people` | `people`, `companies`: names with their own photo or logo, seed from these first; `photo(name)`, `logo(company)` for other names |
 
 `frappe-ui/editor` and `frappe-ui/charts` are large. They download only when a
 prototype imports them, so import them only on the page that draws them.

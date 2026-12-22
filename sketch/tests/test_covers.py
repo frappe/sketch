@@ -11,6 +11,7 @@
 """
 
 import base64
+import hashlib
 import io
 import json
 import os
@@ -32,6 +33,10 @@ def picture(fmt: str = "PNG", size=(64, 40), color=(200, 30, 30), **options) -> 
 	out = io.BytesIO()
 	Image.new("RGB", size, color).save(out, fmt, **options)
 	return out.getvalue()
+
+
+def digest(data: bytes | None) -> str:
+	return hashlib.sha256(data or b"").hexdigest()
 
 
 COVER_TREE = {
@@ -74,7 +79,7 @@ class TestCoverStore(IntegrationTestCase):
 		row = self.row()
 		self.assertEqual(row["cover"], "image")
 		self.assertEqual(row["thumbnail"]["light"], row["thumbnail"]["dark"])
-		self.assertIn("/cover.png?rev=", row["thumbnail"]["light"])
+		self.assertIn("/cover.jpg?rev=", row["thumbnail"]["light"])
 
 	def test_a_prototype_with_no_picture_yet_takes_an_upload(self):
 		"""No results: nothing captured, and the card still shows the upload."""
@@ -87,31 +92,44 @@ class TestCoverStore(IntegrationTestCase):
 		before = prototype_files.list_files(self.doc.name)
 		covers.set_image(self.doc.name, picture())
 
-		self.assertTrue(os.path.isfile(os.path.join(thumbnails.thumb_dir(self.doc.name), "cover.png")))
+		self.assertTrue(os.path.isfile(os.path.join(thumbnails.thumb_dir(self.doc.name), covers.IMAGE)))
 		self.assertEqual(prototype_files.list_files(self.doc.name), before)
 
-	def test_each_format_keeps_its_own(self):
-		for fmt, leaf in (("PNG", "cover.png"), ("JPEG", "cover.jpg"), ("WEBP", "cover.webp")):
-			settings = covers.set_image(self.doc.name, picture(fmt))
-			self.assertEqual(settings["image"], leaf)
+	def test_every_upload_is_stored_as_one_jpeg(self):
+		for fmt in ("PNG", "JPEG", "WEBP"):
+			with self.subTest(fmt=fmt):
+				covers.set_image(self.doc.name, picture(fmt))
+				with Image.open(io.BytesIO(covers.read_image(self.doc.name))) as stored:
+					self.assertEqual(stored.format, "JPEG")
 
-		leaves = set(os.listdir(thumbnails.thumb_dir(self.doc.name)))
-		self.assertEqual(leaves & set(covers.image_leaves()), {"cover.webp"})
+	def test_transparency_is_laid_on_white(self):
+		out = io.BytesIO()
+		Image.new("RGBA", (64, 40), (0, 0, 0, 0)).save(out, "PNG")
+		covers.set_image(self.doc.name, out.getvalue())
+
+		with Image.open(io.BytesIO(covers.read_image(self.doc.name))) as stored:
+			self.assertTrue(all(channel > 250 for channel in stored.getpixel((10, 10))))
+
+	def test_the_camera_rotation_is_kept(self):
+		exif = Image.Exif()
+		exif[0x0112] = 6  # Orientation: turn 90 degrees to view.
+		settings = covers.set_image(self.doc.name, picture("JPEG", exif=exif.tobytes()))
+
+		self.assertEqual((settings["width"], settings["height"]), (40, 64))
 
 	def test_the_stored_picture_is_re_encoded_without_metadata(self):
 		exif = Image.Exif()
 		exif[0x010F] = "SecretCam"
 		covers.set_image(self.doc.name, picture("JPEG", exif=exif.tobytes()))
 
-		data = covers.read_image(self.doc.name, "cover.jpg")
-		with Image.open(io.BytesIO(data)) as stored:
-			self.assertEqual(stored.format, "JPEG")
-			self.assertNotIn(0x010F, stored.getexif())
+		with Image.open(io.BytesIO(covers.read_image(self.doc.name))) as stored:
+			self.assertEqual(len(stored.getexif()), 0)
+			self.assertNotIn("icc_profile", stored.info)
 
 	def test_a_big_picture_is_shrunk_and_its_size_kept(self):
 		settings = covers.set_image(self.doc.name, picture(size=(4000, 2500)))
 
-		self.assertEqual((settings["width"], settings["height"]), (2560, 1600))
+		self.assertEqual((settings["width"], settings["height"]), (1600, 1000))
 
 	def test_wrong_files_are_refused_with_the_reason(self):
 		cases = {
@@ -124,29 +142,36 @@ class TestCoverStore(IntegrationTestCase):
 					covers.set_image(self.doc.name, data)
 				self.assertIn(message, str(caught.exception))
 
-		self.assertIsNone(covers.kind(self.doc.name))
+		self.assertIsNone(covers.kind(covers.get(self.doc.name)))
 
 	def test_a_capture_never_overwrites_the_upload(self):
 		covers.set_image(self.doc.name, picture())
-		before = covers.read_image(self.doc.name, "cover.png")
+		before = covers.read_image(self.doc.name)
 
 		thumbnails.store(
 			self.doc.name, [shot("light"), shot("dark")], prototype_files.revision(self.doc.name)
 		)
 
-		self.assertEqual(covers.read_image(self.doc.name, "cover.png"), before)
+		self.assertEqual(covers.read_image(self.doc.name), before)
 		self.assertEqual(self.row()["cover"], "image")
 
-	def test_an_upload_wins_over_a_route_and_remove_clears_both(self):
+	def test_the_latest_choice_wins(self):
+		"""One cover at a time: a page after an upload drops the upload, and the other way round."""
+		covers.set_image(self.doc.name, picture())
 		covers.set_route(self.doc.name, "/cover")
-		self.assertEqual(covers.kind(self.doc.name), "route")
+		self.assertEqual(covers.get(self.doc.name), {"route": "/cover"})
+		self.assertIsNone(covers.read_image(self.doc.name))
 
 		covers.set_image(self.doc.name, picture())
-		self.assertEqual(covers.kind(self.doc.name), "image")
+		self.assertEqual(covers.kind(covers.get(self.doc.name)), "image")
+		self.assertNotIn("route", covers.get(self.doc.name))
 
-		covers.clear(self.doc.name)
-		self.assertIsNone(covers.kind(self.doc.name))
-		self.assertIsNone(covers.route(self.doc.name))
+	def test_remove_clears_either_kind(self):
+		for choose in (covers.set_image, covers.set_route):
+			with self.subTest(kind=choose.__name__):
+				choose(self.doc.name, picture() if choose is covers.set_image else "/cover")
+				covers.clear(self.doc.name)
+				self.assertEqual(covers.get(self.doc.name), {})
 
 	def test_after_remove_the_card_is_the_picture_of_the_landing_page(self):
 		thumbnails.store(self.doc.name, [shot("light")], prototype_files.revision(self.doc.name))
@@ -241,14 +266,14 @@ class TestCoverApi(IntegrationTestCase):
 		self.assertEqual(answer.status_code, 200, answer.text[:400])
 		row = answer.json()["message"]
 		self.assertEqual(row["cover"], "image")
-		self.assertIn("/cover.png?rev=", row["thumbnail"]["light"])
+		self.assertIn("/cover.jpg?rev=", row["thumbnail"]["light"])
 
 	def test_an_invited_editor_uploads_through_the_owners_address(self):
 		answer = self.upload(self.editor, picture(), username=self.username)
 
 		self.assertEqual(answer.status_code, 200, answer.text[:400])
 		self.assertEqual(answer.json()["message"]["owner"]["username"], self.username)
-		self.assertEqual(covers.kind(self.doc.name), "image")
+		self.assertEqual(covers.kind(covers.get(self.doc.name)), "image")
 
 	def test_a_reader_who_is_not_an_editor_is_refused(self):
 		"""Limited permissions: the Prototype is public, so they see the card, and may not change it."""
@@ -257,14 +282,14 @@ class TestCoverApi(IntegrationTestCase):
 				answer = self.upload(user, picture(), username=self.username)
 				self.assertNotEqual(answer.status_code, 200, answer.text[:400])
 
-		self.assertIsNone(covers.kind(self.doc.name))
+		self.assertIsNone(covers.kind(covers.get(self.doc.name)))
 
 	def test_a_reader_cannot_remove_it_either(self):
 		covers.set_image(self.doc.name, picture())
 		with set_user(self.reader), self.assertRaises(frappe.DoesNotExistError):
 			api.remove_cover(self.doc.slug, self.username)
 
-		self.assertEqual(covers.kind(self.doc.name), "image")
+		self.assertEqual(covers.kind(covers.get(self.doc.name)), "image")
 
 	def test_the_server_refuses_a_wrong_file_with_the_reason(self):
 		answer = self.upload(self.owner, picture("GIF"), name="cover.gif")
@@ -278,7 +303,7 @@ class TestCoverApi(IntegrationTestCase):
 			row = api.remove_cover(self.doc.slug, self.username)
 
 		self.assertIsNone(row["cover"])
-		self.assertIsNone(covers.kind(self.doc.name))
+		self.assertIsNone(covers.kind(covers.get(self.doc.name)))
 
 	def test_refresh_preview_is_gone(self):
 		self.assertFalse(hasattr(api, "refresh_preview"))
@@ -311,7 +336,7 @@ class TestCoverDoor(IntegrationTestCase):
 
 		self.assertEqual(answer.status_code, 200, answer.text[:400])
 		self.assertEqual(answer.headers["content-type"], "image/jpeg")
-		self.assertEqual(answer.content, covers.read_image(self.public.name, "cover.jpg"))
+		self.assertEqual(answer.content, covers.read_image(self.public.name))
 
 	def test_a_private_cover_is_the_owners_alone(self):
 		self.assertEqual(self.get("d2t-cover-priv").status_code, 404)
@@ -372,7 +397,7 @@ class TestSetCoverTool(IntegrationTestCase):
 			with self.subTest(prefix=image[:5]):
 				reply = self.call(image=image)
 				self.assertFalse(reply["isError"], reply)
-				self.assertEqual(covers.get(self.doc.name)["image"], "cover.webp")
+				self.assertEqual(covers.get(self.doc.name)["image"], covers.IMAGE)
 
 	def test_an_image_from_upload_asset(self):
 		with set_user(self.owner):
@@ -390,7 +415,7 @@ class TestSetCoverTool(IntegrationTestCase):
 		reply = self.call(image="src/assets/cover.js")
 
 		self.assertFalse(reply["isError"], reply)
-		self.assertEqual(covers.kind(self.doc.name), "image")
+		self.assertEqual(covers.kind(covers.get(self.doc.name)), "image")
 
 	def test_a_route_the_router_does_not_have_is_refused(self):
 		for route in ("/poster", "/users/1"):
@@ -402,18 +427,19 @@ class TestSetCoverTool(IntegrationTestCase):
 	def test_a_route_and_clear(self):
 		reply = self.call(route="/cover")
 		self.assertFalse(reply["isError"], reply)
-		self.assertEqual(covers.route(self.doc.name), "/cover")
+		self.assertEqual(covers.get(self.doc.name), {"route": "/cover"})
 
 		reply = self.call(clear=True)
 		self.assertFalse(reply["isError"], reply)
-		self.assertIsNone(covers.kind(self.doc.name))
+		self.assertIsNone(covers.kind(covers.get(self.doc.name)))
 
-	def test_a_route_under_an_upload_says_the_upload_still_shows(self):
+	def test_a_route_after_an_upload_replaces_it(self):
 		covers.set_image(self.doc.name, picture())
 
 		reply = self.call(route="/cover")
 
-		self.assertIn("still shows", self.text(reply))
+		self.assertFalse(reply["isError"], reply)
+		self.assertEqual(covers.get(self.doc.name), {"route": "/cover"})
 
 	def test_a_stranger_cannot_set_it(self):
 		reply = self.call(user=self.stranger, clear=True)
@@ -457,3 +483,20 @@ class TestCoverCapture(IntegrationTestCase):
 		self.assertNotEqual(thumbnails.read(self.doc.name, "light"), home)
 		with open(os.path.join(thumbnails.thumb_dir(self.doc.name), covers.SETTINGS)) as handle:
 			self.assertEqual(json.load(handle), {"route": "/cover"})
+
+	def test_a_cover_page_that_is_gone_falls_back_to_the_landing_page(self):
+		"""The agent deleted or renamed /cover after setting it. The card shows `/`, not a blank
+		page, and the picture is fresh, so a gallery read does not capture it again and again."""
+		with self.set_user(self.user):
+			thumbnails.capture(self.doc.name)
+			home = thumbnails.read(self.doc.name, "light")
+
+			covers.set_route(self.doc.name, "/cover")
+			prototype_files.write_files(
+				self.doc.name, [{"path": "src/router.ts", "content": MOUNTING_TREE["src/router.ts"]}]
+			)
+			thumbnails.capture(self.doc.name)
+
+		# Compared by digest, so a failure prints two short lines and not two PNGs.
+		self.assertEqual(digest(thumbnails.read(self.doc.name, "light")), digest(home))
+		self.assertEqual(thumbnails.state(self.doc.name), "fresh")

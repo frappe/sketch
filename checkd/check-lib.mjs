@@ -326,7 +326,8 @@ export async function runCheck(
 		// The card images. After the walk, so the walk spends the time budget
 		// first, and never on the failed-status path above: a tree that did not
 		// mount has no picture to take.
-		const target = thumbnailRoute ?? cardRoute(routes)
+		// A cover page the agent has since removed would capture a blank page.
+		const target = routes.includes(thumbnailRoute) ? thumbnailRoute : cardRoute(routes)
 		const shots = thumbnails && target ? await takeThumbnails(browser, url, target, left, refused) : []
 
 		const final = await page.evaluate(() => window.__sketch)
@@ -370,7 +371,7 @@ function cardRoute(routes) {
  * `colorScheme` when the context is made.
  *
  * `target` is `cardRoute`, or the cover page the owner chose in its place
- * (`sketch/covers.py`).
+ * (`sketch/covers.py`) while the router still has it.
  *
  * A failure here returns fewer images and never throws. The check is the
  * agent's answer about their code; a missing card image is not their bug, and

@@ -177,11 +177,11 @@ def _tree_stamp(name: str, files: list[dict]) -> tuple[str, str]:
 	return prototype_files.stamp_text(newest_ns), prototype_files.revision_stamp(name, count, newest_ns)
 
 
-def _card_image(name: str, username: str, slug: str, rev: str, owner: str) -> dict | None:
+def _card_image(name: str, username: str, slug: str, rev: str, owner: str, cover: dict) -> dict | None:
 	"""The card pictures, one URL per theme, and a refresh when they are old.
 
-	An uploaded cover wins over everything below: the same picture for both
-	themes, and no capture asked for (`sketch/covers.py`).
+	An uploaded cover comes first: the same picture for both themes, and no
+	capture asked for. `cover` is `covers.get(name)`, read once per card.
 
 	Returns None when this Prototype has never been captured. The card then
 	draws its placeholder until a background capture completes.
@@ -206,12 +206,11 @@ def _card_image(name: str, username: str, slug: str, rev: str, owner: str) -> di
 	(review 3.9). `owner` is passed in, because both callers already hold it.
 	A stranger still sees the picture on disk; only the capture is the owner's.
 	"""
-	cover = covers.get(name)
-	if cover.get("image"):
-		src = thumbnail.cover_url(username, slug, cover["image"], cover.get("stamp", ""))
+	src = covers.image_url(username, slug, cover)
+	if src:
 		return {theme: src for theme in thumbnails.THEMES}
 
-	state = thumbnails.state(name, rev)
+	state = thumbnails.state(name, rev, cover)
 	if state != "fresh" and frappe.session.user == owner:
 		thumbnails.request_refresh(name)
 
@@ -282,6 +281,7 @@ def _row(doc_or_dict, username: str | None = None, new_for: str = "") -> dict:
 	# stop, and an empty tree has no mtime of its own to report.
 	updated_at, rev = _tree_stamp(name, files)
 	updated_at = updated_at or str(doc_or_dict.get("creation") or "")
+	cover = covers.get(name)
 	return {
 		"name": name,
 		"title": doc_or_dict.get("title"),
@@ -292,9 +292,9 @@ def _row(doc_or_dict, username: str | None = None, new_for: str = "") -> dict:
 		# One URL per theme, or None for a Prototype nobody has checked yet.
 		# The gallery draws a picture, never a live Viewer: twelve iframes meant
 		# twelve Runtimes (`sketch/thumbnails.py`).
-		"thumbnail": _card_image(name, username, slug, rev, owner),
+		"thumbnail": _card_image(name, username, slug, rev, owner, cover),
 		# "image" or "route" while a cover is set, so the card offers Replace and Remove.
-		"cover": covers.kind(name),
+		"cover": covers.kind(cover),
 		# The pin is deliberately out of this line. It used to lead it, which
 		# made the frappe-ui version the loudest fact about a Prototype and told
 		# a new user nothing they could act on (review 5.8). It stays in the
@@ -662,7 +662,7 @@ def _public_row(row, liked: bool = False, own: bool = False) -> dict:
 		# The same pictures the gallery card draws. The feed prints the light
 		# one: these pages carry no theme control and core's token layer only
 		# turns dark on `[data-theme="dark"]`, which nothing here sets.
-		"thumbnail": _card_image(row.name, username, row.slug, rev, row.owner),
+		"thumbnail": _card_image(row.name, username, row.slug, rev, row.owner, covers.get(row.name)),
 		"description": f"{count} {'file' if count == 1 else 'files'}",
 		"modified": updated_at,
 		"updated": pretty_date(updated_at) if updated_at else "",

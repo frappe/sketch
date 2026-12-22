@@ -408,9 +408,9 @@ class SketchViewerRenderer(BaseRenderer):
 			return None, THUMBNAIL_SIZE
 
 		cover = covers.get(self.doc.name)
-		if cover.get("image"):
-			path = thumbnail.cover_url(self.username, self.doc.slug, cover["image"], cover.get("stamp", ""))
-			return f"{prototype.site_url()}{path}", (cover.get("width"), cover.get("height"))
+		path = covers.image_url(self.username, self.doc.slug, cover)
+		if path:
+			return f"{prototype.site_url()}{path}", (cover["width"], cover["height"])
 
 		if "light" not in thumbnails.meta(self.doc.name).get("themes", []):
 			return None, THUMBNAIL_SIZE

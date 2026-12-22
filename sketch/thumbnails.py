@@ -95,11 +95,12 @@ def meta(name: str) -> dict:
 	return loaded if isinstance(loaded, dict) else {}
 
 
-def state(name: str, rev: str | None = None) -> str:
+def state(name: str, rev: str | None = None, cover: dict | None = None) -> str:
 	""""missing", "stale" or "fresh", for the tree as it is right now.
 
 	`rev` is `prototype_files.revision()`. The caller usually has it already;
-	when it does not, this reads it, which is one stat walk.
+	when it does not, this reads it, which is one stat walk. `cover` is
+	`covers.get(name)`, read here when the caller does not hold it.
 
 	"stale" and "missing" both mean "capture this", and they are two words
 	rather than one because the card draws them differently: a stale card shows
@@ -114,7 +115,8 @@ def state(name: str, rev: str | None = None) -> str:
 	if not stored.get("themes"):
 		return "missing"
 
-	if stored.get("route") != covers.route(name):
+	cover = covers.get(name) if cover is None else cover
+	if stored.get("route") != cover.get("route"):
 		return "stale"
 
 	current = prototype_files.revision(name) if rev is None else rev
@@ -217,7 +219,7 @@ def capture(name: str) -> list[str]:
 	if not rev:
 		return []
 
-	route = covers.route(name)
+	route = covers.get(name).get("route")
 	report = checkd.run(doc, screenshot=False, thumbnails=True, thumbnail_route=route)
 	return store(name, report.get("thumbnails") or [], rev, route)
 
@@ -248,7 +250,7 @@ def request_refresh(name: str) -> None:
 
 	job_id = f"sketch-thumbnail-{name}"
 	try:
-		if covers.kind(name) == "image" or is_job_enqueued(job_id):
+		if covers.kind(covers.get(name)) == "image" or is_job_enqueued(job_id):
 			return
 
 		owner = frappe.db.get_value("Sketch Prototype", name, "owner")

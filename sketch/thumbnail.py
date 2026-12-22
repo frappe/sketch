@@ -3,7 +3,7 @@
 
 """The card image page_renderer on /t/<username>/<slug>/<theme>.png.
 
-Also /t/<username>/<slug>/cover.<ext>, an uploaded cover (`sketch/covers.py`),
+Also /t/<username>/<slug>/cover.jpg, an uploaded cover (`sketch/covers.py`),
 behind the same ladder and the same cache rules.
 
 The one door to a thumbnail. `sketch/thumbnails.py` writes them under
@@ -53,7 +53,6 @@ class SketchThumbnailRenderer(BaseRenderer):
 		super().__init__(path=path, http_status_code=http_status_code)
 		self.doc = None
 		self.theme = ""
-		self.cover = ""
 
 	def can_render(self) -> bool:
 		"""True only when this path is a picture the caller may see."""
@@ -66,12 +65,10 @@ class SketchThumbnailRenderer(BaseRenderer):
 			return False
 
 		leaf = parts[3]
-		if leaf in covers.image_leaves():
-			self.cover = leaf
-		elif leaf.endswith(".png") and leaf[: -len(".png")] in thumbnails.THEMES:
-			self.theme = leaf[: -len(".png")]
-		else:
-			return False
+		if leaf != covers.IMAGE:
+			self.theme = leaf.removesuffix(".png")
+			if not leaf.endswith(".png") or self.theme not in thumbnails.THEMES:
+				return False
 
 		self.doc = prototype.resolve_public(parts[1], parts[2])
 		if not self.doc:
@@ -81,10 +78,8 @@ class SketchThumbnailRenderer(BaseRenderer):
 
 	def render(self):
 		"""The picture, or a 404 for a Prototype that has not been captured yet."""
-		if self.cover:
-			data = covers.read_image(self.doc.name, self.cover)
-		else:
-			data = thumbnails.read(self.doc.name, self.theme)
+		# No theme: the uploaded cover, one picture for both.
+		data = thumbnails.read(self.doc.name, self.theme) if self.theme else covers.read_image(self.doc.name)
 		if data is None:
 			# An empty body, because the caller is an <img>. A missing picture
 			# is not a page and there is nobody to read a sentence about it.
@@ -127,8 +122,3 @@ def url(username: str, slug: str, theme: str, stamp: str) -> str:
 	"""
 	suffix = f"?rev={stamp}" if stamp else ""
 	return f"/t/{username}/{slug}/{theme}.png{suffix}"
-
-
-def cover_url(username: str, slug: str, leaf: str, stamp: str) -> str:
-	"""`url` for an uploaded cover. `leaf` is its file name, such as cover.jpg."""
-	return f"/t/{username}/{slug}/{leaf}?rev={stamp}"

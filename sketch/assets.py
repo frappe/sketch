@@ -4,12 +4,15 @@ import base64
 import binascii
 import io
 import json
+import re
 import xml.etree.ElementTree as ET
 
 import frappe
 from PIL import Image, UnidentifiedImageError
 
 MAX_ASSET_BYTES = 512_000
+#: What `image_module` writes, read back by `image_bytes`.
+DATA_URL = re.compile(r'export default "data:image/[a-z+]+;base64,([A-Za-z0-9+/=]+)";\n$')
 MIME_FORMATS = {
 	"image/png": "PNG",
 	"image/jpeg": "JPEG",
@@ -47,3 +50,12 @@ def image_module(data_base64: str, mime_type: str) -> str:
 
 	url = f"data:{mime_type};base64,{base64.b64encode(raw).decode('ascii')}"
 	return f"export default {json.dumps(url)};\n"
+
+
+def image_bytes(module: str, path: str) -> bytes:
+	"""The image inside a module `image_module` wrote. `path` names it in the refusal."""
+	found = DATA_URL.match(module)
+	if not found:
+		frappe.throw(f"{path} is not an image module from upload_asset")
+
+	return base64.b64decode(found.group(1))

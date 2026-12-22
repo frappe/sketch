@@ -697,9 +697,8 @@ WORDS = {"type": "string", "maxLength": 200}
 ONE_OR_LIST = {"type": ["string", "array"], "minItems": 1, "maxItems": 10}
 #: At most this many findings in one review, so the page stays readable.
 MAX_REVIEW_NOTES = 15
-#: A module `upload_asset` wrote, and the data URL inside it.
+#: A module `upload_asset` wrote.
 ASSET_PATH = re.compile(r"^src/(assets|variants/@[a-z0-9-]+/assets)/[^\s]+\.js$")
-ASSET_DATA_URL = re.compile(r'export default "(data:image/[a-z+]+;base64,[A-Za-z0-9+/=]+)"')
 #: A route record's `path` in src/router.ts.
 ROUTE_PATH = re.compile(r"""\bpath\s*:\s*(['"`])(.*?)\1""")
 #: A selector step with nothing that names an element: a bare tag, maybe with a position.
@@ -867,20 +866,16 @@ def do_set_cover(args: dict) -> ToolResult:
 		)
 
 	covers.set_route(doc.name, route)
-	text = f"Cover page set to {route}. The card captures it in light and dark in the background, and again after each commit."
-	if covers.kind(doc.name) == "image":
-		text += " An uploaded image still shows on the card, because it wins over a page. Call set_cover with clear: true, then set the route again, to show the page."
-	return ToolResult(text=text)
+	return ToolResult(
+		text=f"Cover page set to {route}. The card captures it in light and dark in the background, and again after each commit."
+	)
 
 
 def cover_bytes(name: str, image: str) -> bytes:
 	"""The bytes `set_cover` was given: a module `upload_asset` wrote, or base64 with or without a data URL prefix."""
 	if ASSET_PATH.match(image):
 		content = prototype_files.read_text(name, image, limit=1_000_000)["content"]
-		found = ASSET_DATA_URL.search(content)
-		if not found:
-			frappe.throw(frappe._("{0} is not an image module from upload_asset.").format(image))
-		image = found.group(1)
+		return assets.image_bytes(content, image)
 
 	data = image.split(",", 1)[1] if image.startswith("data:") else image
 	try:
@@ -1567,7 +1562,7 @@ def build_tools() -> dict[str, Tool]:
 					"By default it is an automatic screenshot of /. Pass exactly one of: `image` (a module you made with "
 					"upload_asset, or base64 PNG/JPG/WebP up to 5 MB, shown in both themes), `route` (a static page Sketch "
 					"captures in place of /, light and dark, again after every commit), or `clear: true` (back to /). "
-					"An uploaded image wins over a route. "
+					"Each call replaces the cover set before. "
 					"When the user asks for a cover: design a page at /cover, a 1280x800 poster for the prototype, "
 					"rendered outside the app layout with no sidebar or top bar. Add it to src/router.ts, check that it "
 					'renders, then call set_cover with route: "/cover".'
@@ -1584,7 +1579,7 @@ def build_tools() -> dict[str, Tool]:
 						},
 						"route": {
 							"type": "string",
-							"pattern": r"^/[A-Za-z0-9_\-./~]*$",
+							"pattern": covers.ROUTE.pattern,
 							"description": "A static page path in src/router.ts, such as /cover.",
 						},
 						"clear": {

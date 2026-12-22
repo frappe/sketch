@@ -13,6 +13,9 @@
  * is a public link to copy. The editors' stack says who it is shared with, and
  * opens the same dialog. No editors, no stack.
  *
+ * "Upload cover…" swaps the automatic picture of `/` for an image of the
+ * owner's (`useCover`). Once one is set the menu offers Replace and Remove.
+ *
  * Rename, Files, Export as zip, History and Delete sit in the same menu,
  * because they are UI-only actions. Files reads the source the agent wrote,
  * Export takes it away, History reads when it was written. Delete uses the
@@ -31,7 +34,8 @@ import PrototypeHistoryDialog from './PrototypeHistoryDialog.vue'
 import PrototypeMarker from './PrototypeMarker.vue'
 import PrototypePreview from './PrototypePreview.vue'
 import ShareDialog from './ShareDialog.vue'
-import { copyText, downloadPrototypeZip, method, errorText } from '../store'
+import { copyText, downloadPrototypeZip, method, errorText, prototypes } from '../store'
+import { useCover } from '../useCover'
 import { usePrototypeDelete } from '../usePrototypeDelete'
 import type { Prototype } from '../types'
 
@@ -53,24 +57,12 @@ const rename = useCall<Prototype, { slug: string; title: string }>({
   onError: (error) => toast.error(errorText(error)),
 })
 
-/**
- * Re-take the card picture on demand.
- *
- * It runs a real browser on the server, so it is slower than the other rows
- * in this menu, about two seconds. `busy` disables the whole menu while it is
- * in flight, which is the only progress this card shows: a spinner inside a
- * closed dropdown would be invisible, and the toast says when it is done.
- */
-const refresh = useCall<Prototype, { slug: string }>({
-  url: method('refresh_preview'),
-  method: 'POST',
-  immediate: false,
-  onSuccess: () => {
-    toast.success('Preview updated')
-    emit('changed')
-  },
-  onError: (error) => toast.error(errorText(error)),
-})
+// The gallery read brings the new picture in. The overlay waits for it.
+const cover = useCover(
+  () => props.prototype,
+  () => '',
+  () => prototypes.reload(),
+)
 
 const { remove, askDelete: confirmDelete } = usePrototypeDelete(() => {
   toast.success('Deleted')
@@ -106,7 +98,7 @@ const busy = computed(
   () =>
     rename.loading ||
     remove.loading ||
-    refresh.loading ||
+    cover.working.value ||
     exporting.value,
 )
 
@@ -169,17 +161,8 @@ const menuOptions = computed(() => [
   // public. Copy link follows it while there is a public link to copy.
   { label: 'Share…', icon: 'lucide-users', onClick: () => (shareOpen.value = true) },
   ...(props.prototype.is_public ? [{ label: 'Copy link', icon: 'lucide-link', onClick: copyPublicUrl }] : []),
-  // Above Rename, because it is about the picture the row sits under, and the
-  // rows below it are about the Prototype's name and history. It is one row
-  // whatever the card is showing: "there is no picture yet" and "the picture
-  // is of an older tree" are the same ask from the user, and a label that
-  // changed with the state would make the user read it before every click.
-  {
-    label: 'Refresh preview',
-    icon: 'lucide-refresh-cw',
-    disabled: busy.value,
-    onClick: () => refresh.submit({ slug: props.prototype.slug }).catch(() => {}),
-  },
+  // Above Rename, because they are about the picture the row sits under.
+  ...cover.rows(busy.value),
   { label: 'Rename', icon: 'lucide-pencil', onClick: askRename },
   { label: 'Files', icon: 'lucide-file-code', onClick: () => (filesOpen.value = true) },
   // Disabled on an empty tree. A zip of nothing is a file the user has to open to
@@ -201,7 +184,7 @@ const menuOptions = computed(() => [
 <template>
   <article class="flex min-w-0 flex-col">
     <div class="relative">
-      <PrototypePreview :href="prototype.viewer_path" :thumbnail="prototype.thumbnail" />
+      <PrototypePreview :href="prototype.viewer_path" :thumbnail="prototype.thumbnail" :busy="cover.working.value" />
       <PrototypeMarker :news="prototype.new" :href="prototype.viewer_path" />
     </div>
 
@@ -257,7 +240,12 @@ const menuOptions = computed(() => [
         </button>
       </Tooltip>
       <Dropdown align="end" :options="menuOptions">
-        <Button aria-label="Prototype actions" icon="lucide-more-horizontal" variant="ghost" />
+        <Button
+          aria-label="Prototype actions"
+          icon="lucide-more-horizontal"
+          variant="ghost"
+          :disabled="cover.working.value"
+        />
       </Dropdown>
     </div>
 

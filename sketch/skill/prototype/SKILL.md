@@ -238,6 +238,7 @@ interactions you tested and what remains unverified.
   which files change). The restore records itself; do not `commit` for it.
 - Gallery thumbnails refresh in the background after commits and runtime
   changes. They do not need `check`.
+- Asked for a cover or a card picture, follow the `set_cover` tool description.
 
 ### Change the runtime
 

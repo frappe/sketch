@@ -12,6 +12,9 @@ export const VIEWPORT = { width: 1280, height: 800 }
 // A route with a parameter or a catch-all cannot be visited blind.
 const isStatic = (path) => !path.includes(':') && !path.includes('*')
 
+// The route the Viewer is on, after any redirect.
+const landedRoute = (page) => page.evaluate(() => location.hash.slice(1) || '/')
+
 const REASON_PARAM = 'route takes a parameter, so it cannot be visited blind'
 const REASON_WILDCARD = 'route is a catch-all pattern, so it cannot be visited blind'
 const REASON_CAP = `the route walk is capped at ${MAX_ROUTES} routes`
@@ -188,6 +191,11 @@ export function validateCheckOptions(options) {
 		if (options[key] !== undefined && typeof options[key] !== 'boolean')
 			throw new Error(`${key} must be a boolean`)
 	}
+	if (options.thumbnailRoute !== undefined && options.thumbnailRoute !== null) {
+		const path = options.thumbnailRoute
+		if (typeof path !== 'string' || !/^\/(?!\/)[^\\\s?#]*$/.test(path) || path.length > 2048 || !isStatic(path))
+			throw new Error('thumbnailRoute must be a static path starting with /, such as /cover')
+	}
 	if (options.routes !== undefined && options.routes !== null) {
 		if (
 			!Array.isArray(options.routes) ||
@@ -228,7 +236,7 @@ export function validateCheckOptions(options) {
  *
  * `screenshot` returns a light PNG for each visited route. Explicit routes,
  * viewport, and fullPage control the captures. `thumbnails` has a different
- * reader. It takes the home route only, once per theme, for the gallery card
+ * reader. It takes the landing page only, once per theme, for the gallery card
  * and the feed card. Both are opt-in and neither implies the other.
  */
 export async function runCheck(
@@ -237,13 +245,14 @@ export async function runCheck(
 		url,
 		screenshot = false,
 		thumbnails = false,
+		thumbnailRoute = null,
 		routes: selectedRoutes = null,
 		viewport = VIEWPORT,
 		fullPage = false,
 		timeoutMs = CHECK_TIMEOUT_MS,
 	} = {},
 ) {
-	validateCheckOptions({ screenshot, thumbnails, routes: selectedRoutes, viewport, fullPage })
+	validateCheckOptions({ screenshot, thumbnails, thumbnailRoute, routes: selectedRoutes, viewport, fullPage })
 	const start = Date.now()
 	const deadline = start + timeoutMs
 	const left = () => Math.max(500, deadline - Date.now())
@@ -304,7 +313,7 @@ export async function runCheck(
 
 			// Drive the router directly. Never through the DOM (spec 7.4).
 			await page.evaluate((p) => window.__sketchGoto(p), path)
-			const actual = await page.evaluate(() => location.hash.slice(1) || '/')
+			const actual = await landedRoute(page)
 			visited.push(actual)
 			walked += 1
 			if (screenshot) {
@@ -314,11 +323,12 @@ export async function runCheck(
 		}
 		const walkedAt = Date.now()
 
-		// The card images. After the walk, so a thumbnail can never change what
-		// the walk reported, and never on the failed-status path above: a tree
-		// that did not mount has no picture to take.
-		if (thumbnails) await page.setViewportSize(VIEWPORT)
-		const shots = thumbnails ? await takeThumbnails(browser, page, url, routes, left, refused) : []
+		// The card images. After the walk, so the walk spends the time budget
+		// first, and never on the failed-status path above: a tree that did not
+		// mount has no picture to take.
+		// A cover page the agent has since removed would capture a blank page.
+		const target = routes.includes(thumbnailRoute) ? thumbnailRoute : cardRoute(routes)
+		const shots = thumbnails && target ? await takeThumbnails(browser, url, target, left, refused) : []
 
 		const final = await page.evaluate(() => window.__sketch)
 		return body(final, {
@@ -338,54 +348,65 @@ export async function runCheck(
 }
 
 /**
- * One PNG per theme of the home route.
+ * The route a card shows: `/`, the page the Viewer opens on, when the router
+ * names it. A router with no root record opens on nothing, or on its catch-all,
+ * so its card falls back to the first static route.
  *
- * The home route, not every route: this is the picture on a card, and a card
- * shows the page a visitor lands on. It is the first static route, which is
- * `/` for every recipe and for every router that names a root.
+ * `routes` is the router's own list (`router.getRoutes()`), so a `/` that only
+ * redirects, or a layout at `/` with a child at `''`, is still named here.
+ */
+function cardRoute(routes) {
+	return routes.includes('/') ? '/' : (routes.find(isStatic) ?? null)
+}
+
+/**
+ * One PNG per theme of the page a visitor lands on.
  *
- * Light reuses the page the walk already has open, so it costs one navigation.
- * Dark cannot: the Viewer resolves the theme once, at boot (spec 12), and
- * Playwright fixes `colorScheme` when the context is made. So dark is a second
- * context and a second load, and it is the whole added cost of this pass.
+ * Each theme is a fresh context and a fresh load, never the page the walk
+ * left behind: the walk mounted every page first, and module state or storage
+ * one of them wrote would show on the card. A fresh load is a first visit, so
+ * Demo states and Variants sit at their defaults, and the Viewer follows a
+ * redirect from `/` itself. Dark needs its own context anyway: the Viewer
+ * resolves the theme once, at boot (spec 12), and Playwright fixes
+ * `colorScheme` when the context is made.
+ *
+ * `target` is `cardRoute`, or the cover page the owner chose in its place
+ * (`sketch/covers.py`) while the router still has it.
  *
  * A failure here returns fewer images and never throws. The check is the
  * agent's answer about their code; a missing card image is not their bug, and
  * it must not turn a passing check into a failing one.
  */
-async function takeThumbnails(browser, page, url, routes, left, refused) {
-	const home = routes.find(isStatic)
-	if (!home) return []
-
+async function takeThumbnails(browser, url, target, left, refused) {
 	const shots = []
-
-	try {
-		await page.evaluate((p) => window.__sketchGoto(p), home)
-		const png = await page.screenshot({ type: 'png', timeout: left() })
-		shots.push({ theme: 'light', route: home, png_base64: png.toString('base64') })
-	} catch {
-		// Nothing to add: the caller reads the list, not a reason.
+	for (const theme of ['light', 'dark']) {
+		const shot = await takeThumbnail(browser, url, theme, target, left, refused)
+		if (shot) shots.push(shot)
 	}
-
-	let dark = null
-	try {
-		dark = await browser.newContext({ viewport: VIEWPORT, colorScheme: 'dark' })
-		// A second context is a second egress hole. It loads the same Prototype,
-		// so it counts into the same refusals and the report names them once.
-		await restrictEgress(dark, url, refused)
-		const darkPage = await dark.newPage()
-		await darkPage.goto(themed(url, 'dark'), { waitUntil: 'commit', timeout: left() })
-		await darkPage.waitForFunction(() => window.__sketch, null, { timeout: left() })
-		await darkPage.evaluate((p) => window.__sketchGoto(p), home)
-		const png = await darkPage.screenshot({ type: 'png', timeout: left() })
-		shots.push({ theme: 'dark', route: home, png_base64: png.toString('base64') })
-	} catch {
-		// Same. A card falls back to its light image.
-	} finally {
-		if (dark) await dark.close().catch(() => {})
-	}
-
 	return shots
+}
+
+/** One theme's card image, or null. The card keeps its last image for that theme. */
+async function takeThumbnail(browser, url, theme, target, left, refused) {
+	let context = null
+	try {
+		context = await browser.newContext({ viewport: VIEWPORT, colorScheme: theme })
+		// Every context is an egress hole. It loads the same Prototype, so it
+		// counts into the same refusals and the report names them once.
+		await restrictEgress(context, url, refused)
+		const page = await context.newPage()
+		// No hash in the URL, so the router starts at `/`, as on a first open.
+		await page.goto(themed(url, theme), { waitUntil: 'commit', timeout: left() })
+		await page.waitForFunction(() => window.__sketch, null, { timeout: left() })
+		if (target !== '/') await page.evaluate((p) => window.__sketchGoto(p), target)
+		const route = await landedRoute(page)
+		const png = await page.screenshot({ type: 'png', timeout: left() })
+		return { theme, route, png_base64: png.toString('base64') }
+	} catch {
+		return null
+	} finally {
+		if (context) await context.close().catch(() => {})
+	}
 }
 
 /**

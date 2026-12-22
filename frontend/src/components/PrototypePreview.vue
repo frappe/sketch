@@ -24,7 +24,7 @@
  * The whole preview is a link to `href`. See the shield in the template.
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useColorScheme } from 'frappe-ui'
+import { Spinner, useColorScheme } from 'frappe-ui'
 import type { PrototypeThumbnail } from '../types'
 
 const props = defineProps<{
@@ -32,6 +32,8 @@ const props = defineProps<{
   thumbnail: PrototypeThumbnail | null
   /** Where the picture leads. The Viewer path for this Prototype. */
   href: string
+  /** A new cover is on its way: the picture dims under a spinner until it lands. */
+  busy?: boolean
 }>()
 
 const { colorScheme } = useColorScheme()
@@ -119,6 +121,15 @@ const showImage = computed(() => !!src.value && !failed.value)
     >
       <span aria-hidden="true" class="lucide-image size-6 text-ink-gray-4" />
       <p class="text-xs text-ink-gray-5">No preview yet</p>
+    </div>
+
+    <div
+      v-if="busy"
+      class="absolute inset-0 flex items-center justify-center bg-surface-base/60"
+      role="status"
+      aria-label="Updating cover"
+    >
+      <Spinner class="size-5 text-ink-gray-7" />
     </div>
 
     <!-- The shield is the card's big click target. `href` is the page the

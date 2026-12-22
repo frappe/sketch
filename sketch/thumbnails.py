@@ -95,25 +95,35 @@ def meta(name: str) -> dict:
 	return loaded if isinstance(loaded, dict) else {}
 
 
-def state(name: str, rev: str | None = None) -> str:
+def state(name: str, rev: str | None = None, cover: dict | None = None) -> str:
 	""""missing", "stale" or "fresh", for the tree as it is right now.
 
 	`rev` is `prototype_files.revision()`. The caller usually has it already;
-	when it does not, this reads it, which is one stat walk.
+	when it does not, this reads it, which is one stat walk. `cover` is
+	`covers.get(name)`, read here when the caller does not hold it.
 
 	"stale" and "missing" both mean "capture this", and they are two words
 	rather than one because the card draws them differently: a stale card shows
 	the old picture, a missing one shows a placeholder.
+
+	Pictures of another page than the one the card now asks for are stale too:
+	a cover route set or changed since (`sketch/covers.py`).
 	"""
+	from sketch import covers
+
 	stored = meta(name)
 	if not stored.get("themes"):
 		return "missing"
+
+	cover = covers.get(name) if cover is None else cover
+	if stored.get("route") != covers.route(cover):
+		return "stale"
 
 	current = prototype_files.revision(name) if rev is None else rev
 	return "fresh" if stored.get("rev") == current else "stale"
 
 
-def store(name: str, shots: list[dict], rev: str) -> list[str]:
+def store(name: str, shots: list[dict], rev: str, route: str | None = None) -> list[str]:
 	"""Write the PNGs checkd took, and the sidecar that dates them.
 
 	`shots` is checkd's `thumbnails` list: `theme` and `png_base64` per entry.
@@ -129,8 +139,11 @@ def store(name: str, shots: list[dict], rev: str) -> list[str]:
 	The sidecar also carries `stamp`, which is new on every call. That is what
 	the URL is keyed on, and it cannot be `rev`: a capture leaves the tree
 	untouched, so two captures of one tree share a `rev`, and the second one
-	would land at a URL the browser already holds under a year-long cache. The
-	Refresh preview action is exactly that case.
+	would land at a URL the browser already holds under a year-long cache. A
+	cover route set and cleared again is that case.
+
+	`route` is the cover page the pictures are of, or None for `/`. It is
+	recorded so `state` knows them for stale once the cover changes.
 
 	Returns the themes written.
 	"""
@@ -164,8 +177,11 @@ def store(name: str, shots: list[dict], rev: str) -> list[str]:
 	# The themes on disk, not the themes this call wrote: a run that captured
 	# light only must not drop a dark picture an earlier run took.
 	on_disk = sorted({*meta(name).get("themes", []), *written})
+	sidecar = {"rev": rev, "stamp": str(time.time_ns()), "themes": on_disk}
+	if route:
+		sidecar["route"] = route
 	with open(os.path.join(folder, META), "w", encoding="utf-8") as handle:
-		json.dump({"rev": rev, "stamp": str(time.time_ns()), "themes": on_disk}, handle)
+		json.dump(sidecar, handle)
 
 	return written
 
@@ -192,7 +208,7 @@ def capture(name: str) -> list[str]:
 	`shots` list writes nothing, so a broken tree keeps the last good card
 	instead of blanking it.
 	"""
-	from sketch import checkd
+	from sketch import checkd, covers
 
 	if not frappe.db.exists("Sketch Prototype", name):
 		return []
@@ -203,11 +219,18 @@ def capture(name: str) -> list[str]:
 	if not rev:
 		return []
 
-	report = checkd.run(doc, screenshot=False, thumbnails=True)
-	return store(name, report.get("thumbnails") or [], rev)
+	route = covers.route(covers.get(name))
+	report = checkd.run(doc, screenshot=False, thumbnails=True, thumbnail_route=route)
+	if covers.route(covers.get(name)) != route:
+		# The cover changed while the browser was open. These pictures are of
+		# the old choice, so they would bring a removed cover back. The next
+		# read finds the card stale or missing and asks again.
+		return []
+
+	return store(name, report.get("thumbnails") or [], rev, route)
 
 
-def request_refresh(name: str) -> None:
+def request_refresh(name: str, cover: dict | None = None) -> None:
 	"""Ask for a capture in the background, at most one per Prototype at a time.
 
 	Commits and runtime changes request a capture. Gallery polls also request
@@ -220,17 +243,21 @@ def request_refresh(name: str) -> None:
 	for a capture already queued costs nothing, so a polling gallery does not
 	use up the account's captures.
 
+	An uploaded cover asks for nothing: the card shows the upload, and the
+	picture of `/` is taken again once the cover is removed. `cover` is
+	`covers.get(name)`, read here when the caller does not hold it.
+
 	It never raises. A site with no worker, or a checkd that is down, must not
 	turn a gallery read into an error: the card falls back to the picture it
 	has, or to its placeholder.
 	"""
 	from frappe.utils.background_jobs import is_job_enqueued
 
-	from sketch import throttle
+	from sketch import covers, throttle
 
 	job_id = f"sketch-thumbnail-{name}"
 	try:
-		if is_job_enqueued(job_id):
+		if covers.kind(covers.get(name) if cover is None else cover) == "image" or is_job_enqueued(job_id):
 			return
 
 		owner = frappe.db.get_value("Sketch Prototype", name, "owner")
@@ -252,5 +279,14 @@ def request_refresh(name: str) -> None:
 
 
 def forget(name: str) -> None:
-	"""Delete the pictures of a Prototype. Called from `on_trash`."""
+	"""Delete the pictures and the cover of a Prototype. Called from `on_trash`."""
 	shutil.rmtree(thumb_dir(name), ignore_errors=True)
+
+
+def forget_pictures(name: str) -> None:
+	"""Delete the captured pictures and their sidecar, and keep the cover."""
+	for leaf in (*(f"{theme}.png" for theme in THEMES), META):
+		try:
+			os.remove(os.path.join(thumb_dir(name), leaf))
+		except FileNotFoundError:
+			pass

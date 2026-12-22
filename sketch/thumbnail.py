@@ -3,6 +3,9 @@
 
 """The card image page_renderer on /t/<username>/<slug>/<theme>.png.
 
+Also /t/<username>/<slug>/cover.jpg, an uploaded cover (`sketch/covers.py`),
+behind the same ladder and the same cache rules.
+
 The one door to a thumbnail. `sketch/thumbnails.py` writes them under
 `private/files`, which no web request can reach, so this renderer is what turns
 a private file into an `<img src>` for the two callers that may see it.
@@ -26,7 +29,7 @@ ordinary case and not an error.
 import frappe
 from frappe.website.page_renderers.base_renderer import BaseRenderer
 
-from sketch import prototype, sharing, thumbnails
+from sketch import covers, prototype, sharing, thumbnails
 
 #: A year, for the owner's own copy. The URL carries the capture stamp
 #: (`sketch/thumbnails.py` `stamp`), so the bytes at one URL never change and
@@ -62,12 +65,10 @@ class SketchThumbnailRenderer(BaseRenderer):
 			return False
 
 		leaf = parts[3]
-		if not leaf.endswith(".png"):
-			return False
-
-		self.theme = leaf[: -len(".png")]
-		if self.theme not in thumbnails.THEMES:
-			return False
+		if leaf != covers.IMAGE:
+			self.theme = leaf.removesuffix(".png")
+			if not leaf.endswith(".png") or self.theme not in thumbnails.THEMES:
+				return False
 
 		self.doc = prototype.resolve_public(parts[1], parts[2])
 		if not self.doc:
@@ -76,8 +77,9 @@ class SketchThumbnailRenderer(BaseRenderer):
 		return sharing.can_view(self.doc.name, frappe.session.user)
 
 	def render(self):
-		"""The PNG, or a 404 for a Prototype that has not been captured yet."""
-		data = thumbnails.read(self.doc.name, self.theme)
+		"""The picture, or a 404 for a Prototype that has not been captured yet."""
+		# No theme: the uploaded cover, one picture for both.
+		data = thumbnails.read(self.doc.name, self.theme) if self.theme else covers.read_image(self.doc.name)
 		if data is None:
 			# An empty body, because the caller is an <img>. A missing picture
 			# is not a page and there is nobody to read a sentence about it.

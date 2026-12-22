@@ -8,10 +8,12 @@
  * shared with is the owner's to know. The menu holds reads only: the invited
  * person adds variants through their own agent, and the owner decides
  * everything else. An editor's menu also has "Copy prompt", the words to hand
- * their agent. A prototype the user only talked on (`conversation`) is not
- * theirs to edit, so it has no prompt. Last is "Remove from Shared", on every
- * card here: it takes the card off this person's list until something new is
- * for them (`sketch/shared_list.py`), and changes nothing for anybody else.
+ * their agent, and the cover rows the owner has (`useCover`): an invited
+ * editor may change the card picture too. A prototype the user only talked on
+ * (`conversation`) is not theirs to edit, so it has neither. Last is "Remove
+ * from Shared", on every card here: it takes the card off this person's list
+ * until something new is for them (`sketch/shared_list.py`), and changes
+ * nothing for anybody else.
  *
  * Row one is the name, a gray "Private" Badge when it is private, and ⋯; the
  * preview and the name are the links in. Row two is "Updated 2 hours ago", and
@@ -23,13 +25,19 @@ import { Badge, Button, Dropdown, toast } from 'frappe-ui'
 import PrototypeFilesDialog from './PrototypeFilesDialog.vue'
 import PrototypeMarker from './PrototypeMarker.vue'
 import PrototypePreview from './PrototypePreview.vue'
-import { copyText, downloadPrototypeZip, removeFromShared, session } from '../store'
+import { copyText, downloadPrototypeZip, reloadShared, removeFromShared, session } from '../store'
+import { useCover } from '../useCover'
 import type { SharedPrototype } from '../types'
 
 const props = defineProps<{ prototype: SharedPrototype; conversation?: boolean }>()
 
 const filesOpen = ref(false)
 const exporting = ref(false)
+const cover = useCover(
+  () => props.prototype,
+  () => props.prototype.owner.username,
+  reloadShared,
+)
 
 async function copyLink(): Promise<void> {
   try {
@@ -78,7 +86,10 @@ async function exportZip(): Promise<void> {
 const menuOptions = computed(() => [
   ...(props.conversation
     ? []
-    : [{ label: 'Copy prompt', icon: 'lucide-message-square-text', onClick: copyPrompt }]),
+    : [
+        { label: 'Copy prompt', icon: 'lucide-message-square-text', onClick: copyPrompt },
+        ...cover.rows(exporting.value),
+      ]),
   { label: 'Files', icon: 'lucide-file-code', onClick: () => (filesOpen.value = true) },
   {
     label: 'Export as zip',
@@ -94,7 +105,7 @@ const menuOptions = computed(() => [
 <template>
   <article class="flex min-w-0 flex-col">
     <div class="relative">
-      <PrototypePreview :href="prototype.viewer_path" :thumbnail="prototype.thumbnail" />
+      <PrototypePreview :href="prototype.viewer_path" :thumbnail="prototype.thumbnail" :busy="cover.working.value" />
       <PrototypeMarker :news="prototype.new" :href="prototype.viewer_path" />
     </div>
 
@@ -113,7 +124,12 @@ const menuOptions = computed(() => [
         <template #prefix><span class="lucide-lock size-3" aria-hidden="true" /></template>
       </Badge>
       <Dropdown align="end" :options="menuOptions">
-        <Button aria-label="Prototype actions" icon="lucide-more-horizontal" variant="ghost" />
+        <Button
+          aria-label="Prototype actions"
+          icon="lucide-more-horizontal"
+          variant="ghost"
+          :disabled="cover.working.value"
+        />
       </Dropdown>
     </div>
 

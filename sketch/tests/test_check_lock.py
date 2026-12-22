@@ -3,10 +3,9 @@
 
 """One inline browser run per account, and the slot always comes back.
 
-`checkd.run` is a blocking POST on the web worker. Two doors reach it with a
-session: the `check` tool and `api.refresh_preview`. Without a claim, one
-account with many agents pins every worker on the site for the whole checkd
-deadline.
+`checkd.run` is a blocking POST on the web worker, and the `check` tool reaches
+it with a session. Without a claim, one account with many agents pins every
+worker on the site for the whole checkd deadline.
 
 The claim is a Redis key with SET NX EX, because `cache().set_value` carries no
 `if_not_exists` on this Frappe version. Two properties matter as much as the
@@ -17,10 +16,9 @@ claim itself:
 - Only the request that took the claim gives it back. A background thumbnail
   job calls `run` without claiming, and must not free an inline check's slot.
 
-No case here starts a browser. The three cases that could reach `checkd.run`
-point `checkd.URL` at a closed port, so the POST fails on connect and the
-release path still runs. No other case reaches `run`: the claim is taken
-already, or the tree has no revision, or the slug belongs to somebody else.
+No case here starts a browser. The cases that could reach `checkd.run` point
+`checkd.URL` at a closed port, so the POST fails on connect and the release
+path still runs. No other case reaches `run`: the claim is taken already.
 
 The last class is not about the lock. It covers the other half of a failed
 check: the line the agent reads.
@@ -34,15 +32,11 @@ import requests
 import frappe
 from frappe.tests import IntegrationTestCase
 
-from sketch import api, checkd, prototype_files
+from sketch import checkd
 from sketch.mcp import tools
 from sketch.tests import utils
 
 SLUG = "d2t-lock"
-
-#: A Prototype with no files. `thumbnails.capture` answers a tree with no
-#: revision without opening a browser, so `run` never runs and never releases.
-EMPTY_SLUG = "d2t-lock-empty"
 
 #: The Prototype `TestCheckFailureText` checks. Its own, because that class
 #: replaces `checkd.run` and so never gives its claim back through it.
@@ -64,13 +58,11 @@ class TestCheckLock(IntegrationTestCase):
 		cls.owner = utils.make_user("lock", "d2tlock")
 		cls.other = utils.make_user("lockb", "d2tlockb")
 		cls.doc = utils.make_prototype(cls.owner, SLUG, files={"src/App.vue": "<template><div/></template>\n"})
-		cls.empty = utils.make_prototype(cls.owner, EMPTY_SLUG)
 
 	@classmethod
 	def tearDownClass(cls):
 		frappe.set_user("Administrator")
 		utils.drop_prototype(cls.doc.name)
-		utils.drop_prototype(cls.empty.name)
 		for email in (cls.owner, cls.other):
 			utils.drop_user(email)
 		frappe.db.commit()
@@ -153,49 +145,6 @@ class TestCheckLock(IntegrationTestCase):
 
 		self.assertTrue(reply["isError"])
 		self.assertIn("already running", reply["content"][0]["text"])
-
-	# ------------------------------------------------------- refresh preview
-
-	def test_refresh_preview_claims_before_it_opens_a_browser(self):
-		"""The second door. It runs the browser inline on the web worker, so
-		one account with many tabs would hold every worker on the site.
-
-		`URL` is a closed port, so a regression here fails on connect rather
-		than opening a real browser."""
-		checkd.claim_slot()
-
-		with patch.object(checkd, "URL", DEAD_URL):
-			with self.assertRaises(frappe.ValidationError) as caught:
-				api.refresh_preview(SLUG)
-
-		self.assertIn("already running", str(caught.exception))
-
-	def test_refresh_preview_gives_the_slot_back_when_it_opens_no_browser(self):
-		"""`capture` answers a tree with no revision without calling `run`, so
-		the release in `run` never happens. An empty Prototype must not lock
-		the account out for the cooldown.
-
-		A Prototype with a pin always has a revision now (`revision_stamp`), so the
-		no-revision path is reached by asking for it, not by an empty tree, which
-		would open a browser and need sketch-checkd."""
-		with (
-			patch.object(prototype_files, "revision", return_value=""),
-			self.assertRaises(frappe.ValidationError) as caught,
-		):
-			api.refresh_preview(EMPTY_SLUG)
-
-		self.assertIn("did not render", str(caught.exception))
-		checkd.claim_slot()
-
-	def test_refresh_preview_on_somebody_elses_slug_costs_no_cooldown(self):
-		"""The claim is taken after `resolve_owned`, so a slug the caller does
-		not own is refused for free."""
-		frappe.set_user(self.other)
-
-		with self.assertRaises(frappe.DoesNotExistError):
-			api.refresh_preview(SLUG)
-
-		checkd.claim_slot()
 
 	# ---------------------------------------------------------- the timeout
 

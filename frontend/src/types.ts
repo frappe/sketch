@@ -77,6 +77,8 @@ export interface Prototype {
    * absent when that capture failed, so a reader falls back to `light`.
    */
   thumbnail: PrototypeThumbnail | null
+  /** "image" or "route" while the card shows a cover in place of `/` (`sketch/covers.py`). */
+  cover: 'image' | 'route' | null
   /** Who it is shared with, oldest invite first. Empty on a shared card: that is the owner's to know. */
   editors?: SharePerson[]
   /** How many people like it: the owner's own count, kept while it is private. 0 on a row shared with the reader. */

@@ -100,6 +100,7 @@ async function check(request) {
 	const options = {
 		screenshot: request.screenshot,
 		thumbnails: request.thumbnails,
+		thumbnailRoute: request.thumbnailRoute,
 		routes: request.routes,
 		viewport: request.viewport,
 		fullPage: request.fullPage,

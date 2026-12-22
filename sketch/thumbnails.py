@@ -116,7 +116,7 @@ def state(name: str, rev: str | None = None, cover: dict | None = None) -> str:
 		return "missing"
 
 	cover = covers.get(name) if cover is None else cover
-	if stored.get("route") != cover.get("route"):
+	if stored.get("route") != covers.route(cover):
 		return "stale"
 
 	current = prototype_files.revision(name) if rev is None else rev
@@ -219,12 +219,18 @@ def capture(name: str) -> list[str]:
 	if not rev:
 		return []
 
-	route = covers.get(name).get("route")
+	route = covers.route(covers.get(name))
 	report = checkd.run(doc, screenshot=False, thumbnails=True, thumbnail_route=route)
+	if covers.route(covers.get(name)) != route:
+		# The cover changed while the browser was open. These pictures are of
+		# the old choice, so they would bring a removed cover back. The next
+		# read finds the card stale or missing and asks again.
+		return []
+
 	return store(name, report.get("thumbnails") or [], rev, route)
 
 
-def request_refresh(name: str) -> None:
+def request_refresh(name: str, cover: dict | None = None) -> None:
 	"""Ask for a capture in the background, at most one per Prototype at a time.
 
 	Commits and runtime changes request a capture. Gallery polls also request
@@ -238,7 +244,8 @@ def request_refresh(name: str) -> None:
 	use up the account's captures.
 
 	An uploaded cover asks for nothing: the card shows the upload, and the
-	picture of `/` is taken again once the cover is removed.
+	picture of `/` is taken again once the cover is removed. `cover` is
+	`covers.get(name)`, read here when the caller does not hold it.
 
 	It never raises. A site with no worker, or a checkd that is down, must not
 	turn a gallery read into an error: the card falls back to the picture it
@@ -250,7 +257,7 @@ def request_refresh(name: str) -> None:
 
 	job_id = f"sketch-thumbnail-{name}"
 	try:
-		if covers.kind(covers.get(name)) == "image" or is_job_enqueued(job_id):
+		if covers.kind(covers.get(name) if cover is None else cover) == "image" or is_job_enqueued(job_id):
 			return
 
 		owner = frappe.db.get_value("Sketch Prototype", name, "owner")

@@ -208,6 +208,19 @@ class TestCoverStore(IntegrationTestCase):
 			with self.subTest(route=route), self.assertRaises(frappe.ValidationError):
 				covers.set_route(self.doc.name, route)
 
+	def test_a_capture_of_a_choice_since_changed_stores_nothing(self):
+		"""Remove cover while the browser is open must not bring the removed cover back."""
+		covers.set_route(self.doc.name, "/cover")
+
+		def run(*args, **kwargs):
+			covers.clear(self.doc.name)
+			return {"thumbnails": [shot("light"), shot("dark")]}
+
+		with patch("sketch.checkd.run", side_effect=run):
+			self.assertEqual(thumbnails.capture(self.doc.name), [])
+
+		self.assertEqual(thumbnails.state(self.doc.name), "missing")
+
 	def test_an_uploaded_cover_asks_for_no_capture(self):
 		covers.set_image(self.doc.name, picture())
 		with (
@@ -423,6 +436,14 @@ class TestSetCoverTool(IntegrationTestCase):
 				reply = self.call(route=route)
 				self.assertTrue(reply["isError"])
 				self.assertIn("src/router.ts", self.text(reply))
+
+	def test_a_route_must_be_the_routers_own_path(self):
+		"""checkd matches it exactly, so a near miss would capture `/` and read fresh for ever."""
+		for route in ("/cover/", "/Cover"):
+			with self.subTest(route=route):
+				reply = self.call(route=route)
+				self.assertTrue(reply["isError"])
+				self.assertEqual(covers.get(self.doc.name), {})
 
 	def test_a_route_and_clear(self):
 		reply = self.call(route="/cover")

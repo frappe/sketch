@@ -54,13 +54,15 @@ export function useCover(
     working.value = true
     try {
       await send()
-      await reload()
-      toast.success(done)
     } catch (error) {
       toast.error(uploadErrorText(error))
-    } finally {
       working.value = false
+      return
     }
+    // The cover is saved. A failed reload leaves the old picture until the next one, and is no upload error.
+    await reload().catch(() => {})
+    working.value = false
+    toast.success(done)
   }
 
   function query(): string {

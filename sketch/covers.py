@@ -75,6 +75,11 @@ def kind(settings: dict) -> str | None:
 	return "route" if settings.get("route") else None
 
 
+def route(settings: dict) -> str | None:
+	"""The page the automatic capture takes in place of `/`, or None."""
+	return settings.get("route") or None
+
+
 def image_url(username: str, slug: str, settings: dict) -> str | None:
 	"""The path a card or a link preview puts in `src` for the upload, or None when there is none.
 

@@ -212,7 +212,7 @@ def _card_image(name: str, username: str, slug: str, rev: str, owner: str, cover
 
 	state = thumbnails.state(name, rev, cover)
 	if state != "fresh" and frappe.session.user == owner:
-		thumbnails.request_refresh(name)
+		thumbnails.request_refresh(name, cover)
 
 	if state == "missing":
 		return None

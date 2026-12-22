@@ -860,9 +860,12 @@ def do_set_cover(args: dict) -> ToolResult:
 		return ToolResult(text="Cover set. The card and the link preview show this image, in both themes.")
 
 	route = args["route"]
-	if not any(route_matches(route, p) for p in prototype_routes(doc.name) if ":" not in p and "*" not in p):
+	# Exact, as checkd matches it against the router's own list: a near miss would capture `/` for good.
+	if route not in prototype_routes(doc.name):
 		frappe.throw(
-			frappe._("No static route {0} in src/router.ts. Add the page and its route first.").format(route)
+			frappe._(
+				"No route with path '{0}' in src/router.ts. Add the page as a top-level route with exactly that path first."
+			).format(route)
 		)
 
 	covers.set_route(doc.name, route)

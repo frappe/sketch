@@ -4,8 +4,8 @@
 """`sketch:people`: faces and company logos that ship with the Runtime.
 
 Agents draw people as `<Avatar :label="name" />`, so every prototype showed grey initials. `photo(name)` and
-`logo(company)` (runtime/people/index.ts) give each a picture, and the same name always the same one, so a person
-looks alike on every screen. The pictures sit beside people.js in the Runtime folder, so a check, a thumbnail and a
+`logo(company)` (runtime/people/index.ts) give each a picture. A name keeps its picture for the page load, and two
+names on one page do not share one while a free one is left. The pictures sit beside people.js in the Runtime folder, so a check, a thumbnail and a
 Guest all draw them without a request off the site.
 
 `people_module.mjs` runs the built module in node; `people_frame.mjs` opens a Prototype that uses it in Chromium.
@@ -14,6 +14,7 @@ Skips when node, Playwright, a built Runtime or the web server is absent. A skip
 
 import json
 import os
+import re
 import unittest
 from urllib.parse import urlparse
 
@@ -57,11 +58,12 @@ class TestPeopleModule(IntegrationTestCase):
 			raise unittest.SkipTest(reason)
 
 		cls.folder = frappe.get_app_path("sketch", "public", "runtimes", utils.newest_runtime())
-		run = utils.run_node("people_module.mjs", os.path.join(cls.folder, "people.js"), timeout=60)
+		recipe = json.dumps(tasks_recipe_people())
+		run = utils.run_node("people_module.mjs", os.path.join(cls.folder, "people.js"), recipe, timeout=60)
 		if run.returncode:
 			raise AssertionError(f"people_module.mjs failed: {run.stderr[-1500:]}")
 		cls.answer = json.loads(run.stdout)
-		cls.sex = {person["photo"]: person["name"] for person in cls.answer["people"]}
+		cls.women = {p["photo"] for p in cls.answer["people"][:7]}
 
 	def test_the_lists_hold_every_face_and_logo_once(self):
 		people, companies = self.answer["people"], self.answer["companies"]
@@ -76,10 +78,11 @@ class TestPeopleModule(IntegrationTestCase):
 			with self.subTest(url=url):
 				self.assertTrue(os.path.isfile(os.path.join(self.folder, file_of(url))), url)
 
-	def test_the_same_name_gets_the_same_picture(self):
-		"""Case and spacing do not matter: "Maya" is one person on every screen."""
+	def test_a_name_keeps_its_picture(self):
+		"""Case and spacing do not matter, and a fresh page load meeting the same names gives the same picture."""
 		self.assertEqual(len(set(self.answer["maya"])), 1)
 		self.assertEqual(len(set(self.answer["acme"])), 1)
+		self.assertEqual(self.answer["mayaAgain"], self.answer["maya"][0])
 		self.assertTrue(self.answer["maya"][0])
 
 	def test_an_empty_name_gets_no_picture(self):
@@ -87,23 +90,47 @@ class TestPeopleModule(IntegrationTestCase):
 		self.assertEqual(self.answer["empty"], ["", "", "", ""])
 
 	def test_a_known_first_name_gets_a_matching_face(self):
-		women = {p["photo"] for p in self.answer["people"][:7]}
 		for url in self.answer["feminine"]:
-			self.assertIn(url, women)
+			self.assertIn(url, self.women)
 		for url in self.answer["masculine"]:
-			self.assertNotIn(url, women)
+			self.assertNotIn(url, self.women)
 
-	def test_the_seed_lists_agree_with_the_helpers(self):
-		"""A person seeded from `people` keeps their own face, and so does anyone with their first name."""
-		faces = [p["photo"] for p in self.answer["people"]]
-		self.assertEqual(self.answer["roster"], faces)
-		self.assertEqual(self.answer["rosterFirstName"], faces)
+	def test_seeded_names_keep_their_own_picture(self):
+		"""Even after other names took pictures first."""
+		self.assertEqual(self.answer["roster"], [p["photo"] for p in self.answer["people"]])
 		self.assertEqual(self.answer["companyRoster"], [c["logo"] for c in self.answer["companies"]])
 
-	def test_other_names_spread_over_the_pictures(self):
-		"""Sixty made-up names use most of the faces and logos, not a few."""
-		self.assertGreaterEqual(len(set(self.answer["strangerFaces"])), FACES - 3)
-		self.assertGreaterEqual(len(set(self.answer["strangerLogos"])), COMPANIES - 4)
+	def test_ten_people_and_ten_companies_on_one_page_never_repeat(self):
+		self.assertEqual(len(set(self.answer["team"])), 10, self.answer["team"])
+		self.assertEqual(len(set(self.answer["firms"])), 10, self.answer["firms"])
+
+	def test_a_namesake_does_not_take_the_seeded_face(self):
+		"""Leo Park beside Leo Tan: two men, two faces, and Leo Park keeps his on the way back."""
+		park, tan, park_again = self.answer["namesakes"]
+		self.assertNotEqual(park, tan)
+		self.assertEqual(park, park_again)
+		self.assertNotIn(park, self.women)
+
+	def test_a_picture_repeats_only_once_the_pool_is_used_up(self):
+		"""Thirty unknown names use all 18 faces first; nine women share the seven women's faces, never a man's."""
+		self.assertEqual(len(set(self.answer["crowd"][:FACES])), FACES)
+		self.assertTrue(set(self.answer["women"]) <= self.women)
+		self.assertEqual(len(set(self.answer["women"][:7])), 7)
+
+	def test_the_tasks_recipe_people_all_look_different(self):
+		names = tasks_recipe_people()
+		self.assertGreaterEqual(len(names), 6)
+		self.assertEqual(
+			len(set(self.answer["tasks"])), len(names), dict(zip(names, self.answer["tasks"], strict=True))
+		)
+
+
+def tasks_recipe_people() -> list[str]:
+	"""The names in the Tasks recipe's `people` list, as the recipe file writes them."""
+	source = open(frappe.get_app_path("sketch", "recipes", "tasks", "src", "lib", "tasks.ts")).read()
+	block = source[source.index("export const people = [") :]
+	block = block[: block.index("\n]")]
+	return re.findall(r"name: '([^']+)'", block)
 
 
 class TestPeopleServed(IntegrationTestCase):

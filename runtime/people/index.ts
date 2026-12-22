@@ -1,5 +1,8 @@
 // `sketch:people`: stock faces and made-up company logos, so the people and companies in a Prototype are never a
-// row of grey initials. The same name always gets the same picture, so "Maya" looks alike on every screen.
+// row of grey initials. A name keeps its picture for the whole page load, so "Maya" looks alike on every screen, and
+// two names on one page never share a picture while a free one is left. Seeded names (`people`, `companies`) always
+// keep their own, so an invented name met before one can share its picture. A name that had to move on (its first
+// pick was taken) can get another picture after a reload that meets the names in a different order.
 // The images ship beside this module in the Runtime folder: they load from Sketch's own origin, so a check and a
 // thumbnail draw them too. The faces are 64-160 px photos (from frappe-ui's playground); the logos are SVG tiles of
 // companies that do not exist.
@@ -40,7 +43,7 @@ const FEMININE = new Set(
     'fatima grace hana hannah isabel isabella jane jessica julia kate laura layla leila lily lucy maria maya mei ' +
     'mia nadia natalie nina olivia priya rachel rosa ruth sara sarah sofia sophia sophie yuki zara zoe ananya ' +
     'meera neha pooja riya sana shreya aaliya divya kavya lakshmi nisha mary linda susan karen lisa amy ' +
-    'rebecca helen nora iris ruby freya ingrid astrid ayesha noor ines lucia elif')
+    'rebecca helen nora iris ruby freya ingrid astrid ayesha noor ines lucia elif dana mara rhea')
     .split(' '),
 )
 const MASCULINE = new Set(
@@ -57,31 +60,59 @@ const here = import.meta.url
 const faceUrl = (index: number) => new URL(`face-${String(index + 1).padStart(2, '0')}.png`, here).href
 const logoUrl = (company: string) => new URL(`logo-${company.toLowerCase().replace(/ /g, '-')}.svg`, here).href
 
-/** The 18 people the faces belong to, for seeding data: `{ name, photo }`. */
+/** The 18 people the faces belong to, for seeding data: `{ name, photo }`. Each keeps their own face. */
 export const people = FACES.map(([name], index) => ({ name, photo: faceUrl(index) }))
 
-/** The 20 made-up companies, for seeding data: `{ name, logo }`. */
+/** The 20 made-up companies, for seeding data: `{ name, logo }`. Each keeps its own logo. */
 export const companies = COMPANIES.map((name) => ({ name, logo: logoUrl(name) }))
 
-/** A face for this person. The same name always gets the same face; an empty name gets none (the initials show). */
+// Hands out pictures by index for this page load: a name keeps the first one it was given, and a new name starts at
+// its own pick and moves on to the next free one in its pool. A picture repeats only once the whole pool is in use.
+class Handout {
+  private given = new Map<string, number>()
+  private used = new Set<number>()
+
+  take(key: string, pool: number[], start: number, fixed?: number): number {
+    let index = this.given.get(key)
+    if (index === undefined) {
+      const order = pool.map((_, step) => pool[(start + step) % pool.length])
+      index = fixed ?? order.find((candidate) => !this.used.has(candidate)) ?? order[0]
+      this.given.set(key, index)
+      this.used.add(index)
+    }
+    return index
+  }
+}
+
+const faces = new Handout()
+const logos = new Handout()
+const faceIndexes = FACES.map((_, index) => index)
+const faceSex = (sex: string) => faceIndexes.filter((index) => FACES[index][1] === sex)
+
+/** A face for this person, kept for the page load; an empty name gets none (the initials show). */
 export function photo(name: string): string {
   const key = normalise(name)
   if (!key) return ''
-  const first = key.split(' ')[0]
-  const own = FACES.findIndex(([known]) => normalise(known).split(' ')[0] === first)
-  if (own >= 0) return faceUrl(own)
+  const seeded = FACES.findIndex(([known]) => normalise(known) === key)
+  if (seeded >= 0) return faceUrl(faces.take(key, faceIndexes, 0, seeded))
 
-  const pool = FACES.map((face, index) => ({ sex: face[1], index }))
-    .filter(({ sex }) => (FEMININE.has(first) ? sex === 'f' : MASCULINE.has(first) ? sex === 'm' : true))
-  return faceUrl(pool[hash(key) % pool.length].index)
+  // A known first name keeps to faces of its sex: when they are all in use one repeats, which beats a mismatched
+  // face. A seeded first name ("Leo Park" beside Leo Tan) gives its sex but never its face, which comes last.
+  const first = key.split(' ')[0]
+  const namesake = FACES.findIndex(([known]) => normalise(known).split(' ')[0] === first)
+  const sex = namesake >= 0 ? FACES[namesake][1] : FEMININE.has(first) ? 'f' : MASCULINE.has(first) ? 'm' : ''
+  const pool = (sex ? faceSex(sex) : faceIndexes).filter((index) => index !== namesake)
+  if (namesake >= 0) pool.push(namesake)
+  return faceUrl(faces.take(key, pool, hash(key) % (pool.length - (namesake >= 0 ? 1 : 0))))
 }
 
-/** A logo for this company. The same name always gets the same logo; an empty name gets none. */
+/** A logo for this company, kept for the page load; an empty name gets none. */
 export function logo(company: string): string {
   const key = normalise(company)
   if (!key) return ''
-  const own = COMPANIES.find((known) => normalise(known) === key)
-  return logoUrl(own ?? COMPANIES[hash(key) % COMPANIES.length])
+  const pool = COMPANIES.map((_, index) => index)
+  const seeded = COMPANIES.findIndex((known) => normalise(known) === key)
+  return logoUrl(COMPANIES[logos.take(key, pool, hash(key) % pool.length, seeded >= 0 ? seeded : undefined)])
 }
 
 function normalise(name: string): string {

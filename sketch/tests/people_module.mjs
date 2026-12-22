@@ -1,25 +1,50 @@
 // Imports a built Runtime's people.js in node and prints what it answers, as one JSON document.
-// `test_people.py` makes the assertions.
+// `test_people.py` makes the assertions. Each case imports a fresh copy, because the module remembers which pictures
+// a page load has already handed out.
 //
-//   node people_module.mjs <people.js path>
+//   node people_module.mjs <people.js path> <JSON list of the Tasks recipe's people>
 import { pathToFileURL } from 'node:url'
 
-const [, , modulePath] = process.argv
-const { photo, logo, people, companies } = await import(pathToFileURL(modulePath).href)
+const [, , modulePath, recipePeople] = process.argv
+let copies = 0
+const fresh = () => import(`${pathToFileURL(modulePath).href}?case=${copies++}`)
 
-const strangers = Array.from({ length: 60 }, (_, i) => `Person ${i}`)
+const team = ['Maya Chen', 'John Smith', 'Sarah Miller', 'Rahul Gupta', 'Leo Park', 'Leo Tan', 'Fatima Khan',
+  'Alex Morgan', 'Jordan Lee', 'Chris Doyle']
+const firms = ['Acme Corp', 'Globex', 'Initech', 'Umbrella', 'Hooli', 'Vandelay', 'Stark Freight', 'Wayne Labs',
+  'Soylent', 'Pied Piper']
+
+const one = await fresh()
 const answer = {
-  people,
-  companies,
-  maya: [photo('Maya Chen'), photo('Maya Chen'), photo('  maya   CHEN ')],
-  acme: [logo('Acme Corp'), logo('Acme Corp'), logo('acme corp')],
-  empty: [photo(''), photo('   '), logo(''), photo(undefined)],
-  feminine: ['Sarah Miller', 'Fatima Khan', 'Yuki Tanaka', 'Ananya Rao'].map(photo),
-  masculine: ['John Smith', 'Rahul Gupta', 'Ahmed Ali', 'Hiroshi Sato'].map(photo),
-  roster: people.map((person) => photo(person.name)),
-  rosterFirstName: people.map((person) => photo(`${person.name.split(' ')[0]} Someone`)),
-  companyRoster: companies.map((company) => logo(company.name)),
-  strangerFaces: strangers.map(photo),
-  strangerLogos: strangers.map(logo),
+  people: one.people,
+  companies: one.companies,
+  maya: [one.photo('Maya Chen'), one.photo('Maya Chen'), one.photo('  maya   CHEN ')],
+  acme: [one.logo('Acme Corp'), one.logo('Acme Corp'), one.logo('acme corp')],
+  empty: [one.photo(''), one.photo('   '), one.logo(''), one.photo(undefined)],
+  roster: one.people.map((person) => one.photo(person.name)),
+  companyRoster: one.companies.map((company) => one.logo(company.name)),
 }
+
+const rerun = await fresh()
+answer.mayaAgain = rerun.photo('Maya Chen')
+
+const sexes = await fresh()
+answer.feminine = ['Sarah Miller', 'Fatima Khan', 'Yuki Tanaka', 'Ananya Rao'].map(sexes.photo)
+answer.masculine = ['John Smith', 'Rahul Gupta', 'Ahmed Ali', 'Hiroshi Sato'].map(sexes.photo)
+
+const page = await fresh()
+answer.team = team.map(page.photo)
+answer.firms = firms.map(page.logo)
+
+const namesakes = await fresh()
+answer.namesakes = ['Leo Park', 'Leo Tan', 'Leo Park'].map(namesakes.photo)
+
+const crowd = await fresh()
+answer.crowd = Array.from({ length: 30 }, (_, i) => crowd.photo(`Person ${i}`))
+const ladies = await fresh()
+answer.women = Array.from({ length: 9 }, (_, i) => ladies.photo(`Sarah ${i}`))
+
+const tasks = await fresh()
+answer.tasks = JSON.parse(recipePeople).map(tasks.photo)
+
 process.stdout.write(JSON.stringify(answer))

@@ -10,9 +10,10 @@
  * everything else. An editor's menu also has "Copy prompt", the words to hand
  * their agent, and the cover rows the owner has (`useCover`): an invited
  * editor may change the card picture too. A prototype the user only talked on
- * (`conversation`) is not theirs to edit, so it has neither. Last is "Remove from Shared", on every
- * card here: it takes the card off this person's list until something new is
- * for them (`sketch/shared_list.py`), and changes nothing for anybody else.
+ * (`conversation`) is not theirs to edit, so it has neither. Last is "Remove
+ * from Shared", on every card here: it takes the card off this person's list
+ * until something new is for them (`sketch/shared_list.py`), and changes
+ * nothing for anybody else.
  *
  * Row one is the name, a gray "Private" Badge when it is private, and ⋯; the
  * preview and the name are the links in. Row two is "Updated 2 hours ago", and

@@ -8,11 +8,12 @@ import { computed, ref } from 'vue'
 import { FileUploadHandler, call, toast } from 'frappe-ui'
 import { COVER_TYPES, coverFileError } from './coverFile'
 import { errorText } from './store'
+import type { Prototype } from './types'
 
 const NETWORK_ERROR = "The cover didn't upload. Check your connection and try again."
 
 export function useCover(
-  prototype: () => { slug: string; cover?: 'image' | 'route' | null },
+  prototype: () => Pick<Prototype, 'slug' | 'cover'>,
   username: () => string,
   reload: () => Promise<unknown>,
 ) {

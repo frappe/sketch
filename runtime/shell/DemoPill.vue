@@ -56,19 +56,15 @@ const el = ref<HTMLElement | null>(null)
 const pill = ref<HTMLElement | null>(null)
 // The pill sat in the page, so a press on it was a press outside the page's open menu or popover: it closes, as before.
 // A menu hands the focus back to its trigger in the page, which is no press outside the card it opens: the card keeps
-// it.
+// it. An open page dialog stays open: its Demo states are picked while it shows.
 let pressedAt = 0
 function pressed() {
 	pressedAt = performance.now()
-	post('outside', {})
+	if (!page.backdrop) post('outside', {})
 }
-// A page dialog's backdrop covered the pill: it shows through the same tint, and a press on it is a press on the
-// backdrop, which is outside the card too. Only where the pill is over the page: a phone's frame keeps the page apart.
+// A page dialog's backdrop is over the page, so the bar wears its tint until it is hovered or focused, and stays usable:
+// people annotate dialogs. Only where the bar is over the page: a phone's frame keeps the page apart.
 const covered = computed(() => !!page.backdrop && !phone.value)
-function onBackdrop() {
-	close()
-	post('outside', {})
-}
 // The dialog's panel, or a menu over it, hid the pill where it met it: the pill is not drawn then.
 const pillBox = useElementBounding(pill)
 const meets = (r: Rect) => r.x < pillBox.right.value && r.x + r.w > pillBox.left.value && r.y < pillBox.bottom.value && r.y + r.h > pillBox.top.value
@@ -93,11 +89,18 @@ const close = (refocus = false) => {
 	if (refocus) demoButton.value?.querySelector('button')?.focus()
 }
 const demoButton = ref<HTMLElement | null>(null)
-// An open menu takes the Esc first: one of ours here, or the page's own (the frame says a layer was open).
-useEventListener(document, 'keydown', (e: KeyboardEvent) => {
-	if (e.key !== 'Escape' || !open.value || document.querySelector('[role="menu"]')) return
-	close(true)
-})
+// An open menu takes the Esc first: one of ours here, or the page's own (the frame says a layer was open). Heard in the
+// capture phase and taken, so the toolbar does not pass it on to close a page dialog under the card too.
+useEventListener(
+	document,
+	'keydown',
+	(e: KeyboardEvent) => {
+		if (e.key !== 'Escape' || !open.value || document.querySelector('[role="menu"]')) return
+		e.preventDefault()
+		close(true)
+	},
+	{ capture: true },
+)
 onBeforeUnmount(onFrame('key', (k) => k.key === 'Escape' && !k.layer && !document.querySelector('[role="menu"]') && close()))
 
 // A menu opened from a row is portalled out of the card; picking from it must not close the card. A press in the page
@@ -308,12 +311,12 @@ providePortalTarget(() => portalHost.value ?? undefined)
 				data-pill="device"
 				role="toolbar"
 				aria-label="View"
-				class="pointer-events-auto relative !gap-0.5 opacity-60 transition-opacity duration-150 ease-out focus-within:opacity-100 hover:opacity-100"
+				class="group/bar pointer-events-auto relative !gap-0.5 opacity-60 transition-opacity duration-150 ease-out focus-within:opacity-100 hover:opacity-100"
 				:class="[TOOLBAR, full ? '!opacity-100' : '', pillUnder ? 'invisible' : '', dragging ? '!cursor-grabbing' : '']"
 				v-bind="bind"
 			>
 				<Tooltip v-if="annotate" :text="annotateTip" :hover-delay="600">
-					<span class="relative z-10 inline-flex">
+					<span class="relative inline-flex">
 						<Button
 							:variant="enabled ? 'subtle' : 'ghost'"
 							v-bind="labelled ? { iconLeft: annotateIcon, label: annotateName } : { icon: annotateIcon }"
@@ -347,7 +350,7 @@ providePortalTarget(() => portalHost.value ?? undefined)
 				<template v-if="hasDemo">
 					<Divider orientation="vertical" flex-item :class="DIVIDER" />
 					<div ref="demoButton" class="inline-flex">
-						<Button variant="ghost" aria-controls="sketch-demo-card" :aria-expanded="open" :class="open ? '!bg-surface-gray-3' : ''" :inert="covered" @pointerdown="pressed" @click="toggle">
+						<Button variant="ghost" aria-controls="sketch-demo-card" :aria-expanded="open" :class="open ? '!bg-surface-gray-3' : ''" @pointerdown="pressed" @click="toggle">
 							<span class="flex items-center gap-1.5">
 								<span class="text-p-sm text-ink-gray-8">Demo</span>
 								<span v-if="dot && !open" class="size-1.5 shrink-0 rounded-full bg-surface-blue-6" role="img" aria-label="New on this page" />
@@ -356,13 +359,14 @@ providePortalTarget(() => portalHost.value ?? undefined)
 						</Button>
 					</div>
 				</template>
-				<!-- The backdrop's tint over the pill and its ring (the ring is a 1px shadow, so is this). -->
+				<!-- The backdrop's tint over the whole bar and its ring (the ring is a 1px shadow, so is this). Presses go through
+				it to the buttons, and it lifts while the bar is hovered, focused or its card is open. -->
 				<div
 					v-if="covered"
-					class="absolute inset-0 rounded-[inherit]"
+					class="pointer-events-none absolute inset-0 rounded-[inherit] transition-opacity duration-150 ease-out group-focus-within/bar:opacity-0 group-hover/bar:opacity-0"
+					:class="open ? 'opacity-0' : ''"
 					:style="{ backgroundColor: page.backdrop, boxShadow: `0 0 0 1px ${page.backdrop}` }"
 					aria-hidden="true"
-					@pointerdown="onBackdrop"
 				/>
 			</div>
 		</div>

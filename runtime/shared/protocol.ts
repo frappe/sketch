@@ -870,7 +870,8 @@ export type ToFrame = {
 	'review:scroll': { id: string }
 	// Escape pressed in the shell while a page menu, popover or list is open: the page's own layer takes it.
 	escape: Obj
-	// A press on the Demo pill: the page's open menus, popovers and dialog close as on a press outside them.
+	// A press on the Demo button: the page's open menus and popovers close as on a press outside them. Not sent while a page
+	// dialog's backdrop is up: the dialog stays open.
 	outside: Obj
 	// Tweak's selection, which the frame holds (the page's elements are there): clear it, take every alike copy in, step
 	// to the parent or child, find a list row's tweaks (`ids`; the answer says `found`) and then select them, outline a

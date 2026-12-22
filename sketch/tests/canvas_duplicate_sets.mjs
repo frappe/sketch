@@ -60,8 +60,8 @@ try {
     if (v.demoOpen) {
       const pill = page.locator('[data-pill="device"] button[aria-controls="sketch-demo-card"]').first()
       await pill.waitFor({ timeout: BOOT_MS })
-      // A dialog the route opens covers the pill: shut it first, as a person would.
-      if (await pill.getAttribute('inert').then((x) => x !== null)) {
+      // A dialog the route opens tints the pill: shut it first, as a person would.
+      if ((await page.locator('[data-pill="device"] > div[aria-hidden="true"]').count()) > 0) {
         await frame.locator('body').press('Escape')
         await sleep(SETTLE_MS)
       }

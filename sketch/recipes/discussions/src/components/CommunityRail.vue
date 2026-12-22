@@ -69,8 +69,8 @@ const userMenu = [
             aria-label="Account"
           >
             <Avatar
-              :image="photo('Evan You')"
-              label="Evan You"
+              :image="photo('Daniel Mensah')"
+              label="Daniel Mensah"
               size="lg"
               class="size-7"
             />

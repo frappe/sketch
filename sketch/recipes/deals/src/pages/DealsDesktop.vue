@@ -87,7 +87,7 @@ watch(
 
 // The sidebar's foot. Deals already has Notifications above, so the foot is the
 // gear and the account only.
-const user = { name: me, email: 'evan@brightloom.io', image: imageOf(me) }
+const user = { name: me, email: 'daniel@brightloom.io', image: imageOf(me) }
 const dealsSettings = {
   group: 'CRM',
   label: 'Deals',

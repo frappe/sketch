@@ -2,7 +2,7 @@
 
 /** Mention targets for the RichTextKit mention extension. */
 export const people = [
-  { id: 'evan', label: 'Evan You' },
+  { id: 'daniel', label: 'Daniel Mensah' },
   { id: 'priya', label: 'Priya Nair' },
   { id: 'sam', label: 'Sam Rivera' },
   { id: 'ana', label: 'Ana Costa' },

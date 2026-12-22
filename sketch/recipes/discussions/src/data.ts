@@ -74,8 +74,8 @@ export const spaces: Space[] = [
 const rawDiscussions = [
   {
     title: 'Design review: new onboarding flow',
-    author: 'Evan You',
-    image: photo('Evan You'),
+    author: 'Daniel Mensah',
+    image: photo('Daniel Mensah'),
     excerpt:
       'I went through the latest prototype and left comments on the empty states…',
     comments: 14,
@@ -194,8 +194,8 @@ const rawDiscussions = [
   },
   {
     title: 'Consolidating our avatar sizes',
-    author: 'Evan You',
-    image: photo('Evan You'),
+    author: 'Daniel Mensah',
+    image: photo('Daniel Mensah'),
     excerpt:
       'We have nine avatar sizes across the app. Proposing we trim to five…',
     comments: 15,
@@ -314,8 +314,8 @@ const rawDiscussions = [
   },
   {
     title: 'Consistent focus-ring across components',
-    author: 'Evan You',
-    image: photo('Evan You'),
+    author: 'Daniel Mensah',
+    image: photo('Daniel Mensah'),
     excerpt:
       'Some components use outline, others box-shadow. Unifying on the token now…',
     comments: 19,
@@ -511,10 +511,10 @@ export const members = [
     image: photo('Rhea Kapoor'),
   },
   {
-    name: 'Evan You',
-    email: 'evan@example.com',
+    name: 'Daniel Mensah',
+    email: 'daniel@example.com',
     role: 'Member',
-    image: photo('Evan You'),
+    image: photo('Daniel Mensah'),
   },
   {
     name: 'Priya Nair',

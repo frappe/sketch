@@ -8,10 +8,10 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const outDir = process.env.RUNTIME_OUT
 if (!outDir) throw new Error('RUNTIME_OUT is not set. Run runtime/build.sh <version>.')
 
-// The shell agent (the Viewer shell's frame side, imported by boot.js), `sketch:variants` and `sketch:people` (imported by Prototypes):
-// one ES module each. Everything the Prototype already loads stays external, so both share its Vue, router, frappe-ui
-// and vueuse through the import map and add none of them to the download. `frappe-ui/list` is matched by the pattern
-// with the main entry.
+// The shell agent (the Viewer shell's frame side, imported by boot.js), and `sketch:variants` and `sketch:people`
+// (imported by Prototypes): one ES module each. Everything the Prototype already loads stays external, so each shares
+// its Vue, router, frappe-ui and vueuse through the import map and adds none of them to the download. `frappe-ui/list`
+// is matched by the pattern with the main entry.
 export default defineConfig({
   root: here,
   plugins: [vue()],

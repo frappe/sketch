@@ -1,6 +1,6 @@
 import { computed, reactive } from 'vue'
 import dayjs from 'dayjs'
-import { logo as companyLogo, photo } from 'sketch:people'
+import { logo, photo } from 'sketch:people'
 
 // ---------------------------------------------------------------------------
 // People
@@ -36,7 +36,7 @@ export const ownerKeys = Object.keys(owners)
 export const ownerKeyOf = (name) =>
   ownerKeys.find((k) => owners[k].name === name)
 export const imageOf = (name) => owners[ownerKeyOf(name)]?.image
-export const logo = (org) => companyLogo(org)
+export { logo }
 
 // ---------------------------------------------------------------------------
 // Vocabulary

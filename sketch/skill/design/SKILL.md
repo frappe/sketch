@@ -118,7 +118,9 @@ table, 10 to 14 for a board, 8 or more for a grid.
 ## The last look
 
 Take a screenshot of every screen at 1440x900 and one at 390 wide. For each,
-answer these, then fix what fails:
+answer these, then fix what fails. `check` also measures the page: fix every
+`looks off` line it returns.
+
 
 1. Squint. Is one block clearly first, and is the weight spread across the
    width rather than piled on one side?

@@ -50,7 +50,7 @@ const place = (i: Slot & { lane: number; lanes: number }) => ({
       <div v-for="(d, day) in laid" :key="day" class="relative border-s border-outline-gray-1">
         <span v-for="(h, i) in hours" v-show="i" :key="h" class="absolute inset-x-0 border-t border-outline-gray-1" :style="{ top: `${i * hour}px` }" aria-hidden="true" />
         <span v-if="now !== undefined && days[day].today" class="absolute inset-x-0 z-10 border-t-2 border-outline-red-3" :style="{ top: `${(now - from) * hour}px` }" aria-hidden="true" />
-        <button v-for="i in d" :key="i.id" type="button" class="absolute flex flex-col overflow-hidden rounded-4 px-2 py-1.5 text-start transition-opacity hover:opacity-80" :class="SOFT[i.tone ?? 'blue']" :style="place(i)" @click="emit('open', i)">
+        <button v-for="i in d" :key="i.id" type="button" data-dense class="absolute flex flex-col overflow-hidden rounded-4 px-2 py-1.5 text-start transition-opacity hover:opacity-80" :class="SOFT[i.tone ?? 'blue']" :style="place(i)" @click="emit('open', i)">
           <span class="w-full shrink-0 truncate text-sm-semibold">{{ i.title }}</span>
           <span v-if="(i.end - i.start) * hour >= 44" class="mt-1 w-full shrink-0 truncate text-xs opacity-80">{{ clock(i.start) }}{{ i.sub ? ` · ${i.sub}` : '' }}</span>
           <span v-if="i.person && (i.end - i.start) * hour >= 72" class="mt-auto flex w-full min-w-0 items-center gap-1.5 text-xs"><Mark :person="i.person" class="!size-4" /><span class="truncate">{{ i.person }}</span></span>

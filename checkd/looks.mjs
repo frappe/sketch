@@ -1,0 +1,113 @@
+/**
+ * What a person would see is wrong with a page, measured: text cut off, text on
+ * text, a table's headers off its cells, a page wider than its screen.
+ *
+ * `measureLooks` runs inside the page (Playwright serialises it), so it uses
+ * nothing from this module. It reports only what can be measured without taste,
+ * and never changes the check's status: the agent reads the lines and decides.
+ */
+export const MAX_LOOKS = 8
+
+export function measureLooks() {
+	const found = []
+	const quote = (text) => `"${text.trim().replace(/\s+/g, ' ').slice(0, 40)}"`
+	const add = (kind, message) => found.push({ kind, message })
+
+	const width = document.documentElement.clientWidth
+	if (document.documentElement.scrollWidth > width + 2)
+		add('page-too-wide', `the page is ${document.documentElement.scrollWidth}px wide in a ${width}px window, so it scrolls sideways`)
+
+	// Every line of text on screen, with the box it is painted in.
+	const runs = []
+	const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+	for (let node = walker.nextNode(); node && runs.length < 1500; node = walker.nextNode()) {
+		const el = node.parentElement
+		if (!node.data.trim() || !el || el.closest('script,style,svg,canvas,[aria-hidden="true"],.sr-only')) continue
+		if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue
+		const range = document.createRange()
+		range.selectNodeContents(node)
+		const full = range.getBoundingClientRect()
+		if (full.width < 4 || full.height < 4) continue
+		const box = { left: full.left, right: full.right, top: full.top, bottom: full.bottom }
+		let ellipsis = false
+		let ends = null
+		let cut = 0
+		let floats = false
+		let scrolls = false
+		for (let up = el; up && up !== document.body; up = up.parentElement) {
+			const style = getComputedStyle(up)
+			if (style.position === 'fixed' || style.position === 'sticky' || up.getAttribute('role') === 'dialog') floats = true
+			if (style.webkitLineClamp !== 'none') ellipsis = true
+			if (style.overflowX === 'visible' && style.overflowY === 'visible') continue
+			const clip = up.getBoundingClientRect()
+			if (style.overflowX === 'auto' || style.overflowX === 'scroll') scrolls = true
+			if (style.textOverflow === 'ellipsis') {
+				ellipsis = true
+				ends ??= up
+			}
+			if (!ellipsis && !scrolls && style.overflowX !== 'visible') cut = Math.max(cut, full.right - clip.right, clip.left - full.left)
+			box.left = Math.max(box.left, clip.left)
+			box.right = Math.min(box.right, clip.right)
+			box.top = Math.max(box.top, clip.top)
+			box.bottom = Math.min(box.bottom, clip.bottom)
+		}
+		if (box.right - box.left < 2 || box.bottom - box.top < 4) continue
+		if (cut > 4) add('text-cut', `${quote(node.data)} is cut off by ${Math.round(cut)}px, with no ellipsis`)
+		// A short label that lost half of itself. A calendar's narrow events (data-dense) are meant to shorten.
+		else if (ends && ends.clientWidth < full.width * 0.5 && full.width < 200 && !el.closest('[data-dense]'))
+			add('text-squeezed', `${quote(node.data)} shows only ${Math.round((ends.clientWidth / full.width) * 100)}% of itself: give its column more room`)
+		runs.push({ el, text: node.data, box, floats })
+	}
+
+	for (let i = 0; i < runs.length; i++) {
+		for (let j = i + 1; j < runs.length; j++) {
+			const a = runs[i]
+			const b = runs[j]
+			if (a.floats || b.floats || a.el === b.el) continue
+			const across = Math.min(a.box.right, b.box.right) - Math.max(a.box.left, b.box.left)
+			const down = Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top)
+			if (across > 4 && down > 6) add('text-overlap', `${quote(a.text)} and ${quote(b.text)} are painted on top of each other`)
+			else if (down > 8 && across <= 0 && across > -10 && a.el.closest('[data-slot="list-cell"]') !== b.el.closest('[data-slot="list-cell"]'))
+				add('columns-crowded', `${quote(a.text)} and ${quote(b.text)} are only ${Math.round(-across)}px apart: the two columns need a gap`)
+		}
+	}
+
+	// A header sits over its cells when their left edges, or their right edges, meet.
+	const edges = (cell) => {
+		const rects = [...cell.querySelectorAll('*')]
+			.filter((el) => el.checkVisibility() && (el.matches('img,svg,button,input,[class*="lucide-"],[class*="rounded-"]') || [...el.childNodes].some((n) => n.nodeType === 3 && n.data.trim())))
+			.map((el) => {
+				if (el.matches('img,svg,button,input,[class*="lucide-"],[class*="rounded-"]')) return el.getBoundingClientRect()
+				const range = document.createRange()
+				range.selectNodeContents(el)
+				return range.getBoundingClientRect()
+			})
+			.filter((r) => r.width > 1)
+		if (!rects.length && cell.textContent.trim()) {
+			const range = document.createRange()
+			range.selectNodeContents(cell)
+			rects.push(range.getBoundingClientRect())
+		}
+		return rects.length ? { left: Math.min(...rects.map((r) => r.left)), right: Math.max(...rects.map((r) => r.right)) } : null
+	}
+	for (const list of document.querySelectorAll('[data-slot="list"]')) {
+		const header = list.querySelector('[data-slot="list-header"]')
+		const row = list.querySelector('[data-slot="list-row"]')
+		if (!header?.checkVisibility() || !row) continue
+		const heads = [...header.children]
+		const cells = [...row.children].filter((c) => c.matches('[data-slot="list-cell"]'))
+		for (const [i, head] of heads.entries()) {
+			const h = head.textContent.trim() && edges(head)
+			const c = cells[i] && edges(cells[i])
+			if (!h || !c) continue
+			const off = Math.min(Math.abs(h.left - c.left), Math.abs(h.right - c.right))
+			if (off > 3 && off < 40) {
+				add('header-off', `the header ${quote(head.textContent)} sits ${Math.round(off)}px off its column`)
+				break
+			}
+		}
+	}
+
+	const seen = new Set()
+	return found.filter((f) => !seen.has(f.message) && seen.add(f.message))
+}

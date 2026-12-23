@@ -891,6 +891,9 @@ def check_text(report: dict, uncommitted: int = 0) -> str:
 		lines.append(f"warning {entry.get('kind')}: {entry.get('file')} {entry.get('message')}")
 	for entry in report.get("consoleErrors") or []:
 		lines.append(f"console: {entry}")
+	# Measured on the rendered page (checkd/looks.mjs). Not an error, so the status stays as it is.
+	for entry in report.get("looks") or []:
+		lines.append(f"looks off {entry.get('route')}: {entry.get('message')}")
 	if "visited" in report:
 		lines.append("visited: " + (", ".join(report["visited"]) or "none"))
 	if report.get("viewport"):

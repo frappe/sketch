@@ -5,6 +5,10 @@
 // The walk is capped, and the whole check is capped. A silent cap reads as
 // "everything is fine", so every route the walk leaves out goes into `skipped`
 // with a reason (trap 12).
+import { MAX_LOOKS, measureLooks } from './looks.mjs'
+
+/** How long a route with a chart waits before its screenshot: ECharts' default entry animation is 1000 ms. */
+export const CHART_SETTLE_MS = 1200
 export const MAX_ROUTES = 20
 export const CHECK_TIMEOUT_MS = 30000
 export const VIEWPORT = { width: 1280, height: 800 }
@@ -284,6 +288,7 @@ export async function runCheck(
 		}
 
 		const visited = []
+		const looks = []
 		const skipped = []
 		const screenshots = []
 		let walked = 0
@@ -307,7 +312,16 @@ export async function runCheck(
 			const actual = await page.evaluate(() => location.hash.slice(1) || '/')
 			visited.push(actual)
 			walked += 1
+			const faults = await page.evaluate(measureLooks).catch(() => [])
+			for (const fault of faults.slice(0, MAX_LOOKS)) looks.push({ route: actual, ...fault })
 			if (screenshot) {
+				// Charts (ECharts, frappe-ui/charts) grow in over about a second. A shot taken at once shows empty
+				// bars, and agents then chase a bug that is not there. The chart bundle loads on demand, so give a
+				// canvas a moment to appear first.
+				const chart = await page
+					.waitForFunction(() => !!document.querySelector('canvas'), null, { timeout: 1000 })
+					.then(() => true, () => false)
+				if (chart) await page.waitForTimeout(Math.min(CHART_SETTLE_MS, Math.max(0, left() - 2000)))
 				const png = await page.screenshot({ type: 'png', fullPage, timeout: left() })
 				screenshots.push({ route: actual, viewport, fullPage, png_base64: png.toString('base64') })
 			}
@@ -325,6 +339,7 @@ export async function runCheck(
 			routes,
 			skipped,
 			visited,
+			looks,
 			viewport,
 			fullPage,
 			screenshots,
@@ -401,6 +416,7 @@ function body(
 		routes,
 		skipped,
 		visited = [],
+		looks = [],
 		viewport = VIEWPORT,
 		fullPage = false,
 		screenshots,
@@ -422,6 +438,7 @@ function body(
 		consoleErrors,
 		routes,
 		visited,
+		looks,
 		viewport,
 		fullPage,
 		skipped,

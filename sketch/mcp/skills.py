@@ -35,7 +35,7 @@ GUIDE_ORDER = ("brief", "prototype", "ui-basics", "design", "variants", "review"
 #: guide carried. Every other reference is listed at the end of the guide.
 GUIDE_REFERENCES = {
 	"prototype": ("references/components.md", "references/tokens.md"),
-	"design": ("references/whole-files.md",),
+	"design": ("references/screens.md",),
 }
 
 MIME_TYPES = {".md": "text/markdown", ".json": "application/json", ".txt": "text/plain"}

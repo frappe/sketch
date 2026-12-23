@@ -42,7 +42,7 @@ files are not supported.
 
 ```
 src/
-  App.vue          the shell: nav or sidebar, plus <RouterView />
+  App.vue          one <AppShell> with your nav (it holds <RouterView />)
   router.ts        export default [ { path, component }, ... ]
   pages/           one file per route
   components/      everything reused across pages
@@ -58,7 +58,7 @@ component with a toggle.
 
 ## What you can import
 
-Twelve specifiers resolve. A bare import of anything else fails to compile.
+Thirteen specifiers resolve. A bare import of anything else fails to compile.
 
 | Specifier | Holds |
 |---|---|
@@ -73,6 +73,7 @@ Twelve specifiers resolve. A bare import of anything else fails to compile.
 | `dayjs` | dates, the instance frappe-ui configured |
 | `@vueuse/core` | Vue composables, the version frappe-ui uses |
 | `sketch:variants` | `Variants`, `useDemoState`: see the `variants` skill |
+| `sketch:ui` | **the parts every screen is built from**: `AppShell`, `Page`, `DataTable`, `Board`, `MediaCard`, `Fields` and more, listed in the `design` skill |
 | `sketch:people` | `people`, `companies`: names with their own photo or logo, seed from these first; `photo(name)`, `logo(company)` for other names |
 
 `frappe-ui/editor` and `frappe-ui/charts` are large. They download only when a
@@ -85,8 +86,9 @@ built-ins: `Intl.NumberFormat`, `Intl.DateTimeFormat`, `structuredClone`,
 
 ## Rules
 
-1. **Use frappe-ui components. Never rebuild one from divs.** Before you write
-   any control, overlay, list or repeated piece of UI, look it up in
+1. **Build screens from `sketch:ui`, controls from frappe-ui, nothing from bare
+   divs.** The `design` skill lists the parts. Before you write
+   any control or overlay, look it up in
    [references/components.md](references/components.md). If a component
    exists, use it and tune it with its props, slots or classes. Raw HTML is
    for layout only: flex, grid, spacing. Hand-roll only when nothing in
@@ -110,12 +112,12 @@ built-ins: `Intl.NumberFormat`, `Intl.DateTimeFormat`, `structuredClone`,
    | an avatar or initials circle | `Avatar` with `:image="photo(name)"` |
    | a progress bar, spinner, skeleton | `Progress`, `Spinner`, `Skeleton` |
    | a date or time input | `DatePicker`, `DateRangePicker`, `TimePicker` |
-   | a list, table, grouped rows | `List` family from `frappe-ui/list` |
-   | a sidebar, nav item, phone tab bar | `Sidebar`, `SidebarItem`; `MobileNav` |
-   | a page top bar, breadcrumbs | `PageHeader`, `Breadcrumbs` |
+   | a list, table, board, card, calendar, stat, chart | `sketch:ui`: `DataTable`, `Rows`, `Board`, `MediaCard`, `Week`, `Stats`, `Trend` |
+   | a sidebar, top bar, breadcrumbs, phone tab bar | `sketch:ui`: `AppShell`, `Page` |
+   | a status, a tag | `sketch:ui`: `Status`, `Tag` |
    | a phone action sheet | `BottomSheet` |
    | a settings screen | `SettingsDialog`, `SettingsRow` and the rest of the family |
-   | an empty state | no component: compose it as the `design` skill shows |
+   | an empty state | `sketch:ui`: `EmptyState` |
 
 2. **Semantic tokens, never raw colours.** `bg-surface-*`, `text-ink-*`,
    `border-outline-*`. Never `bg-gray-100` or `text-gray-900`: raw colours do
@@ -142,38 +144,10 @@ built-ins: `Intl.NumberFormat`, `Intl.DateTimeFormat`, `structuredClone`,
    hand-mount a `<Dialog>` to ask "are you sure?".
 9. **Style through `data-slot` and `data-state`, not class injection.** There is
    no `triggerClass` or `contentClass` prop, by design.
-10. **Every app shell has a theme switch, built with `useColorScheme`.** Put
-    Light, Dark and System where the product would: the user menu in the
-    sidebar header, or a settings page. Mark the current one with `selected`
-    and a check in the row's `suffix` slot, and call `setColorScheme(value)` on
-    click. Sketch remembers the choice for the person and applies it with no
-    reload. Never render `ThemeSwitcher`, never write `data-theme` or
-    `localStorage` yourself.
-
-    ```ts
-    import { computed, h } from 'vue'
-    import { useColorScheme } from 'frappe-ui'
-
-    const { colorScheme, setColorScheme } = useColorScheme()
-    const themes = [
-      { label: 'Light', value: 'light', icon: 'lucide-sun' },
-      { label: 'Dark', value: 'dark', icon: 'lucide-moon' },
-      { label: 'System', value: 'system', icon: 'lucide-monitor' },
-    ] as const
-    // A Dropdown row, inside a computed so the check follows the choice:
-    const theme = computed(() => ({
-      label: 'Theme',
-      icon: 'lucide-sun-moon',
-      submenu: themes.map((t) => ({
-        label: t.label,
-        icon: t.icon,
-        selected: colorScheme.value === t.value,
-        // `selected` shades the row; the check on the right is the suffix.
-        slots: { suffix: ({ selected }) => (selected ? h('span', { class: 'lucide-check size-4 shrink-0 text-ink-gray-7' }) : null) },
-        onClick: () => setColorScheme(t.value),
-      })),
-    }))
-    ```
+10. **Every app has a theme switch.** `AppShell` from `sketch:ui` has one. A shell
+    you build yourself needs Light, Dark and System in the account menu, through
+    `useColorScheme` (`design/references/app-shell.md` has the code). Never write
+    `data-theme` or `localStorage` yourself.
 
 ## Workflow
 
@@ -273,4 +247,4 @@ exception: `useColorScheme` saves it.
 
 **`frappe-ui/experimental` holds only the CommandPalette family.** `Accordion`,
 `Calendar`, `FloatingWindow`, `MultiEmailInput`, `Stepper` and `CodeEditor`
-are not available. There is no `Card` component; compose a surface instead.
+are not available. For a card use `Panel`, `BoardCard` or `MediaCard` from `sketch:ui`.

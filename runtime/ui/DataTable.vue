@@ -1,0 +1,137 @@
+<script setup lang="ts">
+// A table whose header, cells and gutters always line up. Describe the columns; each type draws itself.
+import { computed, ref } from 'vue'
+import { Progress, Skeleton } from 'frappe-ui'
+import { List, ListCell, ListHeader, ListHeaderCell, ListHeaderCellSort, ListRow, ListRows } from 'frappe-ui/list'
+import dayjs from 'dayjs'
+import Mark from './Mark.vue'
+import People from './People.vue'
+import Status from './Status.vue'
+import Tag from './Tag.vue'
+import type { Tone } from './tones'
+
+type Row = Record<string, any>
+export type Column = {
+  key: string; label: string
+  /** How the value draws. The first column is the title: give it `mark` and `sub`. */
+  type?: 'text' | 'person' | 'people' | 'company' | 'status' | 'tag' | 'icon' | 'number' | 'money' | 'date' | 'progress' | 'spark'
+  mark?: (row: Row) => { person?: string; company?: string; icon?: string; image?: string; tone?: Tone }
+  /** Second line under the title. */
+  sub?: (row: Row) => string
+  icon?: string | ((row: Row) => string); tone?: (row: Row) => Tone | undefined
+  format?: (value: any, row: Row) => string
+  sortable?: boolean; width?: string
+  /** For progress: what counts as full. The value then reads "3/12". Without it the value is a percentage. */
+  max?: (row: Row) => number
+  /** Keep this column on a phone, beside the title. One column at most. */
+  phone?: boolean
+}
+const props = withDefaults(defineProps<{
+  rows: Row[]; columns: Column[]; to?: (row: Row) => string
+  /** Bands the rows under headings, in this order. */
+  groups?: { value: any; label: string; icon?: string; tone?: Tone }[]; groupBy?: string
+  selectable?: boolean; loading?: boolean; rowKey?: string; currency?: string
+}>(), { rowKey: 'id', currency: 'USD' })
+const selection = defineModel<string[]>('selection', { default: () => [] })
+const emit = defineEmits<{ open: [row: Row] }>()
+
+const RIGHT = new Set(['number', 'money', 'date'])
+const TRACK: Record<string, string> = {
+  text: 'minmax(7rem,1fr)', person: 'minmax(9rem,1fr)', company: 'minmax(9rem,1fr)', people: '6rem', status: 'minmax(7.5rem,0.8fr)',
+  tag: 'minmax(7rem,0.8fr)', icon: 'minmax(7rem,0.8fr)', number: 'minmax(6.5rem,0.5fr)', money: 'minmax(6.5rem,0.6fr)', date: 'minmax(6rem,0.6fr)', progress: 'minmax(8rem,0.9fr)', spark: '6rem',
+}
+const track = (c: Column, i: number) => c.width ?? (i === 0 ? 'minmax(14rem,2fr)' : TRACK[c.type ?? 'text'])
+const hasActions = defineSlots<any>()
+const phoneColumn = computed(() => props.columns.slice(1).find((c) => c.phone) ?? props.columns.slice(1).find((c) => c.type === 'status'))
+const template = computed(() => ({
+  base: ['minmax(0,1fr)', ...(phoneColumn.value ? ['minmax(5.5rem,auto)'.replace(',auto', ',7rem')] : [])],
+  md: [...props.columns.map(track), ...(hasActions.actions ? ['1.75rem'] : [])],
+}))
+const twoLines = computed(() => props.columns[0]?.sub)
+const sort = ref<{ key: string; dir: 'asc' | 'desc' } | null>(null)
+function toggle(c: Column) {
+  sort.value = sort.value?.key !== c.key ? { key: c.key, dir: 'asc' } : sort.value.dir === 'asc' ? { key: c.key, dir: 'desc' } : null
+}
+const sorted = computed(() => {
+  const s = sort.value
+  if (!s) return props.rows
+  return [...props.rows].sort((a, b) => (a[s.key] > b[s.key] ? 1 : a[s.key] < b[s.key] ? -1 : 0) * (s.dir === 'asc' ? 1 : -1))
+})
+const bands = computed(() => props.groups && props.groupBy
+  ? props.groups.map((g) => ({ ...g, rows: sorted.value.filter((r) => r[props.groupBy!] === g.value) })).filter((g) => g.rows.length)
+  : [{ value: null, label: '', rows: sorted.value } as any])
+const closed = ref(new Set<any>())
+const flip = (v: any) => { const next = new Set(closed.value); next.has(v) ? next.delete(v) : next.add(v); closed.value = next }
+
+const money = computed(() => new Intl.NumberFormat('en-US', { style: 'currency', currency: props.currency, maximumFractionDigits: 0 }))
+const text = (c: Column, r: Row) => {
+  const v = r[c.key]
+  if (c.format) return c.format(v, r)
+  if (v === undefined || v === null || v === '') return '–'
+  if (c.type === 'money') return money.value.format(v)
+  if (c.type === 'number') return typeof v === 'number' ? v.toLocaleString('en-US') : v
+  if (c.type === 'date') return /^\d{4}-\d\d-\d\d/.test(v) || v instanceof Date ? dayjs(v).format(dayjs(v).year() === dayjs().year() ? 'MMM D' : 'MMM D, YYYY') : v
+  return String(v)
+}
+// A spark is an array of numbers, drawn as an 80 by 24 line.
+const spark = (v: number[]) => { const lo = Math.min(...v), hi = Math.max(...v); return v.map((n, i) => `${(i / Math.max(1, v.length - 1)) * 78 + 1},${22 - ((n - lo) / (hi - lo || 1)) * 20}`).join(' ') }
+const iconOf = (c: Column, r: Row) => (typeof c.icon === 'function' ? c.icon(r) : c.icon)
+const right = (c: Column) => RIGHT.has(c.type ?? '')
+const hide = (c: Column, i: number) => i > 0 && c !== phoneColumn.value && 'max-md:hidden'
+const link = (r: Row) => (props.to ? { route: props.to(r) } : { onClick: () => emit('open', r) })
+</script>
+
+<template>
+  <!-- -mx-3 with list-row-px-3: the hover surface runs past the text, so header, cells and page edge share one line. -->
+  <div class="-mx-3">
+    <List v-model:selection="selection" :columns="template" :selectable="selectable" :row-height="twoLines ? 56 : 44" class="list-gap-5 list-row-px-3">
+      <ListHeader class="sticky top-0 z-10 bg-surface-base max-md:hidden">
+        <template v-for="(c, i) in columns" :key="c.key">
+          <ListHeaderCellSort v-if="c.sortable" :direction="sort?.key === c.key ? sort.dir : null" :align="right(c) ? 'end' : 'start'" @click="toggle(c)">{{ c.label }}</ListHeaderCellSort>
+          <ListHeaderCell v-else :class="[right(c) && 'justify-end text-end']">{{ c.label }}</ListHeaderCell>
+        </template>
+        <ListHeaderCell v-if="$slots.actions" />
+      </ListHeader>
+      <div v-if="loading" aria-busy="true"><div v-for="n in 6" :key="n" class="mx-3 flex items-center gap-3 border-b border-outline-gray-1" :class="twoLines ? 'h-14' : 'h-11'"><Skeleton class="size-7 rounded-full" /><Skeleton class="h-3 w-40" /><Skeleton class="ms-auto h-3 w-24" /><Skeleton class="h-3 w-16" /></div></div>
+      <template v-for="g in loading ? [] : bands" :key="g.value">
+        <button v-if="groups" type="button" class="mx-3 mb-1 mt-3 flex h-9 w-[calc(100%-1.5rem)] items-center gap-2 rounded-4 bg-surface-gray-1 px-2.5" @click="flip(g.value)">
+          <span class="lucide-chevron-down size-4 text-ink-gray-5 transition-transform" :class="closed.has(g.value) && '-rotate-90'" aria-hidden="true" />
+          <Status :label="g.label" :tone="g.tone" :icon="g.icon" class="!text-base-medium" />
+          <span class="text-base tabular-nums text-ink-gray-5">{{ g.rows.length }}</span>
+        </button>
+        <ListRows v-if="!closed.has(g.value)" :items="g.rows" v-slot="{ item }">
+          <ListRow :value="String(item[rowKey])" v-bind="link(item)">
+            <ListCell v-for="(c, i) in columns" :key="c.key" :class="[hide(c, i), right(c) && 'justify-end', c === phoneColumn && 'max-md:justify-end']">
+              <slot :name="`cell-${c.key}`" :row="item" :value="item[c.key]">
+                <div v-if="i === 0" class="flex min-w-0 items-center gap-3">
+                  <Mark v-if="c.mark" v-bind="c.mark(item)" :size="twoLines ? 'lg' : 'md'" />
+                  <div class="min-w-0">
+                    <div class="truncate text-base-medium text-ink-gray-9">{{ text(c, item) }}</div>
+                    <div v-if="c.sub" class="mt-1 truncate text-sm text-ink-gray-6">{{ c.sub(item) }}</div>
+                  </div>
+                </div>
+                <Status v-else-if="c.type === 'status'" :label="text(c, item)" :tone="c.tone?.(item)" />
+                <Tag v-else-if="c.type === 'tag' && item[c.key]" :label="text(c, item)" :tone="c.tone?.(item)" />
+                <People v-else-if="c.type === 'people'" :names="item[c.key] ?? []" />
+                <span v-else-if="(c.type === 'person' || c.type === 'company') && item[c.key]" class="flex min-w-0 items-center gap-2 text-base text-ink-gray-8">
+                  <Mark :person="c.type === 'person' ? item[c.key] : undefined" :company="c.type === 'company' ? item[c.key] : undefined" size="sm" />
+                  <span class="truncate">{{ item[c.key] }}</span>
+                </span>
+                <span v-else-if="c.type === 'progress'" class="flex w-full items-center gap-3">
+                  <Progress :value="c.max ? (item[c.key] / c.max(item)) * 100 : item[c.key]" size="md" class="flex-1" /><span class="w-9 shrink-0 text-end text-sm tabular-nums text-ink-gray-6">{{ c.max ? `${item[c.key]}/${c.max(item)}` : `${item[c.key]}%` }}</span>
+                </span>
+                <svg v-else-if="c.type === 'spark' && item[c.key]?.length" viewBox="0 0 80 24" class="h-6 w-20 text-ink-gray-6" aria-hidden="true"><polyline :points="spark(item[c.key])" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                <span v-else class="flex min-w-0 items-center gap-2 text-base" :class="right(c) ? 'tabular-nums text-ink-gray-7' : 'text-ink-gray-7'">
+                  <span v-if="iconOf(c, item)" :class="iconOf(c, item)" class="size-4 shrink-0 text-ink-gray-5" aria-hidden="true" />
+                  <span class="truncate">{{ text(c, item) }}</span>
+                </span>
+              </slot>
+            </ListCell>
+            <ListCell v-if="$slots.actions" class="justify-end max-md:hidden" @click.stop.prevent><slot name="actions" :row="item" /></ListCell>
+          </ListRow>
+        </ListRows>
+      </template>
+    </List>
+    <slot v-if="!rows.length && !loading" name="empty" />
+  </div>
+</template>

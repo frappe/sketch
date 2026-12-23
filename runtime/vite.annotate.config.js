@@ -8,8 +8,8 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const outDir = process.env.RUNTIME_OUT
 if (!outDir) throw new Error('RUNTIME_OUT is not set. Run runtime/build.sh <version>.')
 
-// The shell agent (the Viewer shell's frame side, imported by boot.js), and `sketch:variants` and `sketch:people`
-// (imported by Prototypes): one ES module each. Everything the Prototype already loads stays external, so each shares
+// The shell agent (the Viewer shell's frame side, imported by boot.js), and `sketch:variants`, `sketch:people`
+// and `sketch:ui` (imported by Prototypes): one ES module each. Everything the Prototype already loads stays external, so each shares
 // its Vue, router, frappe-ui and vueuse through the import map and adds none of them to the download. `frappe-ui/list`
 // is matched by the pattern with the main entry.
 export default defineConfig({
@@ -30,11 +30,13 @@ export default defineConfig({
         variants: path.resolve(here, 'variants/index.ts'),
         // `sketch:people`: photo() and logo(). Its images are copied beside it by build.sh.
         people: path.resolve(here, 'people/index.ts'),
+        // `sketch:ui`: the finished parts a screen is made of, on frappe-ui.
+        ui: path.resolve(here, 'ui/index.ts'),
       },
       formats: ['es'],
     },
     rollupOptions: {
-      external: ['vue', 'vue-router', '@vueuse/core', 'sketch:variants', /^frappe-ui(\/.*)?$/],
+      external: ['vue', 'vue-router', '@vueuse/core', 'dayjs', 'sketch:variants', 'sketch:people', /^frappe-ui(\/.*)?$/],
       output: { entryFileNames: '[name].js', chunkFileNames: '[name]-[hash].js' },
     },
   },

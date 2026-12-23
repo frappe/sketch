@@ -85,3 +85,33 @@ screens; a detail page hides it and shows Back instead.
   the workspace menu.
 - Counts on every item including totals nobody acts on: count what needs work.
 - A page title repeated in a heading under the top bar: the crumb is the title.
+
+## A theme switch of your own
+
+`AppShell` from `sketch:ui` has this in its account menu. For a shell you build
+yourself:
+
+```ts
+import { computed, h } from 'vue'
+import { useColorScheme } from 'frappe-ui'
+
+const { colorScheme, setColorScheme } = useColorScheme()
+const themes = [
+  { label: 'Light', value: 'light', icon: 'lucide-sun' },
+  { label: 'Dark', value: 'dark', icon: 'lucide-moon' },
+  { label: 'System', value: 'system', icon: 'lucide-monitor' },
+] as const
+// A Dropdown row, inside a computed so the check follows the choice:
+const theme = computed(() => ({
+  label: 'Theme',
+  icon: 'lucide-sun-moon',
+  submenu: themes.map((t) => ({
+    label: t.label,
+    icon: t.icon,
+    selected: colorScheme.value === t.value,
+    // `selected` shades the row; the check on the right is the suffix.
+    slots: { suffix: ({ selected }) => (selected ? h('span', { class: 'lucide-check size-4 shrink-0 text-ink-gray-7' }) : null) },
+    onClick: () => setColorScheme(t.value),
+  })),
+}))
+```

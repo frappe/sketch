@@ -34,8 +34,8 @@ const face = computed(() => (props.person ? photo(props.person) : props.image &&
       </div>
       <h3 class="mt-1 line-clamp-2 text-lg-semibold text-ink-gray-9">{{ title }}</h3>
       <p v-if="text" class="mt-1.5 line-clamp-2 text-p-sm text-ink-gray-6">{{ text }}</p>
-      <div class="mt-auto flex items-center gap-3 pt-4 text-sm text-ink-gray-6">
-        <span v-for="m in meta" :key="m.label" class="flex min-w-0 items-center gap-1.5"><span v-if="m.icon" :class="m.icon" class="size-3.5 shrink-0 text-ink-gray-5" aria-hidden="true" /><span class="truncate">{{ m.label }}</span></span>
+      <div class="mt-auto flex flex-wrap items-center gap-x-3 gap-y-2 pt-4 text-sm text-ink-gray-6">
+        <span v-for="m in meta" :key="m.label" class="flex max-w-full items-center gap-1.5"><span v-if="m.icon" :class="m.icon" class="size-3.5 shrink-0 text-ink-gray-5" aria-hidden="true" /><span class="truncate">{{ m.label }}</span></span>
         <span class="ms-auto shrink-0"><slot name="end"><span class="text-base-medium tabular-nums text-ink-gray-9">{{ end }}</span></slot></span>
       </div>
     </div>

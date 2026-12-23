@@ -54,7 +54,7 @@ const place = (i: Slot & { lane: number; lanes: number }) => ({
           <span :class="DOT[i.tone ?? 'blue']" class="absolute inset-y-1.5 start-1.5 w-0.5 rounded-full" aria-hidden="true" />
           <span class="w-full shrink-0 truncate text-sm-semibold">{{ i.title }}</span>
           <span v-if="(i.end - i.start) * hour >= 44" class="mt-1 w-full shrink-0 truncate text-xs opacity-80">{{ clock(i.start) }}{{ i.sub ? ` · ${i.sub}` : '' }}</span>
-          <span v-if="i.person && (i.end - i.start) * hour >= 72" class="mt-auto flex w-full min-w-0 items-center gap-1.5 text-xs"><Mark :person="i.person" class="!size-4" /><span class="truncate">{{ i.person }}</span></span>
+          <span v-if="i.person && i.person !== i.title && (i.end - i.start) * hour >= 72" class="mt-auto flex w-full min-w-0 items-center gap-1.5 text-xs"><Mark :person="i.person" class="!size-4" /><span class="truncate">{{ i.person }}</span></span>
         </button>
       </div>
     </div>

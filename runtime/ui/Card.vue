@@ -41,8 +41,8 @@ withDefaults(defineProps<{
     <slot />
     <div v-if="progress !== undefined || meta?.length || people?.length || $slots.action" class="mt-auto pt-4">
       <Progress v-if="progress !== undefined" :value="progress" size="md" class="[&:not(:last-child)]:mb-3" />
-      <div v-if="meta?.length || people?.length" class="flex h-6 items-center gap-3 text-sm text-ink-gray-6">
-        <span v-for="m in meta" :key="m.label" class="flex min-w-0 items-center gap-1.5"><span v-if="m.icon" :class="m.icon" class="size-3.5 shrink-0 text-ink-gray-5" aria-hidden="true" /><span class="truncate">{{ m.label }}</span></span>
+      <div v-if="meta?.length || people?.length" class="flex min-h-6 flex-wrap items-center gap-x-3 gap-y-2 text-sm text-ink-gray-6">
+        <span v-for="m in meta" :key="m.label" class="flex max-w-full items-center gap-1.5"><span v-if="m.icon" :class="m.icon" class="size-3.5 shrink-0 text-ink-gray-5" aria-hidden="true" /><span class="truncate">{{ m.label }}</span></span>
         <People v-if="people?.length" :names="people" class="ms-auto" />
       </div>
       <!-- A button for the card, the full width of it: Book, Buy, Renew. -->

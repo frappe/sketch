@@ -53,7 +53,7 @@ const series = computed(() => Object.fromEntries(ys.value.map((k) => [k, {
     : { smooth: true, echartOptions: { symbol: 'circle', showSymbol: true, symbolSize: (_: unknown, p: any) => (p.dataIndex === last.value ? 7 : 0) } }),
 }])))
 const goal = computed(() => (props.target === undefined ? undefined : [{ value: props.target, label: `Goal ${long.value(props.target)}`, axis: 'y' }]))
-const tall = computed(() => props.height ?? { donut: 'h-40', share: 'h-3', funnel: 'h-60', year: 'h-40' }[props.kind as string] ?? 'h-56')
+const tall = computed(() => (props.kind === 'share' ? 'h-3' : props.height) ?? { donut: 'h-40', funnel: 'h-60', year: 'h-40' }[props.kind as string] ?? 'h-56')
 const total = computed(() => rows.value.reduce((n, r) => n + (r[y.value] ?? 0), 0))
 </script>
 

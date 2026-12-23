@@ -45,7 +45,7 @@ const open = [...invoices.filter((i) => i.status === 'Overdue'), ...invoices.fil
 </script>
 
 <template>
-  <Page title="Home" width="default" heading="Good morning, Priya" sub="4 meetings today, and 2 invoices to chase.">
+  <Page title="Home" width="wide" heading="Good morning, Priya" sub="4 meetings today, and 2 invoices to chase.">
     <template #lead><Button label="New project" icon-left="lucide-plus" /><Button variant="solid" label="New invoice" icon-left="lucide-plus" /></template>
     <Columns>
       <Chart title="Revenue" :value="(rows) => usd(rows.reduce((n, r) => n + r.revenue, 0))" :delta="18" caption="vs the period before" :data="revenue" x="month" y="revenue" format="money" />

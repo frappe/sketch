@@ -447,7 +447,27 @@ def do_write_files(args: dict) -> ToolResult:
 
 	written = prototype_files.write_files(doc.name, files)
 	versions.note_write(doc.name, written, existed, by)
-	return ToolResult(text="Wrote {0} file(s): {1}".format(len(written), ", ".join(written)))
+	text = "Wrote {0} file(s): {1}".format(len(written), ", ".join(written))
+	if hand_built(doc.name, files):
+		text += "\n" + PARTS_NOTE
+	return ToolResult(text=text)
+
+
+# An agent that never read the skills builds every screen from bare divs. This is the moment it can still change course.
+PARTS_NOTE = (
+	"Note: these pages are built by hand. Sketch has finished parts in `sketch:ui` (app shell, tables, boards, cards, "
+	"charts, forms), and screens built from them look better. If this is an app screen, call get_skill with no "
+	"arguments and rebuild the pages from the parts before you go on."
+)
+
+
+def hand_built(name: str, files: list[dict]) -> bool:
+	"""True when a first draft gets pages and nothing in it uses `sketch:ui`. Later work on the user's own design is left alone."""
+	pages = [f for f in files if re.fullmatch(r"src/pages/.+\.vue", f.get("path") or "")]
+	if not pages or len(versions.history(name)) > 1:
+		return False
+	sources = [row["path"] for row in prototype_files.list_files(name) if row["path"].endswith((".vue", ".ts"))]
+	return not any("sketch:ui" in row["content"] for row in prototype_files.read_files(name, sources))
 
 
 def do_edit_file(args: dict) -> ToolResult:

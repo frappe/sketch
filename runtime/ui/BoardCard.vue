@@ -18,7 +18,7 @@ defineProps<{ title: string; sub?: string; person?: string; company?: string; ic
     <!-- With `facts` the card is a contact card: the name, a hairline, then one fact a line. -->
     <Facts v-if="facts?.length" :items="facts" class="-mx-3 mt-3 border-t border-outline-gray-1 px-3 pt-3" />
     <div v-if="$slots.fact || fact || date || owner" class="mt-3 flex h-5 items-center gap-2 text-sm text-ink-gray-7">
-      <slot name="fact"><span class="truncate">{{ fact }}</span></slot>
+      <slot name="fact"><span class="truncate text-base-medium tabular-nums text-ink-gray-9">{{ fact }}</span></slot>
       <span class="ms-auto flex shrink-0 items-center gap-2">
         <span v-if="date" class="tabular-nums" :class="late ? 'text-ink-red-6' : 'text-ink-gray-5'">{{ date }}</span>
         <Mark v-if="owner" :person="owner" size="sm" />

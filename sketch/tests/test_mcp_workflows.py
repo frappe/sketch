@@ -109,6 +109,12 @@ class TestMcpWorkflows(IntegrationTestCase):
 			self.assertEqual(reply["error"]["code"], -32602)
 			self.assertEqual(reply["error"]["message"], "arguments must be an object")
 
+	def test_a_hand_built_first_draft_is_pointed_at_the_parts(self):
+		page = {"path": "src/pages/Home.vue", "content": "<template><div /></template>\n"}
+		self.assertIn("sketch:ui", self.call("write_files", files=[page])["content"][0]["text"])
+		page["content"] = "<script setup>import { Page } from 'sketch:ui'</script>\n"
+		self.assertNotIn("sketch:ui", self.call("write_files", files=[page])["content"][0]["text"])
+
 	def test_summary_limit_preserves_the_complete_prompt(self):
 		self.assertFalse(
 			self.call("write_files", files=[{"path": "src/one.js", "content": "changed"}])["isError"]

@@ -44,7 +44,7 @@ from sketch import (
 )
 from sketch.sketch.doctype.sketch_token import sketch_token
 
-#: The eight recipes from ui.frappe.io/recipes, plus Blank (spec 10). The trees
+#: Seven recipes from ui.frappe.io/recipes, plus Blank (spec 10). The trees
 #: are vendored at sketch/recipes/<slug>/src/. This table only names them.
 RECIPES = {
 	"blank": ("Blank", "An empty app shell with one page.", "lucide-file"),
@@ -55,7 +55,6 @@ RECIPES = {
 	"mail": ("Mail", "An inbox with a message list and a reading pane.", "lucide-mail"),
 	"files": ("Files", "A file browser with folders, previews and sharing.", "lucide-folder"),
 	"tasks": ("Tasks", "A grouped task list with filters and a task page.", "lucide-square-check-big"),
-	"accounting": ("Accounting", "An invoice ledger with totals.", "lucide-landmark"),
 }
 
 #: Recipe order in the picker. Blank first, because it is what the dialog opens

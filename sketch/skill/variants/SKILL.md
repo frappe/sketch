@@ -23,38 +23,35 @@ const footer = useDemoState('Course card footer', ['Icons', 'Text', 'Price right
 
 ## What an option is
 
-Options show the same information in different UI. Every option in a set
-carries the same content: the same fields, numbers and actions. Only how it is
-shown changes. Add, drop or swap information only when the user asks for
-options with different content. And the options must be genuinely different
-in UI: side by side as small tiles, text too small to read, each is still
-told apart.
+Options are different pictures of the same thing. Same item, same data, same
+job; a different form. Side by side as small tiles, text too small to read,
+each is told apart at once, and each could ship.
+
+A form decides how much it can carry. A table row holds seven facts, a picture
+card four. Keep what identifies the item, its status and its action in every
+option; a minor fact may drop out or gain an icon where the form asks for it.
+Never make "shows more" or "shows less" the idea of an option.
 
 ## Before you build options
 
 1. **Scope one piece per run** when the user asks for options. "Options for
    the dashboard" is several pieces. Pick the one that changes the most for the
-   user, say which and why, and offer the rest as the next round.
-2. **List the set first, in your reply**: each option's name and what its UI
-   does differently. In each set, at least one option changes the container
-   or the surface, not only the order or the spacing. When the user names what
-   to vary, vary that.
+   user, say which and why, and offer the rest as the next round. When the user
+   names what to vary, vary that.
+2. **Pick forms that are far apart.** Start from different `sketch:ui` parts,
+   not from three edits of one:
 
-   | What differs | Example |
+   | The piece | Forms to choose from |
    |---|---|
-   | container | the same items as a list, cards, tiles, a table or a board |
-   | layout | stacked vs. side by side; picture on top vs. at the left; one column vs. a grid |
-   | surface | plain, bordered, a tinted block behind one piece of information, a filled header |
-   | hierarchy | what is largest and first: the number, the name or the status |
-   | density | roomy with two lines of meta vs. one tight line |
-   | interaction | inline edit vs. a dialog; drag vs. a menu; steps vs. one page |
-3. **Check for convergence.** Two options that differ only in colour, copy,
-   spacing or which fields they show are one option: replace one with a real
-   alternative. Each option must be a direction you would defend shipping on
-   its own. A tighter option keeps every field: shorten it, shrink it or move
-   it. Never drop it or hide it behind a hover.
-4. **2 to 4 options, 3 by default.** If two converge while you build, cut one
-   and say so: two real options beat three padded ones.
+   | one repeating item | `MediaCard` (the picture leads) · `Card` (mark and status lead) · `Row` (one line of a list) · a number-led card (the price or count is the largest thing) · a side-by-side card (picture left, facts right) · a ticket or agenda line (the time leads, in its own column) |
+   | the whole collection | `DataTable` · a grid of cards · `Board` · `Week` · `Split` · rows grouped by day or status |
+   | a few figures | `Stats` · one large figure with a `Trend` and the rest small beside it · `Bars` · a sentence with the numbers in bold |
+   | a page's top | `RecordHeader` with `Stats` · a cover with the header under it · a two-column summary: the picture or map left, `Fields` right |
+   | a choice or a step | `Choices` · a calendar with times beside it · one question per screen |
+
+3. **Check for convergence.** Two options that differ in spacing, order, colour
+   or copy are one option: replace one with a form from another line above.
+4. **3 options by default**, 2 to 4. If two converge while you build, cut one.
 
 Every option clears the same floor: reachable by keyboard with visible focus,
 readable contrast, nothing clipped at phone width, truncated text reachable in
@@ -68,7 +65,8 @@ variants do. Put 2 or 3 sets in it, 3 options each, on different pieces of the
 main screens: a repeating item (a card or a row), a section (stats, a summary)
 and one more only if it earns it. Never the whole page, never the shell. The
 first slot is the design you would ship. In the reply, name the pieces that
-have options.
+have options. Each option is as finished as the rest of the screen: same
+gutters, same alignment, full data.
 
 ## `<Variants>`
 

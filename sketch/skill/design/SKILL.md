@@ -19,6 +19,10 @@ work is choosing the right ones, and the content.
 import { AppShell, Page, DataTable, Panel } from 'sketch:ui'
 ```
 
+`scene(subject)` from `sketch:people` gives a stock photo for a cover: PHOTOLIST.
+`scene('coffee', 2)` is a second one of the same. Use photos where a shipped
+product would; an icon on a pale block is the fallback, not the plan.
+
 Wherever a part takes `person` or `company`, pass the name: it draws the
 photo or logo. `icon` is a lucide class (`'lucide-truck'`). `tone` is `gray |
 blue | green | amber | red | violet | cyan | pink | teal | orange`.
@@ -40,7 +44,8 @@ blue | green | amber | red | violet | cyan | pink | teal | orange`.
 | `Toolbar` | `v-model:tab` + `tabs: [{ label, value }]`, `v-model:query` + `placeholder`, `v-model:picked` + `filters: [{ key, label, icon, options }]` | default: one fact on the right |
 | `Board` | `items` (each with `id`), `stages: [{ value, label, tone, note? }]`, `stage-of: (item) => value`, `@move="(item, stage) => …"` | default `{ item }`: a `BoardCard` |
 | `BoardCard` | `title`, `sub`, `company` or `person` or `icon`, `fact`, `date`, `late`, `owner`, `to` | `fact` |
-| `MediaCard` | `title`, `label`, `text`, `image` or `icon` + `tone`, `badge`, `people`, `meta: [{ icon, label }]`, `end` (price), `to`. In `grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4` | `end` |
+| `Card` | for things known by name (a job, a branch, a project, a plan): `title`, `text`, `icon` + `tone` or `person` or `company`, `status`, `value`, `progress`, `people`, `meta: [{ icon, label }]`, `to`. In `grid gap-4 sm:grid-cols-2 lg:grid-cols-3` | `end`, default |
+| `MediaCard` | for things known by their picture (a class, a room, a dish, a course): `image: scene('yoga')`, `title`, `label`, `text`, `badge`, `people`, `meta: [{ icon, label }]`, `end` (price), `to`. In `grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4` | `end` |
 | `Rows` + `Row` | `Rows :items` `#default="{ item }"`; `Row`: `title`, `sub`, `person` or `company` or `icon` + `tone`, `to` or `:on-click` | `end`: one or two things |
 | `Split` + `SplitItem` | `v-model:open` (phone); `SplitItem`: `title`, `time`, `sub`, `preview`, `person`, `active`, `unread`, `@click` | `top`, `list`, default, `footer` |
 | `Week` | `days: [{ label, date, today }]`, `items: [{ id, day, start: 9.5, end: 10.5, title, sub, person, tone }]`, `from`, `to`, `now`, `@open` | |
@@ -73,7 +78,7 @@ one left edge. The references at the end help with such pieces.
 | They come to | Build |
 |---|---|
 | compare or find records by their properties | `DataTable` |
-| recognise and pick something (a class, a room, a course, a product) | a grid of `MediaCard` |
+| recognise and pick something | a grid: `MediaCard` with a photo, or `Card` when there is no picture to show |
 | move work through stages | `Board` |
 | go through a queue and decide on each | `Split` |
 | plan by time | `Week` |

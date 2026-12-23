@@ -1,25 +1,25 @@
 <script setup lang="ts">
-// The few numbers that matter, in one framed strip.
-export type Stat = { label: string; value: number | string; format?: any; delta?: number; deltaFormat?: any; caption?: string; upIsGood?: boolean; icon?: string }
+// A row of two to four frappe-ui NumberCards, one size, on the same surface as a Panel. Give every card in the row a
+// `spark`, or none, so they stay one height.
+import { defineAsyncComponent } from 'vue'
+export type Stat = {
+  label: string; value: number | string; icon?: string; delta?: number; caption?: string; upIsGood?: boolean
+  target?: number | string; spark?: number[]; progress?: number
+}
 defineProps<{ items: Stat[] }>()
-const COLS: Record<number, string> = { 2: 'sm:grid-cols-2', 3: 'sm:grid-cols-3', 4: 'lg:grid-cols-4', 5: 'lg:grid-cols-5' }
+// The chart library is large, so only a page that draws figures downloads it.
+const NumberCard = defineAsyncComponent(() => import('frappe-ui/charts').then((m) => m.NumberCard))
+const COLS: Record<number, string> = { 2: 'sm:grid-cols-2', 3: 'sm:grid-cols-3', 5: 'lg:grid-cols-5' }
 </script>
 
 <template>
-  <div class="grid grid-cols-2 gap-px overflow-hidden rounded-6 border border-outline-gray-2 bg-[var(--outline-gray-1)]" :class="COLS[items.length] ?? 'lg:grid-cols-4'">
-    <div v-for="s in items" :key="s.label" class="min-w-0 bg-surface-base px-4 py-3.5">
-      <div class="flex items-center gap-1.5 text-sm text-ink-gray-6">
-        <span v-if="s.icon" :class="s.icon" class="size-3.5 shrink-0 text-ink-gray-5" aria-hidden="true" />
-        <span class="truncate">{{ s.label }}</span>
-      </div>
-      <div class="mt-2 truncate text-3xl-semibold tabular-nums text-ink-gray-9">{{ s.value }}</div>
-      <div v-if="s.delta !== undefined || s.caption" class="mt-2 flex min-w-0 items-center gap-1 text-sm">
-        <template v-if="s.delta">
-          <span :class="[s.delta > 0 ? 'lucide-arrow-up-right' : 'lucide-arrow-down-right', (s.delta > 0) === (s.upIsGood ?? true) ? 'text-ink-green-6' : 'text-ink-red-6']" class="size-3.5 shrink-0" aria-hidden="true" />
-          <span class="shrink-0 tabular-nums" :class="(s.delta > 0) === (s.upIsGood ?? true) ? 'text-ink-green-6' : 'text-ink-red-6'">{{ Math.abs(s.delta) }}%</span>
-        </template>
-        <span class="truncate text-ink-gray-5">{{ s.caption }}</span>
-      </div>
-    </div>
+  <div class="grid grid-cols-2 gap-3 sm:gap-4" :class="COLS[items.length] ?? 'lg:grid-cols-4'">
+    <NumberCard
+      v-for="s in items" :key="s.label" class="h-full min-h-[6.25rem] !rounded-6 !border-outline-gray-2 !bg-surface-base !px-4 !py-3.5"
+      :title="s.label" :value="s.value" :target="s.target" :delta="s.delta" delta-suffix="%" :delta-caption="s.caption" :negative-is-better="s.upIsGood === false"
+      :sparkline="s.spark ? { data: s.spark, color: 'var(--chart-sequential-3)' } : undefined" :progress="s.progress !== undefined ? { value: s.progress } : undefined"
+    >
+      <template v-if="s.icon" #actions><span :class="s.icon" class="size-4 text-ink-gray-5" aria-hidden="true" /></template>
+    </NumberCard>
   </div>
 </template>

@@ -41,7 +41,7 @@ blue | green | amber | red | violet | cyan | pink | teal | orange`.
 | `Board` | `items` (each with `id`), `stages: [{ value, label, tone, note? }]`, `stage-of: (item) => value`, `@move="(item, stage) => …"` | default `{ item }`: a `BoardCard` |
 | `BoardCard` | `title`, `sub`, `company` or `person` or `icon`, `fact`, `date`, `late`, `owner`, `to` | `fact` |
 | `Card` | for things known by name (a job, a branch, a project, a plan): `title`, `text`, `icon` + `tone` or `person` or `company`, `status`, `value`, `progress`, `people`, `meta: [{ icon, label }]`, `to`. In `grid gap-4 sm:grid-cols-2 lg:grid-cols-3` | `end`, default |
-| `MediaCard` | for browsing (classes, courses, rooms, dishes): a soft tile on top with `icon` + `tone`, plus `figure` + `figure-note` when one fact is what people scan for ("6:30 PM", "60 min"); `image` only when the user gives one; `title`, `label`, `text`, `badge`, `people`, `meta: [{ icon, label }]`, `end` (price), `to`. In `grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4` | `end` |
+| `MediaCard` | for browsing (classes, courses, rooms, dishes): a soft tile on top with `icon` + `tone` (nothing else goes in the tile: times, dates and prices sit in the lines under it); `image` only when the user gives one; `title`, `label`, `text`, `badge`, `people`, `meta: [{ icon, label }]`, `end` (price), `to`. In `grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4` | `end` |
 | `Rows` + `Row` | `Rows :items` `#default="{ item }"`; `Row`: `title`, `sub`, `person` or `company` or `icon` + `tone`, `to` or `:on-click` | `end`: one or two things |
 | `Split` + `SplitItem` | `v-model:open` (phone); `SplitItem`: `title`, `time`, `sub`, `preview`, `person`, `active`, `unread`, `@click` | `top`, `list`, default, `footer` |
 | `Week` | `days: [{ label, date, today }]`, `items: [{ id, day, start: 9.5, end: 10.5, title, sub, person, tone }]`, `from`, `to`, `now`, `@open` | |
@@ -54,7 +54,7 @@ blue | green | amber | red | violet | cyan | pink | teal | orange`.
 | `Fields` | `title`, `items: [{ label, icon, value, type }]`, `type`: `person` `people` `company` `status` `tags` `link` or none | |
 | `Timeline` | `items: [{ person or icon + tone, title, time, text? }]` | |
 | `Trend` | `title`, `value`, `delta`, `caption`, `data`, `x`, `y`, `kind`: `area` or `bar`, `height="h-52"` | `actions` |
-| `Stats` | `items: [{ label, value, icon?, delta?, caption?, upIsGood? }]`, 2 to 4 of them | |
+| `Stats` | frappe-ui NumberCards in a row, 2 to 4: `items: [{ label, value, icon?, delta?, caption?, upIsGood?, target?, spark?: number[], progress? }]`. Give `spark` to all of them or none | |
 | `Bars` | `items: [{ label, value, display, person or company or icon }]`: a ranking | |
 | `SettingRow` | `title`, `text`, `icon`; the control goes inside | default |
 | `Choices` | `v-model`, `options: [{ value, title, text, end, icon }]`, `columns` | |

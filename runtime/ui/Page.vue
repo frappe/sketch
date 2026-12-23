@@ -30,7 +30,7 @@ const crumbs = computed(() => [...(props.back ? [{ label: props.back.label, rout
   </div>
   <div v-else-if="fill" class="flex min-h-0 flex-1 flex-col px-3 pt-4 sm:px-5"><slot /></div>
   <div v-else class="min-h-0 flex-1 overflow-y-auto" :class="!bar && 'sm:px-5'">
-    <div class="mx-auto w-full px-3 pt-5 pb-12" :class="[widest, bar && 'sm:px-5', title1 && 'sm:pt-8']">
+    <div class="mx-auto w-full px-3 pt-5 pb-12" :data-short="width === 'narrow' || undefined" :class="[widest, bar && 'sm:px-5', title1 && 'sm:pt-8']">
       <RouterLink v-if="!bar && back" :to="back.to" class="mb-4 inline-flex items-center gap-1 text-base text-ink-gray-6 hover:text-ink-gray-9"><span class="lucide-chevron-left size-4" aria-hidden="true" />{{ back.label }}</RouterLink>
       <div v-if="title1" class="mb-6 flex flex-wrap items-center gap-4">
         <div class="min-w-0">

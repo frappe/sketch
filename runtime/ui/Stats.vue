@@ -4,7 +4,7 @@
 import { defineAsyncComponent } from 'vue'
 export type Stat = {
   label: string; value: number | string; icon?: string; delta?: number; caption?: string; upIsGood?: boolean
-  target?: number | string; spark?: number[]; progress?: number
+  target?: number | string; spark?: number[]; sparkAs?: 'area' | 'line' | 'bar'; progress?: number
 }
 defineProps<{ items: Stat[] }>()
 // The chart library is large, so only a page that draws figures downloads it.
@@ -17,7 +17,7 @@ const COLS: Record<number, string> = { 2: 'sm:grid-cols-2', 3: 'sm:grid-cols-3',
     <NumberCard
       v-for="s in items" :key="s.label" class="h-full min-h-[6.25rem] !rounded-6 !border-outline-gray-2 !bg-surface-base !px-4 !py-3.5"
       :title="s.label" :value="s.value" :target="s.target" :delta="s.delta" delta-suffix="%" :delta-caption="s.caption" :negative-is-better="s.upIsGood === false"
-      :sparkline="s.spark ? { data: s.spark, color: 'var(--chart-sequential-3)' } : undefined" :progress="s.progress !== undefined ? { value: s.progress } : undefined"
+      :sparkline="s.spark ? { data: s.spark, type: s.sparkAs ?? 'area', color: 'var(--chart-sequential-3)' } : undefined" :progress="s.progress !== undefined ? { value: s.progress } : undefined"
     >
       <template v-if="s.icon" #actions><span :class="s.icon" class="size-4 text-ink-gray-5" aria-hidden="true" /></template>
     </NumberCard>

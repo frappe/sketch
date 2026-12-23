@@ -2,12 +2,12 @@
 // The whole frame: sidebar with logo, search, sections, counts and the account menu (theme included) on a desktop;
 // a tab bar and a menu sheet on a phone. App.vue is one <AppShell> with your nav. `layout="top"` puts the nav in a bar
 // across the top, for a site customers use (booking, a shop, a portal) rather than a work app.
-import { computed, h, provide, ref } from 'vue'
+import { computed, defineAsyncComponent, h, provide, ref } from 'vue'
 import { RouterView, useRoute } from 'vue-router'
 import { useMediaQuery } from '@vueuse/core'
 import {
-  BottomSheet, DesktopShell, Dropdown, MobileNav, MobileNavItem, MobileShell, ScrollArea, Sidebar, SidebarHeader, SidebarItem,
-  useColorScheme,
+  BottomSheet, DesktopShell, Dropdown, MobileNav, MobileNavItem, MobileShell, Progress, ScrollArea, Sidebar, SidebarHeader, SidebarItem,
+  useColorScheme, useKeyboardShortcut,
 } from 'frappe-ui'
 import { logo } from 'sketch:people'
 import Mark from './Mark.vue'
@@ -16,11 +16,18 @@ type NavItem = { label: string; to: string; icon?: string; count?: number | stri
 type NavGroup = { label: string; items: NavItem[] }
 const props = defineProps<{
   name: string; sub?: string; logo?: string; user: { name: string; sub?: string }
-  nav: (NavItem | NavGroup)[]; bottom?: NavItem[]; search?: boolean
+  nav: (NavItem | NavGroup)[]; bottom?: NavItem[]
+  /** A plan's limit, as a thin bar at the foot of the sidebar: { label: '48 of 100 seats', value: 48 }. */
+  usage?: { label: string; value: number }
+  /** Shows Search (⌘K). It finds the app's pages, and any groups of records passed here. */
+  search?: boolean | NavGroup[]
   layout?: 'sidebar' | 'top'
 }>()
 provide('sketch-ui-top', computed(() => props.layout === 'top'))
-const emit = defineEmits<{ search: [] }>()
+const Search = defineAsyncComponent(() => import('./Search.vue'))
+const searching = ref(false)
+const found = computed(() => [{ label: 'Pages', items: all.value.filter((n) => !n.company && !n.person) }, ...(Array.isArray(props.search) ? props.search : [])])
+useKeyboardShortcut({ combo: 'Mod+K', allowInInput: true, handler: () => { if (props.search) searching.value = true } })
 
 const desktop = useMediaQuery('(min-width: 768px)')
 const route = useRoute()
@@ -70,7 +77,7 @@ const brand = computed(() => props.logo ?? logo(props.name))
         <Sidebar width="14rem" class="border-e border-outline-gray-1">
           <SidebarHeader :title="name" :subtitle="sub" :logo="brand" />
           <ScrollArea class="min-h-0 flex-1" viewport-class="px-2 pt-1 pb-6">
-            <SidebarItem v-if="search" label="Search" icon="lucide-search" class="mb-0.5" :on-click="() => emit('search')"><template #suffix><span class="me-2 text-sm text-ink-gray-4">⌘K</span></template></SidebarItem>
+            <SidebarItem v-if="search" label="Search" icon="lucide-search" class="mb-0.5" :on-click="() => (searching = true)"><template #suffix><span class="me-2 text-sm text-ink-gray-4">⌘K</span></template></SidebarItem>
             <div v-for="(g, i) in groups" :key="g.label || i" :class="g.label && 'mt-5'">
               <h2 v-if="g.label" class="mb-1.5 px-2 text-sm text-ink-gray-5">{{ g.label }}</h2>
               <div class="space-y-0.5">
@@ -81,6 +88,7 @@ const brand = computed(() => props.logo ?? logo(props.name))
             </div>
           </ScrollArea>
           <div class="space-y-0.5 border-t border-outline-gray-1 p-2">
+            <div v-if="usage" class="px-2 pt-1.5 pb-2"><Progress :value="usage.value" size="sm" /><p class="mt-2 text-sm text-ink-gray-6">{{ usage.label }}</p></div>
             <SidebarItem v-for="n in bottom" :key="n.to" :label="n.label" :icon="n.icon" :route="n.to" :active="isActive(n)" />
             <Dropdown :options="account" side="top" match-trigger-width>
               <button type="button" class="flex h-10 w-full items-center gap-2 rounded-4 px-1.5 text-start hover:bg-surface-gray-2">
@@ -115,5 +123,6 @@ const brand = computed(() => props.logo ?? logo(props.name))
         </BottomSheet>
       </template>
     </MobileShell>
+    <Search v-if="search && searching" v-model:open="searching" :groups="found" />
   </div>
 </template>

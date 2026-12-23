@@ -1,12 +1,7 @@
 """Check selected routes and capture sizes through MCP and a real browser."""
 
 import base64
-import os
-import socket
 import struct
-import subprocess
-import tempfile
-import time
 from unittest.mock import patch
 
 import frappe
@@ -29,39 +24,7 @@ class TestCheckOptions(IntegrationTestCase):
 		utils.require_checkd_install()
 		cls.owner = utils.make_user("capture", "d2tcapture")
 		cls.addClassCleanup(utils.drop_user, cls.owner)
-		with socket.socket() as sock:
-			sock.bind(("127.0.0.1", 0))
-			port = sock.getsockname()[1]
-		cls.url = f"http://127.0.0.1:{port}/check"
-		log = tempfile.TemporaryFile()
-		cls.addClassCleanup(log.close)
-		server = subprocess.Popen(
-			["node", os.path.join(frappe.get_app_path("sketch"), "..", "checkd", "checkd.mjs")],
-			env={**os.environ, "SKETCH_CHECKD_PORT": str(port)},
-			stdout=log,
-			stderr=log,
-		)
-
-		def stop():
-			server.terminate()
-			try:
-				server.wait(timeout=10)
-			except subprocess.TimeoutExpired:
-				server.kill()
-				server.wait()
-
-		cls.addClassCleanup(stop)
-		for _ in range(100):
-			try:
-				requests.get(cls.url, timeout=1)
-				break
-			except requests.ConnectionError:
-				if server.poll() is not None:
-					log.seek(0)
-					raise AssertionError(log.read().decode())
-				time.sleep(0.1)
-		else:
-			raise AssertionError("test check service did not start")
+		cls.url = utils.start_checkd(cls)
 
 	def setUp(self):
 		super().setUp()

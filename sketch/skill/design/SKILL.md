@@ -27,20 +27,21 @@ blue | green | amber | red | violet | cyan | pink | teal | orange`.
 
 | Part | Props | Slots |
 |---|---|---|
-| `AppShell` | `name`, `sub`, `user: { name, sub }`, `nav`: items `{ label, to, icon, count?, company?, person? }` and groups `{ label, items }`; `bottom` (Settings, Help), `search`; `layout="top"` for a site customers use. It holds `<RouterView />`, the theme switch and the phone tab bar | `actions` (top layout) |
+| `AppShell` | `name`, `sub`, `user: { name, sub }`, `nav`: items `{ label, to, icon, count?, company?, person? }` and groups `{ label, items }`; `bottom` (Settings, Help); `usage: { label, value }` (a plan's limit as a bar); `search` (a palette over the pages; pass groups `[{ label, items }]` to find records too); `layout="top"` for a site customers use. It holds `<RouterView />`, the theme switch and the phone tab bar | `actions` (top layout) |
 | `Page` | `title`; `back: { label, to }` on a detail page; `width`: `full` (tables, boards) `wide` (card grids) `default` (home, records) `narrow` (settings, forms); `fill` for a `Board`, `Split` or `Week`; `heading` and `sub` for a large greeting on a home page | default, `actions` (top bar), `lead` (beside the heading), `panel` (full-height side column) |
-| `Panel` | `title`, `icon`, `count`, `to` (adds "View all"), `flush` when it holds `Rows` or `SettingRow` | default, `actions`, `footer` |
+| `Panel` | `title`, `sub` (one line under it), `icon`, `count`, `to` (adds "View all"), `flush` when it holds `Rows`, `Tasks` or `SettingRow` | default, `actions`, `footer` |
+| `Columns` | a wide column of panels, with a narrow one in `#side`: the home page and dashboard layout. The last panel of the shorter column grows, so end that column with a chart | default, `side` |
 
 **Many records**
 
 | Part | Props | Slots |
 |---|---|---|
-| `DataTable` | `rows` (each with `id`), `columns`, `to: (row) => path` or `@open`; `group-by` with `groups: [{ value, label, tone }]`; `loading`; `currency` | `cell-<key>` `{ row, value }`, `actions` `{ row }`, `empty` |
-| a column | `{ key, label, type, sortable, format: (v, row) => string, phone: true }`. The first is the title: give it `mark: (row) => ({ person }` or `{ company }` or `{ icon, tone })` and maybe `sub: (row) => string`. `type`: `status` `tag` `person` `people` `company` `number` `money` `date` (ISO) `progress` (with `max: (row) => n` for 3/12) `spark` (number array) or none for text (`icon` allowed) | |
+| `DataTable` | `rows` (each with `id`), `columns`, `to: (row) => path` or `@open`; `group-by` with `groups: [{ value, label, tone }]`; `loading`; `currency` | `cell-<key>` `{ row, value }`, `actions` `{ row }`, `selected` (buttons for ticked rows, with `selectable` and `v-model:selection`), `empty` |
+| a column | `{ key, label, type, sortable, format: (v, row) => string, phone: true }`. The first is the title: give it `mark: (row) => ({ person }` or `{ company }` or `{ icon, tone })` and maybe `sub: (row) => string`. `type`: `status` `stage` (a ring) `priority` (signal bars) `tag` `tags` (array) `person` `people` `company` `number` `money` `date` (ISO) `progress` (with `max: (row) => n` for 3/12) `spark` (number array) or none for text (`icon` allowed). `tone: (row) => 'red'` colours a late date | |
 | `Toolbar` | `v-model:tab` + `tabs: [{ label, value }]`, `v-model:query` + `placeholder`, `v-model:picked` + `filters: [{ key, label, icon, options }]` | default: one fact on the right |
-| `Board` | `items` (each with `id`), `stages: [{ value, label, tone, note? }]`, `stage-of: (item) => value`, `@move="(item, stage) => …"` | default `{ item }`: a `BoardCard` |
-| `BoardCard` | `title`, `sub`, `company` or `person` or `icon`, `fact`, `date`, `late`, `owner`, `to` | `fact` |
-| `Card` | for things known by name (a job, a branch, a project, a plan): `title`, `text`, `icon` + `tone` or `person` or `company`, `status`, `value`, `progress`, `people`, `meta: [{ icon, label }]`, `to`. In `grid gap-4 sm:grid-cols-2 lg:grid-cols-3` | `end`, default |
+| `Board` | `items` (each with `id`), `stages: [{ value, label, tone, note? }]`, `stage-of: (item) => value`, `@move="(item, stage) => …"`, `@add="(stage) => …"` | default `{ item }`: a `BoardCard` |
+| `BoardCard` | `title`, `sub`, `company` or `person` or `icon`, `fact`, `date`, `late`, `owner`, `to`; or `facts: [{ icon, label, person? }]`, one a line, for a contact or a booking | `fact` |
+| `Card` | for things known by name (a job, a branch, a project, a plan): `title`, `text`, `icon` + `tone` or `person` or `company`, `status`, `value` with `note` ("92% of target"), `progress`, `people`, `meta: [{ icon, label }]`, `to`. In `grid gap-4 sm:grid-cols-2 lg:grid-cols-3` | `end`, default |
 | `MediaCard` | for browsing (classes, courses, rooms, dishes): a soft tile on top with `icon` + `tone` (nothing else goes in the tile: times, dates and prices sit in the lines under it); `image` only when the user gives one; `title`, `label`, `text`, `badge`, `people`, `meta: [{ icon, label }]`, `end` (price), `to`. In `grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4` | `end` |
 | `Rows` + `Row` | `Rows :items` `#default="{ item }"`; `Row`: `title`, `sub`, `person` or `company` or `icon` + `tone`, `to` or `:on-click` | `end`: one or two things |
 | `Split` + `SplitItem` | `v-model:open` (phone); `SplitItem`: `title`, `time`, `sub`, `preview`, `person`, `active`, `unread`, `@click` | `top`, `list`, default, `footer` |
@@ -53,21 +54,35 @@ blue | green | amber | red | violet | cyan | pink | teal | orange`.
 | `RecordHeader` | `title`, `sub`, `company` or `person` or `icon` or `image`, `facts: [{ icon, label }]` | `status`, `actions` |
 | `Fields` | `title`, `items: [{ label, icon, value, type }]`, `type`: `person` `people` `company` `status` `tags` `link` or none | |
 | `Timeline` | `items: [{ person or icon + tone, title, time, text? }]` | |
-| `Trend` | `title`, `value`, `delta`, `caption`, `data`, `x`, `y`, `kind`: `area` or `bar`, `height="h-52"` | `actions` |
-| `Stats` | frappe-ui NumberCards in a row, 2 to 4: `items: [{ label, value, icon?, delta?, caption?, upIsGood?, target?, spark?: number[], progress? }]`. Give `spark` to all of them or none | |
+| `Chart` | a frappe-ui chart in its own Panel: `title`, `sub`, `kind`, `data`, `x` (names), `y` (numbers; an array for several series), `format`: `money` `percent` or a function; `value`, `delta`, `caption` for the figure above it; `target`; `height="h-64"`. Pass `data` as `{ '3M': rows, '6M': rows, '1Y': rows }` and it draws the period tabs; `value` may then be `(rows) => string` | `actions` |
+| `Goal` | `title`, `value`, `target`, `pace` (where it should be today), `format` | |
+| `Stats` | frappe-ui NumberCards in a row, 2 to 4: `items: [{ label, value, delta?, caption?, upIsGood?, target?, spark?: number[], sparkAs?: 'bar', progress? }]`. Give every card a `spark` when the figures have a history | |
+| `Agenda` | today's schedule: `items: [{ time, title, sub, people, tone, to }]`, in a `Panel` | |
+| `Tasks` | things to tick off: `items: [{ title, due, late, priority, person or company, done }]`, in a `Panel flush` | |
 | `Bars` | `items: [{ label, value, display, person or company or icon }]`: a ranking | |
 | `SettingRow` | `title`, `text`, `icon`; the control goes inside | default |
 | `Choices` | `v-model`, `options: [{ value, title, text, end, icon }]`, `columns` | |
-| `Status`, `Tag`, `Mark`, `People`, `EmptyState` | `label` + `tone`; same; `person` or `company` or `icon`, `size` `sm` to `2xl`; `names`; `icon`, `title`, `text` and a button inside | |
+| `Status`, `Tag`, `Priority`, `Mark`, `People`, `EmptyState` | `label` + `tone` (`ring` for a stage); same; `label`; `person` or `company` or `icon`, `size` `sm` to `2xl`; `names`; `icon`, `title`, `text` and a button inside | |
 
 Controls come from `frappe-ui`: `Button`, `Dialog`, `FormControl`, `Select`,
 `Dropdown`, `Switch`, `DatePicker` and the rest.
 
 **When no part fits**, first use the nearest part's slot. Then compose the
-missing piece from frappe-ui atoms (`Button`, `Badge`, `Avatar`, `Checkbox`,
-`Progress`) inside a `Panel`, in the same measures: `p-4`, `gap-2`, rows 44 or
-56px high, `rounded-6 border border-outline-gray-2`, 14px text with 13px meta,
-one left edge. The references at the end help with such pieces.
+piece from frappe-ui atoms (`Button`, `Badge`, `Avatar`, `Progress`) inside a
+`Panel`, in the same measures: `p-4`, `gap-2`, rows 44 or 56px high,
+`rounded-6 border border-outline-gray-2`, 14px text with 13px meta.
+
+## The calls this house makes
+
+- A white page, topics in bordered panels. One edge per surface: a border or a
+  gray fill, never both. No shadow at rest, no gradient.
+- Colour comes from the content: faces, logos, icon tiles, status dots, a
+  chart. The frame stays black, white and gray, with one black button per view.
+- Something to recognise in every row and card: a face, a logo or an icon.
+- Short, standard words. No taglines, no helper text that repeats a label.
+- One thing is the largest, then the working content, then quiet detail. Rare
+  actions go in a "more" menu.
+- When you fix something, fix every place with the same pattern.
 
 ## Choose the shape by what the person does
 
@@ -87,20 +102,44 @@ database: if the second screen is also a table, ask whether people would
 rather recognise those things (cards), move them (board) or see them in time
 (week).
 
+## Charts by default
+
+Any figure with a past or a breakdown is drawn, not only written. `kind`
+follows the question:
+
+| Question | `kind` |
+|---|---|
+| How is it going? | `area`; `line` for two or three series (this year and last) |
+| How much each month, of what? | `bar`, with `stacked` for parts; `across` for long names |
+| What is it made of? | `share` in a narrow column, `donut` when it has room. A row's `tone` colours its slice when the parts are statuses |
+| Where do they drop off? | `funnel` |
+| When is it busy? | `heat` (`x` hour, `row` weekday, `y` count); `year` for days in a year (`x` an ISO date) |
+| Who is ahead? | the `Bars` part, with faces or logos |
+| Are we on target? | the `Goal` part, or `target` on a chart |
+
+Use different kinds on one page. Charts sit in a `Chart` or a `Panel`, never
+loose on the page.
+
 ## A home page
 
 Lead with the one thing this person opens the app for, and make it the
-largest block. Then at most one `Stats`, then two panels of different kinds
-side by side (`grid gap-4 lg:grid-cols-2`, or `lg:grid-cols-[2fr_1fr]`).
+largest block. Then pick the composition that fits their day; do not give
+every app the same one.
 
-- Money, usage, growth: a `Trend` first.
-- Work is waiting: a `Panel` of `Rows` with the buttons to act on them first,
-  and today's schedule or a ranking beside it.
-- Several places or teams: `Stats`, then a `DataTable` of them with a `spark`
-  or `progress` column, in a `Panel`.
+- **A person with a day to run** (sales, clinic, studio): `Columns`. Wide:
+  their chart or queue, their `Tasks`. `#side`: `Agenda`, a `Goal`, a `share`.
+- **Work is waiting** (support, approvals, dispatch): a `Panel` of `Rows` with
+  the buttons to act on them first, and the load beside it as `heat` or `bar`.
+- **An owner checking on the business**: `Stats` with sparks, then a wide
+  `Chart` beside a `donut`, then a `DataTable` in a `Panel`.
+- **Several places or teams**: a grid of `Card`, each with its value, note and
+  people, over one chart that compares them.
+- **Things happen at set times** (classes, visits, deliveries): today as cards
+  or an `Agenda` first, and the week's numbers after it.
 
-Two panels that share a row hold about the same number of rows, so they end
-together. Each figure appears once on a screen.
+A greeting suits a personal home; a team page just starts. Two panels that
+share a row hold about the same amount, so they end together. Each figure
+appears once on a screen.
 
 ## Data that looks real
 
@@ -112,6 +151,9 @@ table, 10 to 14 for a board, 8 or more for a grid.
 - Uneven values: $12,480 and $860, one long name, one missing value, most
   statuses fine and a few not. Most records are ordinary; two or three need
   attention.
+- The first screen is full. If "today" holds three things, show the week,
+  grouped by day; if there are six branches, give each card its trend, its
+  people and what is wrong there.
 - Numbers agree: the count in the sidebar, the total in the header and the
   rows below add up.
 
@@ -121,33 +163,25 @@ Take a screenshot of every screen at 1440x900 and one at 390 wide. For each,
 answer these, then fix what fails. `check` also measures the page: fix every
 `looks off` line it returns.
 
-
 1. Squint. Is one block clearly first, and is the weight spread across the
    width rather than piled on one side?
 2. Do left edges, right edges and headers line up? Do cards in a row end
    together?
-3. Is there something to recognise in every row or card (a face, a logo, an
-   icon)?
-4. Is anything cut off, wrapped badly, or empty where a product would have
+3. Is anything cut off, wrapped badly, or empty where a product would have
    content?
-5. Put it next to Linear or Mercury in your mind. What gives it away? Fix
+4. Put it next to Linear or Mercury in your mind. What gives it away? Fix
    that one thing.
 
 ## References
 
-For what the parts do not cover. Read one only when you need that piece.
+Read one only when the parts do not cover what you need, as
+`design/references/<name>.md`:
 
-| File | For |
-|---|---|
-| [references/screens.md](references/screens.md) | a complete app built from the parts: start from it |
-| [references/lists.md](references/lists.md) | custom rows, bulk actions, keyboard |
-| [references/record-page.md](references/record-page.md) | tabs, a composer, an editable field panel |
-| [references/cards-and-boards.md](references/cards-and-boards.md) | a custom card, drag |
-| [references/toolbars-and-filters.md](references/toolbars-and-filters.md) | filters beyond `Toolbar` |
-| [references/app-shell.md](references/app-shell.md) | navigation beyond `AppShell` |
-| [references/status-and-colour.md](references/status-and-colour.md) | priority, deadlines, categories |
-| [references/empty-and-loading.md](references/empty-and-loading.md) | first use, no results, loading |
-| [references/phone-layouts.md](references/phone-layouts.md), [references/phone-web.md](references/phone-web.md) | an app used mostly on a phone |
-| [references/motion-and-feel.md](references/motion-and-feel.md) | transitions |
+- `more-screens`: the example app's data, a record page, a board, a card grid,
+  a split view, a reports page
+- `lists`, `record-page`, `cards-and-boards`, `toolbars-and-filters`,
+  `app-shell`: custom versions of each
+- `status-and-colour`, `empty-and-loading`, `motion-and-feel`
+- `phone-layouts`, `phone-web`: an app used mostly on a phone
 
-Sources and licences: [references/credits.md](references/credits.md).
+Sources and licences: `credits`.

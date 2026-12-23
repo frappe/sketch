@@ -1,0 +1,130 @@
+# Copyright (c) 2026, Faris Ansari and contributors
+# For license information, please see license.txt
+
+"""How a screen looks: the `sketch:ui` parts, the example app the design skill shows, and the faults `check` measures.
+
+The example app is the page every agent starts from, so it is rendered here from the skill files themselves: if a part
+changes under it, or a line of it is wrong, this fails before an agent copies it.
+"""
+
+import re
+from pathlib import Path
+from unittest.mock import patch
+
+import frappe
+from frappe.tests import IntegrationTestCase
+
+from sketch import checkd
+from sketch.mcp import tools
+from sketch.tests import utils
+
+DESIGN = Path(__file__).resolve().parents[1] / "skill" / "design"
+PARTS = Path(__file__).resolve().parents[2] / "runtime" / "ui" / "index.ts"
+
+ROUTER = """import Page from './Page.vue'
+
+export default [{ path: '/', component: Page }]
+"""
+
+
+def example_app() -> dict[str, str]:
+	"""The files of the two example references, plus a router for the pages they hold."""
+	files = {}
+	for name in ("example.md", "more-screens.md"):
+		text = (DESIGN / "references" / name).read_text()
+		files |= dict(re.findall(r"^## (src/\S+)\n\n```\w+\n(.*?)\n```$", text, re.S | re.M))
+	pages = [Path(path).stem for path in files if path.startswith("src/pages/")]
+	lines = [f"import {page} from './pages/{page}.vue'" for page in pages]
+	routes = {"Home": "/", "Client": "/clients/:id"}
+	lines.append(
+		"export default ["
+		+ ", ".join(f"{{ path: '{routes.get(p, '/' + p.lower())}', component: {p} }}" for p in pages)
+		+ "]"
+	)
+	files["src/router.ts"] = "\n".join(lines)
+	return files
+
+
+class TestLooks(IntegrationTestCase):
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		utils.require_runtime()
+		utils.require_webserver()
+		utils.require_checkd_install()
+		cls.owner = utils.make_user("looks", "d2tlooks")
+		cls.addClassCleanup(utils.drop_user, cls.owner)
+		cls.url = utils.start_checkd(cls)
+
+	def check(self, slug: str, files: dict, **options) -> dict:
+		frappe.set_user("Administrator")
+		self.addCleanup(frappe.set_user, "Administrator")
+		doc = utils.make_prototype(self.owner, slug, files=files)
+		self.addCleanup(utils.drop_prototype, doc.name)
+		frappe.set_user(self.owner)
+		with patch.object(checkd, "URL", self.url):
+			reply = tools.call_tool("check", {"prototype": doc.slug, **options})
+		self.assertFalse(reply["isError"], reply)
+		return reply["structuredContent"]
+
+	def page(self, slug: str, template: str, script: str = "") -> list[str]:
+		"""The kinds of fault one page shows."""
+		files = {
+			"src/App.vue": "<template><RouterView /></template>",
+			"src/router.ts": ROUTER,
+			"src/Page.vue": f"<script setup>{script}</script><template>{template}</template>",
+		}
+		result = self.check(slug, files)
+		self.assertEqual(result["status"], "ok", result["errors"])
+		return [look["kind"] for look in result["looks"]]
+
+	def test_the_example_app_renders_with_no_fault(self):
+		files = example_app()
+		routes = ["/", "/invoices", "/clients/1", "/projects", "/workshops", "/reports", "/inbox"]
+		self.assertEqual(len([f for f in files if f.startswith("src/pages/")]), len(routes))
+		for name, viewport in (("desktop", {"width": 1280, "height": 800}), ("phone", {"width": 390, "height": 844})):
+			with self.subTest(viewport=name):
+				result = self.check(f"d2t-looks-{name}", files, routes=routes, viewport=viewport)
+				self.assertEqual(result["status"], "ok", result["errors"])
+				self.assertEqual(result["consoleErrors"], [])
+				self.assertEqual(result["looks"], [])
+
+	def test_the_design_skill_names_every_part(self):
+		parts = re.findall(r"default as (\w+)", PARTS.read_text())
+		skill = (DESIGN / "SKILL.md").read_text()
+		self.assertGreater(len(parts), 20)
+		for part in parts:
+			with self.subTest(part=part):
+				self.assertIn(f"`{part}`", skill)
+
+	def test_a_page_wider_than_its_screen_is_reported(self):
+		self.assertIn("page-too-wide", self.page("d2t-looks-wide", "<div style='width: 2000px'>Wide</div>"))
+
+	def test_text_cut_without_an_ellipsis_is_reported(self):
+		self.assertIn(
+			"text-cut",
+			self.page(
+				"d2t-looks-cut",
+				"<div style='width: 60px; overflow: hidden; white-space: nowrap'>Quarterly revenue report</div>",
+			),
+		)
+
+	def test_text_on_text_is_reported(self):
+		self.assertIn(
+			"text-overlap",
+			self.page(
+				"d2t-looks-overlap",
+				"<div style='position: relative'><p>First line of text</p><p style='position: absolute; top: 2px'>Second line of text</p></div>",
+			),
+		)
+
+	def test_a_header_off_its_column_is_reported(self):
+		script = "import { List, ListCell, ListHeader, ListHeaderCell, ListRow } from 'frappe-ui/list'"
+		template = """<List :columns="['1fr', '1fr']"><ListHeader><ListHeaderCell>Name</ListHeaderCell><ListHeaderCell>City</ListHeaderCell></ListHeader>
+			<ListRow value="1"><ListCell><span style="margin-left: 12px">Tidewell</span></ListCell><ListCell>Lisbon</ListCell></ListRow></List>"""
+		self.assertIn("header-off", self.page("d2t-looks-header", template, script))
+
+	def test_a_screen_left_half_empty_is_reported(self):
+		page = "<main style='padding: 20px 300px'><h1>Orders</h1><p>Twelve today</p></main>"
+		self.assertEqual(self.page("d2t-looks-empty", page), ["half-empty"])
+		self.assertEqual(self.page("d2t-looks-short", page.replace("<main", "<main data-short")), [])

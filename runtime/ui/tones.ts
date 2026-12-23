@@ -12,17 +12,25 @@ export const SOFT: Record<string, string> = {
   teal: 'bg-surface-teal-2 text-ink-teal-7',
   orange: 'bg-surface-orange-2 text-ink-orange-7',
 }
+/** The same, one step paler: a block on a calendar. */
+export const PALE: Record<string, string> = {
+  gray: 'bg-surface-gray-1 text-ink-gray-7', blue: 'bg-surface-blue-1 text-ink-blue-7', green: 'bg-surface-green-1 text-ink-green-7', amber: 'bg-surface-amber-1 text-ink-amber-7',
+  red: 'bg-surface-red-1 text-ink-red-7', violet: 'bg-surface-violet-1 text-ink-violet-7', cyan: 'bg-surface-cyan-1 text-ink-cyan-7', pink: 'bg-surface-pink-1 text-ink-pink-7',
+  teal: 'bg-surface-teal-1 text-ink-teal-7', orange: 'bg-surface-orange-1 text-ink-orange-7',
+}
 export const DOT: Record<string, string> = {
   gray: 'bg-surface-gray-5', blue: 'bg-surface-blue-7', green: 'bg-surface-green-7', amber: 'bg-surface-amber-7',
   red: 'bg-surface-red-7', violet: 'bg-surface-violet-7', cyan: 'bg-surface-cyan-7', pink: 'bg-surface-pink-7',
   teal: 'bg-surface-teal-7', orange: 'bg-surface-orange-7',
 }
+/** The same colour as DOT, for a chart or a border. */
+export const INK = Object.fromEntries(Object.keys(DOT).map((t) => [t, `var(--surface-${t}-${t === 'gray' ? 5 : 7})`])) as Record<string, string>
 const WORDS: [RegExp, Tone][] = [
-  [/overdue|late|reject|fail|block|cancel|urgent|error|lost|off track|expired|critical/i, 'red'],
-  [/pending|wait|risk|due|review|hold|low|soon|paused|needs/i, 'amber'],
-  [/draft|closed|archiv|todo|to do|backlog|not started|inactive|unassigned|none/i, 'gray'],
-  [/done|paid|approv|complete|active|live|won|hired|on track|delivered|confirmed|available|healthy|resolved|success/i, 'green'],
-  [/new|offer|schedul|planned/i, 'violet'],
+  [/\b(overdue|late|reject|fail|block|cancel|urgent|error|lost|off track|expired|critical|missed|out of|sold out|breach)/i, 'red'],
+  [/\b(pending|wait|at risk|due|review|hold|on hold|low|soon|paused?|needs|unpaid|expiring|reorder|behind|partial|warning)/i, 'amber'],
+  [/\b(draft|closed|archiv|to-?do|to do|backlog|not |inactive|unassigned|none|off\b|retired|spare|away|on leave)/i, 'gray'],
+  [/\b(done|paid|approv|complete|active|live|won|hired|on track|on shift|delivered|confirmed|available|healthy|resolved|solved|success|ok\b|okay|good|in stock|full\b|present|checked in|fixed|signed|occupied)/i, 'green'],
+  [/\b(new|offer|schedul|planned|upcoming|booked)/i, 'violet'],
 ]
 /** The tone a status word usually carries, when the app has not said. */
 export const toneOf = (word = ''): Tone => WORDS.find(([re]) => re.test(word))?.[1] ?? 'blue'

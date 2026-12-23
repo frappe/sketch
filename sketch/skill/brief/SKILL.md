@@ -11,29 +11,17 @@ A good prototype needs three things. A generic one is missing at least one.
 2. **Who uses it**: a role or a kind of person, "HR managers at a 40-person company".
 3. **The one job**: what they come to get done, "approve leave without opening each request".
 
-## Count before asking
+**Ask nothing** when the request, the conversation or an attached file covers
+all three, when the person is changing an existing prototype, says "just build
+it", or nobody can answer (you run unattended or as a subagent). Build with
+defaults and state them. Never ask what was already said, or what you can find
+out or choose yourself: files, components, names, sample data, colours.
 
-Read the request, the conversation so far and any attached file. Lines like
-`Build:`, `For:` and `Job:`, a named role, and a task verb ("approve", "chase",
-"find", "compare") all count. If all three are covered, ask nothing.
+## Asking
 
-**Skip this skill entirely** when the person is changing an existing prototype,
-says "just build it" or "don't ask", or nobody can answer (you run unattended
-or as a subagent). Build with defaults and state them.
-
-**Never ask** what was already said, or what you can find out: an existing
-prototype's files, an app's doctypes when you are in its repo, components,
-names, sample data, colours.
-
-## Round 1: at most 3 questions
-
-- One message, at most 3 questions, usually 1 or 2. Who first, then the job.
-- Each question has 2 to 4 answers guessed from this request, the likeliest
-  first and marked as your recommendation, even "what is it?". Use the client's question tool if it
-  has one; otherwise a short numbered list.
-- Ask about phone vs. desktop, roles, or situations (first use, hundreds of
-  items, errors, view-only) only when the request hints they matter.
-- End with: "Or say *just build it* and I'll go with my recommendations."
+One message, 1 to 3 questions: who first, then the job. Each has 2 to 4 answers
+guessed from this request, the likeliest first and marked as recommended. Use
+the client's question tool if it has one.
 
 ```
 Two quick questions before I build:
@@ -44,16 +32,8 @@ Two quick questions before I build:
 Or say "just build it" and I'll go with my recommendations.
 ```
 
-## Round 2: only for an open product decision
-
-If the answers still leave a real product-design decision open, one that would
-change the screens you build (one screen or a flow, who approves, what the
-main unit is), ask up to 3 more in the same form. A fuzzy idea ("something so
-support stops losing promises") usually needs this round: offer 2 or 3
-directions as answers, plus "Build them as options to compare" (see the
-`variants` skill).
-
-Never a third round. Partial answers are fine: default the rest.
+Ask a second time only when a decision that changes the screens is still open
+(one screen or a flow, who approves, what the main unit is). Never a third.
 
 ## Then build
 

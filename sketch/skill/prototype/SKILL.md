@@ -5,248 +5,98 @@ description: How a Sketch prototype is built and shipped. Covers how the Runtime
 
 # Building a Sketch prototype
 
-High-fidelity frappe-ui screens that render in the browser. Real components,
-real design tokens, no mock markup. Read this before you write a file.
+High-fidelity frappe-ui screens that render in the browser. Screens are built
+from `sketch:ui` (the `design` skill lists its parts), controls from
+`frappe-ui`.
 
-Reference files, read when the task needs them:
-
-- [references/components.md](references/components.md): every component and
-  helper each specifier exports, with the props and slots that trip agents up.
-- [references/tokens.md](references/tokens.md): ink, surface and outline
-  tokens, the type scale, radius and shadow.
-
-## How a prototype mounts
-
-Sketch owns the mount. A prototype ships no entry file, no `main.ts`, no
-`index.html`, and never calls `createApp`. The Runtime does this:
-
-```js
-const App = await import('src/App.vue')
-const routes = await import('src/router.ts')      // the default export
-const router = createRouter({ history: createWebHashHistory(), routes })
-createApp(FrappeUIProvider wrapping App).use(router).use(FrappeUI).mount('#app')
-```
-
-- **`src/router.ts` default-exports a routes array**, not a router. Never call
-  `createRouter`. Never import `createWebHistory`.
-- **The router is hash mode.** Links are `/#/issues`; `<RouterLink to="/issues">`
-  writes that for you.
-- **`FrappeUIProvider` is already mounted.** `dialog.confirm()`, `dialog.prompt()`
-  and `toast.success()` work straight away. Do not mount it again.
-
-Files compile in the browser. TypeScript is stripped, not type-checked: a type
-error is invisible and a syntax error is fatal. Import cycles between prototype
-files are not supported.
-
-## The file tree
+## The files
 
 ```
 src/
   App.vue          one <AppShell> with your nav (it holds <RouterView />)
   router.ts        export default [ { path, component }, ... ]
+  data.ts          the records, shared by every page
   pages/           one file per route
-  components/      everything reused across pages
+  components/      what is reused across pages
 ```
 
-Every path you pass to a tool is the full relative path, such as
-`src/pages/Issues.vue`. Any other file under `src/` is yours: helpers in
-`src/lib/`, data in `src/data.ts`. Fixture data lives in plain `ref`s in the
-file that uses it, or in a shared `src/data.ts`.
-
-A list and its detail are two routes with the id as a parameter, not one
-component with a toggle.
+- Tool paths are full relative paths: `src/pages/Issues.vue`. Imports between
+  your files are relative too (`../data`): there is no `@/`.
+- Sketch mounts `App.vue` with a hash router, `FrappeUIProvider` and Tailwind.
+  Never write `main.ts`, `index.html`, `createApp`, `createRouter`,
+  `package.json`, a Tailwind config or a CSS file.
+- A list and its detail are two routes, with the id as a parameter.
+- TypeScript is stripped, not checked. A syntax error is fatal. Files must not
+  import each other in a circle.
 
 ## What you can import
 
-Thirteen specifiers resolve. A bare import of anything else fails to compile.
+Anything else fails to compile. Write small helpers yourself and use `Intl`.
 
 | Specifier | Holds |
 |---|---|
-| `vue` | the framework |
-| `vue-router` | `RouterLink`, `RouterView`, `useRoute`, `useRouter` |
-| `frappe-ui` | every core component, plus `dialog`, `toast` and the composables |
-| `frappe-ui/list` | the List family |
-| `frappe-ui/editor` | rich text, TipTap based |
-| `frappe-ui/charts` | the chart family, ECharts based |
-| `frappe-ui/icons` | 8 hand-drawn Frappe icons that lucide has no match for |
-| `frappe-ui/experimental` | the CommandPalette family, and nothing else |
-| `dayjs` | dates, the instance frappe-ui configured |
-| `@vueuse/core` | Vue composables, the version frappe-ui uses |
-| `sketch:variants` | `Variants`, `useDemoState`: see the `variants` skill |
-| `sketch:ui` | **the parts every screen is built from**: `AppShell`, `Page`, `DataTable`, `Board`, `MediaCard`, `Fields` and more, listed in the `design` skill |
+| `sketch:ui` | the parts every screen is built from |
 | `sketch:people` | `people`, `companies`: names with their own photo or logo, seed from these first; `photo(name)`, `logo(company)` for other names |
+| `sketch:variants` | `Variants`, `useDemoState` |
+| `frappe-ui` | every core component, plus `dialog`, `toast` and the composables |
+| `frappe-ui/list`, `frappe-ui/charts`, `frappe-ui/editor`, `frappe-ui/icons` | the List family, charts, rich text, 8 Frappe icons |
+| `frappe-ui/experimental` | the CommandPalette family, and nothing else |
+| `vue`, `vue-router`, `dayjs`, `@vueuse/core` | the usual; never `dayjs/plugin/…` |
 
-`frappe-ui/editor` and `frappe-ui/charts` are large. They download only when a
-prototype imports them, so import them only on the page that draws them.
+There is no backend. Data lives in `ref`s. `useList`, `useDoc`, `useCall`,
+`useDoctype`, `createResource`, `createListResource`, `frappeRequest`, `call`,
+`fetch` and `axios` compile, then throw. Nothing in `localStorage` lasts.
 
-No other package resolves: `lodash`, `axios`, `date-fns`, `chart.js`, `zod`
-and the rest all fail. Write a small helper in `src/lib/` and use the
-built-ins: `Intl.NumberFormat`, `Intl.DateTimeFormat`, `structuredClone`,
-`crypto.randomUUID`.
+## Controls
 
-## Rules
+Never hand-roll one of these. Read
+[references/components.md](references/components.md) for the props of one you
+have not used.
 
-1. **Build screens from `sketch:ui`, controls from frappe-ui, nothing from bare
-   divs.** The `design` skill lists the parts. Before you write
-   any control or overlay, look it up in
-   [references/components.md](references/components.md). If a component
-   exists, use it and tune it with its props, slots or classes. Raw HTML is
-   for layout only: flex, grid, spacing. Hand-roll only when nothing in
-   frappe-ui fits, and leave a one-line comment saying why.
+| Need | Use |
+|---|---|
+| button, icon button, link button | `Button`: `label`, `icon`, `icon-left`, `variant`, `theme`, `route` or `href`, `@click` |
+| menu, right-click menu | `Dropdown :options="[{ label, icon, onClick }]"` around a `Button`; `ContextMenu` |
+| field with a label | `FormControl type="text or textarea or select or checkbox"`, `label`, `v-model`; also `Combobox`, `MultiSelect`, `RadioGroup`, `Slider`, `Rating` |
+| date or time | `DatePicker`, `DateRangePicker`, `TimePicker` |
+| on/off, view toggle, page sections | `Switch`, `TabButtons`, `Tabs` with `TabList`, `TabTrigger`, `TabPanel` |
+| window, side question, one-shot question | `Dialog` with `v-model:open`, `title`, `size`, `actions`; `Popover`; `dialog.confirm`, `dialog.danger`, `dialog.prompt` |
+| message after an action, notice on the page | `toast.success`, `toast.error`; `Alert` |
+| count or label chip, hint, loading | `Badge`, `Tooltip`, `Skeleton`, `Spinner`, `Progress` |
+| phone sheet, settings window, command palette | `BottomSheet`, `SettingsDialog`, `CommandPalette` |
 
-   | You are about to hand-roll | Use |
-   |---|---|
-   | tabs over page sections | `Tabs` (`TabList`, `TabTrigger`, `TabPanel`) |
-   | a segmented control, view toggle | `TabButtons` |
-   | an on/off toggle | `Switch` |
-   | a checkbox, radio set | `Checkbox`, `RadioGroup` |
-   | a select, combobox, multi-pick | `Select`, `Combobox`, `MultiSelect` |
-   | a text field with a label | `FormControl` or `TextInput` |
-   | a button, icon button, link button | `Button` |
-   | a menu, "more" dropdown | `Dropdown`; right-click `ContextMenu` |
-   | a tooltip, hover preview | `Tooltip`, `HoverCard` |
-   | a popover panel | `Popover` |
-   | a modal, confirm, prompt | `Dialog`; `dialog.confirm`, `dialog.prompt` |
-   | a toast, inline notice | `toast`; `Alert` |
-   | a status pill, count chip | `Badge` |
-   | an avatar or initials circle | `Avatar` with `:image="photo(name)"` |
-   | a progress bar, spinner, skeleton | `Progress`, `Spinner`, `Skeleton` |
-   | a date or time input | `DatePicker`, `DateRangePicker`, `TimePicker` |
-   | a list, table, board, card, calendar, stat, chart | `sketch:ui`: `DataTable`, `Rows`, `Board`, `MediaCard`, `Week`, `Stats`, `Trend` |
-   | a sidebar, top bar, breadcrumbs, phone tab bar | `sketch:ui`: `AppShell`, `Page` |
-   | a status, a tag | `sketch:ui`: `Status`, `Tag` |
-   | a phone action sheet | `BottomSheet` |
-   | a settings screen | `SettingsDialog`, `SettingsRow` and the rest of the family |
-   | an empty state | `sketch:ui`: `EmptyState` |
-
-2. **Semantic tokens, never raw colours.** `bg-surface-*`, `text-ink-*`,
-   `border-outline-*`. Never `bg-gray-100` or `text-gray-900`: raw colours do
-   not follow the theme, and Sketch renders dark as well as light.
-3. **Colour is `variant` plus `theme`.** `variant` is `solid | outline | subtle |
-   ghost`. `Button` takes `gray | blue | green | red`. `Badge` takes those plus
-   `amber` and `violet`. `Alert` takes `gray | blue | green | amber | red`.
-   `Dialog` takes `blue | green | amber | red`. There is no `orange`, and no
-   `intent`, `kind`, `severity` or `appearance` prop.
-4. **Two-way state through `v-model`.** Inputs take `v-model`. Overlays take
-   `v-model:open`. Comboboxes take `v-model` plus `v-model:query`. Never
-   `:value` with `@change`. Never a bare `v-model` on `<Dialog>`.
-5. **Use the labelling contract.** Every control accepts `label`, `description`,
-   `error` and `required`. Never a placeholder as a label, never a separate
-   `<label>`.
-6. **Slot names are fixed.** `#prefix`, `#suffix`, `#trigger`, `#empty`,
-   `#header`, `#footer`, `#default`, and per item `#item-prefix` and
-   `#item-suffix`. There is no `#icon-left`.
-7. **Icons are CSS classes.** `<span class="lucide-rocket size-4" aria-hidden="true" />`.
-   Every lucide icon name works. For a component's `icon` prop, pass the string
-   `"lucide-rocket"`. Never import an icon component from lucide.
-8. **Imperative helpers for one-shot UI.** `dialog.confirm`, `dialog.danger`,
-   `dialog.prompt`, `toast.success`, `toast.error`, `toast.info`. Never
-   hand-mount a `<Dialog>` to ask "are you sure?".
-9. **Style through `data-slot` and `data-state`, not class injection.** There is
-   no `triggerClass` or `contentClass` prop, by design.
-10. **Every app has a theme switch.** `AppShell` from `sketch:ui` has one. A shell
-    you build yourself needs Light, Dark and System in the account menu, through
-    `useColorScheme` (`design/references/app-shell.md` has the code). Never write
-    `data-theme` or `localStorage` yourself.
+1. `variant` is `solid | outline | subtle | ghost`. `Button` `theme` is `gray |
+   blue | green | red`; `Badge` adds `amber` and `violet`; `Alert` is `gray |
+   blue | green | amber | red`. There is no `orange`, `intent` or `severity`.
+2. State goes through `v-model`; overlays take `v-model:open`. Never `:value`
+   with `@change`, never a bare `v-model` on `<Dialog>`.
+3. A field's name goes in `label`, never in the placeholder or a separate
+   `<label>`. `description`, `error` and `required` are props too.
+4. Icons are CSS classes, any lucide name: `<span class="lucide-rocket size-4"
+   aria-hidden="true" />`, or the string `"lucide-rocket"` in an `icon` prop.
+5. Colours are tokens, so dark mode works: `bg-surface-*`, `text-ink-*`,
+   `border-outline-*`. Never `bg-gray-100` or `text-gray-900`. Page
+   `bg-surface-base`; titles `text-ink-gray-9`, text `gray-8`, second lines
+   `gray-6`, meta `gray-5`; borders `outline-gray-2`; hover `surface-gray-2`.
+6. Text sizes: `text-sm` 13px, `text-base` 14px, `text-lg` 16px, `text-2xl`
+   18px, `text-3xl` 20px; `text-p-*` for anything that wraps; add `-medium` or
+   `-semibold`. No uppercase. The rest is in
+   [references/tokens.md](references/tokens.md).
 
 ## Workflow
 
-### Write and edit
+1. **Write.** `write_files` for new or rewritten files; `edit_file` and
+   `edit_files` for replacements: each old string must match exactly once, and
+   one failed match leaves every file unchanged.
+2. **Look.** Open the prototype in the user's browser if you can use it, reload
+   after changes, and read the errors in `window.__sketch`. Otherwise call
+   `check` with `"screenshot": true`, naming concrete routes (`/issues/42`),
+   and again with `"viewport": {"width": 390, "height": 844}`. Fix every error
+   and every `looks off` line.
+3. **Try it.** Every button on the screen does something: a dialog, a route, a
+   toast. `check` renders pages and cannot click, so say what you did not test.
+4. **Commit** once per request. `prompt` is the user's message word for word;
+   `summary` at most 140 characters.
 
-Use `write_files` for new or rewritten files, `edit_file` for one replacement,
-and `edit_files` for related replacements: its `edits` array holds `path`,
-`old_string` and `new_string`, run in order. Each old string must match exactly
-once; a failed match leaves every file unchanged.
-
-Writing a new prototype's first screens, add options as the variants skill's "In a first draft" says.
-
-### Upload images
-
-Use `upload_asset` for logos and photos that must appear in checks and gallery
-thumbnails: `path: "src/assets/logo.js"`, the image's `mime_type`, and its raw
-bytes as `data_base64`. PNG, JPEG, GIF, WebP or SVG, at most 512,000 decoded
-bytes. The tool writes a module that exports a data URL:
-
-```vue
-<script setup>
-import logo from './assets/logo.js'
-</script>
-<template><img :src="logo" alt="Company logo" /></template>
-```
-
-The check browser blocks external images; uploaded ones need no request.
-
-### Verify
-
-With the user's authenticated browser:
-
-1. Open the prototype URL from `create_prototype` or `list_prototypes`.
-2. Reload after changes. Wait for `window.__sketch` and read its errors and the
-   console.
-3. Visit the affected routes, including concrete detail paths, at desktop and
-   phone width.
-4. Click through the changed interactions. Fix errors before finishing.
-
-Without browser access, call `check`. Explicit `routes` replace route discovery;
-pass concrete paths. Read `visited` and `skipped` before claiming coverage.
-Ask for screenshots to judge appearance; for a phone detail page:
-
-```json
-{
-  "prototype": "your-slug",
-  "routes": ["/issues/42"],
-  "viewport": {"width": 390, "height": 844},
-  "full_page": true,
-  "screenshot": true
-}
-```
-
-A passing check verifies rendering, not clicks or form submission. Report which
-interactions you tested and what remains unverified.
-
-### Notes, commit, undo
-
-- If the user mentions notes or tweaks they left on the page, call
-  `get_annotations` first. They are requests to check, not orders. After you
-  apply them and `commit`, call `clear_annotations`.
-- Finish each request with one `commit`. Copy the user's message into `prompt`
-  word for word. Keep the optional summary within 140 characters.
-- To undo, call `list_versions`, then `restore_version` (`dry_run` first shows
-  which files change). The restore records itself; do not `commit` for it.
-- Gallery thumbnails refresh in the background after commits and runtime
-  changes. They do not need `check`.
-
-### Change the runtime
-
-`list_runtimes` lists the installed frappe-ui versions; `set_runtime` takes an
-exact `version` and returns `previous_pin` to switch back. Source files are
-unchanged, but component APIs can differ between versions, so verify after
-switching and fix what breaks.
-
-A prototype record has `upgrade_to` when a newer runtime is installed, and
-`list_files` and `read_files` add a note. Suggest the upgrade once per
-conversation, naming the current `pin` and the `upgrade_to` version. Switch
-only after the user agrees, then verify, fix and commit.
-
-## What does not exist
-
-**No server and no backend.** Never import or call `useList`, `useDoc`,
-`useCall`, `useDoctype`, `useNewDoc`, `createResource`, `createListResource`,
-`createDocumentResource`, `frappeRequest` or `call`. They compile, then throw at
-run time. Never use `fetch`, `XMLHttpRequest`, `axios` or a WebSocket. Data
-lives in `ref`s.
-
-**No build.** No Vite, no `vite.config`, no `package.json`, no `npm install`,
-no PostCSS, no `tailwind.config`, no CSS files of your own. Tailwind is
-configured with the frappe-ui preset.
-
-**No entry file.** No `main.ts`, no `index.html`, no `createApp`.
-
-**No type checking.** A wrong type is silent. A syntax error is fatal.
-
-**No `localStorage` that lasts.** It is gone on reload. The theme is the
-exception: `useColorScheme` saves it.
-
-**`frappe-ui/experimental` holds only the CommandPalette family.** `Accordion`,
-`Calendar`, `FloatingWindow`, `MultiEmailInput`, `Stepper` and `CodeEditor`
-are not available. For a card use `Panel`, `BoardCard` or `MediaCard` from `sketch:ui`.
+Notes left on the page, undo, uploaded images and changing the frappe-ui
+version: [references/workflow.md](references/workflow.md).

@@ -9,7 +9,7 @@ import Status from './Status.vue'
 import type { Tone } from './tones'
 defineProps<{
   title: string; text?: string; to?: string; person?: string; company?: string; icon?: string; image?: string; tone?: Tone
-  status?: string; statusTone?: Tone; value?: string; progress?: number; people?: string[]; meta?: { icon?: string; label: string }[]
+  status?: string; statusTone?: Tone; value?: string; note?: string; progress?: number; people?: string[]; meta?: { icon?: string; label: string }[]
 }>()
 </script>
 
@@ -21,7 +21,7 @@ defineProps<{
     </div>
     <h3 class="mt-4 line-clamp-2 text-lg-semibold text-ink-gray-9">{{ title }}</h3>
     <p v-if="text" class="mt-1.5 line-clamp-2 text-p-sm text-ink-gray-6">{{ text }}</p>
-    <div v-if="value" class="mt-3 text-2xl-semibold tabular-nums text-ink-gray-9">{{ value }}</div>
+    <div v-if="value" class="mt-4 flex items-baseline justify-between gap-3"><span class="text-2xl-semibold tabular-nums text-ink-gray-9">{{ value }}</span><span v-if="note" class="truncate text-sm tabular-nums text-ink-gray-6">{{ note }}</span></div>
     <slot />
     <div class="mt-auto pt-4">
       <Progress v-if="progress !== undefined" :value="progress" size="md" class="mb-3" />

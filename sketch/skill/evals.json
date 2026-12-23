@@ -34,7 +34,6 @@
   {
     "skills": [
       "prototype",
-      "ui-basics",
       "design"
     ],
     "query": "Build a habit tracker: a list of today's habits I can tick off, each with its streak, and a page per habit with its history.",
@@ -48,7 +47,6 @@
   {
     "skills": [
       "prototype",
-      "ui-basics",
       "design"
     ],
     "query": "Build a settings page with tabs and toggles: General, Notifications and Privacy.",
@@ -71,7 +69,6 @@
   {
     "skills": [
       "design",
-      "ui-basics",
       "prototype"
     ],
     "query": "Make me a dashboard for a small online shop. Just build it.",
@@ -84,8 +81,7 @@
   },
   {
     "skills": [
-      "design",
-      "ui-basics"
+      "design"
     ],
     "query": "Build a support inbox: a list of conversations with status and assignee, and a page per conversation.",
     "expected_behavior": [
@@ -106,7 +102,6 @@
   },
   {
     "skills": [
-      "ui-basics",
       "design"
     ],
     "query": "Build a settings page for a team workspace with sections for profile, members and billing. Keep text to a minimum.",
@@ -118,7 +113,6 @@
   },
   {
     "skills": [
-      "ui-basics"
     ],
     "query": "These cards look flat. Make them pop.",
     "expected_behavior": [
@@ -128,7 +122,6 @@
   },
   {
     "skills": [
-      "ui-basics"
     ],
     "query": "Fix the padding on the members page, it feels cramped.",
     "expected_behavior": [

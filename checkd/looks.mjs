@@ -1,6 +1,7 @@
 /**
  * What a person would see is wrong with a page, measured: text cut off, text on
- * text, a table's headers off its cells, a page wider than its screen.
+ * text, a table's headers off its cells, a page wider than its screen, a screen left
+ * half empty.
  *
  * `measureLooks` runs inside the page (Playwright serialises it), so it uses
  * nothing from this module. It reports only what can be measured without taste,
@@ -57,6 +58,14 @@ export function measureLooks() {
 		else if (ends && ends.clientWidth < full.width * 0.5 && full.width < 200 && !el.closest('[data-dense]'))
 			add('text-squeezed', `${quote(node.data)} shows only ${Math.round((ends.clientWidth / full.width) * 100)}% of itself: give its column more room`)
 		runs.push({ el, text: node.data, box, floats })
+	}
+
+	// A desktop screen whose content stops above the middle. A form or an empty state (data-short) is short on purpose.
+	const content = runs.filter((r) => !r.el.closest('nav,aside,header,footer,[data-slot^="sidebar"]') && r.box.right > 250)
+	if (width >= 1024 && content.length && !document.querySelector('[data-short],[role="dialog"]')) {
+		const end = Math.max(...content.map((r) => r.box.bottom)) / innerHeight
+		if (end < 0.5)
+			add('half-empty', `the content stops ${Math.round(end * 100)}% of the way down and the rest is blank: show more real records (a whole week, not one day), give each item more to say, or put what belongs with it underneath`)
 	}
 
 	for (let i = 0; i < runs.length; i++) {

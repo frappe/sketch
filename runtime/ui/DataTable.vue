@@ -1,11 +1,12 @@
 <script setup lang="ts">
 // A table whose header, cells and gutters always line up. Describe the columns; each type draws itself.
 import { computed, ref } from 'vue'
-import { Progress, Skeleton } from 'frappe-ui'
+import { Button, Progress, Skeleton } from 'frappe-ui'
 import { List, ListCell, ListHeader, ListHeaderCell, ListHeaderCellSort, ListRow, ListRows } from 'frappe-ui/list'
 import dayjs from 'dayjs'
 import Mark from './Mark.vue'
 import People from './People.vue'
+import Priority from './Priority.vue'
 import Status from './Status.vue'
 import Tag from './Tag.vue'
 import type { Tone } from './tones'
@@ -14,7 +15,7 @@ type Row = Record<string, any>
 export type Column = {
   key: string; label: string
   /** How the value draws. The first column is the title: give it `mark` and `sub`. */
-  type?: 'text' | 'person' | 'people' | 'company' | 'status' | 'tag' | 'icon' | 'number' | 'money' | 'date' | 'progress' | 'spark'
+  type?: 'text' | 'person' | 'people' | 'company' | 'status' | 'tag' | 'icon' | 'number' | 'money' | 'date' | 'progress' | 'spark' | 'priority' | 'tags' | 'stage'
   mark?: (row: Row) => { person?: string; company?: string; icon?: string; image?: string; tone?: Tone }
   /** Second line under the title. */
   sub?: (row: Row) => string
@@ -38,9 +39,10 @@ const emit = defineEmits<{ open: [row: Row] }>()
 const RIGHT = new Set(['number', 'money', 'date'])
 const TRACK: Record<string, string> = {
   text: 'minmax(7rem,1fr)', person: 'minmax(9rem,1fr)', company: 'minmax(9rem,1fr)', people: '6rem', status: 'minmax(7.5rem,0.8fr)',
-  tag: 'minmax(7rem,0.8fr)', icon: 'minmax(7rem,0.8fr)', number: 'minmax(6.5rem,0.5fr)', money: 'minmax(6.5rem,0.6fr)', date: 'minmax(6rem,0.6fr)', progress: 'minmax(8rem,0.9fr)', spark: '6rem',
+  tag: 'minmax(7rem,0.8fr)', icon: 'minmax(7rem,0.8fr)', number: 'minmax(6.5rem,0.5fr)', money: 'minmax(6.5rem,0.6fr)', date: 'minmax(6rem,0.6fr)', progress: 'minmax(8rem,0.9fr)', spark: '6rem', priority: '7rem', tags: 'minmax(9rem,1fr)', stage: 'minmax(7.5rem,0.8fr)',
 }
-const track = (c: Column, i: number) => c.width ?? (i === 0 ? 'minmax(14rem,2fr)' : TRACK[c.type ?? 'text'])
+// A column is never narrower than its own heading, so a right-aligned heading cannot slide off its figures.
+const track = (c: Column, i: number) => c.width ?? (i === 0 ? 'minmax(14rem,2fr)' : TRACK[c.type ?? 'text'].replace(/^(?:minmax\()?([\d.]+)rem/, (m, rem) => m.replace(rem, String(Math.max(+rem, c.label.length * 0.45 + 1.25)))))
 const hasActions = defineSlots<any>()
 const phoneColumn = computed(() => props.columns.slice(1).find((c) => c.phone) ?? props.columns.slice(1).find((c) => c.type === 'status'))
 const template = computed(() => ({
@@ -75,7 +77,11 @@ const text = (c: Column, r: Row) => {
 }
 // A spark is an array of numbers, drawn as an 80 by 24 line.
 const spark = (v: number[]) => { const lo = Math.min(...v), hi = Math.max(...v); return v.map((n, i) => `${(i / Math.max(1, v.length - 1)) * 78 + 1},${22 - ((n - lo) / (hi - lo || 1)) * 20}`).join(' ') }
+// Every bar in a column ends at the same place: its figures share the width of the longest one.
+const progress = (c: Column, r: Row) => (c.max && c.max(r) !== 100 ? `${r[c.key]}/${c.max(r)}` : `${Math.round(r[c.key])}%`)
+const figures = (c: Column) => `${Math.max(4, ...props.rows.map((r) => progress(c, r).length))}ch`
 const iconOf = (c: Column, r: Row) => (typeof c.icon === 'function' ? c.icon(r) : c.icon)
+const INKS: Record<string, string> = { red: 'text-ink-red-6', amber: 'text-ink-amber-6', green: 'text-ink-green-6', gray: 'text-ink-gray-5' }
 const right = (c: Column) => RIGHT.has(c.type ?? '')
 const hide = (c: Column, i: number) => i > 0 && c !== phoneColumn.value && 'max-md:hidden'
 const link = (r: Row) => (props.to ? { route: props.to(r) } : { onClick: () => emit('open', r) })
@@ -96,7 +102,7 @@ const link = (r: Row) => (props.to ? { route: props.to(r) } : { onClick: () => e
       <template v-for="g in loading ? [] : bands" :key="g.value">
         <button v-if="groups" type="button" class="mx-3 mb-1 mt-3 flex h-9 w-[calc(100%-1.5rem)] items-center gap-2 rounded-4 bg-surface-gray-1 px-2.5" @click="flip(g.value)">
           <span class="lucide-chevron-down size-4 text-ink-gray-5 transition-transform" :class="closed.has(g.value) && '-rotate-90'" aria-hidden="true" />
-          <Status :label="g.label" :tone="g.tone" :icon="g.icon" class="!text-base-medium" />
+          <Status ring :label="g.label" :tone="g.tone" :icon="g.icon" class="!text-base-medium" />
           <span class="text-base tabular-nums text-ink-gray-5">{{ g.rows.length }}</span>
         </button>
         <ListRows v-if="!closed.has(g.value)" :items="g.rows" v-slot="{ item }">
@@ -111,6 +117,10 @@ const link = (r: Row) => (props.to ? { route: props.to(r) } : { onClick: () => e
                   </div>
                 </div>
                 <Status v-else-if="c.type === 'status'" :label="text(c, item)" :tone="c.tone?.(item)" />
+                <Status v-else-if="c.type === 'stage'" ring :label="text(c, item)" :tone="c.tone?.(item) ?? groups?.find((g) => g.value === item[c.key])?.tone" />
+                <Priority v-else-if="c.type === 'priority' && item[c.key]" :label="text(c, item)" />
+                <span v-else-if="c.type === 'tags'" class="flex min-w-0 items-center gap-1.5"><Tag v-for="t in (item[c.key] ?? []).slice(0, 2)" :key="t" :label="t" /><span v-if="item[c.key]?.length > 2" class="text-sm text-ink-gray-5">+{{ item[c.key].length - 2 }}</span></span>
+                <span v-else-if="c.type === 'person' && !item[c.key]" class="flex items-center gap-2 text-base text-ink-gray-5"><span class="grid size-5 place-items-center rounded-full border border-dashed border-outline-gray-4"><span class="lucide-user size-3" aria-hidden="true" /></span>Unassigned</span>
                 <Tag v-else-if="c.type === 'tag' && item[c.key]" :label="text(c, item)" :tone="c.tone?.(item)" />
                 <People v-else-if="c.type === 'people'" :names="item[c.key] ?? []" />
                 <span v-else-if="(c.type === 'person' || c.type === 'company') && item[c.key]" class="flex min-w-0 items-center gap-2 text-base text-ink-gray-8">
@@ -118,10 +128,10 @@ const link = (r: Row) => (props.to ? { route: props.to(r) } : { onClick: () => e
                   <span class="truncate">{{ item[c.key] }}</span>
                 </span>
                 <span v-else-if="c.type === 'progress'" class="flex w-full items-center gap-3">
-                  <Progress :value="c.max ? (item[c.key] / c.max(item)) * 100 : item[c.key]" size="md" class="flex-1" /><span class="w-9 shrink-0 text-end text-sm tabular-nums text-ink-gray-6">{{ c.max ? `${item[c.key]}/${c.max(item)}` : `${item[c.key]}%` }}</span>
+                  <Progress :value="c.max ? (item[c.key] / c.max(item)) * 100 : item[c.key]" size="md" class="flex-1" /><span class="shrink-0 text-end text-sm tabular-nums text-ink-gray-6" :style="{ width: figures(c) }">{{ progress(c, item) }}</span>
                 </span>
-                <svg v-else-if="c.type === 'spark' && item[c.key]?.length" viewBox="0 0 80 24" class="h-6 w-20 text-ink-gray-6" aria-hidden="true"><polyline :points="spark(item[c.key])" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
-                <span v-else class="flex min-w-0 items-center gap-2 text-base" :class="right(c) ? 'tabular-nums text-ink-gray-7' : 'text-ink-gray-7'">
+                <svg v-else-if="c.type === 'spark' && item[c.key]?.length" viewBox="0 0 80 24" class="h-6 w-20 text-[var(--chart-sequential-3)]" aria-hidden="true"><polyline :points="spark(item[c.key])" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                <span v-else class="flex min-w-0 items-center gap-2 text-base" :class="[right(c) && 'tabular-nums', INKS[c.tone?.(item) ?? ''] ?? 'text-ink-gray-7']">
                   <span v-if="iconOf(c, item)" :class="iconOf(c, item)" class="size-4 shrink-0 text-ink-gray-5" aria-hidden="true" />
                   <span class="truncate">{{ text(c, item) }}</span>
                 </span>
@@ -133,5 +143,9 @@ const link = (r: Row) => (props.to ? { route: props.to(r) } : { onClick: () => e
       </template>
     </List>
     <slot v-if="!rows.length && !loading" name="empty" />
+    <!-- What to do with the ticked rows floats over the foot of the list. -->
+    <div v-if="selectable && selection.length" class="sticky bottom-4 z-20 mx-auto mt-4 flex w-max items-center gap-2 rounded-5 border border-outline-gray-2 bg-surface-elevation-2 py-1.5 ps-3.5 pe-1.5 shadow-lg">
+      <span class="me-2 text-base tabular-nums text-ink-gray-8">{{ selection.length }} selected</span><slot name="selected" :ids="selection" /><Button variant="ghost" icon="lucide-x" label="Clear" @click="selection = []" />
+    </div>
   </div>
 </template>

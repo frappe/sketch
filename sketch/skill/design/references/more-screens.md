@@ -1,38 +1,18 @@
-# A complete app from the parts
+# More screens of the same app
 
-An app for a design studio: a home page, a table, a board, a grid, a split
-view and a record. Take the composition, never the content: your request
-decides the screens, the words and what leads.
+The rest of the app in `example.md`: its data, a record page, a board, a card
+grid, a reports page and a split view.
 
-## src/App.vue
+## Contents
 
-```vue
-<script setup lang="ts">
-import { AppShell } from 'sketch:ui'
-import { clients, invoices, projects, team } from './data'
-</script>
-
-<template>
-  <AppShell
-    name="Northlight" sub="Design studio" search :user="{ name: 'Priya Nair', sub: 'Studio lead' }"
-    :nav="[
-      { label: 'Home', to: '/', icon: 'lucide-house' },
-      { label: 'Invoices', to: '/invoices', icon: 'lucide-receipt-text', count: invoices.length },
-      { label: 'Clients', to: '/clients', icon: 'lucide-building-2', count: clients.length },
-      { label: 'Projects', to: '/projects', icon: 'lucide-square-kanban', count: projects.length },
-      { label: 'Schedule', to: '/schedule', icon: 'lucide-calendar' },
-      { label: 'Approvals', to: '/inbox', icon: 'lucide-inbox', count: 3 },
-      { label: 'Workshops', to: '/workshops', icon: 'lucide-graduation-cap' },
-      { label: 'Pinned clients', items: clients.slice(0, 4).map((c) => ({ label: c.name, to: `/clients/${c.id}`, company: c.name })) },
-    ]"
-    :bottom="[{ label: 'Settings', to: '/settings', icon: 'lucide-settings' }]"
-  />
-</template>
-```
+- `src/data.ts`
+- `src/pages/Client.vue`
+- `src/pages/Projects.vue`
+- `src/pages/Workshops.vue`
+- `src/pages/Reports.vue`
+- `src/pages/Inbox.vue`
 
 ## src/data.ts
-
-Records in one file, so counts and totals agree.
 
 ```ts
 import { ref } from 'vue'
@@ -56,84 +36,39 @@ export const projects = ref(work.map((w, i) => ({
   owner: team[(i * 3 + 1) % 8], due: ['Jan 6', 'Dec 29', 'Jan 14', 'Dec 22', 'Jan 20', 'Jan 9', 'Feb 2', 'Jan 12', 'Dec 30', 'Jan 26', 'Feb 9', 'Jan 16'][i], late: i === 3,
   done: [2, 9, 6, 14, 11, 4, 1, 8, 12, 7, 0, 5][i], total: [12, 18, 24, 15, 16, 20, 8, 14, 13, 10, 6, 12][i],
 })))
-export const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'].map((month, i) => ({ month, Revenue: [31200, 28400, 36900, 34100, 41800, 39500, 44200, 40100, 47600, 52300, 49800, 58400][i] }))
-```
-
-## src/pages/Home.vue
-
-One large block, one strip of figures, two unlike panels.
-
-```vue
-<script setup lang="ts">
-import { Button } from 'frappe-ui'
-import { Bars, Page, Panel, Row, Rows, Stats, Status, Trend } from 'sketch:ui'
-import { clients, invoices, months, projects } from '../data'
-const usd = (n: number) => `$${n.toLocaleString('en-US')}`
-const overdue = invoices.filter((i) => i.status === 'Overdue')
-</script>
-
-<template>
-  <Page title="Home" width="default" heading="Good morning, Priya" sub="2 invoices are overdue and 3 projects are waiting for review.">
-    <template #lead><Button label="New project" icon-left="lucide-plus" /><Button variant="solid" label="New invoice" icon-left="lucide-plus" /></template>
-    <div class="space-y-4">
-      <Trend title="Revenue" value="$504,300" :delta="18" caption="vs last year" :data="months" x="month" y="Revenue" />
-      <Stats :items="[
-        { label: 'Outstanding', value: '$52,300', caption: '5 invoices', icon: 'lucide-clock' },
-        { label: 'Overdue', value: '$18,050', caption: '2 invoices', icon: 'lucide-circle-alert' },
-        { label: 'Active projects', value: 12, caption: '4 due this week', icon: 'lucide-folder' },
-        { label: 'Billable hours', value: '1,284', delta: 6, caption: 'vs last month', icon: 'lucide-timer' },
-      ]" />
-      <div class="grid gap-4 lg:grid-cols-2">
-        <Panel title="Needs attention" :count="4" to="/invoices" flush>
-          <Rows :items="overdue">
-            <template #default="{ item }"><Row :title="item.client" :sub="`${item.id} · ${item.work}`" :company="item.client" to="/invoices"><template #end>{{ usd(item.amount) }}<Status label="Overdue" /></template></Row></template>
-          </Rows>
-          <Rows :items="projects.filter((p) => p.stage === 'Review')">
-            <template #default="{ item }"><Row :title="item.name" :sub="`${item.client} · due ${item.due}`" :person="item.owner" to="/projects"><template #end><Status label="In review" /></template></Row></template>
-          </Rows>
-        </Panel>
-        <Panel title="Top clients" to="/clients">
-          <Bars :items="clients.slice(0, 6).map((c) => ({ label: c.name, value: c.revenue, display: usd(c.revenue), company: c.name }))" />
-        </Panel>
-      </div>
-    </div>
-  </Page>
-</template>
-```
-
-## src/pages/Invoices.vue
-
-```vue
-<script setup lang="ts">
-import { computed, ref } from 'vue'
-import { Button } from 'frappe-ui'
-import { DataTable, EmptyState, Page, Toolbar } from 'sketch:ui'
-import { invoices } from '../data'
-const tab = ref('all'), query = ref('')
-const rows = computed(() => invoices.filter((i) => (tab.value === 'all' || i.status.toLowerCase() === tab.value) && `${i.client} ${i.id} ${i.work}`.toLowerCase().includes(query.value.toLowerCase())))
-</script>
-
-<template>
-  <Page title="Invoices">
-    <template #actions><Button label="Export" icon-left="lucide-download" /><Button variant="solid" label="New invoice" icon-left="lucide-plus" /></template>
-    <Toolbar v-model:tab="tab" v-model:query="query" placeholder="Search invoices" :tabs="[{ label: 'All', value: 'all' }, { label: 'Sent', value: 'sent' }, { label: 'Overdue', value: 'overdue' }, { label: 'Paid', value: 'paid' }]">$52,300 outstanding</Toolbar>
-    <DataTable :rows="rows" to-key="id" :columns="[
-      { key: 'client', label: 'Client', mark: (r) => ({ company: r.client }), sub: (r) => r.work },
-      { key: 'id', label: 'Invoice' },
-      { key: 'status', label: 'Status', type: 'status' },
-      { key: 'owner', label: 'Owner', type: 'person' },
-      { key: 'issued', label: 'Issued', type: 'date', sortable: true },
-      { key: 'amount', label: 'Amount', type: 'money', sortable: true, phone: true },
-    ]">
-      <template #empty><EmptyState icon="lucide-receipt-text" title="No invoices found" text="Try another name or clear the search."><Button label="Clear search" @click="query = ''; tab = 'all'" /></EmptyState></template>
-    </DataTable>
-  </Page>
-</template>
+const month = (names: string, values: number[]) => names.split(' ').map((m, i) => ({ month: m, revenue: values[i] }))
+export const revenue = {
+  '3M': month('Oct Nov Dec', [52300, 49800, 58400]),
+  '6M': month('Jul Aug Sep Oct Nov Dec', [44200, 40100, 47600, 52300, 49800, 58400]),
+  '1Y': month('Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec', [31200, 28400, 36900, 34100, 41800, 39500, 44200, 40100, 47600, 52300, 49800, 58400]),
+}
+export const services = [{ service: 'Brand', amount: 182400 }, { service: 'Web and product', amount: 156900 }, { service: 'Retainers', amount: 98200 }, { service: 'Workshops', amount: 66800 }]
+export const sources = [{ source: 'Referral', count: 14 }, { source: 'Website', count: 9 }, { source: 'Events', count: 5 }, { source: 'Partners', count: 3 }]
+export const pipeline = [{ stage: 'Enquiries', count: 186 }, { stage: 'Calls', count: 112 }, { stage: 'Proposals', count: 64 }, { stage: 'Signed', count: 31 }]
+export const hours = ['Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'].map((m, i) => ({ month: m, Design: [282, 264, 301, 318, 296, 334][i], Build: [204, 190, 226, 241, 233, 252][i], Research: [88, 74, 97, 102, 91, 118][i] }))
+export const busy = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'].flatMap((day, d) => ['9', '10', '11', '12', '1', '2', '3', '4'].map((hour, h) => ({ day, hour, calls: Math.max(0, Math.round([6, 9, 8, 7, 3][d] * [0.5, 1, 0.9, 0.3, 0.2, 0.8, 0.7, 0.4][h]) + ((d * 3 + h) % 3) - 1) })))
+export const today = [
+  { time: '9:30 – 10:00 AM', title: 'Team check-in', sub: 'Studio', people: team.slice(0, 5) },
+  { time: '11:00 AM – 12:00 PM', title: 'Brand review with Tidewell', sub: 'Online', people: [team[2], team[4]] },
+  { time: '2:00 – 2:45 PM', title: 'Research call', sub: 'Room 2', people: [team[1]] },
+  { time: '4:15 – 5:00 PM', title: 'Pitch prep', sub: 'Studio', people: [team[3], team[6], team[7]] },
+]
+export const todos = [
+  { title: 'Send the revised proposal', due: 'Overdue', late: true, company: clients[1].name, priority: 'Urgent' },
+  { title: 'Approve packaging proofs', due: 'Today', company: clients[4].name, priority: 'High' },
+  { title: 'Review the annual report layout', due: 'Today', company: clients[6].name, priority: 'Medium' },
+  { title: 'Book the January workshop room', due: 'Dec 29', person: team[5], priority: 'Low' },
+  { title: 'Share research notes with the team', due: 'Jan 4', person: team[2], priority: 'Low', done: true },
+]
+export const tasks = ref(['Send the revised proposal', 'Approve packaging proofs', 'Review the annual report layout', 'Fix icon sizes in the audit file', 'Write alt text for the campaign pages', 'Record interview clips', 'Book the January workshop room', 'Collect logo files', 'Draft the retainer renewal', 'Test the onboarding flow on Android', 'Export the colour tokens', 'Update the case study', 'Plan the studio offsite', 'Check print bleed on the booth'].map((title, i) => ({
+  id: `T-${214 - i}`, title, project: work[(i * 5) % 12], status: ['In progress', 'In progress', 'Review', 'To do', 'To do', 'In progress', 'To do', 'Done', 'Review', 'To do', 'Done', 'To do', 'To do', 'In progress'][i],
+  priority: ['Urgent', 'High', 'Medium', 'High', 'Low', 'Medium', 'Low', 'Low', 'High', 'Medium', 'Low', 'Medium', 'Low', 'High'][i], owner: i === 4 || i === 9 ? '' : team[(i * 3) % 8],
+  labels: [['Client'], ['Print', 'Client'], ['Print'], ['System'], ['Web', 'Copy'], ['Research'], ['Studio'], ['Client'], ['Client', 'Copy', 'Money'], ['Web'], ['System'], ['Copy'], ['Studio'], ['Print']][i],
+  due: ['Dec 22', 'Dec 24', 'Dec 24', 'Dec 28', 'Dec 29', 'Dec 30', 'Jan 4', 'Dec 18', 'Jan 6', 'Jan 7', 'Dec 19', 'Jan 11', 'Jan 14', 'Dec 27'][i],
+})))
 ```
 
 ## src/pages/Client.vue
-
-A record: the panel carries its fields, the page carries what happens with it.
 
 ```vue
 <script setup lang="ts">
@@ -237,6 +172,49 @@ const list = [
     <Toolbar placeholder="Search workshops" :filters="[{ key: 'topic', label: 'Topic', icon: 'lucide-tag', options: ['Craft', 'Strategy'] }, { key: 'host', label: 'Host', icon: 'lucide-user', options: team }]">8 upcoming</Toolbar>
     <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
       <MediaCard v-for="(w, i) in list" :key="w[0]" to="/workshops" :title="w[0]" :label="w[1]" :icon="w[2]" :tone="w[3]" :people="[team[i % 8], team[(i + 3) % 8]]" :meta="[{ icon: 'lucide-calendar', label: w[4] }, { icon: 'lucide-users', label: w[5] }]" :end="w[6]" />
+    </div>
+  </Page>
+</template>
+```
+
+## src/pages/Reports.vue
+
+```vue
+<script setup lang="ts">
+import { ref } from 'vue'
+import { Button, Select } from 'frappe-ui'
+import { Chart, Columns, DataTable, Page, Panel, Stats } from 'sketch:ui'
+import { busy, clients, hours, pipeline, sources } from '../data'
+const span = ref('Last 6 months')
+</script>
+
+<template>
+  <Page title="Reports" width="wide">
+    <template #actions><Select v-model="span" :options="['Last 30 days', 'Last 6 months', 'This year']" class="w-36" /><Button label="Export" icon-left="lucide-download" /></template>
+    <div class="space-y-4">
+      <Stats :items="[
+        { label: 'Revenue', value: '$276,300', delta: 18, spark: [31, 34, 33, 40, 38, 44, 41, 48, 52] },
+        { label: 'Billable hours', value: '3,912', delta: 6, spark: [22, 24, 23, 27, 25, 29, 28, 30, 31] },
+        { label: 'Average project', value: '$14,850', delta: -4, spark: [18, 17, 19, 16, 17, 15, 16, 15, 14] },
+        { label: 'Days to get paid', value: 19, delta: -12, upIsGood: false, spark: [27, 26, 26, 24, 23, 22, 21, 20, 19] },
+      ]" />
+      <Columns>
+        <Chart title="Billable hours" sub="By team, each month" kind="bar" stacked :data="hours" x="month" :y="['Design', 'Build', 'Research']" height="h-64" />
+        <template #side><Chart title="Won work by source" kind="donut" :data="sources" x="source" y="count" caption="Projects" height="h-64" /></template>
+      </Columns>
+      <div class="grid gap-4 lg:grid-cols-2">
+        <Chart title="From enquiry to signed" sub="1 in 6 enquiries becomes a project" kind="funnel" :data="pipeline" x="stage" y="count" />
+        <Chart title="When clients book calls" sub="By weekday and hour" kind="heat" :data="busy" x="hour" row="day" y="calls" />
+      </div>
+      <Panel title="Clients" :count="8" to="/clients" flush>
+        <div class="px-3 pb-2">
+          <DataTable :rows="clients.slice(0, 8)" :to="(r) => `/clients/${r.id}`" :columns="[
+            { key: 'name', label: 'Client', mark: (r) => ({ company: r.name }) },
+            { key: 'owner', label: 'Lead', type: 'person' }, { key: 'spark', label: 'Last 10 weeks', type: 'spark', width: '7rem' },
+            { key: 'open', label: 'Open projects', type: 'number' }, { key: 'revenue', label: 'Revenue', type: 'money', sortable: true },
+          ]" />
+        </div>
+      </Panel>
     </div>
   </Page>
 </template>

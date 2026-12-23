@@ -806,7 +806,7 @@ def loose_hint(i: int, selector: str) -> str:
 
 
 def do_get_skill(args: dict) -> ToolResult:
-	"""The whole guide, or one skill file by `<skill>/<path>`."""
+	"""What to read before building, or one skill or file."""
 	if "file" not in args:
 		return ToolResult(text=skills.guide())
 	try:
@@ -1487,13 +1487,13 @@ def build_tools() -> dict[str, Tool]:
 			),
 			Tool(
 				name="get_skill",
-				description="Every Sketch skill in one text, for clients without MCP skills support: brief (check a thin request), prototype (files, imports, rules, verify), ui-basics and design (how it should look, with references), variants (Variants and demo states), review, and contribute. Read it first, before you write any file. Pass `file` to read one reference file it lists, such as design/references/lists.md.",
+				description="How to build with Sketch, for clients without MCP skills support. Call it first, with no arguments, before you write any file: it returns what to read before building (the brief, the files and imports, the ready-made parts and how a screen should look, design options). Pass `file` for another skill (review, contribute) or a reference file it names, such as design/references/lists.md.",
 				parameters={
 					"type": "object",
 					"properties": {
 						"file": {
 							"type": "string",
-							"description": "One skill file as <skill>/<path>, such as design/references/lists.md. Omit for the whole guide.",
+							"description": "A skill name, such as review, or one file as <skill>/<path>, such as design/references/lists.md. Omit to get what to read before building.",
 						}
 					},
 				},

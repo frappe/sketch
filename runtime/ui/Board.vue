@@ -1,9 +1,9 @@
 <script setup lang="ts" generic="T extends { id: any }">
 // Columns of one height that share the width, so four or five stages fit without scrolling. Drag a card to move it.
 import { computed, ref } from 'vue'
-import { ScrollArea } from 'frappe-ui'
-import { DOT, type Tone } from './tones'
-const props = defineProps<{ stages: { value: string; label: string; tone?: Tone; note?: string }[]; items: T[]; stageOf: (item: T) => string }>()
+import { Button, ScrollArea } from 'frappe-ui'
+import { INK, type Tone } from './tones'
+const props = defineProps<{ stages: { value: string; label: string; tone?: Tone; note?: string }[]; items: T[]; stageOf: (item: T) => string; onAdd?: (stage: string) => void }>()
 const emit = defineEmits<{ move: [item: T, stage: string] }>()
 const columns = computed(() => props.stages.map((s) => ({ ...s, items: props.items.filter((i) => props.stageOf(i) === s.value) })))
 const held = ref<T | null>(null)
@@ -23,10 +23,11 @@ function drop(stage: string) {
       @dragover.prevent="over = c.value" @dragleave.self="over = null" @drop="drop(c.value)"
     >
       <header class="flex h-11 shrink-0 items-center gap-2 ps-3.5 pe-2">
-        <span :class="DOT[c.tone ?? 'gray']" class="size-2 shrink-0 rounded-full" aria-hidden="true" />
+        <span class="size-3 shrink-0 rounded-full border-[3px]" :style="{ borderColor: INK[c.tone ?? 'gray'] }" aria-hidden="true" />
         <h2 class="truncate text-base-medium text-ink-gray-9">{{ c.label }}</h2>
         <span class="text-base tabular-nums text-ink-gray-5">{{ c.items.length }}</span>
         <span class="ms-auto truncate text-sm tabular-nums text-ink-gray-5"><slot name="column-end" :stage="c">{{ c.note }}</slot></span>
+        <Button v-if="onAdd" variant="ghost" icon="lucide-plus" :label="`Add to ${c.label}`" @click="onAdd(c.value)" />
       </header>
       <ScrollArea class="min-h-0 flex-1" viewport-class="px-2 pb-2">
         <div class="space-y-2">

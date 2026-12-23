@@ -38,7 +38,6 @@ BUILTIN_TAGS = {
 ABSENT_ON_PURPOSE = {
 	"Accordion",
 	"Calendar",
-	"Card",
 	"CodeEditor",
 	"FloatingWindow",
 	"MultiEmailInput",
@@ -106,8 +105,9 @@ class TestSkillNames(unittest.TestCase):
 		cls.exports = {
 			specifier: bundle_exports(cls.runtime / filename)
 			for specifier, filename in cls.import_map.items()
-			# sketch:variants and sketch:people are the Sketch bundles a Prototype imports.
-			if not specifier.startswith("sketch:") or specifier in ("sketch:variants", "sketch:people")
+			# The Sketch bundles a Prototype imports.
+			if not specifier.startswith("sketch:")
+			or specifier in ("sketch:variants", "sketch:people", "sketch:ui")
 		}
 		cls.files = skill_files()
 		cls.blocks = [

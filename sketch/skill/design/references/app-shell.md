@@ -1,5 +1,14 @@
 # App shell and navigation
 
+## Contents
+
+- When to use
+- The decisions
+- Excerpt: a sidebar section with counts
+- On a phone
+- Pitfalls
+- A theme switch of your own
+
 ## When to use
 
 Any app with more than one place to go. On a computer: a sidebar. On a phone:

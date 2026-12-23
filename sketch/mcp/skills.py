@@ -9,9 +9,8 @@ Two ways out, same files:
   `skills/list`, `skills/get` and `resources/read` on `skill://<name>/<path>`
   URIs. Each entry's manifest is computed from the bytes `read` serves, so a
   host's digest check always passes.
-- `get_skill`, for clients without the extension: every skill concatenated in
-  `GUIDE_ORDER`, with the references that hold what the one-file guide used to
-  hold. Any other file is one `get_skill` call away by its path.
+- `get_skill`, for clients without the extension: the skills to read before
+  building, in one text. Any other skill or file is one more call away.
 
 A skill folder holds `SKILL.md` and an optional `references/` folder. The
 folder name is the skill's `name`, and SEP-2640 requires the two to match, so
@@ -27,16 +26,16 @@ import yaml
 SCHEME = "skill://"
 EXTENSION = "io.modelcontextprotocol/skills"
 
-#: The order `get_skill` concatenates the skills in: what to settle before
-#: building, how to build, how it should look, then the narrower jobs.
-GUIDE_ORDER = ("brief", "prototype", "ui-basics", "design", "variants", "review", "contribute")
+#: What `get_skill` answers with when it is called with no arguments: all an
+#: agent needs before it builds. Agents cut long tool results (Codex drops the
+#: middle of anything over 10,000 tokens), so this stays under GUIDE_LIMIT.
+GUIDE_SKILLS = ("brief", "prototype", "design", "variants")
 
-#: References `get_skill` inlines after their skill: the content the one-file
-#: guide carried. Every other reference is listed at the end of the guide.
-GUIDE_REFERENCES = {
-	"prototype": ("references/components.md", "references/tokens.md"),
-	"design": ("references/screens.md",),
-}
+#: References the guide carries after their skill.
+GUIDE_REFERENCES = {"design": ("references/example.md",)}
+
+#: Characters. About 9,000 tokens of this mix of prose and code.
+GUIDE_LIMIT = 34_000
 
 MIME_TYPES = {".md": "text/markdown", ".json": "application/json", ".txt": "text/plain"}
 
@@ -171,36 +170,25 @@ def resource_list() -> list[dict]:
 
 
 def guide() -> str:
-	"""The whole guide in one text, for `get_skill` with no arguments."""
-	names = [name for name in GUIDE_ORDER if name in skill_names()]
-	names += [name for name in skill_names() if name not in names]
+	"""What to read before building, for `get_skill` with no arguments."""
 	parts = [
 		"# Sketch skills\n\n"
-		"This is every Sketch skill in one text. A client with the MCP Skills "
-		f"extension loads each one on its own instead: `{uri('<name>')}`.\n\n"
-		+ "\n".join(f"- `{name}`: {skill_description(name)}" for name in names)
+		"Read all of this before you write a file. A file it names as "
+		"`references/<file>` is one more `get_skill` call away, with "
+		'`{"file": "<skill>/references/<file>"}`.'
 	]
-	inlined = set()
-	for name in names:
+	for name in GUIDE_SKILLS:
 		_, body = frontmatter(read_bytes(name, "SKILL.md").decode("utf-8"))
 		parts.append(f"<!-- skill: {name} -->\n\n{body.strip()}")
 		for path in GUIDE_REFERENCES.get(name, ()):
-			inlined.add((name, path))
 			parts.append(f"<!-- {name}/{path} -->\n\n{read_bytes(name, path).decode('utf-8').strip()}")
 
-	rest = [
-		f"{name}/{path}"
-		for name in names
-		for path in files_of(name)
-		if path != "SKILL.md" and (name, path) not in inlined
-	]
-	if rest:
-		parts.append(
-			"## More reference files\n\n"
-			"A skill above that names `references/<file>` means one of these. Read it "
-			'with `get_skill` and `{"file": "<skill>/references/<file>"}` when the task needs it.\n\n'
-			+ "\n".join(f"- `{path}`" for path in rest)
-		)
+	others = [name for name in skill_names() if name not in GUIDE_SKILLS]
+	parts.append(
+		"## Other skills\n\n"
+		'Read one with `{"file": "<skill>"}` when the task calls for it.\n\n'
+		+ "\n".join(f"- `{name}`: {skill_description(name)}" for name in others)
+	)
 
 	return "\n\n---\n\n".join(parts) + "\n"
 
@@ -211,8 +199,8 @@ def skill_description(name: str) -> str:
 
 
 def file_text(path) -> str:
-	"""One file by `<skill>/<path>`, for `get_skill` with `file`."""
-	if not isinstance(path, str) or "/" not in path:
-		raise UnknownSkill(f"Unknown skill file: {path}. Pass the skill name, a slash and the file path, such as design/references/lists.md.")
+	"""One file by `<skill>/<path>`, or a skill by its name, for `get_skill` with `file`."""
+	if not isinstance(path, str) or not path:
+		raise UnknownSkill(f"Unknown skill file: {path}. Pass a skill name such as review, or a file such as design/references/lists.md.")
 	name, _, rest = path.partition("/")
-	return read(uri(name, rest))["text"]
+	return read(uri(name, rest or "SKILL.md"))["text"]

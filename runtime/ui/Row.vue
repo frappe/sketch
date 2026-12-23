@@ -17,6 +17,7 @@ defineProps<{ title: string; sub?: string; to?: string; person?: string; company
         <div v-if="sub" class="mt-1 truncate text-sm text-ink-gray-6">{{ sub }}</div>
       </div>
     </ListCell>
-    <ListCell><div class="flex items-center justify-end gap-3 text-base tabular-nums text-ink-gray-7"><slot name="end" /></div></ListCell>
+    <!-- A closing Status takes one width, so the dots and the figures before them line up from row to row. -->
+    <ListCell><div class="flex items-center justify-end gap-4 text-base tabular-nums text-ink-gray-7 [&>[data-status]:last-child]:min-w-[5.75rem]"><slot name="end" /></div></ListCell>
   </ListRow>
 </template>

@@ -15,12 +15,6 @@ description: Builds design options in a Sketch prototype with `<Variants>` from 
 A demo state is never a design choice. When the choices are different designs
 of one thing (a layout, a card's look, its footer), they are a `<Variants>` set.
 
-```ts
-// Wrong: design options as a demo state
-const footer = useDemoState('Course card footer', ['Icons', 'Text', 'Price right'])
-// Right: <Variants name="Course card footer"> with #icons, #text, #price-right
-```
-
 ## What an option is
 
 Options are different pictures of the same thing. Same item, same data, same
@@ -43,20 +37,19 @@ Never make "shows more" or "shows less" the idea of an option.
 
    | The piece | Forms to choose from |
    |---|---|
-   | one repeating item | `MediaCard` (a tinted tile leads) · `Card` (mark and status lead) · `Row` (one line of a list) · a number-led card (the price or count is the largest thing) · a side-by-side card (tile left, facts right) · a ticket or agenda line (the time leads, in its own column) |
+   | one repeating item | `MediaCard` (a tinted tile leads) · `Card` (mark and status lead) · `Row` (one line of a list) · `BoardCard` with `facts` (a contact card) · a number-led card (the price or count is the largest thing) · an `Agenda` or ticket line (the time leads) |
    | the whole collection | `DataTable` · a grid of cards · `Board` · `Week` · `Split` · rows grouped by day or status |
-   | a few figures | `Stats` · one large figure with a `Trend` and the rest small beside it · `Bars` · a sentence with the numbers in bold |
-   | a page's top | `RecordHeader` with `Stats` · a cover with the header under it · a two-column summary: the main figure or map left, `Fields` right |
+   | a few figures | `Stats` with sparks · one `Chart` with its figure on top · `Bars` or a `share` · a `Goal` with the rest small under it |
+   | one chart | its other kinds: `area`, stacked `bar`, `donut`, `heat`, `Bars` with faces |
+   | a page's top | `RecordHeader` with `Stats` · a cover with the header under it · two columns: the main figure or map left, `Fields` right |
    | a choice or a step | `Choices` · a calendar with times beside it · one question per screen |
 
 3. **Check for convergence.** Two options that differ in spacing, order, colour
    or copy are one option: replace one with a form from another line above.
 4. **3 options by default**, 2 to 4. If two converge while you build, cut one.
 
-Every option clears the same floor: reachable by keyboard with visible focus,
-readable contrast, nothing clipped at phone width, truncated text reachable in
-full. Use the page's real data, as many items as it really carries. No lorem
-ipsum, no three-row lists.
+Every option is finished: the page's real data, as many items as it really
+carries, nothing clipped at phone width.
 
 ## In a first draft
 
@@ -65,8 +58,7 @@ variants do. Put 2 or 3 sets in it, 3 options each, on different pieces of the
 main screens: a repeating item (a card or a row), a section (stats, a summary)
 and one more only if it earns it. Never the whole page, never the shell. The
 first slot is the design you would ship. In the reply, name the pieces that
-have options. Each option is as finished as the rest of the screen: same
-gutters, same alignment, full data.
+have options.
 
 ## `<Variants>`
 
@@ -87,8 +79,6 @@ import { Variants } from 'sketch:variants'
 - Name each slot after its idea (`compact`, `timeline`), never `a`, `b` or `v1`.
 - Give each set a `name` that says what it is ("Leave card", "Inbox layout").
   It is unique on a page.
-- A set covers the smallest part that differs. A whole page is fine when the
-  whole page differs.
 - When the part repeats (a card in a list, a row in a table, an item in a
   board), put the set inside the component that renders one item
   (`src/components/DealCard.vue`), so every copy follows the pick: Sketch counts
@@ -102,37 +92,13 @@ import { Variants } from 'sketch:variants'
 - Every set must render on some page. If a change removes a set's component
   from every page, delete the set and its unused files too.
 
-### Default and order
+### Later rounds
 
-`<Variants name="Leave card" default="timeline">` shows `timeline` when nothing
-is picked. With no `default`, the first slot is the default, so a new set puts
-the current design first. Sketch writes `default` when the owner picks Make
-default; leave it as it is. Options show in the order they first appeared,
-whatever their order in the file, so never reorder slots to change the
-default: set or change `default`.
-
-A new option goes in as a new slot anywhere in the set. It shows last and never
-becomes the default unless the user asks.
-
-### More like one option
-
-"More like Compact" or "three takes on the timeline one": keep what the
-user liked and diverge around that option, not from scratch. Cut any
-existing option the new takes converge with, and say so. Add the new slots
-and record where each came from in `branches`, `child: parent`:
-
-```vue
-<Variants name="Deal card" default="compact" branches="with-avatars: compact, one-line: compact">
-```
-
-The canvas draws them as that option's branches. An option that is not a take
-on an existing one gets no entry. Never invent lineage for old options. In a
-later round, refine the chosen direction; don't start a new one.
-
-### Keep
-
-When a note says "Keep …", replace the `<Variants>` block with the kept slot's
-content, delete the other slots and any code only they used, then commit.
+The first slot is the default. "More like Compact" adds new slots around that
+option and records them in `branches`; "Keep …" replaces the whole
+`<Variants>` block with the kept slot's content and deletes what only the
+others used. The rules for both, and for `default`, are in
+[references/later-rounds.md](references/later-rounds.md).
 
 ## Hand-off
 
@@ -148,65 +114,16 @@ by whom, not from looks alone.
 
 ## `useDemoState`
 
-Personas, roles, workflow phases and data states (empty, full, error) are not
-options. `useDemoState(name, options)` returns a writable ref of the chosen
-label; the first option is the default.
-
 ```vue
 <script setup>
 import { useDemoState } from 'sketch:variants'
-const phase = useDemoState('Cycle phase', ['Self', '360', 'Manager', 'Results'])
+const state = useDemoState('State', ['Default', 'First use', 'Loading', 'Error'])
 </script>
 ```
 
-- Never build a switcher, a persona menu or a phase pill. Sketch shows the
-  states in a pill of their own, stacked under the Variants pill.
-- Declare a persona or role once, in `App.vue`, and nowhere else. A component
-  that needs it reads it there (pass it down or `provide` it). Declare a phase
-  in the page that uses it.
-- A page's state is that page's own: the same name on two pages is two values,
-  unless `App.vue` declares it the same way; then it is the app-wide one.
-- The pill marks a persona row with a person icon. A state named Role, View as,
-  Persona or User is one; for any other name pass `{ kind: 'role' }` as the
-  third argument (`{ kind: 'state' }` turns it off).
-- A demo flow can move it, for example `phase.value = '360'` on submit.
-- A long list of options goes in groups: pass an object instead of an array,
-  and the pill shows a heading for each group. The first option of the first
-  group is the default.
-
-```ts
-const state = useDemoState('State', {
-  Data: ['Default', 'Loading', 'Empty', 'Error'],
-  Access: ['Read-only'],
-})
-```
-
-- A third argument `{ of: 'Supplier card/Compact' }` says the states belong to
-  one option of a `<Variants>` set: the set's `name`, a slash, the option's
-  label. They show on the canvas under that option and never in the pill.
-
-```ts
-const state = useDemoState('State', ['Default', 'Loading', 'Empty'], { of: 'Supplier card/Compact' })
-```
-
-## States
-
-A state is a branch the code already has, drawn so the user can see it beside
-the others on the canvas.
-
-1. Take them from the branches in the code: data (loading, empty, error, one
-   item, many items, long text), access (a role or permission check), feature
-   (a limit reached, a locked feature). A state the code cannot reach is not a
-   state. Do not add a branch to show one.
-2. Name each in the product's words: "Payment failed", not "Error 2".
-3. One switch for each independent thing: State, Alert, Access. Never a cross
-   product. Combine two only where the code branches on the pair. Group a long
-   list with the object form above.
-4. Use data shaped like the real thing: real names, amounts and counts a user
-   actually has. Never "Test item".
-5. Loading is a state that holds still until it is switched. Never resolve it
-   on a timer.
-6. Do not build states for every option while exploring. Build an option's
-   states only when a note asks ("Build the states for Supplier card ·
-   Compact"): declare them inside that option's code with
-   `{ of: 'Supplier card/Compact' }`.
+It returns a writable ref of the chosen label; the first option is the
+default. Sketch draws the switch: never build a persona menu or a phase pill.
+Declare a role once, in `App.vue`; a page's own states in that page. Loading
+holds still until switched. Read
+[references/demo-states.md](references/demo-states.md) for roles, grouped
+states and the states of one option.

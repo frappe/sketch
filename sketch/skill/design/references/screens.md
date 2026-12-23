@@ -236,7 +236,7 @@ const list = [
     <template #actions><Button variant="solid" label="New workshop" icon-left="lucide-plus" /></template>
     <Toolbar placeholder="Search workshops" :filters="[{ key: 'topic', label: 'Topic', icon: 'lucide-tag', options: ['Craft', 'Strategy'] }, { key: 'host', label: 'Host', icon: 'lucide-user', options: team }]">8 upcoming</Toolbar>
     <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-      <MediaCard v-for="(w, i) in list" :key="w[0]" to="/workshops" :title="w[0]" :label="w[1]" :icon="w[2]" :tone="w[3]" :people="[team[i % 8], team[(i + 3) % 8]]" :meta="[{ icon: 'lucide-calendar', label: w[4] }, { icon: 'lucide-users', label: w[5] }]" :end="w[6]" />
+      <MediaCard v-for="(w, i) in list" :key="w[0]" to="/workshops" :title="w[0]" :label="w[1]" :icon="w[2]" :tone="w[3]" :figure="w[4]" figure-note="10:00 to 13:00" :people="[team[i % 8], team[(i + 3) % 8]]" :meta="[{ icon: 'lucide-users', label: w[5] }]" :end="w[6]" />
     </div>
   </Page>
 </template>

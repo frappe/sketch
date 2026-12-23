@@ -43,10 +43,10 @@ Never make "shows more" or "shows less" the idea of an option.
 
    | The piece | Forms to choose from |
    |---|---|
-   | one repeating item | `MediaCard` (the picture leads) · `Card` (mark and status lead) · `Row` (one line of a list) · a number-led card (the price or count is the largest thing) · a side-by-side card (picture left, facts right) · a ticket or agenda line (the time leads, in its own column) |
+   | one repeating item | `MediaCard` (a tinted tile leads) · `Card` (mark and status lead) · `Row` (one line of a list) · a number-led card (the price or count is the largest thing) · a side-by-side card (tile left, facts right) · a ticket or agenda line (the time leads, in its own column) |
    | the whole collection | `DataTable` · a grid of cards · `Board` · `Week` · `Split` · rows grouped by day or status |
    | a few figures | `Stats` · one large figure with a `Trend` and the rest small beside it · `Bars` · a sentence with the numbers in bold |
-   | a page's top | `RecordHeader` with `Stats` · a cover with the header under it · a two-column summary: the picture or map left, `Fields` right |
+   | a page's top | `RecordHeader` with `Stats` · a cover with the header under it · a two-column summary: the main figure or map left, `Fields` right |
    | a choice or a step | `Choices` · a calendar with times beside it · one question per screen |
 
 3. **Check for convergence.** Two options that differ in spacing, order, colour

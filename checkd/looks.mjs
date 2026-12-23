@@ -108,6 +108,7 @@ export function measureLooks() {
 		}
 	}
 
-	const seen = new Set()
-	return found.filter((f) => !seen.has(f.message) && seen.add(f.message))
+	// The same fault repeats on every row, so two of a kind say enough.
+	const seen = {}
+	return found.filter((f) => (seen[f.kind] = (seen[f.kind] ?? 0) + 1) <= 2)
 }

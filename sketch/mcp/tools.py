@@ -932,6 +932,7 @@ CHECK_SCHEMA = {
 		"errors": {"type": "array", "items": {"type": "object"}},
 		"warnings": {"type": "array", "items": {"type": "object"}},
 		"consoleErrors": {"type": "array"},
+		"looks": {"type": "array"},
 		"routes": {"type": "array", "items": {"type": "string"}},
 		"visited": {"type": "array", "items": {"type": "string"}},
 		"viewport": {"type": "object"},

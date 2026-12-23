@@ -27,7 +27,7 @@ blue | green | amber | red | violet | cyan | pink | teal | orange`.
 
 | Part | Props | Slots |
 |---|---|---|
-| `AppShell` | `name`, `sub`, `user: { name, sub }`, `nav`: items `{ label, to, icon, count?, company?, person? }` and groups `{ label, items }`; `bottom` (Settings, Help); `usage: { label, value }` (a plan's limit as a bar); `search` (a palette over the pages; pass groups `[{ label, items }]` to find records too); `layout="top"` for a site customers use. It holds `<RouterView />`, the theme switch and the phone tab bar | `actions` (top layout) |
+| `AppShell` | `name`, `sub`, `user: { name, sub }`, `nav`: items `{ label, to, icon, count?, company?, person? }` and groups `{ label, items }`; `bottom` (Settings, Help); `usage: { label, value }` (a plan's limit as a bar); `search` (a palette over the pages; pass groups `[{ label, items }]` to find records too); `layout="top"` for a site customers use; `accent`: a tone for the charts, or they follow the logo. It holds `<RouterView />`, the theme switch and the phone tab bar | `actions` (top layout) |
 | `Page` | `title`; `back: { label, to }` on a detail page; `width`: `full` (tables, boards) `wide` (card grids) `default` (home, records) `narrow` (settings, forms); `fill` for a `Board`, `Split` or `Week`; `heading` and `sub` for a large greeting on a home page | default, `actions` (top bar), `lead` (beside the heading), `panel` (full-height side column) |
 | `Panel` | `title`, `sub` (one line under it), `icon`, `count`, `to` (adds "View all"), `flush` when it holds `Rows`, `Tasks` or `SettingRow` | default, `actions`, `footer` |
 | `Columns` | a wide column of panels, with a narrow one in `#side`: the home page and dashboard layout. The last panel of the shorter column grows, so end that column with a chart | default, `side` |
@@ -41,7 +41,7 @@ blue | green | amber | red | violet | cyan | pink | teal | orange`.
 | `Toolbar` | `v-model:tab` + `tabs: [{ label, value }]`, `v-model:query` + `placeholder`, `v-model:picked` + `filters: [{ key, label, icon, options }]` | default: one fact on the right |
 | `Board` | `items` (each with `id`), `stages: [{ value, label, tone, note? }]`, `stage-of: (item) => value`, `@move="(item, stage) => …"`, `@add="(stage) => …"` | default `{ item }`: a `BoardCard` |
 | `BoardCard` | `title`, `sub`, `company` or `person` or `icon`, `fact`, `date`, `late`, `owner`, `to`; or `facts: [{ icon, label, person? }]`, one a line, for a contact or a booking | `fact` |
-| `Card` | for things known by name (a job, a branch, a project, a plan): `title`, `text`, `icon` + `tone` or `person` or `company`, `status`, `value` with `note` ("92% of target"), `progress`, `people`, `meta: [{ icon, label }]`, `to`. In `grid gap-4 sm:grid-cols-2 lg:grid-cols-3` | `end`, default |
+| `Card` | for things known by name (a job, a branch, a project, a plan): `title`, `text`, `icon` + `tone` or `person` or `company`, `status`, `value` with `note` ("92% of target"), `progress`, `people`, `meta: [{ icon, label }]` on one line or `facts: [{ icon, label, person? }]` one under another, `to`; `look="figure"` leads with the number, `look="side"` puts the mark beside the text, or a time or date with `:lead="['7:00', 'AM']"`. In `grid gap-4 sm:grid-cols-2 lg:grid-cols-3` | `end`, `action` (a full-width button), default |
 | `MediaCard` | for browsing (classes, courses, rooms, dishes): a soft tile on top with `icon` + `tone` (nothing else goes in the tile: times, dates and prices sit in the lines under it); `image` only when the user gives one; `title`, `label`, `text`, `badge`, `people`, `meta: [{ icon, label }]`, `end` (price), `to`. In `grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4` | `end` |
 | `Rows` + `Row` | `Rows :items` `#default="{ item }"`; `Row`: `title`, `sub`, `person` or `company` or `icon` + `tone`, `to` or `:on-click` | `end`: one or two things |
 | `Split` + `SplitItem` | `v-model:open` (phone); `SplitItem`: `title`, `time`, `sub`, `preview`, `person`, `active`, `unread`, `@click` | `top`, `list`, default, `footer` |
@@ -53,10 +53,10 @@ blue | green | amber | red | violet | cyan | pink | teal | orange`.
 |---|---|---|
 | `RecordHeader` | `title`, `sub`, `company` or `person` or `icon` or `image`, `facts: [{ icon, label }]` | `status`, `actions` |
 | `Fields` | `title`, `items: [{ label, icon, value, type }]`, `type`: `person` `people` `company` `status` `tags` `link` or none | |
-| `Timeline` | `items: [{ person or icon + tone, title, time, text? }]` | |
+| `Timeline` | `items: [{ person or icon + tone, title, time, text? }]`; an email or a call adds `subject`, `facts: [{ icon, label }]`, `files: [{ name, note }]` and gets a frame | |
 | `Chart` | a frappe-ui chart in its own Panel: `title`, `sub`, `kind`, `data`, `x` (names), `y` (numbers; an array for several series), `format`: `money` `percent` or a function; `value`, `delta`, `caption` for the figure above it; `target`; `height="h-64"`. Pass `data` as `{ '3M': rows, '6M': rows, '1Y': rows }` and it draws the period tabs; `value` may then be `(rows) => string` | `actions` |
 | `Goal` | `title`, `value`, `target`, `pace` (where it should be today), `format` | |
-| `Stats` | frappe-ui NumberCards in a row, 2 to 4: `items: [{ label, value, delta?, caption?, upIsGood?, target?, spark?: number[], sparkAs?: 'bar', progress? }]`. Give every card a `spark` when the figures have a history | |
+| `Stats` | frappe-ui NumberCards in a row, 2 to 4: `items: [{ label, value, delta?, caption?, upIsGood?, target?, spark?: number[], sparkAs?: 'bar', progress? }]`. Give every card a `spark` or none. `look="strip"`: one card, a column each; `look="lead"`: the first is large with its chart, the rest listed beside it | |
 | `Agenda` | today's schedule: `items: [{ time, title, sub, people, tone, to }]`, in a `Panel` | |
 | `Tasks` | things to tick off: `items: [{ title, due, late, priority, person or company, done }]`, in a `Panel flush` | |
 | `Bars` | `items: [{ label, value, display, person or company or icon }]`: a ranking | |
@@ -111,7 +111,7 @@ follows the question:
 |---|---|
 | How is it going? | `area`; `line` for two or three series (this year and last) |
 | How much each month, of what? | `bar`, with `stacked` for parts; `across` for long names |
-| What is it made of? | `share` in a narrow column, `donut` when it has room. A row's `tone` colours its slice when the parts are statuses |
+| What is it made of? | `share` in a narrow column, `donut` when it has room. Leave the colours alone; only slices that are statuses take a `tone` |
 | Where do they drop off? | `funnel` |
 | When is it busy? | `heat` (`x` hour, `row` weekday, `y` count); `year` for days in a year (`x` an ISO date) |
 | Who is ahead? | the `Bars` part, with faces or logos |

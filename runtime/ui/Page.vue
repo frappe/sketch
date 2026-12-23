@@ -25,12 +25,12 @@ const crumbs = computed(() => [...(props.back ? [{ label: props.back.label, rout
     <div class="ms-auto flex shrink-0 items-center gap-2"><slot name="actions" /></div>
   </PageHeader>
   <div v-if="$slots.panel" class="flex min-h-0 flex-1 max-lg:flex-col max-lg:overflow-y-auto">
-    <div class="min-w-0 flex-1 px-3 pt-6 pb-10 sm:px-6 lg:overflow-y-auto"><div class="mx-auto w-full" :class="widest"><slot /></div></div>
+    <div class="min-w-0 flex-1 px-3 pt-6 pb-10 sm:px-6 lg:overflow-y-auto"><div class="mx-auto w-full" :class="widest" data-page><slot /></div></div>
     <aside class="w-full shrink-0 border-outline-gray-1 px-3 py-5 max-lg:border-t sm:px-5 lg:w-[21rem] lg:overflow-y-auto lg:border-s"><slot name="panel" /></aside>
   </div>
   <div v-else-if="fill" class="flex min-h-0 flex-1 flex-col px-3 pt-4 sm:px-5"><slot /></div>
   <div v-else class="min-h-0 flex-1 overflow-y-auto" :class="!bar && 'sm:px-5'">
-    <div class="mx-auto w-full px-3 pt-5 pb-12" :data-short="width === 'narrow' || undefined" :class="[widest, bar && 'sm:px-5', title1 && 'sm:pt-8']">
+    <div class="mx-auto w-full px-3 pt-5 pb-12" data-page :data-short="width === 'narrow' || undefined" :class="[widest, bar && 'sm:px-5', title1 && 'sm:pt-8']">
       <RouterLink v-if="!bar && back" :to="back.to" class="mb-4 inline-flex items-center gap-1 text-base text-ink-gray-6 hover:text-ink-gray-9"><span class="lucide-chevron-left size-4" aria-hidden="true" />{{ back.label }}</RouterLink>
       <div v-if="title1" class="mb-6 flex flex-wrap items-center gap-4">
         <div class="min-w-0">

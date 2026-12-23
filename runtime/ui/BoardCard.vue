@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // A board card: always the same three lines, so every card is one height. Mark and name, one fact, then owner and date.
 import { RouterLink } from 'vue-router'
+import Facts from './Facts.vue'
 import Mark from './Mark.vue'
 defineProps<{ title: string; sub?: string; person?: string; company?: string; icon?: string; to?: string; fact?: string; owner?: string; date?: string; late?: boolean; facts?: { icon: string; label: string; person?: boolean }[] }>()
 </script>
@@ -15,9 +16,7 @@ defineProps<{ title: string; sub?: string; person?: string; company?: string; ic
       </div>
     </div>
     <!-- With `facts` the card is a contact card: the name, a hairline, then one fact a line. -->
-    <ul v-if="facts?.length" class="-mx-3 mt-3 space-y-2.5 border-t border-outline-gray-1 px-3 pt-3 text-base text-ink-gray-7">
-      <li v-for="f in facts" :key="f.label" class="flex items-center gap-2"><span :class="f.icon" class="size-4 shrink-0 text-ink-gray-5" aria-hidden="true" /><Mark v-if="f.person" :person="f.label" size="sm" class="!size-4" /><span class="truncate">{{ f.label }}</span></li>
-    </ul>
+    <Facts v-if="facts?.length" :items="facts" class="-mx-3 mt-3 border-t border-outline-gray-1 px-3 pt-3" />
     <div v-if="$slots.fact || fact || date || owner" class="mt-3 flex h-5 items-center gap-2 text-sm text-ink-gray-7">
       <slot name="fact"><span class="truncate">{{ fact }}</span></slot>
       <span class="ms-auto flex shrink-0 items-center gap-2">

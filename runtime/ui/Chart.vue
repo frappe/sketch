@@ -36,8 +36,8 @@ const y = computed(() => ys.value[0])
 const long = computed(() => printer(props.format, false, props.currency))
 const short = computed(() => printer(props.format, true, props.currency))
 
-// One blue, dark to light: the page's own colours stay with its faces, logos and statuses.
-const RAMP: Record<number, number[]> = { 1: [3], 2: [2, 5], 3: [1, 3, 6], 4: [1, 3, 5, 7], 5: [1, 2, 3, 5, 7] }
+// One colour, the app's own, dark to light: the page's own colours stay with its faces, logos and statuses.
+const RAMP: Record<number, number[]> = { 1: [3], 2: [2, 5], 3: [1, 3, 6], 4: [1, 3, 5, 7], 5: [1, 2, 3, 5, 7], 6: [1, 2, 3, 4, 6, 8], 7: [1, 2, 3, 4, 6, 7, 8] }
 const ramp = (n: number) => (RAMP[n] ? RAMP[n].map((s) => `var(--chart-sequential-${s})`) : undefined)
 const palette = computed(() => ramp(ys.value.length))
 // A row's `tone` colours its slice, for statuses that already have a colour.

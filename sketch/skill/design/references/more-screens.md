@@ -101,6 +101,8 @@ const client = computed(() => clients.find((c) => c.id === route.params.id) ?? c
       <Panel title="Activity">
         <Timeline :items="[
           { person: 'Arjun Mehta', title: 'left a note', time: '2h ago', text: 'They want the new brand live before the February conference. Sign-off now sits with their COO.' },
+          { person: 'Elena Rossi', title: 'sent an email', time: '5h ago', subject: 'Homepage concepts, round two', text: 'Three directions attached. The second is the one we would take forward.', files: [{ name: 'Concepts v2.pdf', note: '4.2 MB' }] },
+          { icon: 'lucide-phone', title: 'Call with Ravi Kumar', time: 'Yesterday', subject: 'Launch dates', facts: [{ icon: 'lucide-clock', label: '24 min' }, { icon: 'lucide-circle-check', label: 'Agreed on Feb 9' }] },
           { icon: 'lucide-receipt-text', title: 'Invoice INV-1048 sent, $12,400', time: 'Yesterday' },
           { person: 'Elena Rossi', title: 'moved Brand refresh to Discovery', time: 'Dec 20' },
           { icon: 'lucide-check', tone: 'green', title: 'Payment of $9,400 received', time: 'Dec 16' },

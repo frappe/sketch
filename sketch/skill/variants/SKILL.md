@@ -37,9 +37,9 @@ Never make "shows more" or "shows less" the idea of an option.
 
    | The piece | Forms to choose from |
    |---|---|
-   | one repeating item | `MediaCard` (a tinted tile leads) · `Card` (mark and status lead) · `Row` (one line of a list) · `BoardCard` with `facts` (a contact card) · a number-led card (the price or count is the largest thing) · an `Agenda` or ticket line (the time leads) |
+   | one repeating item | `MediaCard` (a tinted tile leads) · `Card` (mark and status lead) · `Card look="figure"` (the number leads) · `Card look="side"` (wide: the mark, or a time with `lead`, at the side) · `BoardCard` with `facts` (a contact card) · `Row` (one line of a list) |
    | the whole collection | `DataTable` · a grid of cards · `Board` · `Week` · `Split` · rows grouped by day or status |
-   | a few figures | `Stats` with sparks · one `Chart` with its figure on top · `Bars` or a `share` · a `Goal` with the rest small under it |
+   | a few figures | `Stats` with sparks · `Stats look="lead"` (one large with its chart, the rest listed) · `Stats look="strip"` (one card in columns) · one `Chart` with its figure on top |
    | one chart | its other kinds: `area`, stacked `bar`, `donut`, `heat`, `Bars` with faces |
    | a page's top | `RecordHeader` with `Stats` · a cover with the header under it · two columns: the main figure or map left, `Fields` right |
    | a choice or a step | `Choices` · a calendar with times beside it · one question per screen |

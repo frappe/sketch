@@ -21,7 +21,10 @@ const face = computed(() => (props.person ? photo(props.person) : props.image &&
     <div class="relative flex overflow-hidden rounded-[7px]" :class="[face || !image ? SOFT[tone] : 'aspect-[16/9]', face ? 'h-28 items-center justify-center' : !image && 'h-28 items-center justify-center']">
       <Mark v-if="face" :person="person ?? title" :image="face" size="2xl" class="!size-20" />
       <img v-else-if="image" :src="image" alt="" class="absolute inset-0 size-full object-cover" />
-      <slot v-else name="cover"><span :class="icon ?? 'lucide-image'" class="size-7" aria-hidden="true" /></slot>
+      <slot v-else name="cover">
+        <span :class="icon ?? 'lucide-image'" class="absolute -bottom-7 -end-3 size-32 -rotate-12 opacity-[0.13] transition-transform duration-300 group-hover:-rotate-6 group-hover:scale-105" aria-hidden="true" />
+        <span :class="icon ?? 'lucide-image'" class="absolute start-3.5 top-3.5 size-6" aria-hidden="true" />
+      </slot>
       <span v-if="badge" class="absolute end-2 top-2 rounded-full bg-surface-base px-2 py-1 text-sm-medium text-ink-gray-8 shadow-sm">{{ badge }}</span>
     </div>
     <div class="flex flex-1 flex-col px-2.5 pt-3 pb-2">

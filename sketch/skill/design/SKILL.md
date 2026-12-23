@@ -66,7 +66,8 @@ blue | green | amber | red | violet | cyan | pink | teal | orange`.
 | `Status`, `Tag`, `Priority`, `Mark`, `People`, `EmptyState` | `label` + `tone` (`ring` for a stage); same; `label`; `person` or `company` or `icon`, `size` `sm` to `2xl`; `names`; `icon`, `title`, `text` and a button inside | |
 
 Controls come from `frappe-ui`: `Button`, `Dialog`, `FormControl`, `Select`,
-`Dropdown`, `Switch`, `DatePicker` and the rest.
+`Dropdown`, `Switch`, `DatePicker` and the rest. Hide one on a phone with
+`max-sm:hidden`: `hidden sm:block` breaks its layout.
 
 **When no part fits**, first use the nearest part's slot. Then compose the
 piece from frappe-ui atoms (`Button`, `Badge`, `Avatar`, `Progress`) inside a

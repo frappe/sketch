@@ -19,11 +19,17 @@ const ACCENTS = Object.entries(HUES).map(([name, hue]) => `[data-accent=${name}]
 // Blocks stacked on a page keep a gap when the page forgot to give one. Any class on the block wins over it.
 const GAPS = ':where([data-page] > * + *){margin-top:1rem}'
 
+// A part also narrows with the column it is in, not only with the screen: four figures in a slim column sit two by
+// two, and a task in a side column gives its room to the title.
+const NARROW = `[data-stats],[data-tasks]{container-type:inline-size}
+@container (max-width:44rem){[data-stats="4"]>div,[data-stats="5"]>div,[data-stats="6"]>div{grid-template-columns:repeat(2,minmax(0,1fr))}[data-stats="5"]>div>:last-child{grid-column:span 2}}
+@container (max-width:28rem){[data-tasks] [data-who]{width:auto}[data-tasks] [data-who]>span:last-child,[data-tasks] [data-priority]{display:none}}`
+
 /** Puts the parts' own rules on the page once. `data-accent` picks a colour, in both themes. */
 export function addStyles() {
   if (document.getElementById('sketch-ui')) return
   const style = document.createElement('style')
   style.id = 'sketch-ui'
-  style.textContent = ACCENTS + GAPS
+  style.textContent = ACCENTS + GAPS + NARROW
   document.head.append(style)
 }

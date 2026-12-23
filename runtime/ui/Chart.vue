@@ -41,8 +41,15 @@ const RAMP: Record<number, number[]> = { 1: [3], 2: [2, 5], 3: [1, 3, 6], 4: [1,
 const ramp = (n: number) => (RAMP[n] ? RAMP[n].map((s) => `var(--chart-sequential-${s})`) : undefined)
 const palette = computed(() => ramp(ys.value.length))
 // A row's `tone` colours its slice, for statuses that already have a colour.
-const colors = computed(() => Object.fromEntries(rows.value.filter((r) => r.tone).map((r) => [r[props.x], INK[r.tone as Tone]])))
-const slices = computed(() => ramp(rows.value.length))
+const colors = computed(() => Object.fromEntries(parts.value.filter((r) => r.tone).map((r) => [r[props.x], INK[r.tone as Tone]])))
+// Past seven slices nobody can tell them apart: the smallest join up as Other.
+const parts = computed<Rows>(() => {
+  if (rows.value.length <= 7) return rows.value
+  const big = new Set([...rows.value].sort((a, b) => b[y.value] - a[y.value]).slice(0, 6))
+  const rest = rows.value.filter((r) => !big.has(r))
+  return [...rows.value.filter((r) => big.has(r)), { [props.x]: `Other (${rest.length})`, [y.value]: rest.reduce((n, r) => n + r[y.value], 0) }]
+})
+const slices = computed(() => ramp(parts.value.length))
 
 // A dot marks where a line stands now.
 const last = computed(() => rows.value.length - 1)
@@ -72,15 +79,15 @@ const total = computed(() => rows.value.reduce((n, r) => n + (r[y.value] ?? 0), 
         :is="AXIS[kind]" v-if="AXIS[kind]" :data="rows" :x="x" :y="y === undefined ? [] : ys" :palette="palette" :series-config="series" :stacked="stacked" :reference-lines="goal"
         v-bind="kind === 'bar' ? { horizontal: across } : { xAxis: { echartOptions: { boundaryGap: false } } }" :y-axis="{ format: short }" class="h-full"
       />
-      <Donut v-else-if="kind === 'donut'" :data="rows" :category="x" :value="y" :center-label="caption && figure === undefined ? caption : 'Total'" :palette="slices" :colors="colors" :format="long" order="rows" class="h-full [&_[data-slot=chart-legend]]:hidden" />
+      <Donut v-else-if="kind === 'donut'" :data="parts" :category="x" :value="y" :center-label="caption && figure === undefined ? caption : 'Total'" :palette="slices" :colors="colors" :format="long" order="rows" class="h-full [&_[data-slot=chart-legend]]:hidden" />
       <Funnel v-else-if="kind === 'funnel'" :data="rows" :category="x" :value="y" :format="long" class="h-full" />
       <Heat v-else-if="kind === 'heat'" :data="rows" :x="x" :y="row" :value="y" :format="short" class="h-full" />
       <Year v-else-if="kind === 'year'" :data="rows" :date="x" :value="y" :format="long" class="h-full" />
-      <Share v-else :data="rows" :category="x" :value="y" :palette="slices" :colors="colors" :format="long" order="rows" class="h-full [&_[data-slot=chart-legend]]:hidden" />
+      <Share v-else :data="parts" :category="x" :value="y" :palette="slices" :colors="colors" :format="long" order="rows" class="h-full [&_[data-slot=chart-legend]]:hidden" />
     </div>
     <!-- Shares are read by their list: name, value and share, one line each. -->
     <ul v-if="kind === 'share' || kind === 'donut'" class="mt-4 space-y-3">
-      <li v-for="(r, i) in rows" :key="r[x]" class="flex items-center gap-2.5 text-base">
+      <li v-for="(r, i) in parts" :key="r[x]" class="flex items-center gap-2.5 text-base">
         <span class="size-2 shrink-0 rounded-full" :style="{ background: colors[r[x]] ?? slices?.[i] ?? `var(--chart-categorical-${i + 1})` }" aria-hidden="true" />
         <span class="truncate text-ink-gray-8">{{ r[x] }}</span>
         <span class="ms-auto tabular-nums text-ink-gray-8">{{ long(r[y]) }}</span>

@@ -5,7 +5,7 @@
 
 <template>
   <div class="grid gap-4 lg:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)]">
-    <div class="flex min-w-0 flex-col gap-4 [&>*:last-child]:flex-1"><slot /></div>
-    <div class="flex min-w-0 flex-col gap-4 [&>*:last-child]:flex-1"><slot name="side" /></div>
+    <div class="flex min-w-0 flex-col gap-4 [&>*:last-child:not([data-short])]:flex-1"><slot /></div>
+    <div class="flex min-w-0 flex-col gap-4 [&>*:last-child:not([data-short])]:flex-1"><slot name="side" /></div>
   </div>
 </template>

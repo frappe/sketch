@@ -9,7 +9,7 @@ const at = (n: number) => `${Math.min(100, Math.max(0, (n / (props.target || 1))
 </script>
 
 <template>
-  <Panel :title="title" :sub="sub" :to="to">
+  <Panel :title="title" :sub="sub" :to="to" data-short>
     <div class="flex items-baseline gap-1.5 tabular-nums"><span class="text-2xl-semibold text-ink-gray-9">{{ print(value) }}</span><span class="text-base text-ink-gray-5">of {{ print(target) }}</span><span class="ms-auto text-base text-ink-gray-7">{{ Math.round((value / (target || 1)) * 100) }}%</span></div>
     <div class="relative mt-4" role="progressbar" :aria-valuenow="value" :aria-valuemax="target">
       <div class="h-3 overflow-hidden rounded-2 bg-surface-gray-2"><div class="h-full rounded-2 bg-[var(--chart-sequential-3)]" :style="{ width: at(value) }" /></div>

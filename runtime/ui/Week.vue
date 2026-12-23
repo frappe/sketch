@@ -30,6 +30,8 @@ const laid = computed(() => props.days.map((_, day) => {
   close()
   return out
 }))
+// A day with three or more things at once gets a wider column, so their titles still show.
+const tracks = computed(() => laid.value.map((d) => { const n = Math.max(1, ...d.map((i) => i.lanes)); return `minmax(${Math.max(7, n * 5)}rem, ${Math.max(1, n / 2)}fr)` }).join(' '))
 const place = (i: Slot & { lane: number; lanes: number }) => ({
   top: `${(i.start - props.from) * hour.value + 1}px`, height: `${(i.end - i.start) * hour.value - 3}px`,
   insetInlineStart: `calc(${(i.lane / i.lanes) * 100}% + 2px)`, width: `calc(${100 / i.lanes}% - 5px)`,
@@ -38,14 +40,14 @@ const place = (i: Slot & { lane: number; lanes: number }) => ({
 
 <template>
   <div ref="frame" class="-mx-3 -mt-4 min-h-0 flex-1 overflow-auto sm:-mx-5 max-md:hidden">
-    <div class="sticky top-0 z-20 grid border-b border-outline-gray-2 bg-surface-base" :style="{ gridTemplateColumns: `3.75rem repeat(${days.length}, minmax(7rem, 1fr))` }">
+    <div class="sticky top-0 z-20 grid border-b border-outline-gray-2 bg-surface-base" :style="{ gridTemplateColumns: `3.75rem ${tracks}` }">
       <span />
       <div v-for="d in days" :key="d.label" class="flex h-11 items-center justify-center gap-1.5 border-s border-outline-gray-1 px-2.5 text-base">
         <span class="text-ink-gray-6">{{ d.label }}</span>
         <span class="tabular-nums" :class="d.today ? 'grid h-6 min-w-6 place-items-center rounded-2 bg-surface-red-7 px-1.5 text-sm-medium text-ink-base' : 'text-base-medium text-ink-gray-9'">{{ d.date }}</span>
       </div>
     </div>
-    <div class="relative grid" :style="{ gridTemplateColumns: `3.75rem repeat(${days.length}, minmax(7rem, 1fr))`, height: `${hours.length * hour + 8}px` }">
+    <div class="relative grid" :style="{ gridTemplateColumns: `3.75rem ${tracks}`, height: `${hours.length * hour + 8}px` }">
       <div class="relative"><span v-for="(h, i) in hours" v-show="i" :key="h" class="absolute end-2.5 -translate-y-1/2 text-xs tabular-nums text-ink-gray-5" :style="{ top: `${i * hour}px` }">{{ clock(h) }}</span></div>
       <div v-for="(d, day) in laid" :key="day" class="relative border-s border-outline-gray-1">
         <span v-for="(h, i) in hours" v-show="i" :key="h" class="absolute inset-x-0 border-t border-outline-gray-1" :style="{ top: `${i * hour}px` }" aria-hidden="true" />

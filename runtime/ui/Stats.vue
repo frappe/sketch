@@ -35,12 +35,14 @@ const card = (s: Stat) => ({
       </dl>
     </Panel>
   </div>
-  <div v-else class="grid grid-cols-2 max-sm:[&>*:last-child:nth-child(odd)]:col-span-2" :class="[COLS[items.length] ?? 'lg:grid-cols-4', look === 'strip' ? 'gap-px overflow-hidden rounded-6 border border-outline-gray-2 bg-[var(--outline-gray-1)]' : 'gap-3 sm:gap-4']">
-    <NumberCard
-      v-for="s in items" :key="s.label" v-bind="card(s)" class="h-full min-h-[6.25rem] !bg-surface-base !px-4 !py-3.5"
-      :class="look === 'strip' ? '!rounded-none !border-0' : '!rounded-6 !border-outline-gray-2'"
-    >
-      <template v-if="s.icon" #actions><span :class="s.icon" class="size-4 text-ink-gray-5" aria-hidden="true" /></template>
-    </NumberCard>
+  <div v-else :data-stats="items.length" class="w-full min-w-0">
+    <div class="grid grid-cols-2 max-sm:[&>*:last-child:nth-child(odd)]:col-span-2" :class="[COLS[items.length] ?? 'lg:grid-cols-4', look === 'strip' ? 'gap-px overflow-hidden rounded-6 border border-outline-gray-2 bg-[var(--outline-gray-1)]' : 'gap-3 sm:gap-4']">
+      <NumberCard
+        v-for="s in items" :key="s.label" v-bind="card(s)" class="h-full min-h-[6.25rem] !bg-surface-base !px-4 !py-3.5"
+        :class="look === 'strip' ? '!rounded-none !border-0' : '!rounded-6 !border-outline-gray-2'"
+      >
+        <template v-if="s.icon" #actions><span :class="s.icon" class="size-4 text-ink-gray-5" aria-hidden="true" /></template>
+      </NumberCard>
+    </div>
   </div>
 </template>

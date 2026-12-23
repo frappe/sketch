@@ -6,8 +6,8 @@
 // In order: the notes list opening on its own on the first load; its rows; each finding's box and what it is around;
 // a row hovered, and its box deepened; the dialog's row clicked, its box moving from the Invite button onto the dialog's
 // footer; the Demo state's row clicked, and its box landing; what get_annotations then says over MCP; a second review
-// sent over MCP while the page is open, and the list opening on it; a reload, after which the list stays shut. With an
-// evidence dir, screenshots at desktop and phone width, light and dark.
+// sent over MCP while the page is open, and the list opening on it; a reload, after which the list stays shut; labels
+// pinned beside the review, then alone. With an evidence dir, screenshots at desktop and phone width, light and dark.
 import { pathToFileURL } from 'node:url'
 
 const [, , playwrightEntry, host, port, sid, viewerPath, token, evidence] = process.argv
@@ -236,6 +236,106 @@ try {
 		await sleep(1200)
 		answer.threadClick = { open: await commentPop.isVisible(), seen: seen.length }
 		await context.close()
+	}
+
+	// ---- Labels: small tags beside the review's boxes, in their own group of the list, counted nowhere --------------
+	{
+		const file = 'src/pages/Team.vue'
+		const long = 'Planned, not in the app yet: exporting the whole list as a spreadsheet'
+		answer.labelsAdded = await mcp('add_notes', {
+			prototype: slug,
+			notes: [
+				{ kind: 'info', route: '/', file, selector: '#card-asha', title: 'Planned' },
+				{ kind: 'info', route: '/', file, text: 'Export list', title: long },
+				{ kind: 'info', route: '/', file, text: 'Send invites', title: 'In the dialog', reveal: { click: { text: 'Invite teammates' } } },
+				{ kind: 'info', route: '/', file, text: 'Edit', title: 'Said three times' },
+			],
+		})
+		const { context, page, frame } = await open({ width: 1280, height: 800 })
+		const tags = page.locator('[data-label-tag]')
+		const tag = (title) => page.locator(`[data-label-tag][aria-label="Label: ${title}"]`)
+		const area = page.locator('[data-label-area]')
+		const labelRows = () => page.locator('[data-label-row]').evaluateAll((els) => els.map((el) => el.innerText.replace(/\s*\n\s*/g, ' | ').trim()))
+		const titles = () => tags.evaluateAll((els) => els.map((el) => el.innerText.trim()))
+		answer.labelsOpenedList = await listShown(page, 3000)
+		await page.keyboard.press('n')
+		await tags.nth(1).waitFor({ timeout: 15000 })
+		await sleep(600)
+		await page.keyboard.press('Escape')
+		await page.mouse.move(640, 700)
+		await sleep(300)
+		answer.labelTags = await titles()
+		answer.labelBoxesAtRest = await area.count()
+		answer.labelTagAt = { tag: await tag('Planned').boundingBox(), card: await unionOf(page, frame, ['#card-asha']) }
+		answer.labelTrigger = await page.locator('[data-notes-trigger] button').getAttribute('aria-label')
+		await shot(page, 'labels-desktop-light')
+		const cut = () => tag(long).evaluate((el) => el.scrollWidth > el.clientWidth)
+		answer.labelCut = await cut()
+		await tag(long).hover()
+		await sleep(300)
+		answer.labelHover = { cut: await cut(), areas: await area.count(), area: await area.boundingBox(), of: await frame.getByRole('button', { name: 'Export list' }).boundingBox() }
+		await shot(page, 'labels-hover-desktop-light')
+
+		await page.mouse.move(640, 700)
+		await page.locator('[data-notes-trigger] button').click()
+		await sleep(300)
+		answer.labelRows = await labelRows()
+		answer.labelBadge = (await panel(page).locator('p').first().innerText()).replace(/\s+/g, ' ').trim()
+		await shot(page, 'labels-list-desktop-light')
+
+		// The row of the one inside the dialog opens it, and its tag lands there.
+		await page.locator('[data-label-row]', { hasText: 'In the dialog' }).click()
+		await tag('In the dialog').waitFor({ timeout: 8000 }).catch(() => {})
+		await sleep(600)
+		answer.labelInDialog = await titles()
+		await shot(page, 'labels-dialog-desktop-light')
+		await frame.getByRole('button', { name: 'Cancel' }).click()
+		await sleep(1000)
+
+		// Read back, then deleted from its own box.
+		await sleep(1200)
+		const got = await mcp('get_annotations', { prototype: slug })
+		answer.labelsRead = got.labels.map((n) => ({ title: n.title, placed: n.placed, reason: n.reason, around_on: n.around_on }))
+		answer.labelsInWork = got.notes.some((n) => n.source === 'info') || got.prompt.includes('Planned')
+		await tag('Planned').click()
+		await page.locator('[data-note-popover]').getByRole('button', { name: 'Delete label' }).click()
+		await sleep(2000)
+		answer.labelsAfterDelete = (await mcp('get_annotations', { prototype: slug })).labels.length
+
+		// The notes cleared, the labels are all there is: the list still opens on them, with no count and nothing to clear.
+		answer.labelsClear = await mcp('clear_annotations', { prototype: slug })
+		await page.reload({ waitUntil: 'load' })
+		await page.frames().find((x) => x.url().includes('frame=1'))?.getByText('Team members').waitFor({ timeout: BOOT_MS })
+		await sleep(1500)
+		await page.keyboard.press('n')
+		await tags.first().waitFor({ timeout: 15000 })
+		const trigger = page.locator('[data-notes-trigger] button')
+		await trigger.click()
+		await sleep(300)
+		answer.labelsAlone = {
+			trigger: await trigger.getAttribute('aria-label'),
+			count: (await trigger.innerText()).trim(),
+			rows: (await labelRows()).length,
+			clear: await panel(page).getByRole('button', { name: 'Clear all' }).count(),
+			copy: await page.getByRole('button', { name: 'Copy prompt' }).isDisabled(),
+			prompt: (await mcp('get_annotations', { prototype: slug })).prompt,
+		}
+		await shot(page, 'labels-alone-desktop-light')
+		await context.close()
+		if (evidence)
+			for (const [name, viewport, scheme] of [
+				['labels-desktop-dark', { width: 1280, height: 800 }, 'dark'],
+				['labels-phone-light', { width: 390, height: 844 }, 'light'],
+			]) {
+				const o = await open(viewport, scheme)
+				await sleep(1500)
+				await o.page.keyboard.press('n')
+				await sleep(2000)
+				await o.page.locator('[data-label-tag]').first().hover()
+				await sleep(300)
+				await shot(o.page, name)
+				await o.context.close()
+			}
 	}
 
 	// ---- Evidence: phone width, and dark -----------------------------------------------------------------------------

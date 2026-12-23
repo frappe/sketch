@@ -13,8 +13,8 @@ const props = defineProps<{
 	editing: boolean
 	// The toolbar's box: the popover keeps clear of it when they would overlap sideways.
 	avoid: { left: number; right: number; top: number; bottom: number } | null
-	// A review's finding: it reads, and the person keeps it (closes) or deletes it. Nothing to type.
-	review?: { title: string; fix: string }
+	// A review's finding, or a label (no `fix`): it reads, and the person keeps it (closes) or deletes it. Nothing to type.
+	review?: { title: string; fix?: string }
 	// Opened by hovering its pin: it takes no focus, so typing elsewhere goes on. A click on the pin holds it and focuses it.
 	peek?: boolean
 	// A review's box: the popover sits beside it (right, else left, below, above: the first side with room), never over it.
@@ -98,14 +98,14 @@ function onKey(e: KeyboardEvent) {
 		ref="root"
 		data-note-popover
 		role="dialog"
-		:aria-label="review ? 'Review note' : 'Note'"
+		:aria-label="review ? (review.fix ? 'Review note' : 'Label') : 'Note'"
 		class="pointer-events-auto fixed z-[2147482995] w-[min(18.75rem,calc(100vw-1.5rem))] rounded-[16px] bg-surface-elevation-2 p-3 shadow-lg ring-1 ring-outline-gray-2"
 		:style="pos"
 		@keydown="onKey"
 	>
 		<div class="flex h-6 items-center gap-0.5">
 			<p class="flex min-w-0 flex-1 items-baseline gap-2 text-p-sm font-normal text-ink-gray-6">
-				<span v-if="review" class="shrink-0 text-ink-gray-5">Review</span>
+				<span v-if="review" class="shrink-0 text-ink-gray-5">{{ review.fix ? 'Review' : 'Label' }}</span>
 				<span class="min-w-0 truncate">{{ component }}</span>
 				<span v-if="extra" class="shrink-0 tabular-nums text-ink-gray-5">+{{ extra }} more</span>
 			</p>
@@ -114,9 +114,9 @@ function onKey(e: KeyboardEvent) {
 		</div>
 		<template v-if="review">
 			<p class="mt-2 text-p-base text-ink-gray-8">{{ review.title }}</p>
-			<p class="mt-1 text-p-base text-ink-gray-6">Fix: {{ review.fix }}</p>
+			<p v-if="review.fix" class="mt-1 text-p-base text-ink-gray-6">Fix: {{ review.fix }}</p>
 			<div class="mt-3 flex items-center gap-2">
-				<Button variant="ghost" theme="red" icon="lucide-trash-2" aria-label="Delete note" @click="emit('delete')" />
+				<Button variant="ghost" theme="red" icon="lucide-trash-2" :aria-label="review.fix ? 'Delete note' : 'Delete label'" @click="emit('delete')" />
 				<Button class="ml-auto" variant="ghost" label="Close" @click="emit('cancel')" />
 			</div>
 		</template>

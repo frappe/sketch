@@ -25,11 +25,13 @@ import {
 	clearSent,
 	copyText,
 	enabled,
+	labels,
 	markSent,
 	mode,
 	noteNumber,
 	notes,
 	readAnchor,
+	removeLabel,
 	removeNote,
 	setEnabled,
 	storedAnchor,
@@ -62,12 +64,13 @@ import type { DemoPick } from '../shared/picks'
 import CommentPins from './CommentPins.vue'
 import NotePins from './NotePins.vue'
 import ReviewBoxes from './ReviewBoxes.vue'
+import LabelTags from './LabelTags.vue'
 import TweakLayer from './TweakLayer.vue'
 import { buildTweakPrompt, findRow, highlight, inspect, removeTweak, resetAll, routeOfRow, tweakCount, tweakItems } from './tweaks'
-import { findRect, isGone, labels, onFrame, onGone, onRefsGone, page, pinAt, post, rects, resolveRects, seekOf, track, type Findable, type Target } from './frame'
+import { findRect, isGone, labels as pinLabels, onFrame, onGone, onRefsGone, page, pinAt, post, rects, resolveRects, seekOf, track, type Findable, type Target } from './frame'
 import { choose, demo } from './demo'
 import { clearHover, pinHover } from './pinHover'
-import { canGo, isHere, isReview, markShown, offChoices, reviewBoxes, reviewFocus, reviewWhere, startReview, unseen } from './review'
+import { canGo, hasArea, isHere, isLabel, isReview, markShown, offChoices, reviewBoxes, reviewFocus, reviewWhere, startReview, unseen } from './review'
 import { saveState } from './notes'
 import { applyPicks, canvas, picksShown, pointOf, revealTile, showView, type TileAt } from './canvas'
 import { hasUnreadThreads } from './badges'
@@ -250,7 +253,7 @@ const notesOn = (n: Note): El[] => elsOf(n, noteRefs.get(n.id))
 
 function openEdit(n: Note, x: number, y: number) {
 	text.value = n.note
-	draft.value = { x, y, els: isReview(n) ? [] : notesOn(n), box: n.box, editing: { kind: 'note', id: n.id }, component: n.component || n.element.split(/[.\s]/)[0], extra: n.extras?.length ?? 0 }
+	draft.value = { x, y, els: hasArea(n) ? [] : notesOn(n), box: n.box, editing: { kind: 'note', id: n.id }, component: n.component || n.element.split(/[.\s]/)[0], extra: n.extras?.length ?? 0 }
 	draftKey.value++
 }
 
@@ -338,12 +341,14 @@ function judged(layer: string, ok: boolean) {
 	const waits = waiting.get(layer) ?? []
 	waiting.delete(layer)
 	if (ok || !waits.length) return
-	notes.value = notes.value.map((n) => {
+	const cut = (n: Note): Note => {
 		const w = waits.find((w) => w.id === n.id)
 		if (!w || !n.reveal || w.inside >= n.reveal.length) return n
 		const reveal = n.reveal.slice(n.reveal.length - w.inside)
 		return { ...n, reveal: reveal.length ? reveal : undefined }
-	})
+	}
+	notes.value = notes.value.map(cut)
+	labels.value = labels.value.map(cut)
 }
 onBeforeUnmount(onFrame('opener', (d) => judged(d.layer, d.ok)))
 // A review's finding seen on its page keeps its way back as a picked note does, waiting on a dialog's opener the same way.
@@ -724,7 +729,8 @@ async function openNoteFromList(n: Note, row?: HTMLElement) {
 
 function remove() {
 	const e = draft.value?.editing
-	if (e?.kind === 'note') removeNote(e.id)
+	if (draftNote.value && isLabel(draftNote.value)) removeLabel(draftNote.value.id)
+	else if (e?.kind === 'note') removeNote(e.id)
 	close()
 }
 
@@ -786,7 +792,7 @@ const outs = computed<Out[]>(() => {
 // A pin's element, or the page element under the pointer while a tool picks.
 const hovered = computed<{ rect: Rect; label: string } | null>(() => {
 	const ph = pinHover.value
-	if (ph) return !ph.box && rects[ph.id] ? { rect: rects[ph.id]!, label: labels[ph.id] ?? '' } : null
+	if (ph) return !ph.box && rects[ph.id] ? { rect: rects[ph.id]!, label: pinLabels[ph.id] ?? '' } : null
 	const h = frameHover.value
 	return picking.value && h.rect ? { rect: h.rect, label: h.label } : null
 })
@@ -1173,7 +1179,9 @@ const hasSent = computed(() => notes.value.some((n) => n.sent))
 const count = computed(() => (mode.value === 'tweak' ? tweakCount.value : mode.value === 'note' ? notes.value.length : 0))
 const noun = computed(() => (mode.value === 'tweak' ? 'tweak' : 'note'))
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
-const countLabel = computed(() => (mode.value === 'tweak' ? plural(tweakCount.value, 'tweak') : unsent.value.length ? plural(unsent.value.length, 'note') : 'All sent'))
+// Labels are not counted, but the list that holds them opens when they are all there is.
+const listed = computed(() => count.value || (mode.value === 'note' ? labels.value.length : 0))
+const countLabel = computed(() => (mode.value === 'tweak' ? plural(tweakCount.value, 'tweak') : !count.value ? plural(labels.value.length, 'label') : unsent.value.length ? plural(unsent.value.length, 'note') : 'All sent'))
 
 // Tabs: one tooltip for the three, worded for the tab under the pointer. The Comment tab carries
 // the number of threads still open.
@@ -1298,11 +1306,12 @@ function goneTitle(n: Note): string {
 }
 const rowTitle = (n: Note, gone: boolean) =>
 	isReview(n) ? n.note : n.tile ? whereOf({ route: n.route, tile: n.tile }) : gone ? goneTitle(n) : n.component || n.element.split(/[.\s]/)[0]
-// A row that can bring its element into view: one with a pin to go to, or a review's finding it can show (review.ts).
-const canJump = ({ note: n, gone }: { note: Note; gone: boolean }) => (isReview(n) ? !n.tile && canGo(n) : !gone)
-// Hovering or focusing a row outlines its element, as hovering its pin does; a review's finding deepens its box.
+// A row that can bring its element into view: one with a pin to go to, or a finding or label it can show (review.ts).
+const canJump = ({ note: n, gone }: { note: Note; gone: boolean }) => (hasArea(n) ? !n.tile && canGo(n) : !gone)
+// Hovering or focusing a row outlines its element, as hovering its pin does; a review's finding deepens its box, and a
+// label outlines its area.
 function hoverRow(n: Note) {
-	if (isReview(n)) {
+	if (hasArea(n)) {
 		reviewFocus.hover = n.id
 		pinHover.value = null
 		return
@@ -1333,10 +1342,10 @@ const listRows = computed(() => notes.value.map((note) => ({ note, gone: note.ro
 // What stands in front of a row's title when its note is on another page: the page's name. A note on a canvas tile has
 // the tile's place in words for its title instead.
 // The page's name prefixes a row only when the notes span several pages, as the page headings did.
-const manyPages = computed(() => new Set(notes.value.map((n) => n.route)).size > 1)
+const manyPages = computed(() => new Set([...notes.value, ...labels.value].map((n) => n.route)).size > 1)
 const pageOf = (route: string, tile?: boolean) => (tile || !manyPages.value || route === key.value ? '' : pageNameOf(route))
 // The list has nothing left to show at zero, and a hovered tweak row must not leave its highlight behind.
-watch(count, (n) => !n && (listOpen.value = false))
+watch(listed, (n) => !n && (listOpen.value = false))
 watch(listOpen, (on) => {
 	if (!on) {
 		confirming.value = false
@@ -1390,14 +1399,14 @@ async function reveal(n: Note, smooth: boolean): Promise<Rect | null> {
 
 async function jump(n: Note) {
 	if (n.tile) return openNoteFromList(n)
-	if (isReview(n)) return showReview(n)
+	if (hasArea(n)) return showReview(n)
 	if (!(await reveal(n, true))) return
 	flash.value = { sel: n.selector, ref: noteRefs.get(n.id)?.[0], seek: seekOf(n) }
 	clearTimeout(flashTimer)
 	flashTimer = window.setTimeout(() => (flash.value = null), 1000)
 }
 
-// A review's finding: its page, its Demo state or option, then what shows it pressed (a dialog's button, a tab), until
+// A review's finding or a label: its page, its Demo state or option, then what shows it pressed (a dialog's button, a tab), until
 // the box is on the area itself; then it comes into view and pulses once. Where a step fails, the box stays where it got.
 async function showReview(n: Note) {
 	await leaveCanvas()
@@ -1456,11 +1465,9 @@ async function revealTweak(id: string) {
 }
 
 const noteSelected = computed(() => (draft.value?.editing?.kind === 'note' ? draft.value.editing.id : undefined))
-// The box open on a review's finding reads it: its title and its fix.
-const draftReview = computed(() => {
-	const n = noteSelected.value ? notes.value.find((x) => x.id === noteSelected.value) : undefined
-	return n && isReview(n) ? { title: n.note, fix: n.fix ?? '' } : undefined
-})
+const draftNote = computed(() => (noteSelected.value ? [...notes.value, ...labels.value].find((x) => x.id === noteSelected.value) : undefined))
+// The box open on a review's finding reads it: its title and its fix. A label has its title alone.
+const draftReview = computed(() => (draftNote.value && hasArea(draftNote.value) ? { title: draftNote.value.note, fix: draftNote.value.fix } : undefined))
 // The box a review's finding is drawn around: its popover opens beside it, never over what it is about.
 const draftReviewBox = computed(() => (draftReview.value && noteSelected.value ? (reviewBoxes.get(noteSelected.value)?.rect ?? null) : null))
 </script>
@@ -1475,6 +1482,7 @@ const draftReviewBox = computed(() => (draftReview.value && noteSelected.value ?
 		<div class="pointer-events-none z-[2147482995]" :style="screenClip ?? undefined">
 			<NotePins v-if="mode === 'note' && !canvasOpen" :route="key" :selected="noteSelected" :refs="noteRefs" @open="onNotePin" @way="openWay" @peek="peekNote" @unpeek="unpeek" />
 			<ReviewBoxes v-if="mode === 'note' && !canvasOpen" :route="key" :selected="noteSelected" @open="openReview" @peek="peekNote" @unpeek="unpeek" />
+			<LabelTags v-if="mode === 'note' && !canvasOpen" :route="key" :selected="noteSelected" @open="openReview" />
 			<CommentPins
 				v-if="active && mode === 'comment' && !guest && !canvasOpen && !(narrow && sheetOpen)"
 				:route="key"
@@ -1633,7 +1641,7 @@ const draftReviewBox = computed(() => (draftReview.value && noteSelected.value ?
 				:style="panelStyle"
 			>
 				<div class="min-h-0 flex-1 overflow-y-auto p-1.5">
-					<p class="flex items-center gap-1.5 px-2 pt-2 pb-1 text-sm text-ink-gray-5">
+					<p v-if="count" class="flex items-center gap-1.5 px-2 pt-2 pb-1 text-sm text-ink-gray-5">
 						{{ mode === 'tweak' ? 'Tweaks' : 'Notes' }}
 						<Badge theme="gray" variant="subtle" size="sm" :label="String(count)" />
 					</p>
@@ -1674,6 +1682,32 @@ const draftReviewBox = computed(() => (draftReview.value && noteSelected.value ?
 							<span class="hidden shrink-0 items-start group-hover:flex group-focus-within:flex">
 								<Button v-if="!isReview(row.note)" variant="ghost" icon="lucide-pencil" aria-label="Edit note" @click.stop="edit(row.note)" />
 								<Button variant="ghost" icon="lucide-trash-2" aria-label="Delete note" @click.stop="removeNote(row.note.id)" />
+							</span>
+						</div>
+						<!-- An agent's labels, apart from the notes: a tag for a number, and nothing to fix. -->
+						<p v-if="labels.length" class="px-2 pt-2 pb-1 text-sm text-ink-gray-5">Labels</p>
+						<div
+							v-for="n in labels"
+							:key="n.id"
+							:role="canJump({ note: n, gone: false }) ? 'button' : undefined"
+							tabindex="0"
+							data-label-row
+							class="group flex gap-2 rounded-4 px-2 py-1.5"
+							:class="canJump({ note: n, gone: false }) ? 'cursor-pointer transition-colors duration-100 hover:bg-surface-gray-2' : 'outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3'"
+							@click="canJump({ note: n, gone: false }) && jump(n)"
+							@keydown.enter.self="canJump({ note: n, gone: false }) && jump(n)"
+							@mouseenter="hoverRow(n)"
+							@mouseleave="leaveRow"
+							@focus="hoverRow(n)"
+							@blur="leaveRow"
+						>
+							<span class="lucide-tag mt-0.5 size-4 shrink-0 text-ink-gray-5" aria-hidden="true" />
+							<div class="min-w-0 flex-1">
+								<p class="text-p-sm text-ink-gray-8"><span v-if="pageOf(n.route)" class="text-ink-gray-5">{{ pageOf(n.route) }} · </span>{{ n.note }}</p>
+								<p v-if="reviewWhere(n)" data-review-where class="mt-0.5 text-sm text-ink-gray-5">{{ reviewWhere(n) }}</p>
+							</div>
+							<span class="hidden shrink-0 items-start group-hover:flex group-focus-within:flex">
+								<Button variant="ghost" icon="lucide-trash-2" aria-label="Delete label" @click.stop="removeLabel(n.id)" />
 							</span>
 						</div>
 					</template>
@@ -1731,6 +1765,7 @@ const draftReviewBox = computed(() => (draftReview.value && noteSelected.value ?
 					</span>
 					<Button v-if="mode === 'note' && hasSent" variant="ghost" label="Clear sent" @click="clearSent" />
 					<Button
+						v-if="count"
 						class="ml-auto"
 						:variant="confirming ? 'subtle' : 'ghost'"
 						:theme="confirming ? 'red' : 'gray'"
@@ -1810,8 +1845,8 @@ const draftReviewBox = computed(() => (draftReview.value && noteSelected.value ?
 					<Button :variant="panelShown ? 'subtle' : 'ghost'" icon="lucide-panel-right" :aria-label="panelShown ? 'Hide comments' : 'Show comments'" :aria-pressed="panelShown" @click="togglePanel" />
 				</Tooltip>
 
-				<span v-if="noter && count && !canvasOpen" data-notes-trigger class="inline-flex">
-					<CountButton :tool="mode === 'tweak' ? 'tweak' : 'note'" :unsent="mode === 'tweak' ? tweakCount : unsent.length" :open="listOpen" :label="countLabel" @click="listOpen = !listOpen" />
+				<span v-if="noter && listed && !canvasOpen" data-notes-trigger class="inline-flex">
+					<CountButton :tool="mode === 'tweak' ? 'tweak' : 'note'" :unsent="mode === 'tweak' ? tweakCount : unsent.length" :sent="!!count" :open="listOpen" :label="countLabel" @click="listOpen = !listOpen" />
 				</span>
 
 				<!-- The prompt is the owner's, and never holds a comment. -->

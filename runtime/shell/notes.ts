@@ -3,7 +3,7 @@
 // is asking). Only the shell's own panel and lists change what is saved; nothing the frame says does.
 import { ref, watch } from 'vue'
 import { toast } from 'frappe-ui'
-import { anchorPref, buildPrompt, isAnchor, isNote, notes, readRows, type Note } from './annotate'
+import { anchorPref, buildPrompt, isAnchor, isNote, labels, notes, readRows, type Note } from './annotate'
 import { isChanged } from '../shared/tweak'
 import { call, HttpError } from './api'
 import { buildTweakPrompt, hasTweaks, restoreTweakRows, tweaks } from './tweaks'
@@ -15,16 +15,17 @@ const PROMPT_MAX = 60000
 export type SaveState = 'saved' | 'saving' | 'error'
 export const saveState = ref<SaveState>('saved')
 
-type Saved = { notes?: unknown; tweaks?: unknown; anchor?: unknown }
+type Saved = { notes?: unknown; labels?: unknown; tweaks?: unknown; anchor?: unknown }
 let epoch = 0
 
-const snapshot = () => ({ notes: notes.value, tweaks: tweaks.value.filter(isChanged), anchor: anchorPref.value ?? undefined })
+const snapshot = () => ({ notes: notes.value, labels: labels.value, tweaks: tweaks.value.filter(isChanged), anchor: anchorPref.value ?? undefined })
 
 // Start from what the server holds.
 let last = ''
 export function restoreNotes(saved: unknown, savedEpoch: number) {
 	const s = (saved && typeof saved === 'object' ? saved : {}) as Saved
 	notes.value = readRows<Note>(s.notes, isNote)
+	labels.value = readRows<Note>(s.labels, isNote)
 	anchorPref.value = isAnchor(s.anchor) ? s.anchor : null
 	restoreTweakRows(s.tweaks)
 	epoch = Number(savedEpoch) || 0

@@ -281,14 +281,18 @@ class TestAnnotationTools(IntegrationTestCase):
 		before = prototype_files.revision(self.doc.name)
 		reply = self.call("clear_annotations", ids=["n1", "g1"])
 		self.assertFalse(reply["isError"], reply)
-		self.assertEqual(reply["structuredContent"], {"removed_notes": 1, "removed_tweaks": 1})
+		self.assertEqual(
+			reply["structuredContent"], {"removed_notes": 1, "removed_labels": 0, "removed_tweaks": 1}
+		)
 		left = self.call("get_annotations")["structuredContent"]
 		self.assertEqual(([n["id"] for n in left["notes"]], left["tweaks"]), (["n2"], []))
 		self.assertNotEqual(before, prototype_files.revision(self.doc.name), "the open page must reload")
 
 	def test_clear_with_an_empty_list_removes_nothing(self):
 		reply = self.call("clear_annotations", ids=[])
-		self.assertEqual(reply["structuredContent"], {"removed_notes": 0, "removed_tweaks": 0})
+		self.assertEqual(
+			reply["structuredContent"], {"removed_notes": 0, "removed_labels": 0, "removed_tweaks": 0}
+		)
 		self.assertEqual(len(self.call("get_annotations")["structuredContent"]["notes"]), 2)
 
 	def test_clear_without_ids_removes_everything(self):

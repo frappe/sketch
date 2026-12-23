@@ -75,6 +75,8 @@ Call `add_notes` once with every finding:
   its button or tab in `reveal.click`, and for a dialog give its title as
   shown in `reveal.dialog`. Sketch boxes that control until the person clicks
   the finding, then opens it.
+- Findings are only for things wrong with the prototype. To label a part
+  ("Planned, not in the app yet"), use `kind: "info"` with a title and no fix.
 - Each call replaces earlier review findings the person has not applied yet.
   At most 15 per call.
 

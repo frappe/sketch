@@ -42,8 +42,9 @@ export type Note = {
   // state or option, a control to click, and the title of the dialog that control opens). Its element fields stay empty: the page draws a box around what it finds
   // (review.ts). How that went is saved for the agent: `placed` with `placed_on` (the first element's tag and words) and
   // `inside` (the dialog it sits in), or false with `reason` and, when the box went around the nearest container,
-  // `around_on`. `shown`: the notes list has opened on it once.
-  source?: 'review'
+  // `around_on`. `shown`: the notes list has opened on it once. An `info` one is a label (`labels` below): the same
+  // anchors and a title, no `fix`.
+  source?: 'review' | 'info'
   title?: string
   fix?: string
   find?: { selectors?: string[]; texts?: string[] }
@@ -72,6 +73,9 @@ export const active = ref(false)
 // conversation with people (comments.ts); Tweak lives in its own files (tweaks.ts, TweakLayer.vue).
 export const mode = ref<Mode>('note')
 export const notes = ref<Note[]>([])
+// An agent's labels on parts of the page (sketch/mcp/tools.py add_notes, `kind: "info"`). They ask for nothing, so they
+// are never among `notes`: no number, no count, no prompt line, and clearing the notes leaves them.
+export const labels = ref<Note[]>([])
 export const isNote = (n: any) => typeof n.id === 'string' && typeof n.route === 'string' && typeof n.note === 'string' && !!n.offset && !!n.rect
 
 export function setEnabled(on: boolean) {
@@ -92,6 +96,9 @@ export function updateNote(id: string, note: string) {
 }
 export function removeNote(id: string) {
   notes.value = notes.value.filter((x) => x.id !== id)
+}
+export function removeLabel(id: string) {
+  labels.value = labels.value.filter((x) => x.id !== id)
 }
 export function clearNotes() {
   notes.value = []

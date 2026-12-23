@@ -13,6 +13,9 @@ goes around the cards it could not tell apart ("Around here"); the last says Not
 deepens its box. Where each landed is saved on the note, and get_annotations reads it back. A second review sent while
 the page is open replaces the first and opens the list again; a reload does not.
 
+Then four labels (`kind: "info"`): two on the page, one inside the dialog and one whose words three buttons say. Each is
+a small tag on its own area, or nothing; they sit in their own group of the list and are counted nowhere.
+
 `review_pins.mjs` drives the page. Skips when node, Playwright, the web server or the built shell is absent. A skip is
 not a pass. With SKETCH_EVIDENCE set to a folder, it saves screenshots at desktop and phone width, light and dark.
 """
@@ -348,3 +351,57 @@ class TestReviewPins(IntegrationTestCase):
 		click = self.answer["threadClick"]
 		self.assertTrue(click["open"], self.say())
 		self.assertGreaterEqual(click["seen"], 1, self.say())
+
+	def test_a_label_is_a_tag_on_its_corner_with_no_box_at_rest(self):
+		self.assertEqual(self.answer["labelsAdded"]["replaced"], 0, self.say())
+		self.assertFalse(self.answer["labelsOpenedList"], self.say())
+		self.assertEqual(self.answer["labelTags"][0], "Planned", self.say())
+		self.assertEqual(len(self.answer["labelTags"]), 2, "only a label whose own area is on the page")
+		self.assertEqual(self.answer["labelBoxesAtRest"], 0, self.say())
+		tag, card = self.answer["labelTagAt"]["tag"], self.answer["labelTagAt"]["card"]
+		self.assertLessEqual(tag["height"], 21, self.say())
+		self.assertAlmostEqual(tag["y"] + tag["height"], card["y"] - 4, delta=1.5, msg=self.say())
+		self.assertLess(tag["x"], card["x"] + 40, self.say())
+
+	def test_a_hovered_label_outlines_its_area_and_says_its_whole_title(self):
+		self.assertTrue(self.answer["labelCut"], self.say())
+		hover = self.answer["labelHover"]
+		self.assertEqual((hover["cut"], hover["areas"]), (False, 1), self.say())
+		self.assertAlmostEqual(hover["area"]["x"], hover["of"]["x"] - 4, delta=1.5, msg=self.say())
+		self.assertAlmostEqual(hover["area"]["width"], hover["of"]["width"] + 8, delta=1.5, msg=self.say())
+
+	def test_labels_have_their_own_group_and_no_count(self):
+		self.assertEqual(self.answer["labelTrigger"], "3 notes", "two findings and the owner's own note")
+		self.assertEqual(self.answer["labelBadge"], "Notes 3", self.say())
+		self.assertEqual(
+			self.answer["labelRows"],
+			[
+				"Planned",
+				"Planned, not in the app yet: exporting the whole list as a spreadsheet",
+				"In the dialog | Opens from “Invite teammates”",
+				"Said three times | Not placed",
+			],
+			self.say(),
+		)
+
+	def test_a_labels_row_opens_the_way_to_it(self):
+		self.assertEqual(self.answer["labelInDialog"], ["In the dialog"], self.say())
+
+	def test_the_agent_reads_labels_apart_from_the_work(self):
+		got = {n["title"]: n for n in self.answer["labelsRead"]}
+		self.assertTrue(got["Planned"]["placed"], self.say())
+		self.assertTrue(got["In the dialog"]["placed"], self.say())
+		self.assertEqual(
+			got["Said three times"],
+			{"title": "Said three times", "placed": False, "reason": "more than one match"},
+		)
+		self.assertFalse(self.answer["labelsInWork"], self.say())
+
+	def test_a_label_is_deleted_from_its_box_and_outlives_a_clear(self):
+		self.assertEqual(self.answer["labelsAfterDelete"], 3, self.say())
+		self.assertEqual(self.answer["labelsClear"]["removed_labels"], 0, self.say())
+		self.assertEqual(
+			self.answer["labelsAlone"],
+			{"trigger": "3 labels", "count": "", "rows": 3, "clear": 0, "copy": True, "prompt": ""},
+			self.say(),
+		)

@@ -7,7 +7,9 @@ The Viewer's toolbar (runtime/shell, through `sketch.viewer_api.save_annotations
 keeps them in memory and saves the whole set here, so the owner's agent can read
 them over MCP and a reload loses nothing.
 They live in one hidden Long Text field on the Prototype, the way
-`pending_changes` does: `{notes, tweaks, prompt, anchor?, updated}`.
+`pending_changes` does: `{notes, labels?, tweaks, prompt, anchor?, updated}`.
+`labels` are an agent's info notes: they name a part and ask for nothing, so
+they are kept apart from the notes and are never counted, sent or applied.
 
 The rows describe the Prototype's own page, which runs the Prototype's
 JavaScript, and a fork means that code is a stranger's: what a note says about an
@@ -47,6 +49,8 @@ MAX_PROMPT_BYTES = 64 * 1024
 
 #: `source` of a note an agent's review pinned (add_review). A note without one is the person's own.
 REVIEW = "review"
+#: `source` of a label an agent pinned on a part (add_review). It is in `labels`, never in `notes`.
+INFO = "info"
 
 ANCHORS = ("top-left", "top-center", "top-right", "bottom-left", "bottom-center", "bottom-right", "pill-side", "pill-above")
 
@@ -94,8 +98,8 @@ def parse(raw: str) -> dict:
 	"""Check one save and return the clean document. Raises when it is not one.
 
 	The size is checked before the parse, so an oversize body costs nothing.
-	Only `notes`, `tweaks`, `prompt` and `anchor` survive. `updated` is the
-	server's to set.
+	Only `notes`, `labels`, `tweaks`, `prompt` and `anchor` survive. `updated` is
+	the server's to set. `labels` is there only when the save named it.
 	"""
 	raw = raw or ""
 	if len(raw.encode()) > MAX_BYTES:
@@ -110,7 +114,7 @@ def parse(raw: str) -> dict:
 		frappe.throw(frappe._("Annotations must be an object"), frappe.ValidationError)
 
 	clean = {}
-	for key in ("notes", "tweaks"):
+	for key in ("notes", "tweaks", *(["labels"] if "labels" in data else [])):
 		rows = data.get(key, [])
 		if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
 			frappe.throw(frappe._("{0} must be a list of objects").format(key), frappe.ValidationError)
@@ -146,24 +150,28 @@ def save(name: str, raw: str, seen_epoch: int, editor: str | None = None) -> dic
 	doc = parse(raw)
 	# The lock first, then the epoch: a clear that commits while this waits for
 	# the lock is seen, so a stale page can never write cleared rows back.
-	read(name, for_update=True, editor=editor)
+	stored = read(name, for_update=True, editor=editor)
 	if seen_epoch != epoch(name, editor):
 		frappe.throw(frappe._("Annotations changed since this page loaded"), AnnotationsStale)
 
 	doc["notes"] = [_clean_note(n) for n in doc["notes"]]
+	# A page built before labels sends none: it never saw them, so it does not remove them.
+	doc["labels"] = [_clean_note(n) for n in doc.get("labels", _rows(stored.get("labels")))]
 	doc["updated"] = _now()
 	_write(name, doc, editor)
 	return doc
 
 
 def clear(name: str, ids: list[str] | None = None, editor: str | None = None) -> dict:
-	"""Remove the listed note and tweak ids, or every one when `ids` is None.
+	"""Remove the listed note, label and tweak ids, or every note and tweak when `ids` is None.
+
+	Labels go only by their ids: they ask for nothing, so applying the notes does not finish them.
 
 	An empty list removes nothing: "clear these" with none listed must never
 	mean "clear all".
 
 	A tweak is named by its own id or by the `group` its multi-select edit shares.
-	Returns {"notes": removed, "tweaks": removed}.
+	Returns {"notes": removed, "labels": removed, "tweaks": removed}.
 
 	The saved prompt is written from the rows by the page, and the server cannot
 	rebuild it, so a partial clear drops it and the page writes a new one when it
@@ -172,21 +180,29 @@ def clear(name: str, ids: list[str] | None = None, editor: str | None = None) ->
 	"""
 	doc = read(name, for_update=True, editor=editor)
 	notes = _rows(doc.get("notes"))
+	labels = _rows(doc.get("labels"))
 	tweaks = _rows(doc.get("tweaks"))
 
 	if ids is None:
-		keep_notes, keep_tweaks = [], []
+		keep_notes, keep_labels, keep_tweaks = [], labels, []
 	else:
 		wanted = {i for i in ids if isinstance(i, str)}
 		keep_notes = [n for n in notes if n.get("id") not in wanted]
+		keep_labels = [n for n in labels if n.get("id") not in wanted]
 		keep_tweaks = [t for t in tweaks if t.get("id") not in wanted and t.get("group") not in wanted]
 
-	removed = {"notes": len(notes) - len(keep_notes), "tweaks": len(tweaks) - len(keep_tweaks)}
-	if not (removed["notes"] or removed["tweaks"]):
+	removed = {
+		"notes": len(notes) - len(keep_notes),
+		"labels": len(labels) - len(keep_labels),
+		"tweaks": len(tweaks) - len(keep_tweaks),
+	}
+	if not any(removed.values()):
 		return removed
 
-	doc["notes"], doc["tweaks"] = keep_notes, keep_tweaks
-	doc["prompt"] = ""
+	doc["notes"], doc["labels"], doc["tweaks"] = keep_notes, keep_labels, keep_tweaks
+	if removed["notes"] or removed["tweaks"]:
+		doc["prompt"] = ""
+
 	doc["updated"] = _now()
 	_write(name, doc, editor)
 	_bump_epoch(name, editor)
@@ -194,8 +210,9 @@ def clear(name: str, ids: list[str] | None = None, editor: str | None = None) ->
 
 
 def add_review(name: str, rows: list[dict], editor: str | None = None) -> dict:
-	"""Pin one review's findings: replace the last review's notes still there with `rows`.
+	"""Pin one call's rows: its findings replace the last review's still there, its labels the last labels.
 
+	A call with one kind alone leaves the other kind as it is.
 	The person's own notes and tweaks stay as they are. A review note the person
 	deleted is gone already, and one the agent applied went with clear(), so
 	what is left of the last review is what nobody acted on.
@@ -203,25 +220,33 @@ def add_review(name: str, rows: list[dict], editor: str | None = None) -> dict:
 	The epoch moves, as a clear's does: an open page reloads its notes instead of
 	writing its older copy back over these (AnnotationsStale). The saved prompt
 	is the page's, built from rows it has not seen, so it goes until the page
-	writes a new one. Returns {"added": n, "replaced": n}.
+	writes a new one; labels are not in it, so they leave it. Returns
+	{"added": n, "replaced": n}.
 	"""
 	doc = read(name, for_update=True, editor=editor)
 	notes = _rows(doc.get("notes"))
-	kept = [n for n in notes if n.get("source") != REVIEW]
-	doc["notes"] = kept + rows
+	labels = _rows(doc.get("labels"))
+	new_labels = [r for r in rows if r["source"] == INFO]
+	findings = [r for r in rows if r["source"] == REVIEW]
+	kept = [n for n in notes if n.get("source") != REVIEW] if findings else notes
+	doc["notes"] = kept + findings
+	doc["labels"] = new_labels or labels
 	doc["tweaks"] = _rows(doc.get("tweaks"))
-	doc["prompt"] = ""
+	if findings:
+		doc["prompt"] = ""
+
 	doc["updated"] = _now()
 	if len(json.dumps(doc).encode()) > MAX_BYTES:
 		frappe.throw(frappe._("Annotations are too large"), AnnotationsTooLarge)
 
 	_write(name, doc, editor)
 	_bump_epoch(name, editor)
-	return {"added": len(rows), "replaced": len(notes) - len(kept)}
+	replaced = len(notes) - len(kept) + (len(labels) if new_labels else 0)
+	return {"added": len(rows), "replaced": replaced}
 
 
 def review_note(route: str, file: str, title: str, fix: str, find: dict, show: dict | None = None) -> dict:
-	"""One finding as a stored note. It keeps no element and no coordinates.
+	"""One finding, or a label when it has no `fix`, as a stored note. It keeps no element and no coordinates.
 
 	`find` is how the agent named the area: {"selectors": [...], "texts": [...]}.
 	The Viewer looks for those on every load and draws a box around what it
@@ -232,11 +257,11 @@ def review_note(route: str, file: str, title: str, fix: str, find: dict, show: d
 	"""
 	note = {
 		"id": f"r{frappe.generate_hash(length=10)}",
-		"source": REVIEW,
+		"source": REVIEW if fix else INFO,
 		"route": route,
 		"file": file,
 		"title": title,
-		"fix": fix,
+		**({"fix": fix} if fix else {}),
 		"note": title,
 		"find": find,
 		"viewport": "",

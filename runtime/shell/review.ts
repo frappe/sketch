@@ -3,13 +3,27 @@
 // a box (ReviewBoxes.vue) that the frame keeps around what it finds, live (runtime/agent/review.ts), never as a pin; how
 // that went is saved on the note for the agent to read back; and the notes list opens on a review the first time the
 // page shows it.
+//
+// An agent's labels (annotate.ts `labels`) name their area the same way and are looked for with the findings, but drawn as
+// a small tag (LabelTags.vue), and only on the area itself.
 import { reactive, watch, type Ref } from 'vue'
-import { notes, type Note } from './annotate'
+import { labels, notes, type Note } from './annotate'
 import { demo } from './demo'
 import { onFrame, onGone, page, post } from './frame'
 import type { ReviewBox, ReviewItem, RevealStep } from '../shared/protocol'
 
 export const isReview = (n: Note) => n.source === 'review'
+export const isLabel = (n: Note) => n.source === 'info'
+// It names an area for the frame to find, where a person's note has the element it was picked on.
+export const hasArea = (n: Note) => isReview(n) || isLabel(n)
+const areas = () => [...notes.value.filter(isReview), ...labels.value]
+// Each one changed in the list it is in. A list with nothing changed is left alone, so nothing is saved for it.
+function changeAreas(change: (n: Note) => Note) {
+	for (const list of [notes, labels]) {
+		const next = list.value.map((n) => (hasArea(n) ? change(n) : n))
+		if (next.some((n, i) => n !== list.value[i])) list.value = next
+	}
+}
 // A finding is on the page the frame shows when their routes agree. The agent names a page by its path: the query the
 // page adds for its Demo state (`?s=…`) does not take the finding off it, since the finding says its own state (`show`).
 export const isHere = (n: Note, key: string) => n.route === key || (!n.route.includes('?') && key.split('?')[0] === n.route)
@@ -78,9 +92,9 @@ const savedRank = (n: Note) => (n.placed ? 3 : n.around_on ? 2 : LATER.includes(
 // which also waits on a dialog's opener being confirmed).
 export function startReview(key: Ref<string>, way: (id: string, reveal: RevealStep[]) => RevealStep[] | undefined) {
 	const items = (): ReviewItem[] =>
-		notes.value
+		areas()
 			// One in another Demo state is not looked for: what the page draws now is not its area.
-			.filter((n) => isReview(n) && !n.tile && isHere(n, key.value) && !unsure(n) && !offChoices(n).length)
+			.filter((n) => !n.tile && isHere(n, key.value) && !unsure(n) && !offChoices(n).length)
 			.map((n) => ({
 				id: n.id,
 				selectors: n.find?.selectors ?? [],
@@ -97,22 +111,20 @@ export function startReview(key: Ref<string>, way: (id: string, reveal: RevealSt
 			for (const id of [...reviewBoxes.keys()]) if (!list.some((i) => i.id === id)) reviewBoxes.delete(id)
 			post('review:track', { items: list })
 			// The agent hears which ones wait on a Demo state, until a visit there says more.
-			const off = notes.value.filter((n) => isReview(n) && !n.tile && isHere(n, key.value) && offChoices(n).length && savedRank(n) < 1)
-			if (off.length) notes.value = notes.value.map((n) => (off.includes(n) ? { ...withoutPlace(n), placed: false, reason: 'in another state' } : n))
+			const off = (n: Note) => !n.tile && isHere(n, key.value) && offChoices(n).length > 0 && savedRank(n) < 1
+			changeAreas((n) => (off(n) ? { ...withoutPlace(n), placed: false, reason: 'in another state' } : n))
 		},
 		{ immediate: true },
 	)
 	const stopBoxes = onFrame('review:boxes', ({ boxes }) => {
 		reviewBoxes.clear()
-		for (const b of boxes) reviewBoxes.set(b.id, b)
-		let changed = false
-		const next = notes.value.map((n) => {
+		// A label is never put around the nearest container: a tag there would name the wrong part.
+		const loose = (b: ReviewBox) => b.kind === 'around' && labels.value.some((n) => n.id === b.id)
+		for (const b of boxes) reviewBoxes.set(b.id, loose(b) ? { ...b, kind: 'none', rect: undefined } : b)
+		changeAreas((n) => {
 			const b = reviewBoxes.get(n.id)
-			const m = b && isReview(n) && isHere(n, key.value) ? measured(n, b, way) : n
-			changed ||= m !== n
-			return m
+			return b && isHere(n, key.value) ? measured(n, b, way) : n
 		})
-		if (changed) notes.value = next
 	})
 	const stopGone = onGone(() => reviewBoxes.clear())
 	return () => {

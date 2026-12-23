@@ -52,6 +52,17 @@ def finding(**over) -> dict:
 	}
 
 
+def label(**over) -> dict:
+	return {
+		"kind": "info",
+		"route": "/",
+		"file": "src/pages/Home.vue",
+		"selector": "#save",
+		"title": "Planned, not in the app yet",
+		**over,
+	}
+
+
 class TestAddNotes(IntegrationTestCase):
 	@classmethod
 	def setUpClass(cls):
@@ -135,6 +146,71 @@ class TestAddNotes(IntegrationTestCase):
 		self.assertIn("Review: Save is hidden. Fix: Move Save to the header", result["prompt"])
 		self.assertIn("Note: Make it bigger", result["prompt"])
 
+	def labels(self, editor=None) -> list[dict]:
+		return annotations.read(self.doc.name, editor=editor)["labels"]
+
+	def test_a_label_is_kept_apart_from_the_notes(self):
+		reply = self.add([finding(), label()])
+		self.assertIn("1 finding(s) and 1 label(s)", reply["content"][0]["text"])
+		self.assertEqual([n.get("title") for n in self.stored()], [None, "Save is hidden"])
+		(row,) = self.labels()
+		self.assertEqual((row["source"], row["title"]), ("info", "Planned, not in the app yet"))
+		self.assertNotIn("fix", row)
+		self.assertEqual(reply["structuredContent"]["ids"], [self.stored()[-1]["id"], row["id"]])
+
+		result = self.call("get_annotations")["structuredContent"]
+		self.assertEqual(result["labels"], [row])
+		self.assertNotIn(row["id"], [n["id"] for n in result["notes"]])
+		self.assertNotIn("Planned", result["prompt"])
+
+	def test_a_call_replaces_only_the_kinds_it_holds(self):
+		self.add([finding(title="Old finding"), label(title="Old label")])
+		reply = self.add([label(title="New label")])
+		self.assertEqual(reply["structuredContent"]["replaced"], 1)
+		self.assertEqual([n.get("title") for n in self.stored()], [None, "Old finding"])
+		self.assertEqual([n["title"] for n in self.labels()], ["New label"])
+
+		reply = self.add([finding(title="New finding")])
+		self.assertEqual(reply["structuredContent"]["replaced"], 1)
+		self.assertEqual([n.get("title") for n in self.stored()], [None, "New finding"])
+		self.assertEqual([n["title"] for n in self.labels()], ["New label"])
+
+	def test_labels_alone_give_an_empty_prompt_and_keep_a_written_one(self):
+		self.add([label()])
+		self.assertEqual(annotations.read(self.doc.name)["prompt"], "do it", "the notes have not changed")
+		self.call("clear_annotations")
+		result = self.call("get_annotations")["structuredContent"]
+		self.assertEqual((result["notes"], result["prompt"]), ([], ""))
+		self.assertEqual(len(result["labels"]), 1)
+
+	def test_clearing_leaves_labels_unless_their_ids_are_named(self):
+		self.add([finding(), label(), label(title="Second")])
+		reply = self.call("clear_annotations")["structuredContent"]
+		self.assertEqual(reply, {"removed_notes": 2, "removed_labels": 0, "removed_tweaks": 1})
+		first, second = self.labels()
+		reply = self.call("clear_annotations", ids=[first["id"]])["structuredContent"]
+		self.assertEqual(reply, {"removed_notes": 0, "removed_labels": 1, "removed_tweaks": 0})
+		self.assertEqual(self.labels(), [second])
+
+	def test_the_page_can_delete_a_label_and_a_save_without_labels_keeps_them(self):
+		self.add([label(), label(title="Second")])
+		first, second = self.labels()
+		epoch = str(annotations.epoch(self.doc.name))
+		with set_user(self.owner):
+			viewer_api.save_annotations(self.doc.name, json.dumps({"notes": [OWN], "tweaks": []}), epoch)
+			self.assertEqual(self.labels(), [first, second], "a page built before labels never saw them")
+			body = json.dumps({"notes": [OWN], "labels": [second], "tweaks": []})
+			viewer_api.save_annotations(self.doc.name, body, epoch)
+		self.assertEqual(self.labels(), [second])
+
+	def test_an_editors_labels_stay_apart_from_the_owners(self):
+		with set_user(self.owner):
+			api.invite_editor(self.doc.slug, utils.username_of(self.ed))
+		self.add([label(title="Owner label")])
+		self.add([label(title="Editor label")], user=self.ed)
+		self.assertEqual([n["title"] for n in self.labels()], ["Owner label"])
+		self.assertEqual([n["title"] for n in self.labels(editor=self.ed)], ["Editor label"])
+
 	def test_a_concrete_route_matches_a_param_route(self):
 		self.add([finding(route="/projects/42", file="src/pages/Project.vue")])
 		self.assertEqual(self.stored()[-1]["route"], "/projects/42")
@@ -150,7 +226,10 @@ class TestAddNotes(IntegrationTestCase):
 			"maxLength is 80": finding(title="x" * 81),
 			"maxLength is 200": finding(fix="x" * 201),
 			"maxItems is 15": [finding()] * 16,
-			"required field(s): fix": {k: v for k, v in finding().items() if k != "fix"},
+			"needs a title and a fix": {k: v for k, v in finding().items() if k != "fix"},
+			"choose one of finding, info": finding(kind="note"),
+			"leave out fix": finding(kind="info"),
+			"notes[1] needs a title": label(title=" "),
 		}
 		before = self.stored()
 		for reason, notes in cases.items():

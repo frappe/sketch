@@ -38,7 +38,7 @@ export const CAPS = {
 	tokens: 200,
 } as const
 
-// The most findings one review pins (sketch/mcp/tools.py MAX_REVIEW_NOTES), with room for a page's older ones.
+// The most areas one page tracks: a review's findings and the labels, each at most sketch/mcp/tools.py MAX_REVIEW_NOTES.
 export const MAX_REVIEW = 30
 
 export type Rect = { x: number; y: number; w: number; h: number }

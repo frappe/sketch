@@ -284,8 +284,8 @@ Twenty tools. Except for `get_skill`, `list_prototypes`, `list_runtimes` and `cr
 | `commit` | Record a version, with the user's prompt |
 | `list_versions` | The version history, newest first |
 | `restore_version` | Put the files back as they were after an earlier version. Recorded as a new version |
-| `get_annotations` | The notes and tweaks the owner left on the live page with the toolbar |
-| `clear_annotations` | Remove applied notes and tweaks, by id or all. The open page reloads empty |
+| `get_annotations` | The notes and tweaks the owner left on the live page with the toolbar, and the labels an agent pinned |
+| `clear_annotations` | Remove applied notes and tweaks, by id or all. Labels go only by id. The open page reloads |
 | `set_name` | Rename. The slug never moves |
 | `set_public` | Turn the public link on or off |
 

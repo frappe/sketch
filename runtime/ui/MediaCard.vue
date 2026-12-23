@@ -1,19 +1,25 @@
 <script setup lang="ts">
 // A card people recognise by its picture: a photo, or a large icon on a soft block. For browsing classes, courses,
 // rooms, products, places. Titles hold two lines and footers sit on one line across a row of cards.
+import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
+import { photo } from 'sketch:people'
+import Mark from './Mark.vue'
 import People from './People.vue'
 import { SOFT, type Tone } from './tones'
-withDefaults(defineProps<{
-  title: string; to?: string; image?: string; icon?: string; tone?: Tone; badge?: string; label?: string; text?: string
+const props = withDefaults(defineProps<{
+  title: string; to?: string; image?: string; person?: string; icon?: string; tone?: Tone; badge?: string; label?: string; text?: string
   people?: string[]; meta?: { icon?: string; label: string }[]; end?: string
 }>(), { tone: 'gray' })
+// A stock face is a small square photo: blown up to a cover it crops badly, so it sits as a round portrait.
+const face = computed(() => (props.person ? photo(props.person) : props.image && /face-\d+\.png/.test(props.image) ? props.image : undefined))
 </script>
 
 <template>
   <component :is="to ? RouterLink : 'article'" :to="to" class="group flex h-full min-w-0 flex-col rounded-6 border border-outline-gray-2 bg-surface-base p-1.5 transition-colors hover:border-outline-gray-3">
-    <div class="relative grid aspect-[16/9] place-items-center overflow-hidden rounded-[7px]" :class="!image && SOFT[tone]">
-      <img v-if="image" :src="image" alt="" class="absolute inset-0 size-full object-cover" />
+    <div class="relative grid aspect-[16/9] place-items-center overflow-hidden rounded-[7px]" :class="(face || !image) && SOFT[tone]">
+      <Mark v-if="face" :person="person ?? title" :image="face" size="2xl" class="!size-20" />
+      <img v-else-if="image" :src="image" alt="" class="absolute inset-0 size-full object-cover" />
       <span v-else :class="icon ?? 'lucide-image'" class="size-8 opacity-90" aria-hidden="true" />
       <span v-if="badge" class="absolute end-2 top-2 rounded-full bg-surface-base px-2 py-1 text-sm-medium text-ink-gray-8 shadow-sm">{{ badge }}</span>
     </div>

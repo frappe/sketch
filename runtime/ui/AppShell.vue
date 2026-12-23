@@ -52,7 +52,7 @@ const brand = computed(() => props.logo ?? logo(props.name))
   <div class="h-dvh w-full overflow-hidden bg-surface-base text-ink-gray-9">
     <div v-if="desktop && layout === 'top'" class="flex h-full flex-col">
       <header class="flex h-14 shrink-0 items-center border-b border-outline-gray-1 px-5">
-        <div class="mx-auto flex w-full max-w-[76rem] items-center gap-8">
+        <div class="mx-auto flex w-full max-w-[72rem] items-center gap-8">
           <RouterLink to="/" class="flex items-center gap-2.5"><Mark :company="props.logo ? undefined : name" :image="props.logo" size="md" class="!size-7" /><span class="text-lg-semibold text-ink-gray-9">{{ name }}</span></RouterLink>
           <nav class="flex h-14 items-center gap-6">
             <RouterLink v-for="n in groups[0].items" :key="n.to" :to="n.to" class="relative flex h-full items-center text-base transition-colors hover:text-ink-gray-9" :class="isActive(n) ? 'text-ink-gray-9 after:absolute after:inset-x-0 after:bottom-[-1px] after:h-0.5 after:bg-surface-gray-10' : 'text-ink-gray-6'">{{ n.label }}</RouterLink>

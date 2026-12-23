@@ -19,7 +19,7 @@ function drop(stage: string) {
   <div class="-mx-3 flex min-h-0 flex-1 gap-3 overflow-x-auto px-3 pb-3 sm:-mx-5 sm:px-5 sm:pb-5">
     <section
       v-for="c in columns" :key="c.value"
-      class="flex min-w-[14.5rem] flex-1 flex-col rounded-6 bg-surface-gray-1 transition-colors max-sm:min-w-[17rem]" :class="over === c.value && 'bg-surface-gray-2'"
+      class="flex min-w-[13rem] flex-1 flex-col rounded-6 bg-surface-gray-1 transition-colors max-sm:min-w-[17rem]" :class="over === c.value && 'bg-surface-gray-2'"
       @dragover.prevent="over = c.value" @dragleave.self="over = null" @drop="drop(c.value)"
     >
       <header class="flex h-11 shrink-0 items-center gap-2 ps-3.5 pe-2">

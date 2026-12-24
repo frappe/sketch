@@ -28,7 +28,7 @@ const face = computed(() => (props.person ? photo(props.person) : props.image &&
         <span :class="icon ?? 'lucide-image'" class="absolute -bottom-7 -end-3 size-32 -rotate-12 opacity-[0.13] transition-transform duration-300 group-hover:-rotate-6 group-hover:scale-105" aria-hidden="true" />
         <span :class="icon ?? 'lucide-image'" class="absolute start-3.5 top-3.5 size-6" aria-hidden="true" />
       </slot>
-      <Badge v-if="badge" size="lg" :label="badge" class="!absolute end-2 top-2 !bg-surface-base !text-sm-medium !tracking-normal !text-ink-gray-8 shadow-sm" />
+      <Badge v-if="badge" variant="ghost" size="lg" :label="badge" class="absolute end-2 top-2 bg-surface-base" />
     </div>
     <div class="flex flex-1 flex-col px-2.5 pt-3 pb-2">
       <div v-if="label || people?.length" class="flex h-6 items-center justify-between gap-2">

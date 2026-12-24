@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Things to tick off: a round check, the task, when it is due and who it is about. Ticking one strikes it through.
+// Things to tick off: a Checkbox, the task, when it is due and who it is about. Ticking one strikes it through.
 // Goes in a Panel with `flush`.
 import { ref } from 'vue'
 import { Checkbox } from 'frappe-ui'
@@ -22,9 +22,9 @@ function toggle(t: Task) {
 <template>
   <ul data-tasks class="px-3 pb-2">
     <li v-for="t in items" :key="t.id ?? t.title" class="flex items-center gap-3 border-t border-outline-gray-1" :class="t.sub ? 'min-h-14' : 'min-h-11'">
-      <!-- The label makes the target 32px. The check is round and green: a box is for picking rows, a circle for finishing. -->
+      <!-- The label makes the target 32px. -->
       <label class="-m-2 grid shrink-0 cursor-pointer place-items-center p-2">
-        <Checkbox size="md" :model-value="isDone(t)" :aria-label="t.title" class="[&_input]:!mt-0 [&_input]:!rounded-full [&_input:checked]:!text-[color:var(--surface-green-7)]" @update:model-value="toggle(t)" />
+        <Checkbox size="md" :model-value="isDone(t)" :aria-label="t.title" @update:model-value="toggle(t)" />
       </label>
       <span class="min-w-0 flex-1">
         <span class="block truncate text-base transition-colors" :class="isDone(t) ? 'text-ink-gray-5 line-through' : 'text-ink-gray-9'">{{ t.title }}</span>

@@ -121,7 +121,8 @@ for a comment box, `StarterKit` for the base. Chrome: `EditorFixedMenu`,
 
 ## `frappe-ui/experimental`
 
-Only the CommandPalette family: `CommandPalette`, `CommandPaletteInput`,
+`Stepper` (use `Steps` from `sketch:ui`, which wraps it) and the CommandPalette
+family: `CommandPalette`, `CommandPaletteInput`,
 `CommandPaletteList`, `CommandPaletteGroup`, `CommandPaletteItem`,
 `CommandPaletteEmpty`, `CommandPaletteFooter`. The palette owns the dialog, the
 query, the keyboard and the filter; you write the rows. Groups and items go

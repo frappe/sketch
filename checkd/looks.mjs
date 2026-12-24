@@ -121,7 +121,10 @@ export function measureLooks() {
 		const rects = [...cell.querySelectorAll('*')]
 			.filter((el) => el.checkVisibility() && (el.matches('img,svg,button,input,[class*="lucide-"],[class*="rounded-"]') || [...el.childNodes].some((n) => n.nodeType === 3 && n.data.trim())))
 			.map((el) => {
-				if (el.matches('img,svg,button,input,[class*="lucide-"],[class*="rounded-"]')) return el.getBoundingClientRect()
+				// A ghost badge is rounded and draws nothing: what people see is its text.
+				const paint = getComputedStyle(el)
+				const ghost = paint.backgroundColor === 'rgba(0, 0, 0, 0)' && !parseFloat(paint.borderTopWidth)
+				if (el.matches('img,svg,button,input,[class*="lucide-"]') || (el.matches('[class*="rounded-"]') && !(ghost && el.textContent.trim()))) return el.getBoundingClientRect()
 				const range = document.createRange()
 				range.selectNodeContents(el)
 				return range.getBoundingClientRect()

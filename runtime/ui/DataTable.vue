@@ -5,12 +5,13 @@ import { useElementSize } from '@vueuse/core'
 import { Button, Progress, Skeleton } from 'frappe-ui'
 import { List, ListCell, ListGroup, ListHeader, ListHeaderCell, ListHeaderCellSort, ListRow, ListRows } from 'frappe-ui/list'
 import { day } from './formats'
+import Dot from './Dot.vue'
 import Mark from './Mark.vue'
 import People from './People.vue'
 import Priority from './Priority.vue'
 import Status from './Status.vue'
 import Tag from './Tag.vue'
-import type { Tone } from './tones'
+import { stageTone, type Tone } from './tones'
 
 type Row = Record<string, any>
 export type Column = {
@@ -146,7 +147,7 @@ const link = (r: Row) => (props.to ? { route: props.to(r) } : { onClick: () => e
         <template v-if="groups" #label>
           <Button class="mb-1 mt-3 !h-9 w-full !justify-start !bg-surface-gray-1 !px-2.5" :aria-expanded="!closed.has(g.value)" @click="flip(g.value)">
             <template #prefix><span class="lucide-chevron-down size-4 text-ink-gray-5 transition-transform" :class="closed.has(g.value) && '-rotate-90'" aria-hidden="true" /></template>
-            <Status ring :label="g.label" :tone="g.tone" :icon="g.icon" class="!text-base-medium" />
+            <span class="flex items-center gap-2 text-base-medium text-ink-gray-8"><Dot ring :tone="g.tone ?? stageTone(g.label)" :icon="g.icon" />{{ g.label }}</span>
             <template #suffix><span class="text-base tabular-nums text-ink-gray-5">{{ g.rows.length }}</span></template>
           </Button>
         </template>

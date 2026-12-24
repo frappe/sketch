@@ -1,3 +1,4 @@
+import { defineAsyncComponent } from 'vue'
 export { default as AppShell } from './AppShell.vue'
 export { default as Page } from './Page.vue'
 export { default as Panel } from './Panel.vue'
@@ -36,4 +37,5 @@ export { default as Attachment } from './Attachment.vue'
 export { default as Composer } from './Composer.vue'
 export { default as Answer } from './Answer.vue'
 export { default as Thinking } from './Thinking.vue'
-export { default as Steps } from './Steps.vue'
+// frappe-ui/experimental is heavy: it loads when a page shows Steps.
+export const Steps = defineAsyncComponent(() => import('./Steps.vue'))

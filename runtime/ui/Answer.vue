@@ -3,7 +3,7 @@
 // claim with a chip naming its source. `live` plays it. On its own it is a card; in a Chat it has no frame.
 import { computed, inject, onMounted, ref, watch } from 'vue'
 import { useClipboard, useElementSize } from '@vueuse/core'
-import { Button, HoverCard } from 'frappe-ui'
+import { Badge, Button, HoverCard } from 'frappe-ui'
 import { RouterLink } from 'vue-router'
 import Mark from './Mark.vue'
 import Sparkle from './Sparkle.vue'
@@ -115,9 +115,9 @@ const vote = ref<'up' | 'down'>()
                 <template #trigger>
                   <component
                     :is="cited(w.cites)[0].to ? RouterLink : 'button'" v-bind="cited(w.cites)[0].to ? { to: cited(w.cites)[0].to } : { type: 'button' }"
-                    class="inline-flex h-[18px] select-none items-center gap-1 rounded-3 px-1.5 align-[1px] text-xs text-ink-gray-7 no-underline transition-colors" :class="[isLit(w.cites) ? 'bg-surface-gray-4' : 'bg-surface-gray-2', played && 'ui-word']"
+                    class="inline-flex select-none rounded-full align-[1px] no-underline" :class="played && 'ui-word'"
                     :aria-label="`Source: ${cited(w.cites).map((s) => s.title).join(', ')}`" @mouseenter="lit = w.cites" @mouseleave="lit = []" @focus="lit = w.cites" @blur="lit = []"
-                  >{{ cited(w.cites)[0].name }}<span v-if="w.cites.length > 1" class="text-ink-gray-5">+{{ w.cites.length - 1 }}</span></component>
+                  ><Badge :theme="isLit(w.cites) ? 'blue' : 'gray'" :label="cited(w.cites)[0].name + (w.cites.length > 1 ? ` +${w.cites.length - 1}` : '')" /></component>
                 </template>
                 <ul class="w-64 space-y-3 p-3">
                   <li v-for="s in cited(w.cites)" :key="s.title" class="flex items-center gap-2.5"><Mark :company="s.company" :icon="s.icon ?? 'lucide-file-text'" size="lg" /><span class="min-w-0"><span class="block text-sm text-ink-gray-5">{{ s.name }}</span><span class="mt-0.5 line-clamp-2 text-p-sm-medium text-ink-gray-8">{{ s.title }}</span></span></li>
@@ -137,8 +137,8 @@ const vote = ref<'up' | 'down'>()
       <template v-else>
         <Button size="xs" variant="ghost" :icon="copied ? 'lucide-check' : 'lucide-copy'" :tooltip="copied ? 'Copied' : 'Copy'" label="Copy" @click="copy(text.replace(/\*\*|\s*\[[\d, ]+\]/g, ''))" />
         <Button size="xs" variant="ghost" icon="lucide-rotate-cw" tooltip="Try again" label="Try again" @click="again" />
-        <Button size="xs" variant="ghost" icon="lucide-thumbs-up" tooltip="Good answer" label="Good answer" :aria-pressed="vote === 'up'" :class="vote === 'up' && '!bg-surface-gray-3 !text-ink-gray-9'" @click="vote = vote === 'up' ? undefined : 'up'" />
-        <Button size="xs" variant="ghost" icon="lucide-thumbs-down" tooltip="Bad answer" label="Bad answer" :aria-pressed="vote === 'down'" :class="vote === 'down' && '!bg-surface-gray-3 !text-ink-gray-9'" @click="vote = vote === 'down' ? undefined : 'down'" />
+        <Button size="xs" icon="lucide-thumbs-up" tooltip="Good answer" label="Good answer" :aria-pressed="vote === 'up'" :variant="vote === 'up' ? 'subtle' : 'ghost'" @click="vote = vote === 'up' ? undefined : 'up'" />
+        <Button size="xs" icon="lucide-thumbs-down" tooltip="Bad answer" label="Bad answer" :aria-pressed="vote === 'down'" :variant="vote === 'down' ? 'subtle' : 'ghost'" @click="vote = vote === 'down' ? undefined : 'down'" />
       </template>
     </div>
     <div v-if="related?.length && phase === 'done'" :class="[framed ? 'px-4 pb-4' : 'mt-4', played && 'ui-in']">

@@ -99,7 +99,7 @@ class TestChat(IntegrationTestCase):
 		self.assertNotIn("Chase Tidewell", self.seen["stopped"])
 
 	def test_an_answer_arrives_whole_and_links_its_source(self):
-		self.assertIn("Two invoices are late Invoices.", self.seen["answered"])
+		self.assertIn("Two invoices are late Invoices .", self.seen["answered"])
 		self.assertIn("Chase Tidewell first.", self.seen["answered"])
 		self.assertEqual(self.answer["links"], ["#/"])
 

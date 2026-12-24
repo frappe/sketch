@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// How far along a target is: the two figures, a thick bar, and a mark where it should stand today (`pace`).
+// How far along a target is: the two figures, frappe-ui's thickest Progress, and a mark where it should stand today (`pace`).
 import { computed } from 'vue'
 import { Progress } from 'frappe-ui'
 import Panel from './Panel.vue'
@@ -13,7 +13,7 @@ const at = (n: number) => `${Math.min(100, Math.max(0, (n / (props.target || 1))
   <Panel :title="title" :sub="sub" :to="to" data-short>
     <div class="flex items-baseline gap-1.5 tabular-nums"><span class="text-2xl-semibold text-ink-gray-9">{{ print(value) }}</span><span class="text-base text-ink-gray-5">of {{ print(target) }}</span><span class="ms-auto text-base text-ink-gray-7">{{ Math.round((value / (target || 1)) * 100) }}%</span></div>
     <div class="relative mt-4">
-      <Progress size="xl" :value="(value / (target || 1)) * 100" class="[&_[role=progressbar]]:!rounded-2 [&_[role=progressbar]>*]:!rounded-2 [&_[role=progressbar]>*]:!bg-[var(--chart-sequential-1)]" />
+      <Progress size="xl" :value="(value / (target || 1)) * 100" />
       <span v-if="pace !== undefined" class="absolute -inset-y-1.5 w-0.5 rounded-full bg-surface-gray-10 ring-2 ring-[var(--ground,var(--surface-base))]" :style="{ insetInlineStart: at(pace) }" aria-hidden="true" />
     </div>
     <slot />

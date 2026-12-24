@@ -61,11 +61,11 @@ const shown = computed(() => props.steps.slice(0, at.value + 1))
             <p class="leading-4" :class="i < at || halted ? 'text-ink-gray-7' : 'ui-sweep'">{{ i < at ? (s.done ?? s.label) : s.label }}</p>
             <ul v-if="s.sources?.length" class="mt-2.5 flex flex-wrap gap-2">
               <li v-for="(c, n) in s.sources.slice(0, 4)" :key="c.title" class="flex max-w-full" :class="live && 'ui-pop'" :style="{ animationDelay: `${n * 160}ms` }">
-                <Badge size="lg" :label="c.title" class="max-w-full !h-7 !gap-2 !rounded-4 !ps-1.5 !pe-2.5 !text-sm !tracking-normal !text-ink-gray-8 [&>*:first-child]:!size-auto">
-                  <template #prefix><Mark v-if="c.company" :company="c.company" size="sm" class="!size-4" /><span v-else :class="c.icon ?? 'lucide-file-text'" class="size-4 text-ink-gray-6" aria-hidden="true" /></template>
+                <Badge size="lg" :label="c.title" class="max-w-full">
+                  <template #prefix><Mark v-if="c.company" :company="c.company" size="sm" class="!size-3.5" /><span v-else :class="c.icon ?? 'lucide-file-text'" class="size-3 shrink-0" aria-hidden="true" /></template>
                 </Badge>
               </li>
-              <li v-if="s.sources.length > 4" class="flex h-7 items-center px-1.5 text-sm text-ink-gray-5" :class="live && 'ui-pop'" style="animation-delay: 640ms">+{{ s.sources.length - 4 }} more</li>
+              <li v-if="s.sources.length > 4" class="flex h-6 items-center px-1.5 text-sm text-ink-gray-5" :class="live && 'ui-pop'" style="animation-delay: 640ms">+{{ s.sources.length - 4 }} more</li>
             </ul>
           </div>
         </li>

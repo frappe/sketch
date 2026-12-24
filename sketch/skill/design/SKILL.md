@@ -58,7 +58,7 @@ blue | green | amber | red | violet | cyan | pink | teal | orange`.
 | `Chart` | a frappe-ui chart in its own Panel: `title`, `sub`, `kind`, `data`, `x` (names), `y` (numbers; an array for several series), `format`: `money` `percent` or a function; `value`, `delta`, `caption` for the figure above it; `target`; `height="h-64"`. Pass `data` as `{ '3M': rows, '6M': rows, '1Y': rows }` and it draws the period tabs; `value` may then be `(rows) => string` | `actions` |
 | `Goal` | `title`, `value`, `target`, `pace` (where it should be today), `format` | |
 | `Stats` | frappe-ui NumberCards in a row, 2 to 4: `items: [{ label, value, delta?, caption?, upIsGood?, target?, spark?: number[], sparkAs?: 'bar', progress? }]`. `spark` is a figure's own past (sales, reply time), and a row has one on every card or on none; `progress` is a share of a whole (19 of 36); a count of right now takes neither. `look="strip"`: one plain card, a column each; `look="lead"`: the first is large with its chart, the rest listed beside it | |
-| `Steps` | where someone is in a set order (a form in parts, an application, an order): `items: [{ label, text? }]`, `at` (from 0) | |
+| `Steps` | where someone is in a set order (a form, an order): `items: [{ label, text? }]`, `v-model:at` (from 0), `clickable` | |
 | `Agenda` | today's schedule: `items: [{ time, title, sub, people, tone, to }]`, in a `Panel` | |
 | `Tasks` | things to tick off: `items: [{ title, due, late, priority, person or company, done }]`, in a `Panel flush` | |
 | `Bars` | `items: [{ label, value, display, person or company or icon }]`: a ranking | |
@@ -76,9 +76,9 @@ Controls come from `frappe-ui`: `Button`, `Dialog`, `FormControl`, `Select`,
 `max-sm:hidden`: `hidden sm:block` breaks its layout.
 
 **When no part fits**, first use the nearest part's slot. Then compose the
-piece from frappe-ui atoms (`Button`, `Badge`, `Avatar`, `Progress`) inside a
-`Panel`, in the same measures: `p-4`, `gap-2`, rows 44 or 56px high, 14px text
-with 13px meta, `rounded-6` and the surfaces below.
+piece from frappe-ui atoms (`Button`, `Badge`, `Avatar`, `Checkbox`) inside a
+`Panel`: `p-4`, `gap-2`, rows 44 or 56px high, 14px text with 13px meta,
+`rounded-6`. An atom keeps its own look: pick its props, never restyle it.
 
 ## The calls this house makes
 
@@ -204,4 +204,4 @@ Read one only when the parts do not cover what you need, as
 - `status-and-colour`, `empty-and-loading`, `motion-and-feel`
 - `phone-layouts`, `phone-web`: an app used mostly on a phone
 
-Sources and licences: `credits`.
+Sources: `credits`.

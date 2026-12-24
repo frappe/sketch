@@ -29,7 +29,7 @@ withDefaults(defineProps<{
         <h3 class="truncate text-ink-gray-9" :class="look === 'figure' ? 'text-base-medium' : 'text-lg-semibold'">{{ title }}</h3>
         <p v-if="look === 'side' && text" class="mt-1 truncate text-base text-ink-gray-6">{{ text }}</p>
       </div>
-      <slot name="end"><Status v-if="status" :label="status" :tone="statusTone" class="!text-sm" /></slot>
+      <div class="flex shrink-0 items-center gap-2"><slot name="end"><Status v-if="status" :label="status" :tone="statusTone" class="!text-sm" /></slot></div>
     </div>
     <template v-if="look === 'mark'">
       <h3 class="mt-4 line-clamp-2 text-lg-semibold text-ink-gray-9">{{ title }}</h3>

@@ -40,6 +40,8 @@ const groups = computed<NavGroup[]>(() => {
   return [{ label: '', items: plain }, ...props.nav.filter((n): n is NavGroup => 'items' in n)]
 })
 const all = computed(() => [...groups.value.flatMap((g) => g.items), ...(props.bottom ?? [])])
+// A phone's tab bar holds pages. The named groups (pinned records, saved views) stay in the menu.
+const tabs = computed(() => (groups.value[0].items.length ? groups.value[0].items : all.value).slice(0, 4))
 const isActive = (item: NavItem) => {
   const hit = (to: string) => route.path === to || (to !== '/' && route.path.startsWith(`${to}/`))
   // The longest match wins, so /jobs/12 lights Jobs and not Home.
@@ -117,7 +119,7 @@ const colour = computed(() => props.accent ?? (props.logo ? 'blue' : logoTone(pr
       <div class="flex h-full flex-col"><RouterView /></div>
       <template #nav>
         <MobileNav>
-          <MobileNavItem v-for="n in all.slice(0, 4)" :key="n.to" :label="n.label" :icon="n.icon ?? 'lucide-circle'" :route="n.to" :active="isActive(n)" />
+          <MobileNavItem v-for="n in tabs" :key="n.to" :label="n.label" :icon="n.icon ?? 'lucide-circle'" :route="n.to" :active="isActive(n)" />
           <MobileNavItem label="Menu" icon="lucide-menu" :active="menu" @click="menu = true" />
         </MobileNav>
         <BottomSheet v-model:open="menu" title="Menu">

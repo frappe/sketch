@@ -38,8 +38,8 @@ const COMPANIES = [
 ] as const
 const LOGO_TONES = [
   'teal', 'violet', 'amber', 'orange', 'green', 'violet', 'blue', 'pink', 'green',
-  'gray', 'blue', 'cyan', 'pink', 'blue', 'amber', 'gray', 'gray',
-  'green', 'blue', 'gray',
+  'blue', 'blue', 'cyan', 'pink', 'blue', 'amber', 'blue', 'blue',
+  'green', 'blue', 'blue',
 ]
 
 // Common first names by the face they should get, so "Sarah" is never given a beard. A name in neither list may get
@@ -118,7 +118,7 @@ export function logo(company: string): string {
   return index < 0 ? '' : logoUrl(COMPANIES[index])
 }
 
-/** The colour of that logo, as the name of a frappe-ui hue. Red and brown logos answer gray: a red chart reads as bad news. */
+/** The colour of that logo, as the name of a frappe-ui hue. Red, brown and gray logos answer blue: a red chart reads as bad news, and a gray one as switched off. */
 export function logoTone(company: string): string {
   return LOGO_TONES[logoIndex(company)] ?? 'blue'
 }

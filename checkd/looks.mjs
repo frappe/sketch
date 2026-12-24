@@ -1,7 +1,8 @@
 /**
  * What a person would see is wrong with a page, measured: text cut off, text on
  * text, a table's headers off its cells, a page wider than its screen, a screen left
- * half empty, a card's border inside another card's, coloured text too pale to read.
+ * half empty, a card's border inside another card's, a gray card beside an outlined one,
+ * coloured text too pale to read.
  *
  * `measureLooks` runs inside the page (Playwright serialises it), so it uses
  * nothing from this module. It reports only what can be measured without taste,
@@ -146,15 +147,29 @@ export function measureLooks() {
 		if ((a + 0.05) / (b + 0.05) < 2.5) add('text-pale', `${quote(text)} is too pale to read: use a darker step of that colour, such as text-ink-red-6`)
 	}
 
+	const gray = ([r, g, b, a]) => a > 200 && Math.max(r, g, b) - Math.min(r, g, b) < 6 && Math.abs(r - page[0]) > 3 && Math.abs(r - page[0]) < 40
+	const outlined = []
 	for (const el of [...document.body.querySelectorAll('div,section,article,li,a,button,label,form,aside')].filter(framed)) {
 		if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || el.closest('[role="dialog"],[role="menu"],[role="listbox"],table,[contenteditable]') || el.querySelector(':scope > input, :scope > textarea')) continue
 		const name = quote(el.innerText || el.className.toString())
 		let outer = el.parentElement
 		while (outer && !framed(outer)) outer = outer.parentElement
 		if (outer) add('frame-in-frame', `the card ${name} has a border inside another bordered card: give the inner one a gray fill and no border, or take the outer border away`)
-		const [r, g, b, a] = paint(getComputedStyle(el).backgroundColor)
-		if (a > 200 && Math.max(r, g, b) - Math.min(r, g, b) < 6 && Math.abs(r - page[0]) > 3 && Math.abs(r - page[0]) < 40)
-			add('fill-and-border', `the card ${name} has both a border and a gray fill: keep one of them`)
+		else outlined.push(el)
+		if (gray(paint(getComputedStyle(el).backgroundColor))) add('fill-and-border', `the card ${name} has both a border and a gray fill: keep one of them`)
+	}
+
+	// Cards that share a row or a column look the same: all outlined, or all gray.
+	const beside = (a, b) => {
+		const apart = (start, end) => Math.max(a[start], b[start]) - Math.min(a[end], b[end])
+		return (Math.abs(a.top - b.top) < 5 && apart('left', 'right') > 0 && apart('left', 'right') <= 32) || (Math.abs(a.left - b.left) < 5 && Math.abs(a.width - b.width) < 9 && apart('top', 'bottom') > 0 && apart('top', 'bottom') <= 32)
+	}
+	for (const el of outlined.length ? document.body.querySelectorAll('div,section,article,li,a') : []) {
+		const box = el.getBoundingClientRect()
+		const style = getComputedStyle(el)
+		if (box.width < 180 || box.height < 72 || parseFloat(style.borderTopLeftRadius) < 6 || !gray(paint(style.backgroundColor)) || framed(el) || outlined.some((o) => o.contains(el)) || !el.checkVisibility()) continue
+		const next = outlined.find((o) => beside(box, o.getBoundingClientRect()))
+		if (next) add('cards-mixed', `the gray card ${quote(el.innerText)} sits beside the outlined card ${quote(next.innerText)}: one page has one look, so outline them all, or make them all gray`)
 	}
 
 	// The same fault repeats on every row, so two of a kind say enough.

@@ -28,9 +28,9 @@ export default [{ path: '/', component: Page }]
 
 
 def example_app() -> dict[str, str]:
-	"""The files of the two example references, plus a router for the pages they hold."""
+	"""The files of the example references, plus a router for the pages they hold."""
 	files = {}
-	for name in ("example.md", "more-screens.md"):
+	for name in ("example.md", "more-screens.md", "assistant.md"):
 		text = (DESIGN / "references" / name).read_text()
 		files |= dict(re.findall(r"^## (src/\S+)\n\n```\w+\n(.*?)\n```$", text, re.S | re.M))
 	pages = [Path(path).stem for path in files if path.startswith("src/pages/")]
@@ -80,7 +80,7 @@ class TestLooks(IntegrationTestCase):
 
 	def test_the_example_app_renders_with_no_fault(self):
 		files = example_app()
-		routes = ["/", "/invoices", "/clients/1", "/projects", "/workshops", "/reports", "/inbox"]
+		routes = ["/", "/invoices", "/clients/1", "/projects", "/workshops", "/reports", "/inbox", "/assistant"]
 		self.assertEqual(len([f for f in files if f.startswith("src/pages/")]), len(routes))
 		for name, viewport in (("desktop", {"width": 1280, "height": 800}), ("phone", {"width": 390, "height": 844})):
 			with self.subTest(viewport=name):
@@ -119,6 +119,13 @@ class TestLooks(IntegrationTestCase):
 	def test_a_gray_card_with_a_border_is_reported(self):
 		style = "border: 1px solid #ddd; background: #f7f7f7; padding: 16px"
 		self.assertIn("fill-and-border", self.page("d2t-looks-both", f"<div style='{style}'>Tidewell<br>$84,200<br>Active</div>"))
+
+	def test_a_gray_card_beside_an_outlined_one_is_reported(self):
+		base = "width: 240px; height: 100px; border-radius: 12px; box-sizing: border-box"
+		outlined, gray = f"<div style='{base}; border: 1px solid #ddd'>Revenue</div>", f"<div style='{base}; background: #f7f7f7'>Orders</div>"
+		row = "<div style='display: flex; gap: 16px'>{}</div>"
+		self.assertIn("cards-mixed", self.page("d2t-looks-mixed", row.format(outlined + gray)))
+		self.assertNotIn("cards-mixed", self.page("d2t-looks-same", row.format(gray + gray)))
 
 	def test_pale_coloured_text_is_reported(self):
 		self.assertIn("text-pale", self.page("d2t-looks-pale", "<p style='color: #f5a3a3'>Two days late</p>"))

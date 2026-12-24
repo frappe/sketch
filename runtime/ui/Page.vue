@@ -1,12 +1,14 @@
 <script setup lang="ts">
 // A page inside AppShell: the top bar, the gutters and the width. `fill` gives a board or split view the full height;
-// #panel adds a full-height side column (a record's fields).
+// #panel adds a full-height side column (a record's fields). `cards="gray"` draws every card on the page gray.
 import { computed, inject, type Ref } from 'vue'
 import { Breadcrumbs, PageHeader } from 'frappe-ui'
+import { tellCards, type Surface } from './surfaces'
 const props = withDefaults(defineProps<{
   title: string; back?: { label: string; to: string }
-  width?: 'narrow' | 'default' | 'wide' | 'full'; fill?: boolean; heading?: string; sub?: string
+  width?: 'narrow' | 'default' | 'wide' | 'full'; fill?: boolean; heading?: string; sub?: string; cards?: Surface
 }>(), { width: 'full' })
+tellCards(() => props.cards)
 const W = { narrow: 'max-w-[45rem]', default: 'max-w-[60rem]', wide: 'max-w-[76rem]', full: '' }
 // Under a top nav the page has no bar of its own: its title and actions sit in the content.
 const top = inject<Ref<boolean> | null>('sketch-ui-top', null)

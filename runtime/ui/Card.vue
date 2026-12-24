@@ -8,9 +8,9 @@ import Facts from './Facts.vue'
 import Mark from './Mark.vue'
 import People from './People.vue'
 import Status from './Status.vue'
-import { useSurface, type Surface } from './surfaces'
+import { useSurface } from './surfaces'
 import type { Tone } from './tones'
-const props = withDefaults(defineProps<{
+withDefaults(defineProps<{
   title: string; text?: string; to?: string; person?: string; company?: string; icon?: string; image?: string; tone?: Tone
   status?: string; statusTone?: Tone; value?: string; note?: string; progress?: number; people?: string[]; meta?: { icon?: string; label: string }[]
   /** One under another instead of on one line, for a card that is read rather than scanned. */
@@ -18,9 +18,8 @@ const props = withDefaults(defineProps<{
   look?: 'mark' | 'figure' | 'side'
   /** With `side`: words in place of the mark, like a time (['7:00', 'AM']) or a date (['24', 'Dec']). */
   lead?: [string, string?]
-  surface?: Surface
-}>(), { look: 'mark', surface: 'outline' })
-const { drawn, card, hover } = useSurface(() => props.surface)
+}>(), { look: 'mark' })
+const { drawn, card, hover } = useSurface()
 </script>
 
 <template>

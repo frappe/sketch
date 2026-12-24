@@ -7,7 +7,6 @@ import { TabButtons } from 'frappe-ui'
 import Panel from './Panel.vue'
 import Delta from './Delta.vue'
 import { printer, type Format } from './formats'
-import type { Surface } from './surfaces'
 // The chart library is large, so only a page that draws a chart downloads it.
 const load = (name: string) => defineAsyncComponent(() => import('frappe-ui/charts').then((m: any) => m[name]))
 const AXIS: Record<string, any> = { area: load('AreaChart'), line: load('LineChart'), bar: load('BarChart') }
@@ -23,8 +22,8 @@ const props = withDefaults(defineProps<{
   format?: Format; currency?: string; stacked?: boolean; across?: boolean
   /** A line to beat, drawn across the plot. */
   target?: number
-  height?: string; surface?: Surface
-}>(), { kind: 'area', upIsGood: true, surface: 'outline' })
+  height?: string
+}>(), { kind: 'area', upIsGood: true })
 
 const periods = computed(() => (Array.isArray(props.data) ? [] : Object.keys(props.data)))
 const picked = ref<string>()
@@ -50,7 +49,7 @@ const series = computed(() => Object.fromEntries(ys.value.map((k) => [k, {
   format: long.value,
   ...(props.kind === 'bar'
     ? { echartOptions: { barMaxWidth: props.across ? 18 : 28 } }
-    : { smooth: true, echartOptions: { symbol: 'circle', showSymbol: true, symbolSize: (_: unknown, p: any) => (p.dataIndex === last.value ? 7 : 0) } }),
+    : { smooth: true, echartOptions: { smoothMonotone: 'x', symbol: 'circle', showSymbol: true, symbolSize: (_: unknown, p: any) => (p.dataIndex === last.value ? 7 : 0) } }),
 }])))
 const goal = computed(() => (props.target === undefined ? undefined : [{ value: props.target, label: `Goal ${long.value(props.target)}`, axis: 'y' }]))
 const tall = computed(() => (props.kind === 'share' ? 'h-3' : props.height) ?? { donut: 'h-40', funnel: 'h-60', year: 'h-40' }[props.kind as string] ?? 'h-56')
@@ -58,7 +57,7 @@ const total = computed(() => rows.value.reduce((n, r) => n + (r[y.value] ?? 0), 
 </script>
 
 <template>
-  <Panel :title="title" :sub="sub" :to="to" :surface="surface" data-chart :data-short="kind === 'share' || undefined" :class="kind === 'funnel' && 'overflow-hidden'">
+  <Panel :title="title" :sub="sub" :to="to" data-chart :data-short="kind === 'share' || undefined" :class="kind === 'funnel' && 'overflow-hidden'">
     <template v-if="$slots.actions || periods.length" #actions>
       <slot name="actions" /><TabButtons v-if="periods.length" :model-value="period" :options="periods.map((p) => ({ label: p, value: p }))" @update:model-value="(v: any) => (picked = v)" />
     </template>

@@ -18,6 +18,7 @@ import { clients, invoices, projects, tasks } from './data'
     name="Northlight" sub="Design studio" search :user="{ name: 'Priya Nair', sub: 'Studio lead' }"
     :nav="[
       { label: 'Home', to: '/', icon: 'lucide-house' },
+      { label: 'Assistant', to: '/assistant', icon: 'lucide-sparkles' },
       { label: 'Tasks', to: '/tasks', icon: 'lucide-circle-check', count: tasks.length },
       { label: 'Invoices', to: '/invoices', icon: 'lucide-receipt-text', count: invoices.length },
       { label: 'Clients', to: '/clients', icon: 'lucide-building-2', count: clients.length },
@@ -51,13 +52,13 @@ const open = [...invoices.filter((i) => i.status === 'Overdue'), ...invoices.fil
       <Chart title="Revenue" :value="(rows) => usd(rows.reduce((n, r) => n + r.revenue, 0))" :delta="18" caption="vs the period before" :data="revenue" x="month" y="revenue" format="money" />
       <Panel title="Your tasks" :count="todos.length" flush><Tasks :items="todos" /></Panel>
       <Panel title="Unpaid invoices" sub="2 are more than a week late." to="/invoices" flush>
-        <Rows :items="open" #default="{ item }"><Row :title="item.client" :sub="`${item.id} · ${item.work}`" :company="item.client" to="/invoices"><template #end>{{ usd(item.amount) }}<Status :label="item.status" /><Button label="Remind" /></template></Row></Rows>
+        <Rows :items="open" #default="{ item }"><Row :title="item.client" :sub="`${item.id} · ${item.work}`" :company="item.client" to="/invoices"><template #end>{{ usd(item.amount) }}<Status :label="item.status" /><Button label="Remind" class="max-sm:hidden" /></template></Row></Rows>
       </Panel>
       <template #side>
         <Panel title="Today" sub="4 meetings" to="/schedule" to-label="Calendar"><Agenda :items="today" /></Panel>
-        <Goal surface="gray" title="December target" :value="52300" :target="68000" :pace="55000" format="money" />
+        <Goal title="December target" :value="52300" :target="68000" :pace="55000" format="money" />
         <Chart title="Revenue by service" kind="share" :data="services" x="service" y="amount" format="money" />
-        <Panel title="Top clients" to="/clients" surface="gray"><Bars :items="clients.slice(0, 5).map((c) => ({ label: c.name, value: c.revenue, display: usd(c.revenue), company: c.name }))" /></Panel>
+        <Panel title="Top clients" to="/clients"><Bars :items="clients.slice(0, 5).map((c) => ({ label: c.name, value: c.revenue, display: usd(c.revenue), company: c.name }))" /></Panel>
       </template>
     </Columns>
   </Page>

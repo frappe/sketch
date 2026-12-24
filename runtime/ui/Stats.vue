@@ -3,14 +3,13 @@
 // `lead` gives the first figure the room and its chart, and lists the rest beside it.
 import { computed, defineAsyncComponent } from 'vue'
 import Delta from './Delta.vue'
-import Panel from './Panel.vue'
-import { useSurface, type Surface } from './surfaces'
+import { useSurface } from './surfaces'
 export type Stat = {
   label: string; value: number | string; icon?: string; delta?: number; caption?: string; upIsGood?: boolean
   target?: number | string; spark?: number[]; sparkAs?: 'area' | 'line' | 'bar'; progress?: number
 }
-const props = withDefaults(defineProps<{ items: Stat[]; look?: 'cards' | 'strip' | 'lead'; surface?: Surface }>(), { look: 'cards', surface: 'outline' })
-const { drawn, card: frame } = useSurface(() => props.surface)
+const props = withDefaults(defineProps<{ items: Stat[]; look?: 'cards' | 'strip' | 'lead' }>(), { look: 'cards' })
+const { drawn, card: frame } = useSurface()
 // The chart library is large, so only a page that draws figures downloads it.
 const NumberCard = defineAsyncComponent(() => import('frappe-ui/charts').then((m) => m.NumberCard))
 const COLS: Record<number, string> = { 2: 'sm:grid-cols-2', 3: 'sm:grid-cols-3', 5: 'lg:grid-cols-5', 6: 'lg:grid-cols-6' }
@@ -37,8 +36,8 @@ const card = (s: Stat) => ({
 <template>
   <div v-if="look === 'lead' && items[0].spark" class="grid gap-3 sm:gap-4 lg:grid-cols-[1.75fr_1fr]">
     <NumberCard v-bind="card(items[0])" :card="false" :data-ground="drawn" class="h-full min-h-[12rem] rounded-6 p-4 [&_.h-12]:!h-28" :class="frame" />
-    <Panel flush surface="gray" class="justify-center">
-      <dl class="flex flex-1 flex-col divide-y divide-outline-gray-1 px-3">
+    <div :data-ground="drawn" class="flex rounded-6" :class="frame">
+      <dl class="flex min-w-0 flex-1 flex-col divide-y divide-outline-gray-1 px-4 py-1">
         <div v-for="s in items.slice(1)" :key="s.label" class="flex min-h-14 flex-1 items-center gap-3">
           <span v-if="s.icon" :class="s.icon" class="size-4 shrink-0 text-ink-gray-5" aria-hidden="true" />
           <dt class="min-w-0 flex-1 truncate text-base text-ink-gray-7">{{ s.label }}</dt>
@@ -46,7 +45,7 @@ const card = (s: Stat) => ({
           <dd class="min-w-16 text-end text-xl-semibold tabular-nums text-ink-gray-9">{{ s.value }}</dd>
         </div>
       </dl>
-    </Panel>
+    </div>
   </div>
   <!-- A strip is one card: hairlines between its columns are the gaps, showing what is under them. -->
   <div v-else :data-stats="items.length" :data-ground="look === 'strip' ? drawn : undefined" class="w-full min-w-0" :class="look === 'strip' && ['overflow-hidden rounded-6', frame]">

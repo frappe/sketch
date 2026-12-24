@@ -1,12 +1,16 @@
 <script setup lang="ts">
 // A board card: white with a soft shadow and no border, on a gray column or on the page. Short, it is always the same
 // three lines: mark and name, one fact, then owner and date. With `facts` it is the card of the Frappe CRM board, as
-// frappe-ui's Kanban draws it: a head with the logo, the name and a figure, a hairline, then one fact a line.
+// frappe-ui's Kanban draws it: a head with the logo, the name and a figure, a hairline, then one fact a line. The slot
+// holds an Inset: what happens next, or what holds it up.
+import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 import { day } from './formats'
 import Facts from './Facts.vue'
 import Mark from './Mark.vue'
+import { tellGround } from './surfaces'
 defineProps<{ title: string; sub?: string; person?: string; company?: string; icon?: string; to?: string; fact?: string; owner?: string; date?: string; late?: boolean; facts?: { icon?: string; label: string; person?: boolean; late?: boolean }[] }>()
+tellGround(computed(() => 'base'))
 </script>
 
 <template>
@@ -21,6 +25,7 @@ defineProps<{ title: string; sub?: string; person?: string; company?: string; ic
         <slot name="fact"><span v-if="fact" class="shrink-0 text-base tabular-nums text-ink-gray-7">{{ fact }}</span></slot>
       </div>
       <Facts :items="facts" class="px-4 pt-3" />
+      <div v-if="$slots.default" class="px-2.5 pt-3 -mb-1"><slot /></div>
     </template>
     <template v-else>
       <div class="flex items-center gap-2.5">
@@ -37,6 +42,7 @@ defineProps<{ title: string; sub?: string; person?: string; company?: string; ic
           <Mark v-if="owner" :person="owner" size="sm" />
         </span>
       </div>
+      <div v-if="$slots.default" class="mt-3 -mx-1 -mb-1"><slot /></div>
     </template>
   </component>
 </template>

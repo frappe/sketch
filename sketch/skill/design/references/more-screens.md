@@ -75,7 +75,7 @@ export const tasks = ref(['Send the revised proposal', 'Approve packaging proofs
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { Button } from 'frappe-ui'
-import { DataTable, Fields, Page, Panel, RecordHeader, Stats, Status, Timeline } from 'sketch:ui'
+import { DataTable, Fields, Inset, Page, Panel, RecordHeader, Stats, Status, Timeline } from 'sketch:ui'
 import { clients, invoices, projects } from '../data'
 const route = useRoute()
 const client = computed(() => clients.find((c) => c.id === route.params.id) ?? clients[0])
@@ -86,7 +86,7 @@ const client = computed(() => clients.find((c) => c.id === route.params.id) ?? c
     <template #actions><Button icon="lucide-ellipsis" variant="ghost" label="More" /><Button label="Log a call" icon-left="lucide-phone" /><Button variant="solid" label="New invoice" icon-left="lucide-plus" /></template>
     <RecordHeader :title="client.name" :sub="`${client.industry} · ${client.city} · client since ${client.since}`" :company="client.name"><template #status><Status :label="client.status" /></template></RecordHeader>
     <div class="mt-6 space-y-4">
-      <Stats :items="[{ label: 'Lifetime revenue', value: '$84,200' }, { label: 'Outstanding', value: '$12,400', caption: '1 invoice, due Jan 21' }, { label: 'Pays in', value: '19 days', caption: 'on average' }]" />
+      <Stats :items="[{ label: 'Lifetime revenue', value: '$84,200', caption: 'since 2019' }, { label: 'Outstanding', value: '$12,400', caption: '1 invoice, due Jan 21' }, { label: 'Pays in', value: '19 days', caption: 'on average' }]" />
       <Panel title="Projects" :count="3" flush>
         <div class="px-3 pb-2">
           <DataTable :rows="projects.slice(0, 3)" :columns="[
@@ -110,6 +110,7 @@ const client = computed(() => clients.find((c) => c.id === route.params.id) ?? c
       </Panel>
     </div>
     <template #panel>
+      <Inset class="mb-6" label="Next step" icon="lucide-phone" title="Agree the launch date with Ravi" text="Call booked for tomorrow, 10:00 AM" />
       <Fields title="Details" :items="[
         { label: 'Owner', icon: 'lucide-user', value: client.owner, type: 'person' },
         { label: 'Status', icon: 'lucide-circle-dot', value: client.status, type: 'status' },
@@ -194,7 +195,7 @@ const span = ref('Last 6 months')
   <Page title="Reports" width="wide">
     <template #actions><Select v-model="span" :options="['Last 30 days', 'Last 6 months', 'This year']" class="w-36" /><Button label="Export" icon-left="lucide-download" /></template>
     <div class="space-y-4">
-      <Stats surface="gray" :items="[
+      <Stats :items="[
         { label: 'Revenue', value: '$276,300', delta: 18, spark: [31, 34, 33, 40, 38, 44, 41, 48, 52] },
         { label: 'Billable hours', value: '3,912', delta: 6, spark: [22, 24, 23, 27, 25, 29, 28, 30, 31] },
         { label: 'Average project', value: '$14,850', delta: -4, spark: [18, 17, 19, 16, 17, 15, 16, 15, 14] },

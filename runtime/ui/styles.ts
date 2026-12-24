@@ -29,13 +29,23 @@ const NARROW = `[data-stats],[data-tasks]{container-type:inline-size}
 // them back.
 const GROUNDS = `:root{--ui-gray-1:var(--surface-gray-1);--ui-gray-2:var(--surface-gray-2);--ui-gray-3:var(--surface-gray-3)}
 [data-ground=gray]{--ground:var(--ui-gray-1)}[data-ground=gray]>*{--surface-gray-1:var(--ui-gray-2);--surface-gray-2:var(--ui-gray-3)}
-[data-ground=base],[data-ground=outline]{--ground:var(--surface-base)}[data-ground=base]>*,[data-ground=outline]>*{--surface-gray-1:var(--ui-gray-1);--surface-gray-2:var(--ui-gray-2)}`
+[data-ground=base],[data-ground=outline]{--ground:var(--surface-base)}[data-ground=base]>*,[data-ground=outline]>*{--surface-gray-1:var(--ui-gray-1);--surface-gray-2:var(--ui-gray-2)}
+[data-panel-body]>*+[data-ground]{margin-top:1rem}[data-panel-body]>section[data-ground]:only-child{margin:-1rem;background:none;border-radius:0}[data-panel-body=flush]>section[data-ground]:only-child{margin:0 -.25rem -.25rem}`
+
+// The assistant's motion. Things arrive out of a light blur, and text that is still being worked on has a sweep of light.
+const MOTION = `@keyframes ui-in{from{opacity:0;filter:blur(4px);transform:translateY(5px)}}@keyframes ui-word{from{opacity:0;filter:blur(3px)}}
+@keyframes ui-pop{from{opacity:0;transform:translateY(5px) scale(.94)}}@keyframes ui-swap{from{opacity:0;filter:blur(3px);transform:scale(.92)}}
+@keyframes ui-sweep{from{background-position:180% 0}to{background-position:-80% 0}}@keyframes ui-cell{0%,70%,100%{opacity:.25}35%{opacity:1}}@keyframes ui-pulse{50%{opacity:.35;transform:scale(.8)}}
+.ui-in{animation:ui-in .4s cubic-bezier(.22,1,.36,1) backwards}.ui-word{animation:ui-word .45s ease-out backwards}.ui-pop{animation:ui-pop .35s cubic-bezier(.22,1,.36,1) backwards}
+.ui-swap{animation:ui-swap .25s ease-out}.ui-cell{animation:ui-cell 1.3s ease-in-out infinite}.ui-pulse{animation:ui-pulse 1.2s ease-in-out infinite}
+.ui-sweep{color:transparent;background:linear-gradient(90deg,var(--ink-gray-6) 40%,var(--ink-gray-3) 50%,var(--ink-gray-6) 60%) 0 0/220% 100%;background-clip:text;-webkit-background-clip:text;animation:ui-sweep 1.8s linear infinite}
+@media (prefers-reduced-motion:reduce){.ui-in,.ui-word,.ui-pop,.ui-swap,.ui-cell,.ui-pulse,.ui-sweep{animation:none}.ui-sweep{color:var(--ink-gray-6);background:none}}`
 
 /** Puts the parts' own rules on the page once. `data-accent` picks a colour, in both themes. */
 export function addStyles() {
   if (document.getElementById('sketch-ui')) return
   const style = document.createElement('style')
   style.id = 'sketch-ui'
-  style.textContent = ACCENTS + GAPS + GROUNDS + NARROW
+  style.textContent = ACCENTS + GAPS + GROUNDS + NARROW + MOTION
   document.head.append(style)
 }

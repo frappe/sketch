@@ -1,10 +1,11 @@
-// A card is drawn one of three ways: outlined, gray, or white on gray. A border never sits inside a border, and one
-// card never has both a border and a gray fill. So a card asks what it stands on, and tells what stands on it.
+// The page says how its cards look, outlined or gray, so neighbours always match. A card inside a card is a gray block
+// with no border, and white when it stands on gray: a border never sits inside a border, and no card has both a border
+// and a fill. So a card asks what it stands on, and tells what stands on it.
 import { computed, inject, provide, type ComputedRef } from 'vue'
 
 export type Surface = 'outline' | 'gray'
 type Drawn = Surface | 'base'
-const GROUND = 'sketch-ui-ground'
+const GROUND = 'sketch-ui-ground', CARDS = 'sketch-ui-cards'
 const CLASSES: Record<Drawn, string> = {
   outline: 'border border-outline-gray-2 bg-surface-base',
   gray: 'bg-surface-gray-1',
@@ -17,10 +18,14 @@ const HOVERS: Record<Drawn, string> = { outline: 'hover:border-outline-gray-3', 
 export const useGround = () => inject<ComputedRef<Drawn | undefined> | undefined>(GROUND, undefined)
 export const tellGround = (drawn: ComputedRef<Drawn | undefined>) => provide(GROUND, drawn)
 
-/** How a card is drawn where it stands. On the page it is as asked, in a frame it is gray, on gray it is white. */
-export function useSurface(asked: () => Surface = () => 'outline') {
+/** `Page` calls this: one look for every card on it. */
+export const tellCards = (cards: () => Surface | undefined) => provide(CARDS, cards)
+
+/** How a card is drawn where it stands. On the page it is as the page says, in a frame it is gray, on gray it is white. */
+export function useSurface(onPage?: Surface) {
   const ground = useGround()
-  const drawn = computed<Drawn>(() => (ground?.value === 'gray' ? 'base' : ground?.value ? 'gray' : asked()))
+  const cards = inject<(() => Surface | undefined) | undefined>(CARDS, undefined)
+  const drawn = computed<Drawn>(() => (ground?.value === 'gray' ? 'base' : ground?.value ? 'gray' : (onPage ?? cards?.() ?? 'outline')))
   tellGround(drawn)
   return { drawn, card: computed(() => CLASSES[drawn.value]), hover: computed(() => HOVERS[drawn.value]) }
 }

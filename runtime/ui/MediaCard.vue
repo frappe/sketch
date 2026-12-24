@@ -7,13 +7,13 @@ import { RouterLink } from 'vue-router'
 import { photo } from 'sketch:people'
 import Mark from './Mark.vue'
 import People from './People.vue'
-import { useSurface, type Surface } from './surfaces'
+import { useSurface } from './surfaces'
 import { SOFT, type Tone } from './tones'
 const props = withDefaults(defineProps<{
   title: string; to?: string; image?: string; person?: string; icon?: string; tone?: Tone; badge?: string; label?: string; text?: string
-  people?: string[]; meta?: { icon?: string; label: string }[]; end?: string; surface?: Surface
-}>(), { tone: 'gray', surface: 'outline' })
-const { drawn, card, hover } = useSurface(() => props.surface)
+  people?: string[]; meta?: { icon?: string; label: string }[]; end?: string
+}>(), { tone: 'gray' })
+const { drawn, card, hover } = useSurface()
 // A stock face is a small square photo: blown up to a cover it crops badly, so it sits as a round portrait.
 const face = computed(() => (props.person ? photo(props.person) : props.image && /face-\d+\.png/.test(props.image) ? props.image : undefined))
 </script>

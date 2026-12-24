@@ -28,8 +28,8 @@ blue | green | amber | red | violet | cyan | pink | teal | orange`.
 | Part | Props | Slots |
 |---|---|---|
 | `AppShell` | `name`, `sub`, `user: { name, sub }`, `nav`: items `{ label, to, icon, count?, company?, person? }` and groups `{ label, items }`; `bottom` (Settings, Help); `usage: { label, value }` (a plan's limit as a bar); `search` (a palette over the pages; pass groups `[{ label, items }]` to find records too); `layout="top"` for a site customers use. It holds `<RouterView />`, the theme switch and the phone tab bar | `actions` (top layout) |
-| `Page` | `title`; `back: { label, to }` on a detail page; `width`: `full` (tables, boards) `wide` (home, dashboards, card grids) `default` (records) `narrow` (settings, forms); `fill` for a `Board`, `Split` or `Week`; `heading` and `sub` for a large greeting on a home page | default, `actions` (top bar), `lead` (beside the heading), `panel` (full-height side column) |
-| `Panel` | `title`, `sub` (one line under it), `icon`, `count`, `to` (adds "View all"), `flush` when it holds `Rows`, `Tasks` or `SettingRow`; `surface`: `outline`, `gray`, or `none` for a title over cards | default, `actions`, `footer` (a gray strip) |
+| `Page` | `title`; `back: { label, to }` on a detail page; `width`: `full` (tables, boards) `wide` (home, dashboards, card grids) `default` (records) `narrow` (settings, forms); `fill` for a `Board`, `Split` or `Week`; `heading` and `sub` for a large greeting on a home page; `cards="gray"` draws every card on the page gray | default, `actions` (top bar), `lead` (beside the heading), `panel` (full-height side column) |
+| `Panel` | `title`, `sub` (one line under it), `icon`, `count`, `to` (adds "View all"), `flush` when it holds `Rows`, `Tasks` or `SettingRow`; `bare`: a title over cards, with no frame | default, `actions`, `footer` (a gray strip) |
 | `Columns` | a wide column of panels, with a narrow one in `#side`: the home page and dashboard layout. The last panel of the shorter column grows, so end that column with a chart | default, `side` |
 
 **Many records**
@@ -40,9 +40,10 @@ blue | green | amber | red | violet | cyan | pink | teal | orange`.
 | a column | `{ key, label, type, sortable, format: (v, row) => string, phone: true }`. The first is the title: give it `mark: (row) => ({ person }` or `{ company }` or `{ icon, tone })` and maybe `sub: (row) => string`. `type`: `status` `stage` (a ring) `priority` (signal bars) `tag` `tags` (array) `person` `people` `company` `number` `money` `date` (ISO) `progress` (with `max: (row) => n` for 3/12) `spark` (number array) or none for text (`icon` allowed). `tone: (row) => 'red'` colours a late date | |
 | `Toolbar` | `v-model:tab` + `tabs: [{ label, value }]`, `v-model:query` + `placeholder`, `v-model:picked` + `filters: [{ key, label, icon, options }]` | default: one fact on the right |
 | `Board` | `items` (each with `id`), `stages: [{ value, label, tone, note? }]`, `stage-of: (item) => value`, `@move="(item, stage) => …"`, `@add="(stage) => …"`; `columns="plain"` for no gray behind the cards | default `{ item }`: a `BoardCard` |
-| `BoardCard` | `title`, `sub`, `company` or `person` or `icon`, `fact`, `date`, `late`, `owner`, `to`; or `facts: [{ icon, label, person?, late? }]`: the CRM board's card, a head with the logo, the name and `fact`, then a line for each | `fact` |
+| `BoardCard` | `title`, `sub`, `company` or `person` or `icon`, `fact`, `date`, `late`, `owner`, `to`; or `facts: [{ icon, label, person?, late? }]`: the CRM board's card, a head with the logo, the name and `fact` (the money), then two to four short lines. For four stages or fewer: five narrow columns need the short card | `fact`, default (an `Inset`) |
 | `Card` | for things known by name (a job, a branch, a project, a plan): `title`, `text`, `icon` + `tone` or `person` or `company`, `status`, `value` with `note` ("92% of target"), `progress`, `people`, `meta: [{ icon, label }]` on one line or `facts: [{ icon, label, person? }]` one under another, `to`; `look="figure"` leads with the number, `look="side"` puts the mark beside the text, or a time or date with `:lead="['7:00', 'AM']"`. In `grid gap-4 sm:grid-cols-2 lg:grid-cols-3` | `end`, `action` (a full-width button), default |
 | `MediaCard` | for browsing (classes, courses, rooms, dishes): a soft tile on top with `icon` + `tone` (nothing else goes in the tile: times, dates and prices sit in the lines under it); `image` only when the user gives one; `title`, `label`, `text`, `badge`, `people`, `meta: [{ icon, label }]`, `end` (price), `to`. In `grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4` | `end` |
+| `Inset` | a gray block inside a card: the next step, what holds it up, a quote, a short total. `label`, `title`, `text`, `icon` + `tone` or `person` or `company` | default, `end` |
 | `Rows` + `Row` | `Rows :items` `#default="{ item }"`; `Row`: `title`, `sub`, `person` or `company` or `icon` + `tone`, `to` or `:on-click` | `end`: one or two things |
 | `Split` + `SplitItem` | `v-model:open` (phone); `SplitItem`: `title`, `time`, `sub`, `preview`, `person`, `active`, `unread`, `@click` | `top`, `list`, default, `footer` |
 | `Week` | `days: [{ label, date, today }]`, `items: [{ id, day, start: 9.5, end: 10.5, title, sub, person, tone }]`, `from`, `to`, `now`, `@open` | |
@@ -65,6 +66,11 @@ blue | green | amber | red | violet | cyan | pink | teal | orange`.
 | `Choices` | `v-model`, `options: [{ value, title, text, end, icon }]`, `columns` | |
 | `Status`, `Tag`, `Priority`, `Mark`, `People`, `EmptyState` | `label` + `tone` (`ring` for a stage); same; `label`; `person` or `company` or `icon`, `size` `sm` to `2xl`; `names`; `icon`, `title`, `text` and a button inside | |
 
+**An assistant**: `Chat` is the whole conversation, in `<Page fill>` or a side
+column: a greeting, the prompt box, then thinking and answers that play. Its
+pieces, `Composer`, `Thinking` and `Answer`, also stand alone. Read
+`design/references/assistant.md` before you use them.
+
 Controls come from `frappe-ui`: `Button`, `Dialog`, `FormControl`, `Select`,
 `Dropdown`, `Switch`, `DatePicker` and the rest. Hide one on a phone with
 `max-sm:hidden`: `hidden sm:block` breaks its layout.
@@ -72,22 +78,19 @@ Controls come from `frappe-ui`: `Button`, `Dialog`, `FormControl`, `Select`,
 **When no part fits**, first use the nearest part's slot. Then compose the
 piece from frappe-ui atoms (`Button`, `Badge`, `Avatar`, `Progress`) inside a
 `Panel`, in the same measures: `p-4`, `gap-2`, rows 44 or 56px high, 14px text
-with 13px meta, `rounded-6` and one of the three surfaces below.
+with 13px meta, `rounded-6` and the surfaces below.
 
 ## The calls this house makes
 
-- Three surfaces: **outlined** (`border border-outline-gray-2
-  bg-surface-base`), **gray** (`bg-surface-gray-1`, no border) and **white on
-  gray** (`bg-surface-base`, no border). A card is one of them, never gray with a
-  border. Only a board's cards have a shadow at rest. No gradients.
-- No border inside a border. Inside an outlined card, a smaller card or a part
-  to set apart is gray; on a gray section, cards are white. Or drop the outer
-  frame: `<Panel surface="none">` over outlined cards. The parts do this by
-  themselves wherever you nest them.
-- Mix the surfaces on every page. Parts are outlined until you say
-  `surface="gray"` (`Panel`, `Card`, `MediaCard`, `Chart`, `Stats`, `Goal`): give
-  it to one or two blocks a page, such as the figures on top, a summary in
-  `#side`, or one section of cards. Cards in one row match.
+- The page decides how its cards look, and every card on it matches: outlined
+  (`border border-outline-gray-2 bg-surface-base`), or all of them gray with
+  `<Page cards="gray">`. Never one gray card among outlined ones.
+- Gray belongs inside a card. Set a part of it apart with an `Inset`, a `footer`
+  or a nested `Panel` (`bg-surface-gray-1`, no border). Two or three cards on a
+  page have something worth setting apart; use it there.
+- No border inside a border, and no border around a gray fill. The parts see to
+  this wherever you nest them. Only a board's cards have a shadow at rest. No
+  gradients.
 - Colour comes from the content: faces, logos, icon tiles, status dots, a
   chart. The frame stays black, white and gray, with one black button per view.
 - Something to recognise in every row and card: a face, a logo or an icon.
@@ -105,6 +108,7 @@ with 13px meta, `rounded-6` and one of the three surfaces below.
 | move work through stages | `Board` |
 | go through a queue and decide on each | `Split` |
 | plan by time | `Week` |
+| ask, and have work done for them | `Chat`, with the records it talks about in `result` |
 | understand how things stand | a home page: see below |
 | work on one record | `RecordHeader`, then panels, with `Fields` in `#panel` |
 | set things up, or fill a form | `Page width="narrow"`, a `Panel` per topic |
@@ -197,6 +201,7 @@ Read one only when the parts do not cover what you need, as
   a split view, a reports page
 - `lists`, `record-page`, `cards-and-boards`, `toolbars-and-filters`,
   `app-shell`: custom versions of each
+- `assistant`: `Chat` and its pieces, with a whole page
 - `status-and-colour`, `empty-and-loading`, `motion-and-feel`
 - `phone-layouts`, `phone-web`: an app used mostly on a phone
 

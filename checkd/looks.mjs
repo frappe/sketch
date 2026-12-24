@@ -1,7 +1,7 @@
 /**
  * What a person would see is wrong with a page, measured: text cut off, text on
  * text, a table's headers off its cells, a page wider than its screen, a screen left
- * half empty, a card's border inside another card's.
+ * half empty, a card's border inside another card's, coloured text too pale to read.
  *
  * `measureLooks` runs inside the page (Playwright serialises it), so it uses
  * nothing from this module. It reports only what can be measured without taste,
@@ -135,6 +135,17 @@ export function measureLooks() {
 	const brush = canvas.getContext('2d', { willReadFrequently: true })
 	const body = paint(getComputedStyle(document.body).backgroundColor)
 	const page = body[3] ? body : [255, 255, 255, 255]
+	// Coloured text too pale to read. Gray text is left alone: a placeholder is pale on purpose.
+	const light = ([r, g, b]) => [r, g, b].map((v) => v / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0)
+	for (const { el, text } of runs) {
+		const ink = paint(getComputedStyle(el).color)
+		if (ink[3] < 250 || Math.max(...ink.slice(0, 3)) - Math.min(...ink.slice(0, 3)) < 40) continue
+		let under = el
+		while (under && paint(getComputedStyle(under).backgroundColor)[3] < 250) under = under.parentElement
+		const [a, b] = [light(ink), light(under ? paint(getComputedStyle(under).backgroundColor) : page)].sort((x, y) => y - x)
+		if ((a + 0.05) / (b + 0.05) < 2.5) add('text-pale', `${quote(text)} is too pale to read: use a darker step of that colour, such as text-ink-red-6`)
+	}
+
 	for (const el of [...document.body.querySelectorAll('div,section,article,li,a,button,label,form,aside')].filter(framed)) {
 		if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || el.closest('[role="dialog"],[role="menu"],[role="listbox"],table,[contenteditable]') || el.querySelector(':scope > input, :scope > textarea')) continue
 		const name = quote(el.innerText || el.className.toString())

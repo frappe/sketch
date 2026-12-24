@@ -2,6 +2,7 @@
 // Things to tick off: a round check, the task, when it is due and who it is about. Ticking one strikes it through.
 // Goes in a Panel with `flush`.
 import { ref } from 'vue'
+import { day } from './formats'
 import Mark from './Mark.vue'
 import Priority from './Priority.vue'
 type Task = { id?: string | number; title: string; sub?: string; due?: string; late?: boolean; person?: string; company?: string; priority?: string; done?: boolean }
@@ -28,7 +29,7 @@ function toggle(t: Task) {
         <span v-if="t.sub" class="mt-1 block truncate text-sm text-ink-gray-5">{{ t.sub }}</span>
       </span>
       <Priority v-if="t.priority" data-priority :label="t.priority" class="w-5 shrink-0" icon-only />
-      <span v-if="t.due" class="w-16 shrink-0 text-end text-base tabular-nums" :class="t.late && !isDone(t) ? 'text-ink-red-6' : 'text-ink-gray-6'">{{ t.due }}</span>
+      <span v-if="t.due" class="w-16 shrink-0 text-end text-base tabular-nums" :class="t.late && !isDone(t) ? 'text-ink-red-6' : 'text-ink-gray-6'">{{ day(t.due) }}</span>
       <span v-if="t.person || t.company" data-who class="flex w-32 shrink-0 items-center gap-2 max-sm:w-auto"><Mark :person="t.person" :company="t.company" size="sm" /><span class="truncate text-base text-ink-gray-7 max-sm:hidden">{{ t.person ?? t.company }}</span></span>
     </li>
   </ul>

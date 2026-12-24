@@ -3,9 +3,10 @@
 // three lines: mark and name, one fact, then owner and date. With `facts` it is the card of the Frappe CRM board, as
 // frappe-ui's Kanban draws it: a head with the logo, the name and a figure, a hairline, then one fact a line.
 import { RouterLink } from 'vue-router'
+import { day } from './formats'
 import Facts from './Facts.vue'
 import Mark from './Mark.vue'
-defineProps<{ title: string; sub?: string; person?: string; company?: string; icon?: string; to?: string; fact?: string; owner?: string; date?: string; late?: boolean; facts?: { icon: string; label: string; person?: boolean; late?: boolean }[] }>()
+defineProps<{ title: string; sub?: string; person?: string; company?: string; icon?: string; to?: string; fact?: string; owner?: string; date?: string; late?: boolean; facts?: { icon?: string; label: string; person?: boolean; late?: boolean }[] }>()
 </script>
 
 <template>
@@ -32,7 +33,7 @@ defineProps<{ title: string; sub?: string; person?: string; company?: string; ic
       <div v-if="$slots.fact || fact || date || owner" class="mt-3 flex h-5 items-center gap-2 text-sm text-ink-gray-7">
         <slot name="fact"><span class="truncate text-base-medium tabular-nums text-ink-gray-9">{{ fact }}</span></slot>
         <span class="ms-auto flex shrink-0 items-center gap-2">
-          <span v-if="date" class="tabular-nums" :class="late ? 'text-ink-red-6' : 'text-ink-gray-5'">{{ date }}</span>
+          <span v-if="date" class="tabular-nums" :class="late ? 'text-ink-red-6' : 'text-ink-gray-5'">{{ day(date) }}</span>
           <Mark v-if="owner" :person="owner" size="sm" />
         </span>
       </div>

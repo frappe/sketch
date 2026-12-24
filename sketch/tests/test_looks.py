@@ -120,6 +120,10 @@ class TestLooks(IntegrationTestCase):
 		style = "border: 1px solid #ddd; background: #f7f7f7; padding: 16px"
 		self.assertIn("fill-and-border", self.page("d2t-looks-both", f"<div style='{style}'>Tidewell<br>$84,200<br>Active</div>"))
 
+	def test_pale_coloured_text_is_reported(self):
+		self.assertIn("text-pale", self.page("d2t-looks-pale", "<p style='color: #f5a3a3'>Two days late</p>"))
+		self.assertNotIn("text-pale", self.page("d2t-looks-red", "<p style='color: #c42121'>Two days late</p>"))
+
 	def test_text_on_text_is_reported(self):
 		self.assertIn(
 			"text-overlap",

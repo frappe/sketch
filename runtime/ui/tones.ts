@@ -29,7 +29,7 @@ const WORDS: [RegExp, Tone][] = [
   [/\b(overdue|past due|late|delay|over\b|over budget|no.?show|reject|fail|block|cancel|urgent|error|lost|off track|expired|critical|missed|out of|sold out|breach)/i, 'red'],
   [/\b(pending|wait|at risk|due|review|hold|on hold|low|soon|paused?|needs|unpaid|expiring|reorder|behind|partial|warning|full\b|almost|near|maint|in repair|in service|in the shop)/i, 'amber'],
   [/\b(draft|closed|archiv|to-?do|to do|backlog|not |inactive|unassigned|none|off\b|retired|spare|away|on leave)/i, 'gray'],
-  [/\b(done|paid|approv|complete|active|live|won|hired|on track|on shift|delivered|confirmed|available|healthy|resolved|solved|success|ok\b|okay|good|in stock|present|checked in|fixed|signed|occupied)/i, 'green'],
+  [/\b(done|paid|approv|complete|active|live|won|hired|on track|on shift|delivered|confirmed|available|healthy|resolved|solved|success|ok\b|okay|good|in stock|present|checked in|fixed|signed|occupied|ahead|on pace|on time|arrived)/i, 'green'],
   [/\b(new|offer|schedul|planned|upcoming|booked|trial)/i, 'violet'],
 ]
 /** The tone a status word usually carries, when the app has not said. */

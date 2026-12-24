@@ -3,7 +3,7 @@
 import { computed, ref } from 'vue'
 import { Button, Progress, Skeleton } from 'frappe-ui'
 import { List, ListCell, ListHeader, ListHeaderCell, ListHeaderCellSort, ListRow, ListRows } from 'frappe-ui/list'
-import dayjs from 'dayjs'
+import { day } from './formats'
 import Mark from './Mark.vue'
 import People from './People.vue'
 import Priority from './Priority.vue'
@@ -72,7 +72,7 @@ const text = (c: Column, r: Row) => {
   if (v === undefined || v === null || v === '') return '–'
   if (c.type === 'money') return money.value.format(v)
   if (c.type === 'number') return typeof v === 'number' ? v.toLocaleString('en-US') : v
-  if (c.type === 'date') return /^\d{4}-\d\d-\d\d/.test(v) || v instanceof Date ? dayjs(v).format(dayjs(v).year() === dayjs().year() ? 'MMM D' : 'MMM D, YYYY') : v
+  if (c.type === 'date') return day(v)
   return String(v)
 }
 // A spark is an array of numbers, drawn as an 80 by 24 line.

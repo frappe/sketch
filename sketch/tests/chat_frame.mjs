@@ -34,6 +34,23 @@ try {
   await see('answered')
   answer.links = await page.locator('a[aria-label^="Source:"]').evaluateAll((all) => all.map((a) => a.getAttribute('href')))
 
+  // Words selected in the answer go to the composer, and with the next message.
+  const remove = page.getByRole('button', { name: 'Remove quote' })
+  const quote = async (css) => {
+    await page.evaluate((css) => getSelection().selectAllChildren([...document.querySelectorAll(css)].at(-1)), css)
+    await button('Reply').click()
+  }
+  await quote('p[data-said]')
+  await quote('div[data-said] p:first-of-type')
+  await quote('div[data-said] p:last-of-type')
+  await remove.nth(2).waitFor()
+  await remove.first().click()
+  answer.typing = await page.evaluate(() => document.activeElement.tagName)
+  await ask('Do it')
+  await button('Copy').nth(1).waitFor({ timeout: 20000 })
+  await see('replied')
+  answer.quotes = await page.locator('blockquote').allInnerTexts()
+
   // A new chat, started while a reply is still being written.
   await ask('Again?')
   await button('Stop').waitFor()
@@ -45,6 +62,17 @@ try {
   await ask('At once?')
   await button('Copy').waitFor({ timeout: 20000 })
   answer.moving = await page.evaluate(() => document.getAnimations().filter((a) => a.animationName?.startsWith('ui-')).length)
+
+  // The compact composer: one line, then the height the text needs, then one line again.
+  await page.goto(page.url().split('#')[0] + '#/small')
+  const small = page.locator('textarea')
+  await small.waitFor()
+  answer.heights = []
+  for (const text of ['', 'Short', 'A long question that goes on. '.repeat(12), 'Short']) {
+    await small.fill(text)
+    await page.waitForTimeout(150)
+    answer.heights.push(await page.locator('#small').evaluate((el) => el.offsetHeight))
+  }
 } finally {
   await browser.close()
 }

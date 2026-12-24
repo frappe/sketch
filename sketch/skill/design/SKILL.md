@@ -68,7 +68,7 @@ blue | green | amber | red | violet | cyan | pink | teal | orange`.
 
 **An assistant**: `Chat` is the whole conversation, in `<Page fill>` or a side
 column: a greeting, the prompt box, then thinking and answers that play. Its
-pieces, `Composer`, `Thinking` and `Answer`, also stand alone. Read
+pieces, `Composer`, `Attachment`, `Thinking` and `Answer`, also stand alone. Read
 `design/references/assistant.md` before you use them.
 
 Controls come from `frappe-ui`: `Button`, `Dialog`, `FormControl`, `Select`,

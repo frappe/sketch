@@ -101,7 +101,7 @@ const vote = ref<'up' | 'down'>()
       <p v-if="framed" class="mb-2.5 flex items-center gap-2 text-sm"><Sparkle :live="busy" class="size-3.5 text-ink-gray-6" /><span :key="label" :class="busy ? 'ui-sweep' : 'ui-in text-ink-gray-5'">{{ label }}</span></p>
     </div>
 
-    <div class="flow-root pb-0.5 text-p-base text-ink-gray-8" :class="framed && 'px-4'">
+    <div data-said class="flow-root pb-0.5 text-p-base text-ink-gray-8" :class="framed && 'px-4'">
       <template v-for="(b, n) in blocks" :key="n">
         <component
           :is="b.kind === 'h' ? 'h3' : 'p'" v-if="words > b.from" class="relative"
@@ -115,7 +115,7 @@ const vote = ref<'up' | 'down'>()
                 <template #trigger>
                   <component
                     :is="cited(w.cites)[0].to ? RouterLink : 'button'" v-bind="cited(w.cites)[0].to ? { to: cited(w.cites)[0].to } : { type: 'button' }"
-                    class="inline-flex h-[18px] items-center gap-1 rounded-3 px-1.5 align-[1px] text-xs text-ink-gray-7 no-underline transition-colors" :class="[isLit(w.cites) ? 'bg-surface-gray-4' : 'bg-surface-gray-2', played && 'ui-word']"
+                    class="inline-flex h-[18px] select-none items-center gap-1 rounded-3 px-1.5 align-[1px] text-xs text-ink-gray-7 no-underline transition-colors" :class="[isLit(w.cites) ? 'bg-surface-gray-4' : 'bg-surface-gray-2', played && 'ui-word']"
                     :aria-label="`Source: ${cited(w.cites).map((s) => s.title).join(', ')}`" @mouseenter="lit = w.cites" @mouseleave="lit = []" @focus="lit = w.cites" @blur="lit = []"
                   >{{ cited(w.cites)[0].name }}<span v-if="w.cites.length > 1" class="text-ink-gray-5">+{{ w.cites.length - 1 }}</span></component>
                 </template>
@@ -141,9 +141,9 @@ const vote = ref<'up' | 'down'>()
         <Button size="xs" variant="ghost" icon="lucide-thumbs-down" tooltip="Bad answer" label="Bad answer" :aria-pressed="vote === 'down'" :class="vote === 'down' && '!bg-surface-gray-3 !text-ink-gray-9'" @click="vote = vote === 'down' ? undefined : 'down'" />
       </template>
     </div>
-    <div v-if="related?.length && phase === 'done'" :class="[framed ? 'px-4 pb-2' : 'mt-3', played && 'ui-in']">
-      <p class="pb-2 text-sm text-ink-gray-5">Related</p>
-      <button v-for="q in related" :key="q" type="button" class="group flex min-h-10 w-full items-center gap-3 border-t border-outline-gray-1 py-2 text-start text-base text-ink-gray-7 hover:text-ink-gray-9" @click="emit('ask', q)"><span class="flex-1">{{ q }}</span><span class="lucide-arrow-right size-4 text-ink-gray-4 transition-transform group-hover:translate-x-0.5 group-hover:text-ink-gray-7" aria-hidden="true" /></button>
+    <div v-if="related?.length && phase === 'done'" :class="[framed ? 'px-4 pb-4' : 'mt-4', played && 'ui-in']">
+      <p class="pb-2.5 text-sm text-ink-gray-5">Related</p>
+      <div class="flex flex-wrap gap-2"><Button v-for="q in related" :key="q" :variant="framed ? 'subtle' : 'outline'" :label="q" class="max-w-full !rounded-full !px-3" @click="emit('ask', q)" /></div>
     </div>
   </article>
 </template>

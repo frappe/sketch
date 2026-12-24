@@ -23,8 +23,8 @@ import { ref } from 'vue'
 import { Button } from 'frappe-ui'
 import { Chat, Page } from 'sketch:ui'
 const messages = ref([])
-const answer = () => ({
-  steps: [{ label: 'Reading the invoices' }], text: '**Two** invoices are late [1].\\n\\n- Chase Tidewell first.',
+const answer = (question, { quotes }) => ({
+  steps: [{ label: 'Reading the invoices' }], text: `${quotes.length ? `About ${quotes.length} parts: ` : ''}**Two** invoices are late [1].\\n\\n- Chase Tidewell first.`,
   sources: [{ name: 'Invoices', title: 'INV-7', to: '/' }],
 })
 </script>
@@ -36,10 +36,21 @@ const answer = () => ({
   </Page>
 </template>
 """
+SMALL = """<script setup>
+import { Composer } from 'sketch:ui'
+</script>
+
+<template><div id="small"><Composer compact :models="[{ label: 'Auto' }]" /></div></template>
+"""
 TREE = {
 	"src/App.vue": "<template><RouterView /></template>",
 	"src/pages/Home.vue": PAGE,
-	"src/router.ts": "import Home from './pages/Home.vue'\n\nexport default [{ path: '/', component: Home }]\n",
+	"src/pages/Small.vue": SMALL,
+	"src/router.ts": """import Home from './pages/Home.vue'
+import Small from './pages/Small.vue'
+
+export default [{ path: '/', component: Home }, { path: '/small', component: Small }]
+""",
 }
 
 
@@ -91,6 +102,17 @@ class TestChat(IntegrationTestCase):
 		self.assertIn("Two invoices are late Invoices.", self.seen["answered"])
 		self.assertIn("Chase Tidewell first.", self.seen["answered"])
 		self.assertEqual(self.answer["links"], ["#/"])
+
+	def test_selected_words_can_be_replied_to(self):
+		self.assertEqual(self.answer["typing"], "TEXTAREA")
+		self.assertEqual(self.answer["quotes"], ["Two invoices are late.", "Chase Tidewell first."])
+		self.assertIn("About 2 parts: Two invoices", self.seen["replied"])
+
+	def test_the_compact_composer_is_one_line_until_the_text_needs_more(self):
+		empty, short, long, again = self.answer["heights"]
+		self.assertLess(empty, 50)
+		self.assertEqual([short, again], [empty, empty])
+		self.assertGreater(long, 90)
 
 	def test_a_new_chat_can_start_in_the_middle_of_a_reply(self):
 		self.assertIn("Good morning", self.seen["new"])

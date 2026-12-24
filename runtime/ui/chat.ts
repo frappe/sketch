@@ -5,7 +5,11 @@ import { onScopeDispose } from 'vue'
 export type Source = { name: string; title: string; icon?: string; company?: string; to?: string }
 export type Step = { label: string; done?: string; icon?: string; sources?: Source[] }
 export type Reply = { text: string; steps?: Step[]; seconds?: number; sources?: Source[]; related?: string[]; [key: string]: any }
-export type Mine = { me: string; files?: string[] }
+/** A file by its name, or with its size and, for a picture, its address. */
+export type Attached = string | { name: string; size?: string; url?: string }
+/** What the person sent. `quotes` are the parts of the chat it replies to. */
+export type Mine = { me: string; files?: Attached[]; quotes?: string[] }
+export const attached = (f: Attached) => (typeof f === 'string' ? { name: f } : f)
 
 type Word = { text: string; bold?: boolean; cites?: number[] }
 export type Block = { kind: 'p' | 'li' | 'ol' | 'h'; from: number; words: Word[] }
@@ -16,16 +20,22 @@ export function read(text: string): Block[] {
   return text.trim().split(/\n+/).map((line) => {
     const mark = line.match(/^\s*(#+|-|\d+\.)\s+/)?.[1]
     const kind = !mark ? 'p' : mark[0] === '#' ? 'h' : mark === '-' ? 'li' : 'ol'
-    let bold = false
+    // The space before a bold word belongs to it.
+    let bold = false, space = ''
     const words: Word[] = []
     for (const bit of line.replace(/^\s*(#+|-|\d+\.)\s+/, '').split(/(\*\*|\[\d+(?:\s*,\s*\d+)*\](?=\W|$))/)) {
       if (bit === '**') bold = !bold
-      else if (/^\[\d/.test(bit)) words.push({ text: '', cites: bit.match(/\d+/g)!.map((n) => Number(n) - 1) })
+      else if (/^\[\d/.test(bit)) {
+        words.push({ text: '', cites: bit.match(/\d+/g)!.map((n) => Number(n) - 1) })
+        space = ''
+      }
       else {
         // A full stop after a chip stays with it, so it never starts a line.
         const last = words[words.length - 1], stop = last?.cites && bit.match(/^[.,;:!?)]+/)?.[0]
         if (stop) last.text = stop
-        for (const w of bit.slice(stop ? stop.length : 0).match(/^\S+|\s*\S+/g) ?? []) words.push({ text: w, bold })
+        const rest = space + bit.slice(stop ? stop.length : 0)
+        for (const w of rest.match(/\s*\S+/g) ?? []) words.push({ text: w, bold })
+        space = rest.match(/\s*$/)![0]
       }
     }
     const block: Block = { kind, from, words }

@@ -26,7 +26,7 @@ tellGround(computed(() => (props.bare ? ground?.value : drawn.value)))
         <Button v-if="to" variant="ghost" :route="to" :label="toLabel ?? 'View all'" icon-right="lucide-chevron-right" />
       </div>
     </header>
-    <div class="flex min-w-0 flex-1 flex-col" :data-panel-body="bare ? undefined : flush ? 'flush' : ''" :class="bare ? '' : flush ? 'px-1 pb-1' : title ? 'px-4 pb-4' : 'p-4'"><slot /></div>
+    <div class="flex min-w-0 flex-1 flex-col" :data-panel-body="bare ? undefined : flush ? 'flush' : ''" :class="bare ? '' : flush ? ['px-1 pb-1', !title && !$slots.actions && 'pt-1'] : title ? 'px-4 pb-4' : 'p-4'"><slot /></div>
     <!-- The foot is a gray strip inside the frame, for a total or what to do next. -->
     <footer v-if="$slots.footer" class="px-4 py-3" :class="bare ? 'px-0' : drawn === 'outline' ? 'bg-surface-gray-1' : 'border-t border-outline-gray-2'"><slot name="footer" /></footer>
   </section>

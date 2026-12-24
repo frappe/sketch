@@ -30,7 +30,7 @@ const NARROW = `[data-stats],[data-tasks]{container-type:inline-size}
 const GROUNDS = `:root{--ui-gray-1:var(--surface-gray-1);--ui-gray-2:var(--surface-gray-2);--ui-gray-3:var(--surface-gray-3)}
 [data-ground=gray]{--ground:var(--ui-gray-1)}[data-ground=gray]>*{--surface-gray-1:var(--ui-gray-2);--surface-gray-2:var(--ui-gray-3)}
 [data-ground=base],[data-ground=outline]{--ground:var(--surface-base)}[data-ground=base]>*,[data-ground=outline]>*{--surface-gray-1:var(--ui-gray-1);--surface-gray-2:var(--ui-gray-2)}
-[data-panel-body=flush]>[data-table]{margin-inline:0}[data-panel-body]>*+[data-ground]{margin-top:1rem}[data-panel-body]>section[data-ground]:only-child{margin:-1rem;background:none;border-radius:0}[data-panel-body=flush]>section[data-ground]:only-child{margin:0 -.25rem -.25rem}`
+[data-panel-body=flush]>[data-table]{margin-inline:0}[data-panel-body]>*+[data-ground]{margin-top:1rem}[data-panel-body]>section[data-ground]:only-child{margin:-1rem;background:none;border-radius:0}[data-panel-body=flush]>section[data-ground]:only-child{margin:0 -.25rem -.25rem}[data-panel-body=flush]:first-child>section[data-ground]:only-child{margin-top:-.25rem}`
 
 // The assistant's motion. Things arrive out of a light blur, and text that is still being worked on has a sweep of light.
 const MOTION = `@keyframes ui-in{from{opacity:0;filter:blur(4px);transform:translateY(5px)}}@keyframes ui-word{from{opacity:0}}

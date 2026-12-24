@@ -7,8 +7,9 @@ There is no model behind it, so `answer` returns a reply you wrote.
 
 | Part | Props | Slots |
 |---|---|---|
-| `Chat` | `:answer="(question) => reply"`, a reply is `{ text, steps?, sources?, related?, seconds? }` plus anything `result` needs; `v-model:messages`, where a string is a question and a reply is an answer (start with some to open in the middle of a chat, `[]` starts a new one); `title`, `sub`, `suggestions: [{ label, icon }]`, `composer` (props for it) | `result` `{ reply }`, `greeting` |
-| `Composer` | `v-model`, `placeholder`, `busy` (Send turns into Stop), `@send="(text, files) => ..."`, `@stop`; `add: [{ label, icon }]` in the plus menu; `modes` and `models`: `[{ label, text, icon, tone? }]` with `v-model:mode` and `v-model:model`; `scope: { label, icon, options }`; the gray tray under the box holds `scope` on the left and `models` on the right; `voice`, the words a sample dictation hears | `toolbar` |
+| `Chat` | `:answer="(question) => reply"`, a reply is `{ text, steps?, sources?, related?, seconds? }` plus anything `result` needs; `v-model:messages`, where a string is a question (`{ me, files, quotes }` when it has more) and a reply is an answer (start with some to open in the middle of a chat, `[]` starts a new one); `title`, `sub`, `suggestions: [{ label, icon }]`, `composer` (props for it) | `result` `{ reply }`, `greeting` |
+| `Composer` | `v-model`, `placeholder`, `compact` (one line high until the text needs more, for a side panel or a thread), `busy` (Send turns into Stop), `@send="(text, files, quotes) => ..."`, `@stop`; `v-model:files`: `[{ name, size, url for a picture }]` and `v-model:quotes`, a list of the words being replied to, both shown above the text; `add: [{ label, icon }]` in the plus menu; `modes` and `models`: `[{ label, text, icon, tone? }]` with `v-model:mode` and `v-model:model`; `scope: { label, icon, options }`, which adds a gray tray under the box and moves the models into it; `voice`, the words a sample dictation hears | `toolbar` |
+| `Attachment` | `name`, `size`, `url` for a picture, `removable` with `@remove`: a file in a message, a thread or a record | |
 | `Thinking` | `steps: [{ label, done?, icon?, sources? }]` (`done` is the label once it is over), `live` plays it, `seconds`, `@done` | |
 | `Answer` | `text`, with `**bold**`, `- ` and `1. ` lists, `## ` headings and `[1]` or `[1, 2]` to cite; `sources: [{ name, title, icon or company, to }]`; `question`, `related`, `live`, `@ask` | default |
 
@@ -21,6 +22,9 @@ What makes it believable:
   report. Cite only what a source says.
 - Show the records, chart or draft an answer is about in `result`, with the
   buttons to act on them. A wall of text is the weak version of this screen.
+- Selecting words in a message offers to reply to them, with no work from you:
+  several can go in one message, and
+  arrive as the list `quotes` in `answer(question, { quotes, files })`.
 - Give the composer only what this product would have. Skip `modes` when the
   assistant can only answer, and `scope` when there is nothing to pick from.
 - Beside a record, put `Chat` in the page's `#panel` with short replies.

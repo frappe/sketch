@@ -65,7 +65,7 @@ const total = computed(() => rows.value.reduce((n, r) => n + (r[y.value] ?? 0), 
 </script>
 
 <template>
-  <Panel :title="title" :sub="sub" :to="to" :class="kind === 'funnel' && 'overflow-hidden'">
+  <Panel :title="title" :sub="sub" :to="to" :data-short="kind === 'share' || undefined" :class="kind === 'funnel' && 'overflow-hidden'">
     <template v-if="$slots.actions || periods.length" #actions>
       <slot name="actions" /><TabButtons v-if="periods.length" :model-value="period" :options="periods.map((p) => ({ label: p, value: p }))" @update:model-value="(v: any) => (picked = v)" />
     </template>

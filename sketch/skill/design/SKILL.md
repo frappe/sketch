@@ -125,8 +125,9 @@ loose on the page.
 ## A home page
 
 Lead with the one thing this person opens the app for, and make it the
-largest block. Then pick the composition that fits their day; do not give
-every app the same one.
+largest block. Then pick the composition that fits their day. The habit to
+break is a greeting over four figures on every app: figures open the page only
+for an owner checking on a business.
 
 - **A person with a day to run** (sales, clinic, studio): `Columns`. Wide:
   their chart or queue, their `Tasks`. `#side`: `Agenda`, a `Goal`, a `share`.

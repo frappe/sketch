@@ -13,16 +13,27 @@ const props = withDefaults(defineProps<{ items: Stat[]; look?: 'cards' | 'strip'
 const NumberCard = defineAsyncComponent(() => import('frappe-ui/charts').then((m) => m.NumberCard))
 const COLS: Record<number, string> = { 2: 'sm:grid-cols-2', 3: 'sm:grid-cols-3', 5: 'lg:grid-cols-5', 6: 'lg:grid-cols-6' }
 // One card without a spark in a row that has them leaves a hole, so a row draws them all or none.
-const sparks = computed(() => props.look === 'lead' || props.items.every((s) => s.spark || s.progress !== undefined))
+const sparks = computed(() => (props.look === 'lead' && !!props.items[0].spark) || props.items.every((s) => s.spark || s.progress !== undefined))
+// The spark drawn as a curve: points added between the real ones, on a line that passes through each and never overshoots it.
+function smooth(d: number[]) {
+  if (d.length < 3) return d
+  const step = d.slice(1).map((v, i) => v - d[i])
+  const slope = d.map((_, i) => {
+    const before = step[i - 1] ?? step[0], after = step[i] ?? step[step.length - 1]
+    return before * after <= 0 ? 0 : (2 * before * after) / (before + after)
+  })
+  const between = (i: number, t: number) => d[i] + t * (slope[i] + t * (3 * step[i] - 2 * slope[i] - slope[i + 1] + t * (slope[i] + slope[i + 1] - 2 * step[i])))
+  return [...step.flatMap((_, i) => Array.from({ length: 8 }, (_, n) => between(i, n / 8))), d[d.length - 1]]
+}
 const card = (s: Stat) => ({
   title: s.label, value: s.value, target: s.target, delta: s.delta, deltaSuffix: '%', deltaCaption: s.caption, negativeIsBetter: s.upIsGood === false,
-  sparkline: sparks.value && s.spark ? { data: s.spark, type: s.sparkAs ?? 'area', color: 'var(--chart-sequential-3)' } : undefined,
+  sparkline: sparks.value && s.spark ? { data: s.sparkAs === 'bar' ? s.spark : smooth(s.spark), type: s.sparkAs ?? 'area', color: 'var(--chart-sequential-3)' } : undefined,
   progress: sparks.value && s.progress !== undefined ? { value: s.progress } : undefined,
 })
 </script>
 
 <template>
-  <div v-if="look === 'lead'" class="grid gap-3 sm:gap-4 lg:grid-cols-[1.75fr_1fr]">
+  <div v-if="look === 'lead' && items[0].spark" class="grid gap-3 sm:gap-4 lg:grid-cols-[1.75fr_1fr]">
     <NumberCard v-bind="card(items[0])" class="h-full min-h-[12rem] !rounded-6 !border-outline-gray-2 !bg-surface-base !p-4 [&_.h-12]:!h-28" />
     <Panel flush class="justify-center">
       <dl class="flex flex-1 flex-col divide-y divide-outline-gray-1 px-3">

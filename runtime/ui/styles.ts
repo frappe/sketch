@@ -8,7 +8,7 @@ const DARK: Step[] = [[0.42, 0.101], [0.53, 0.112], [0.64, 0.11], [0.68, 0.085],
 // Gray is the exception in the dark theme, where it has to be paler to be seen.
 const HUES: Record<string, [hue: number, strength: number, darker: number]> = {
   teal: [184, 0.85, 0.02], green: [156, 1.05, 0.03], cyan: [215, 0.9, 0.01], violet: [288, 1.45, 0.08], pink: [354, 1.35, 0.04],
-  orange: [48, 1.3, 0.01], amber: [72, 1.15, -0.02], gray: [0, 0, 0.3],
+  orange: [46, 1.35, -0.05], amber: [74, 1.2, -0.11], gray: [0, 0, 0.3],
 }
 const steps = (ramp: Step[], [hue, strength, darker]: [number, number, number]) => ramp
   // The pale end is left alone: it is a wash, and darkening it would close the gap to the next step.

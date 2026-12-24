@@ -44,7 +44,8 @@ const isActive = (item: NavItem) => {
   const hit = (to: string) => route.path === to || (to !== '/' && route.path.startsWith(`${to}/`))
   // The longest match wins, so /jobs/12 lights Jobs and not Home.
   const best = all.value.filter((n) => hit(n.to)).sort((a, b) => b.to.length - a.to.length)[0]
-  return best?.to === item.to
+  // Two items can share a page; only the first of them lights.
+  return best === item
 }
 const menu = ref(false)
 const { colorScheme, setColorScheme } = useColorScheme()

@@ -26,11 +26,11 @@ export const DOT: Record<string, string> = {
 /** The same colour as DOT, for a chart or a border. */
 export const INK = Object.fromEntries(Object.keys(DOT).map((t) => [t, `var(--surface-${t}-${t === 'gray' ? 5 : 7})`])) as Record<string, string>
 const WORDS: [RegExp, Tone][] = [
-  [/\b(overdue|late|reject|fail|block|cancel|urgent|error|lost|off track|expired|critical|missed|out of|sold out|breach)/i, 'red'],
-  [/\b(pending|wait|at risk|due|review|hold|on hold|low|soon|paused?|needs|unpaid|expiring|reorder|behind|partial|warning)/i, 'amber'],
+  [/\b(overdue|past due|late|delay|over\b|over budget|no.?show|reject|fail|block|cancel|urgent|error|lost|off track|expired|critical|missed|out of|sold out|breach)/i, 'red'],
+  [/\b(pending|wait|at risk|due|review|hold|on hold|low|soon|paused?|needs|unpaid|expiring|reorder|behind|partial|warning|full\b|almost|near|maint|in repair|in service|in the shop)/i, 'amber'],
   [/\b(draft|closed|archiv|to-?do|to do|backlog|not |inactive|unassigned|none|off\b|retired|spare|away|on leave)/i, 'gray'],
-  [/\b(done|paid|approv|complete|active|live|won|hired|on track|on shift|delivered|confirmed|available|healthy|resolved|solved|success|ok\b|okay|good|in stock|full\b|present|checked in|fixed|signed|occupied)/i, 'green'],
-  [/\b(new|offer|schedul|planned|upcoming|booked)/i, 'violet'],
+  [/\b(done|paid|approv|complete|active|live|won|hired|on track|on shift|delivered|confirmed|available|healthy|resolved|solved|success|ok\b|okay|good|in stock|present|checked in|fixed|signed|occupied)/i, 'green'],
+  [/\b(new|offer|schedul|planned|upcoming|booked|trial)/i, 'violet'],
 ]
 /** The tone a status word usually carries, when the app has not said. */
 export const toneOf = (word = ''): Tone => WORDS.find(([re]) => re.test(word))?.[1] ?? 'blue'

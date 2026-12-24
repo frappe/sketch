@@ -36,11 +36,6 @@ const COMPANIES = [
   'Bramblewood', 'Kitefield', 'Saltmarsh', 'Velmora', 'Harborlight', 'Sundale', 'Pebblepath', 'Wrenfield',
   'Driftline', 'Cobaltine', 'Quillmore',
 ] as const
-const LOGO_TONES = [
-  'teal', 'violet', 'amber', 'orange', 'green', 'violet', 'blue', 'pink', 'green',
-  'blue', 'blue', 'cyan', 'pink', 'blue', 'amber', 'blue', 'blue',
-  'green', 'blue', 'blue',
-]
 
 // Common first names by the face they should get, so "Sarah" is never given a beard. A name in neither list may get
 // any face.
@@ -114,21 +109,11 @@ export function photo(name: string): string {
 
 /** A logo for this company, kept for the page load; an empty name gets none. */
 export function logo(company: string): string {
-  const index = logoIndex(company)
-  return index < 0 ? '' : logoUrl(COMPANIES[index])
-}
-
-/** The colour of that logo, as the name of a frappe-ui hue. Red, brown and gray logos answer blue: a red chart reads as bad news, and a gray one as switched off. */
-export function logoTone(company: string): string {
-  return LOGO_TONES[logoIndex(company)] ?? 'blue'
-}
-
-function logoIndex(company: string): number {
   const key = normalise(company)
-  if (!key) return -1
+  if (!key) return ''
   const pool = COMPANIES.map((_, index) => index)
   const seeded = COMPANIES.findIndex((known) => normalise(known) === key)
-  return logos.take(key, pool, hash(key) % pool.length, seeded >= 0 ? seeded : undefined)
+  return logoUrl(COMPANIES[logos.take(key, pool, hash(key) % pool.length, seeded >= 0 ? seeded : undefined)])
 }
 
 function normalise(name: string): string {

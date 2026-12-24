@@ -55,9 +55,9 @@ const open = [...invoices.filter((i) => i.status === 'Overdue'), ...invoices.fil
       </Panel>
       <template #side>
         <Panel title="Today" sub="4 meetings" to="/schedule" to-label="Calendar"><Agenda :items="today" /></Panel>
-        <Goal title="December target" :value="52300" :target="68000" :pace="55000" format="money" />
+        <Goal surface="gray" title="December target" :value="52300" :target="68000" :pace="55000" format="money" />
         <Chart title="Revenue by service" kind="share" :data="services" x="service" y="amount" format="money" />
-        <Panel title="Top clients" to="/clients"><Bars :items="clients.slice(0, 5).map((c) => ({ label: c.name, value: c.revenue, display: usd(c.revenue), company: c.name }))" /></Panel>
+        <Panel title="Top clients" to="/clients" surface="gray"><Bars :items="clients.slice(0, 5).map((c) => ({ label: c.name, value: c.revenue, display: usd(c.revenue), company: c.name }))" /></Panel>
       </template>
     </Columns>
   </Page>

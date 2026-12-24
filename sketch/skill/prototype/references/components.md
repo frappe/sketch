@@ -60,7 +60,9 @@ own.
 `SettingsHeader`, `SettingsBody`, `SettingsContent`, `SettingsRow`.
 
 There is no `Card`. Compose a surface directly:
-`bg-surface-base rounded-4 border border-outline-gray-1 p-4`.
+`bg-surface-base rounded-6 border border-outline-gray-2 p-4`, or
+`bg-surface-gray-1 rounded-6 p-4` with no border. A chart draws its own bordered
+card: pass `:card="false"` when it sits in one.
 
 Legacy, never in new code: `ItemListRow`. Use the List family instead.
 

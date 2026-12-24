@@ -9,7 +9,7 @@ import {
   BottomSheet, DesktopShell, Dropdown, MobileNav, MobileNavItem, MobileShell, Progress, ScrollArea, Sidebar, SidebarHeader, SidebarItem,
   useColorScheme, useKeyboardShortcut,
 } from 'frappe-ui'
-import { logo, logoTone } from 'sketch:people'
+import { logo } from 'sketch:people'
 import { addStyles } from './styles'
 import Mark from './Mark.vue'
 import type { Tone } from './tones'
@@ -24,7 +24,7 @@ const props = defineProps<{
   /** Shows Search (⌘K). It finds the app's pages, and any groups of records passed here. */
   search?: boolean | NavGroup[]
   layout?: 'sidebar' | 'top'
-  /** The colour of the app's charts and progress. It follows the logo when left out. */
+  /** Recolours the charts, for a user who asked for a colour. Left out, they keep frappe-ui's own. */
   accent?: Tone
 }>()
 provide('sketch-ui-top', computed(() => props.layout === 'top'))
@@ -61,11 +61,10 @@ const account = computed(() => [{
 }, { label: 'Log out', icon: 'lucide-log-out' }])
 const brand = computed(() => props.logo ?? logo(props.name))
 addStyles()
-const colour = computed(() => props.accent ?? (props.logo ? 'blue' : logoTone(props.name)))
 </script>
 
 <template>
-  <div :data-accent="colour" class="h-dvh w-full overflow-hidden bg-surface-base text-ink-gray-9">
+  <div :data-accent="accent" class="h-dvh w-full overflow-hidden bg-surface-base text-ink-gray-9">
     <div v-if="desktop && layout === 'top'" class="flex h-full flex-col">
       <header class="flex h-14 shrink-0 items-center border-b border-outline-gray-1 px-5">
         <div class="mx-auto flex w-full max-w-[72rem] items-center gap-8">

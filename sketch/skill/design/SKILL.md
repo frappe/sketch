@@ -27,9 +27,9 @@ blue | green | amber | red | violet | cyan | pink | teal | orange`.
 
 | Part | Props | Slots |
 |---|---|---|
-| `AppShell` | `name`, `sub`, `user: { name, sub }`, `nav`: items `{ label, to, icon, count?, company?, person? }` and groups `{ label, items }`; `bottom` (Settings, Help); `usage: { label, value }` (a plan's limit as a bar); `search` (a palette over the pages; pass groups `[{ label, items }]` to find records too); `layout="top"` for a site customers use; `accent`: a tone for the charts, or they follow the logo. It holds `<RouterView />`, the theme switch and the phone tab bar | `actions` (top layout) |
+| `AppShell` | `name`, `sub`, `user: { name, sub }`, `nav`: items `{ label, to, icon, count?, company?, person? }` and groups `{ label, items }`; `bottom` (Settings, Help); `usage: { label, value }` (a plan's limit as a bar); `search` (a palette over the pages; pass groups `[{ label, items }]` to find records too); `layout="top"` for a site customers use. It holds `<RouterView />`, the theme switch and the phone tab bar | `actions` (top layout) |
 | `Page` | `title`; `back: { label, to }` on a detail page; `width`: `full` (tables, boards) `wide` (home, dashboards, card grids) `default` (records) `narrow` (settings, forms); `fill` for a `Board`, `Split` or `Week`; `heading` and `sub` for a large greeting on a home page | default, `actions` (top bar), `lead` (beside the heading), `panel` (full-height side column) |
-| `Panel` | `title`, `sub` (one line under it), `icon`, `count`, `to` (adds "View all"), `flush` when it holds `Rows`, `Tasks` or `SettingRow` | default, `actions`, `footer` |
+| `Panel` | `title`, `sub` (one line under it), `icon`, `count`, `to` (adds "View all"), `flush` when it holds `Rows`, `Tasks` or `SettingRow`; `surface`: `outline`, `gray`, or `none` for a title over cards | default, `actions`, `footer` (a gray strip) |
 | `Columns` | a wide column of panels, with a narrow one in `#side`: the home page and dashboard layout. The last panel of the shorter column grows, so end that column with a chart | default, `side` |
 
 **Many records**
@@ -39,8 +39,8 @@ blue | green | amber | red | violet | cyan | pink | teal | orange`.
 | `DataTable` | `rows` (each with `id`), `columns`, `to: (row) => path` or `@open`; `group-by` with `groups: [{ value, label, tone }]`; `loading`; `currency` | `cell-<key>` `{ row, value }`, `actions` `{ row }`, `selected` (buttons for ticked rows, with `selectable` and `v-model:selection`), `empty` |
 | a column | `{ key, label, type, sortable, format: (v, row) => string, phone: true }`. The first is the title: give it `mark: (row) => ({ person }` or `{ company }` or `{ icon, tone })` and maybe `sub: (row) => string`. `type`: `status` `stage` (a ring) `priority` (signal bars) `tag` `tags` (array) `person` `people` `company` `number` `money` `date` (ISO) `progress` (with `max: (row) => n` for 3/12) `spark` (number array) or none for text (`icon` allowed). `tone: (row) => 'red'` colours a late date | |
 | `Toolbar` | `v-model:tab` + `tabs: [{ label, value }]`, `v-model:query` + `placeholder`, `v-model:picked` + `filters: [{ key, label, icon, options }]` | default: one fact on the right |
-| `Board` | `items` (each with `id`), `stages: [{ value, label, tone, note? }]`, `stage-of: (item) => value`, `@move="(item, stage) => …"`, `@add="(stage) => …"` | default `{ item }`: a `BoardCard` |
-| `BoardCard` | `title`, `sub`, `company` or `person` or `icon`, `fact`, `date`, `late`, `owner`, `to`; or `facts: [{ icon, label, person? }]`, one a line, for a contact or a booking | `fact` |
+| `Board` | `items` (each with `id`), `stages: [{ value, label, tone, note? }]`, `stage-of: (item) => value`, `@move="(item, stage) => …"`, `@add="(stage) => …"`; `columns="plain"` for no gray behind the cards | default `{ item }`: a `BoardCard` |
+| `BoardCard` | `title`, `sub`, `company` or `person` or `icon`, `fact`, `date`, `late`, `owner`, `to`; or `facts: [{ icon, label, person?, late? }]`: the CRM board's card, a head with the logo, the name and `fact`, then a line for each | `fact` |
 | `Card` | for things known by name (a job, a branch, a project, a plan): `title`, `text`, `icon` + `tone` or `person` or `company`, `status`, `value` with `note` ("92% of target"), `progress`, `people`, `meta: [{ icon, label }]` on one line or `facts: [{ icon, label, person? }]` one under another, `to`; `look="figure"` leads with the number, `look="side"` puts the mark beside the text, or a time or date with `:lead="['7:00', 'AM']"`. In `grid gap-4 sm:grid-cols-2 lg:grid-cols-3` | `end`, `action` (a full-width button), default |
 | `MediaCard` | for browsing (classes, courses, rooms, dishes): a soft tile on top with `icon` + `tone` (nothing else goes in the tile: times, dates and prices sit in the lines under it); `image` only when the user gives one; `title`, `label`, `text`, `badge`, `people`, `meta: [{ icon, label }]`, `end` (price), `to`. In `grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4` | `end` |
 | `Rows` + `Row` | `Rows :items` `#default="{ item }"`; `Row`: `title`, `sub`, `person` or `company` or `icon` + `tone`, `to` or `:on-click` | `end`: one or two things |
@@ -53,7 +53,7 @@ blue | green | amber | red | violet | cyan | pink | teal | orange`.
 |---|---|---|
 | `RecordHeader` | `title`, `sub`, `company` or `person` or `icon` or `image`, `facts: [{ icon, label }]` | `status`, `actions` |
 | `Fields` | `title`, `items: [{ label, icon, value, type }]`, `type`: `person` `people` `company` `status` `tags` `link` or none | |
-| `Timeline` | `items: [{ person or icon + tone, title, time, text? }]`; an email or a call adds `subject`, `facts: [{ icon, label }]`, `files: [{ name, note }]` and gets a frame | |
+| `Timeline` | `items: [{ person or icon + tone, title, time, text? }]`; an email or a call adds `subject`, `facts: [{ icon, label }]`, `files: [{ name, note }]` and becomes a card | |
 | `Chart` | a frappe-ui chart in its own Panel: `title`, `sub`, `kind`, `data`, `x` (names), `y` (numbers; an array for several series), `format`: `money` `percent` or a function; `value`, `delta`, `caption` for the figure above it; `target`; `height="h-64"`. Pass `data` as `{ '3M': rows, '6M': rows, '1Y': rows }` and it draws the period tabs; `value` may then be `(rows) => string` | `actions` |
 | `Goal` | `title`, `value`, `target`, `pace` (where it should be today), `format` | |
 | `Stats` | frappe-ui NumberCards in a row, 2 to 4: `items: [{ label, value, delta?, caption?, upIsGood?, target?, spark?: number[], sparkAs?: 'bar', progress? }]`. Give every card a `spark` or none. `look="strip"`: one card, a column each; `look="lead"`: the first is large with its chart, the rest listed beside it | |
@@ -71,13 +71,23 @@ Controls come from `frappe-ui`: `Button`, `Dialog`, `FormControl`, `Select`,
 
 **When no part fits**, first use the nearest part's slot. Then compose the
 piece from frappe-ui atoms (`Button`, `Badge`, `Avatar`, `Progress`) inside a
-`Panel`, in the same measures: `p-4`, `gap-2`, rows 44 or 56px high,
-`rounded-6 border border-outline-gray-2`, 14px text with 13px meta.
+`Panel`, in the same measures: `p-4`, `gap-2`, rows 44 or 56px high, 14px text
+with 13px meta, `rounded-6` and one of the three surfaces below.
 
 ## The calls this house makes
 
-- A white page, topics in bordered panels. One edge per surface: a border or a
-  gray fill, never both. No shadow at rest, no gradient.
+- Three surfaces: **outlined** (`border border-outline-gray-2
+  bg-surface-base`), **gray** (`bg-surface-gray-1`, no border) and **white on
+  gray** (`bg-surface-base`, no border). A card is one of them, never gray with a
+  border. Only a board's cards have a shadow at rest. No gradients.
+- No border inside a border. Inside an outlined card, a smaller card or a part
+  to set apart is gray; on a gray section, cards are white. Or drop the outer
+  frame: `<Panel surface="none">` over outlined cards. The parts do this by
+  themselves wherever you nest them.
+- Mix the surfaces on every page. Parts are outlined until you say
+  `surface="gray"` (`Panel`, `Card`, `MediaCard`, `Chart`, `Stats`, `Goal`): give
+  it to one or two blocks a page, such as the figures on top, a summary in
+  `#side`, or one section of cards. Cards in one row match.
 - Colour comes from the content: faces, logos, icon tiles, status dots, a
   chart. The frame stays black, white and gray, with one black button per view.
 - Something to recognise in every row and card: a face, a logo or an icon.
@@ -113,14 +123,15 @@ follows the question:
 |---|---|
 | How is it going? | `area`; `line` for two or three series (this year and last) |
 | How much each month, of what? | `bar`, with `stacked` for parts; `across` for long names |
-| What is it made of? | `share` in a narrow column, `donut` when it has room. Leave the colours alone; only slices that are statuses take a `tone` |
+| What is it made of? | `share` in a narrow column, `donut` when it has room. |
 | Where do they drop off? | `funnel` |
 | When is it busy? | `heat` (`x` hour, `row` weekday, `y` count); `year` for days in a year (`x` an ISO date) |
 | Who is ahead? | the `Bars` part, with faces or logos |
 | Are we on target? | the `Goal` part, or `target` on a chart |
 
 Use different kinds on one page. Charts sit in a `Chart` or a `Panel`, never
-loose on the page.
+loose on the page. They keep frappe-ui's own colours: pass none. Only when the
+user asks for a chart colour, give `AppShell` an `accent` (a tone).
 
 ## A home page
 

@@ -194,7 +194,7 @@ const span = ref('Last 6 months')
   <Page title="Reports" width="wide">
     <template #actions><Select v-model="span" :options="['Last 30 days', 'Last 6 months', 'This year']" class="w-36" /><Button label="Export" icon-left="lucide-download" /></template>
     <div class="space-y-4">
-      <Stats :items="[
+      <Stats surface="gray" :items="[
         { label: 'Revenue', value: '$276,300', delta: 18, spark: [31, 34, 33, 40, 38, 44, 41, 48, 52] },
         { label: 'Billable hours', value: '3,912', delta: 6, spark: [22, 24, 23, 27, 25, 29, 28, 30, 31] },
         { label: 'Average project', value: '$14,850', delta: -4, spark: [18, 17, 19, 16, 17, 15, 16, 15, 14] },

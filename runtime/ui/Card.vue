@@ -8,8 +8,9 @@ import Facts from './Facts.vue'
 import Mark from './Mark.vue'
 import People from './People.vue'
 import Status from './Status.vue'
+import { useSurface, type Surface } from './surfaces'
 import type { Tone } from './tones'
-withDefaults(defineProps<{
+const props = withDefaults(defineProps<{
   title: string; text?: string; to?: string; person?: string; company?: string; icon?: string; image?: string; tone?: Tone
   status?: string; statusTone?: Tone; value?: string; note?: string; progress?: number; people?: string[]; meta?: { icon?: string; label: string }[]
   /** One under another instead of on one line, for a card that is read rather than scanned. */
@@ -17,11 +18,13 @@ withDefaults(defineProps<{
   look?: 'mark' | 'figure' | 'side'
   /** With `side`: words in place of the mark, like a time (['7:00', 'AM']) or a date (['24', 'Dec']). */
   lead?: [string, string?]
-}>(), { look: 'mark' })
+  surface?: Surface
+}>(), { look: 'mark', surface: 'outline' })
+const { drawn, card, hover } = useSurface(() => props.surface)
 </script>
 
 <template>
-  <component :is="to ? RouterLink : 'article'" :to="to" class="flex h-full min-w-0 flex-col rounded-6 border border-outline-gray-2 bg-surface-base p-4 transition-colors" :class="to && 'hover:border-outline-gray-3'">
+  <component :is="to ? RouterLink : 'article'" :to="to" :data-ground="drawn" class="flex h-full min-w-0 flex-col rounded-6 p-4 transition-colors" :class="[card, to && hover]">
     <div class="flex justify-between gap-3" :class="look === 'mark' ? 'items-start' : 'items-center'">
       <div v-if="look === 'side' && lead" class="w-16 shrink-0 self-stretch border-e border-outline-gray-1 pe-3 text-end"><p class="text-lg-semibold tabular-nums text-ink-gray-9">{{ lead[0] }}</p><p v-if="lead[1]" class="mt-1 text-sm text-ink-gray-5">{{ lead[1] }}</p></div>
       <Mark v-else :person="person" :company="company" :icon="icon" :image="image" :tone="tone" :size="look === 'figure' ? 'md' : 'xl'" />

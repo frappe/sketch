@@ -109,6 +109,17 @@ class TestLooks(IntegrationTestCase):
 			),
 		)
 
+	def test_a_border_inside_a_border_is_reported(self):
+		card = "border: 1px solid #ddd; border-radius: 12px; padding: 16px"
+		inner = f"<div style='{card}'>Tidewell<br>$84,200<br>Active</div>"
+		self.assertIn("frame-in-frame", self.page("d2t-looks-frames", f"<div style='{card}'>Clients{inner}</div>"))
+		gray = "<div style='background: #f7f7f7; border-radius: 12px; padding: 16px'>Tidewell<br>$84,200</div>"
+		self.assertNotIn("frame-in-frame", self.page("d2t-looks-gray", f"<div style='{card}'>Clients{gray}</div>"))
+
+	def test_a_gray_card_with_a_border_is_reported(self):
+		style = "border: 1px solid #ddd; background: #f7f7f7; padding: 16px"
+		self.assertIn("fill-and-border", self.page("d2t-looks-both", f"<div style='{style}'>Tidewell<br>$84,200<br>Active</div>"))
+
 	def test_text_on_text_is_reported(self):
 		self.assertIn(
 			"text-overlap",

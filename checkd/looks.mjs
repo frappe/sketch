@@ -1,7 +1,7 @@
 /**
  * What a person would see is wrong with a page, measured: text cut off, text on
  * text, a table's headers off its cells, a page wider than its screen, a screen left
- * half empty.
+ * half empty, a card's border inside another card's.
  *
  * `measureLooks` runs inside the page (Playwright serialises it), so it uses
  * nothing from this module. It reports only what can be measured without taste,
@@ -115,6 +115,35 @@ export function measureLooks() {
 				break
 			}
 		}
+	}
+
+	// A frame is a border on all four sides, of something the size of a card. Controls and tables are not cards.
+	const framed = (el) => {
+		const style = getComputedStyle(el)
+		const box = el.getBoundingClientRect()
+		return box.width >= 120 && box.height >= 56 && ['Top', 'Right', 'Bottom', 'Left'].every((side) => parseFloat(style[`border${side}Width`]) > 0 && !['none', 'dashed'].includes(style[`border${side}Style`]) && !clear(style[`border${side}Color`]))
+	}
+	const clear = (color) => color === 'transparent' || /[,/]\s*0\s*\)$/.test(color)
+	const paint = (color) => {
+		brush.clearRect(0, 0, 1, 1)
+		brush.fillStyle = color
+		brush.fillRect(0, 0, 1, 1)
+		return [...brush.getImageData(0, 0, 1, 1).data]
+	}
+	const canvas = document.createElement('canvas')
+	canvas.width = canvas.height = 1
+	const brush = canvas.getContext('2d', { willReadFrequently: true })
+	const body = paint(getComputedStyle(document.body).backgroundColor)
+	const page = body[3] ? body : [255, 255, 255, 255]
+	for (const el of [...document.body.querySelectorAll('div,section,article,li,a,button,label,form,aside')].filter(framed)) {
+		if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || el.closest('[role="dialog"],[role="menu"],[role="listbox"],table,[contenteditable]') || el.querySelector(':scope > input, :scope > textarea')) continue
+		const name = quote(el.innerText || el.className.toString())
+		let outer = el.parentElement
+		while (outer && !framed(outer)) outer = outer.parentElement
+		if (outer) add('frame-in-frame', `the card ${name} has a border inside another bordered card: give the inner one a gray fill and no border, or take the outer border away`)
+		const [r, g, b, a] = paint(getComputedStyle(el).backgroundColor)
+		if (a > 200 && Math.max(r, g, b) - Math.min(r, g, b) < 6 && Math.abs(r - page[0]) > 3 && Math.abs(r - page[0]) < 40)
+			add('fill-and-border', `the card ${name} has both a border and a gray fill: keep one of them`)
 	}
 
 	// The same fault repeats on every row, so two of a kind say enough.

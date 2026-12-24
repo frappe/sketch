@@ -1,6 +1,5 @@
-// An app's charts take one colour, the colour of its logo unless App.vue says otherwise. frappe-ui draws charts from
-// --chart-sequential-1 (dark) to -9 (pale), read from the chart's own element, so a colour is those nine set higher up
-// the page. Each hue keeps the lightness of frappe-ui's blue, so every chart keeps its contrast.
+// Charts keep frappe-ui's own colours. When a user asks for another one, `accent` sets frappe-ui's chart variables
+// higher up the page: --chart-sequential-1 (dark) to -9 (pale), and the series and slices as steps of the same hue. Each hue keeps the lightness of frappe-ui's blue, so every chart keeps its contrast.
 type Step = [lightness: number, chroma: number]
 const LIGHT: Step[] = [[0.451, 0.121], [0.587, 0.13], [0.69, 0.122], [0.764, 0.095], [0.816, 0.076], [0.834, 0.068], [0.88, 0.049], [0.939, 0.024], [0.97, 0.013]]
 const DARK: Step[] = [[0.42, 0.101], [0.53, 0.112], [0.64, 0.11], [0.68, 0.085], [0.71, 0.066], [0.725, 0.057], [0.75, 0.041], [0.806, 0.02], [0.831, 0.01]]
@@ -12,7 +11,8 @@ const HUES: Record<string, [hue: number, strength: number, darker: number]> = {
 }
 const steps = (ramp: Step[], [hue, strength, darker]: [number, number, number]) => ramp
   // The pale end is left alone: it is a wash, and darkening it would close the gap to the next step.
-  .map(([l, c], i) => `--chart-sequential-${i + 1}:oklch(${(l - darker * Math.max(0, 1 - i / 7)).toFixed(3)} ${(c * strength).toFixed(3)} ${hue})`).join(';')
+  .map(([l, c], i) => `--chart-sequential-${i + 1}:oklch(${(l - darker * Math.max(0, 1 - i / 7)).toFixed(3)} ${(c * strength).toFixed(3)} ${hue})`)
+  .concat([2, 5, 1, 7, 3, 8, 4, 6].map((step, i) => `--chart-categorical-${i + 1}:var(--chart-sequential-${step})`)).join(';')
 
 const ACCENTS = Object.entries(HUES).map(([name, hue]) => `[data-accent=${name}]{${steps(LIGHT, hue)}}[data-theme=dark] [data-accent=${name}]{${steps(DARK, name === 'gray' ? [0, 0, -0.16] : hue)}}`).join('')
 
@@ -25,11 +25,17 @@ const NARROW = `[data-stats],[data-tasks]{container-type:inline-size}
 @container (max-width:44rem){[data-stats="4"]>div,[data-stats="5"]>div,[data-stats="6"]>div{grid-template-columns:repeat(2,minmax(0,1fr))}[data-stats="5"]>div>:last-child{grid-column:span 2}}
 @container (max-width:28rem){[data-tasks] [data-who]{width:auto}[data-tasks] [data-who]>span:last-child,[data-tasks] [data-priority]{display:none}}`
 
+// On gray, the grays inside go one step darker, so a quiet button or a bar's track is still seen. White on gray has
+// them back.
+const GROUNDS = `:root{--ui-gray-1:var(--surface-gray-1);--ui-gray-2:var(--surface-gray-2);--ui-gray-3:var(--surface-gray-3)}
+[data-ground=gray]{--ground:var(--ui-gray-1)}[data-ground=gray]>*{--surface-gray-1:var(--ui-gray-2);--surface-gray-2:var(--ui-gray-3)}
+[data-ground=base],[data-ground=outline]{--ground:var(--surface-base)}[data-ground=base]>*,[data-ground=outline]>*{--surface-gray-1:var(--ui-gray-1);--surface-gray-2:var(--ui-gray-2)}`
+
 /** Puts the parts' own rules on the page once. `data-accent` picks a colour, in both themes. */
 export function addStyles() {
   if (document.getElementById('sketch-ui')) return
   const style = document.createElement('style')
   style.id = 'sketch-ui'
-  style.textContent = ACCENTS + GAPS + NARROW
+  style.textContent = ACCENTS + GAPS + GROUNDS + NARROW
   document.head.append(style)
 }

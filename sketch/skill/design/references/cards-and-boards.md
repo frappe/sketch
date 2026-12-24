@@ -12,14 +12,12 @@
 ## The decisions
 
 - **Column**: `w-72 shrink-0 rounded-6 bg-surface-gray-1`, its own vertical
-  `ScrollArea`; the board scrolls sideways. In dark mode the column drops its
-  fill and takes a border (`dark:bg-transparent dark:border`).
+  `ScrollArea`; the board scrolls sideways.
 - **Column header**: a status dot, the stage name in `text-base-medium`, the
   count in `text-ink-gray-5`, and a ghost `lucide-plus` on the right to add
   straight into that stage.
-- **Card**: `rounded-6 border bg-surface-elevation-1 p-3`. Its edge is the
-  border; the fill is only there so it reads on the gray column. No shadow at
-  rest; `hover:shadow-sm` invites the drag.
+- **Card**: `rounded-6 bg-surface-elevation-1 p-3`, white with a soft shadow and
+  no border, on a gray column or straight on the page; `hover:shadow-sm` invites the drag.
 - **Card content in three short lines**: who or what (a small square logo or
   avatar plus the name in `text-base-medium text-ink-gray-9`), the number
   that matters (`text-base-semibold text-ink-gray-8`) with one category as an
@@ -29,7 +27,7 @@
   `opacity-0 group-hover:opacity-100`, always visible on touch
   (`[@media(hover:none)]:opacity-100`).
 - **Drag**: the card leaves a dashed slot (`border-2 border-dashed
-  border-outline-gray-2 bg-surface-gray-2`) and a lifted copy follows the
+  border-outline-gray-2`) and a lifted copy follows the
   pointer, tilted (`rotate-2 scale-[1.02] shadow-xl`). On touch, a drag starts
   after a 250ms hold so a swipe still scrolls.
 - **Grid cards**: `rounded-5 border p-3`, a preview filling the top edge to
@@ -67,8 +65,7 @@ on demand instead of a fourth line.
 ## On a phone
 
 The board keeps its columns and scrolls sideways, one column and a peek of the
-next on screen, with Board and List as a `TabButtons` under the header. Cards
-on a phone may use `shadow-sm` instead of the border (never both).
+next on screen, with Board and List as a `TabButtons` under the header.
 
 ## Pitfalls
 

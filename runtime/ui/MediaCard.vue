@@ -7,17 +7,19 @@ import { RouterLink } from 'vue-router'
 import { photo } from 'sketch:people'
 import Mark from './Mark.vue'
 import People from './People.vue'
+import { useSurface, type Surface } from './surfaces'
 import { SOFT, type Tone } from './tones'
 const props = withDefaults(defineProps<{
   title: string; to?: string; image?: string; person?: string; icon?: string; tone?: Tone; badge?: string; label?: string; text?: string
-  people?: string[]; meta?: { icon?: string; label: string }[]; end?: string
-}>(), { tone: 'gray' })
+  people?: string[]; meta?: { icon?: string; label: string }[]; end?: string; surface?: Surface
+}>(), { tone: 'gray', surface: 'outline' })
+const { drawn, card, hover } = useSurface(() => props.surface)
 // A stock face is a small square photo: blown up to a cover it crops badly, so it sits as a round portrait.
 const face = computed(() => (props.person ? photo(props.person) : props.image && /face-\d+\.png/.test(props.image) ? props.image : undefined))
 </script>
 
 <template>
-  <component :is="to ? RouterLink : 'article'" :to="to" class="group flex h-full min-w-0 flex-col rounded-6 border border-outline-gray-2 bg-surface-base p-1.5 transition-colors hover:border-outline-gray-3">
+  <component :is="to ? RouterLink : 'article'" :to="to" :data-ground="drawn" class="group flex h-full min-w-0 flex-col rounded-6 p-1.5 transition-colors" :class="[card, hover]">
     <div class="relative flex overflow-hidden rounded-[7px]" :class="[face || !image ? SOFT[tone] : 'aspect-[16/9]', face ? 'h-28 items-center justify-center' : !image && 'h-28 items-center justify-center']">
       <Mark v-if="face" :person="person ?? title" :image="face" size="2xl" class="!size-20" />
       <img v-else-if="image" :src="image" alt="" class="absolute inset-0 size-full object-cover" />

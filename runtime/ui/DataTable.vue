@@ -130,7 +130,7 @@ const link = (r: Row) => (props.to ? { route: props.to(r) } : { onClick: () => e
                 <span v-else-if="c.type === 'progress'" class="flex w-full items-center gap-3">
                   <Progress :value="c.max ? (item[c.key] / c.max(item)) * 100 : item[c.key]" size="md" class="flex-1" /><span class="shrink-0 text-end text-sm tabular-nums text-ink-gray-6" :style="{ width: figures(c) }">{{ progress(c, item) }}</span>
                 </span>
-                <svg v-else-if="c.type === 'spark' && item[c.key]?.length" viewBox="0 0 80 24" class="h-6 w-20 text-[var(--chart-sequential-3)]" aria-hidden="true"><polyline :points="spark(item[c.key])" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                <svg v-else-if="c.type === 'spark' && item[c.key]?.length" viewBox="0 0 80 24" class="h-6 w-20 text-[var(--chart-sequential-1)]" aria-hidden="true"><polyline :points="spark(item[c.key])" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
                 <span v-else class="flex min-w-0 items-center gap-2 text-base" :class="[right(c) && 'tabular-nums', INKS[c.tone?.(item) ?? ''] ?? 'text-ink-gray-7']">
                   <span v-if="iconOf(c, item)" :class="iconOf(c, item)" class="size-4 shrink-0 text-ink-gray-5" aria-hidden="true" />
                   <span class="truncate">{{ text(c, item) }}</span>

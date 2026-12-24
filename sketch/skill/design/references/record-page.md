@@ -100,9 +100,9 @@ stand, what happened, what do I do next".
 
 - A vertical spine on the left (`border-s` through small dots or avatars).
   System events are one quiet line: who in `text-ink-gray-8`, what in
-  `text-ink-gray-5`, the time right-aligned. Messages are bordered blocks
-  (`rounded-5 border`) with a header row (name, to whom, actions, time) and the
-  body below; an internal note sits on `bg-surface-gray-2` with a lock badge.
+  `text-ink-gray-5`, the time right-aligned. Messages are blocks
+  (`rounded-5`, gray inside an outlined panel, outlined on the page) with a header row (name, to whom, actions, time) and the
+  body below; an internal note has a lock badge.
 - The composer is docked at the bottom of the left column: one rounded input
   row with the author's avatar, a placeholder that names the action ("Send a
   reply"), an expand icon, and a separate button to switch to a comment. It

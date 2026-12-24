@@ -8,7 +8,7 @@ There is no model behind it, so `answer` returns a reply you wrote.
 | Part | Props | Slots |
 |---|---|---|
 | `Chat` | `:answer="(question) => reply"`, a reply is `{ text, steps?, sources?, related?, seconds? }` plus anything `result` needs; `v-model:messages`, where a string is a question and a reply is an answer (start with some to open in the middle of a chat, `[]` starts a new one); `title`, `sub`, `suggestions: [{ label, icon }]`, `composer` (props for it) | `result` `{ reply }`, `greeting` |
-| `Composer` | `v-model`, `placeholder`, `busy` (Send turns into Stop), `@send="(text, files) => ..."`, `@stop`; `add: [{ label, icon }]` in the plus menu; `modes` and `models`: `[{ label, text, icon, tone? }]` with `v-model:mode` and `v-model:model`; `scope: { label, icon, options }` and `apps: [{ name, icon or company, on }]` in the gray row; `voice`, the words a sample dictation hears | `toolbar` |
+| `Composer` | `v-model`, `placeholder`, `busy` (Send turns into Stop), `@send="(text, files) => ..."`, `@stop`; `add: [{ label, icon }]` in the plus menu; `modes` and `models`: `[{ label, text, icon, tone? }]` with `v-model:mode` and `v-model:model`; `scope: { label, icon, options }`; the gray tray under the box holds `scope` on the left and `models` on the right; `voice`, the words a sample dictation hears | `toolbar` |
 | `Thinking` | `steps: [{ label, done?, icon?, sources? }]` (`done` is the label once it is over), `live` plays it, `seconds`, `@done` | |
 | `Answer` | `text`, with `**bold**`, `- ` and `1. ` lists, `## ` headings and `[1]` or `[1, 2]` to cite; `sources: [{ name, title, icon or company, to }]`; `question`, `related`, `live`, `@ask` | default |
 
@@ -93,7 +93,6 @@ const answer = (question: string) => (/invoice|owe|pay|due|remind/i.test(questio
         ],
         models: [{ label: 'Auto', text: 'Picks for each question', icon: 'lucide-sparkles' }, { label: 'Quick', text: 'Short answers', icon: 'lucide-zap' }, { label: 'Thorough', text: 'Reads more, takes longer', icon: 'lucide-telescope' }],
         scope: { label: 'All clients', icon: 'lucide-folder', options: clients.slice(0, 4).map((c) => c.name) },
-        apps: [{ name: 'Email', icon: 'lucide-mail' }, { name: 'Calendar', icon: 'lucide-calendar' }, { name: 'Bank feed', icon: 'lucide-landmark', on: false }],
       }"
     >
       <template #result="{ reply }">

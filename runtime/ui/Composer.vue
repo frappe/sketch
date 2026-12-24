@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // The box you ask an assistant from: an outlined writing area with a gray tray under it. The toolbar shows only what you
-// pass: `modes` (how much it may do on its own), `voice`; the tray holds `scope`, `models` and `apps`.
+// pass: `modes` (how much it may do on its own), `voice`; the tray holds `scope` and, at its right edge, `models`.
 import { computed, h, nextTick, ref, watch } from 'vue'
 import { Button, Dropdown, Textarea } from 'frappe-ui'
 import Mark from './Mark.vue'
@@ -15,7 +15,6 @@ const props = withDefaults(defineProps<{
   add?: { label: string; icon?: string; description?: string; onClick?: () => void }[]
   modes?: Pick[]; models?: Pick[]
   scope?: { label: string; icon?: string; options: string[] }
-  apps?: { name: string; company?: string; icon?: string; on?: boolean }[]
   /** Shows the microphone. The words a sample recording hears. */
   voice?: string
 }>(), { placeholder: 'Ask anything' })
@@ -40,12 +39,6 @@ function attach() {
   if (file.value) file.value.value = ''
 }
 
-const on = ref<Record<string, boolean>>({})
-watch(() => props.apps, (apps) => apps?.forEach((a) => (on.value[a.name] ??= a.on ?? true)), { immediate: true })
-const appMenu = computed(() => (props.apps ?? []).map((a) => ({
-  label: a.name, icon: a.icon, switch: true as const, switchValue: on.value[a.name], onClick: (v: boolean) => { on.value[a.name] = v },
-  slots: a.company ? { prefix: () => h(Mark, { company: a.company, size: 'sm', class: '!size-4' }) } : undefined,
-})))
 const scopes = computed<Pick[]>(() => (props.scope ? [props.scope.label, ...props.scope.options].map((label) => ({ label, icon: props.scope!.icon ?? 'lucide-folder' })) : []))
 const nowScope = computed(() => picked(scopes.value, within.value))
 
@@ -130,10 +123,9 @@ defineExpose({ focus })
         </template>
       </div>
     </div>
-    <div v-if="scope || models?.length || apps?.length" class="-mt-5 flex h-[3.75rem] items-center gap-1 rounded-b-7 bg-surface-gray-2 px-2 pt-5">
+    <div v-if="scope || models?.length" class="-mt-5 flex h-[3.75rem] items-center gap-3 rounded-b-7 bg-surface-gray-2 px-2 pt-5">
       <Dropdown v-if="scope" :options="menu(scopes, nowScope, (v) => (within = v))" side="top"><Button variant="ghost" class="min-w-0"><span :key="within ?? ''" class="ui-swap flex min-w-0 items-center gap-2 text-ink-gray-6"><span :class="scope.icon ?? 'lucide-folder'" class="size-4 shrink-0" aria-hidden="true" /><span class="truncate">{{ nowScope?.label }}</span></span></Button></Dropdown>
-      <Dropdown v-if="models?.length" :options="menu(models, nowModel, (v) => (model = v))" side="top"><Button variant="ghost" class="shrink-0" :aria-label="`Model: ${nowModel?.label}`"><span :key="nowModel?.label" class="ui-swap flex items-center gap-2 text-ink-gray-6"><span v-if="nowModel?.icon" :class="nowModel.icon" class="size-4 shrink-0" aria-hidden="true" />{{ nowModel?.label }}</span></Button></Dropdown>
-      <span v-if="apps?.length" class="ms-auto"><Dropdown :options="appMenu" side="top" align="end"><Button variant="ghost"><span class="flex items-center gap-2 text-ink-gray-6"><span class="max-sm:sr-only">Connected</span><span class="flex gap-1.5"><template v-for="a in apps" :key="a.name"><Mark v-if="a.company" :company="a.company" size="sm" class="!size-4 transition" :class="!on[a.name] && 'opacity-40 grayscale'" /><span v-else :class="[a.icon ?? 'lucide-plug', !on[a.name] && 'opacity-35']" class="size-4 transition-opacity" aria-hidden="true" /></template></span></span></Button></Dropdown></span>
+      <span v-if="models?.length" class="ms-auto shrink-0"><Dropdown :options="menu(models, nowModel, (v) => (model = v))" side="top" align="end"><Button variant="ghost" icon-right="lucide-chevron-down" class="!text-ink-gray-6" :aria-label="`Model: ${nowModel?.label}`"><span :key="nowModel?.label" class="ui-swap flex items-center gap-2 text-ink-gray-6"><span v-if="nowModel?.icon" :class="nowModel.icon" class="size-4 shrink-0" aria-hidden="true" />{{ nowModel?.label }}</span></Button></Dropdown></span>
     </div>
   </div>
 </template>

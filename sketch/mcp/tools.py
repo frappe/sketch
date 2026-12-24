@@ -1276,7 +1276,7 @@ def build_tools() -> dict[str, Tool]:
 								"maxLength": 2048,
 								"pattern": r"^/(?!/)[^\\\s]*$",
 							},
-							"description": "Concrete router paths to check instead of automatic discovery, such as /proposals/123 or /schedule?day=2.",
+							"description": "Concrete router paths to check instead of automatic discovery, such as /proposals/123 or /schedule?day=2. A page with variants is drawn once for each option; to see one alone, name it: /listings?v=listing-card.figure.",
 						},
 						"viewport": {
 							"type": "object",

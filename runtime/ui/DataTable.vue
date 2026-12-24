@@ -16,7 +16,7 @@ type Row = Record<string, any>
 export type Column = {
   key: string; label: string
   /** How the value draws. The first column is the title: give it `mark` and `sub`. */
-  type?: 'text' | 'person' | 'people' | 'company' | 'status' | 'tag' | 'icon' | 'number' | 'money' | 'date' | 'progress' | 'spark' | 'priority' | 'tags' | 'stage'
+  type?: 'text' | 'person' | 'people' | 'company' | 'status' | 'tag' | 'icon' | 'number' | 'money' | 'date' | 'progress' | 'priority' | 'tags' | 'stage'
   mark?: (row: Row) => { person?: string; company?: string; icon?: string; image?: string; tone?: Tone }
   /** Second line under the title. */
   sub?: (row: Row) => string
@@ -41,10 +41,12 @@ const RIGHT = new Set(['number', 'money', 'date'])
 const right = (c: Column) => RIGHT.has(c.type ?? '')
 const TRACK: Record<string, string> = {
   text: 'minmax(7rem,1fr)', person: 'minmax(9rem,1fr)', company: 'minmax(9rem,1fr)', people: '6rem', status: 'minmax(7.5rem,0.8fr)',
-  tag: 'minmax(7rem,0.8fr)', icon: 'minmax(7rem,0.8fr)', number: 'minmax(6.5rem,0.5fr)', money: 'minmax(6.5rem,0.6fr)', date: 'minmax(6rem,0.6fr)', progress: 'minmax(8rem,0.9fr)', spark: '6rem', priority: '7rem', tags: 'minmax(9rem,1fr)', stage: 'minmax(7.5rem,0.8fr)',
+  tag: 'minmax(7rem,0.8fr)', icon: 'minmax(7rem,0.8fr)', number: 'minmax(6.5rem,0.5fr)', money: 'minmax(6.5rem,0.6fr)', date: 'minmax(6rem,0.6fr)', progress: 'minmax(8rem,0.9fr)', priority: '7rem', tags: 'minmax(9rem,1fr)', stage: 'minmax(7.5rem,0.8fr)',
 }
+// A type with no way to draw it is text, and `check` says so (`data-off`).
+const unknown = computed(() => props.columns.find((c) => c.type && !TRACK[c.type]))
 // A column is never narrower than its own heading, so a right-aligned heading cannot slide off its figures.
-const track = (c: Column, i: number) => c.width ?? (i === 0 ? 'minmax(14rem,2fr)' : TRACK[c.type ?? 'text'].replace(/^(?:minmax\()?([\d.]+)rem/, (m, rem) => m.replace(rem, String(Math.max(+rem, c.label.length * 0.45 + 1.25)))))
+const track = (c: Column, i: number) => c.width ?? (i === 0 ? 'minmax(14rem,2fr)' : (TRACK[c.type ?? 'text'] ?? TRACK.text).replace(/^(?:minmax\()?([\d.]+)rem/, (m, rem) => m.replace(rem, String(Math.max(+rem, c.label.length * 0.45 + 1.25)))))
 const hasActions = defineSlots<any>()
 const money = computed(() => new Intl.NumberFormat('en-US', { style: 'currency', currency: props.currency, maximumFractionDigits: 0 }))
 const text = (c: Column, r: Row) => {
@@ -110,8 +112,6 @@ const bands = computed(() => props.groups && props.groupBy
 const closed = ref(new Set<any>())
 const flip = (v: any) => { const next = new Set(closed.value); next.has(v) ? next.delete(v) : next.add(v); closed.value = next }
 
-// A spark is an array of numbers, drawn as an 80 by 24 line.
-const spark = (v: number[]) => { const lo = Math.min(...v), hi = Math.max(...v); return v.map((n, i) => `${(i / Math.max(1, v.length - 1)) * 78 + 1},${22 - ((n - lo) / (hi - lo || 1)) * 20}`).join(' ') }
 // Every bar in a column ends at the same place: its figures share the width of the longest one.
 const progress = (c: Column, r: Row) => c.format ? c.format(r[c.key], r) : (c.max && c.max(r) !== 100 ? `${r[c.key]}/${c.max(r)}` : `${Math.round(r[c.key])}%`)
 const figures = (c: Column) => `${Math.max(4, ...props.rows.map((r) => progress(c, r).length))}ch`
@@ -123,7 +123,7 @@ const link = (r: Row) => (props.to ? { route: props.to(r) } : { onClick: () => e
 
 <template>
   <!-- -mx-3 with list-row-px-3: the hover surface runs past the text, so header, cells and page edge share one line. -->
-  <div ref="box" data-table class="-mx-3">
+  <div ref="box" data-table :data-off="unknown && `the column &quot;${unknown.label}&quot; asks for the type &quot;${unknown.type}&quot;, which DataTable does not have`" class="-mx-3">
     <List v-model:selection="selection" :columns="template" :selectable="selectable" :row-height="twoLines ? 56 : 44" class="list-gap-5 list-row-px-3">
       <ListHeader class="sticky top-0 z-10 bg-surface-base max-md:hidden">
         <template v-for="(c, i) in columns" :key="c.key">
@@ -164,7 +164,6 @@ const link = (r: Row) => (props.to ? { route: props.to(r) } : { onClick: () => e
                 <span v-else-if="c.type === 'progress'" class="flex w-full items-center gap-3">
                   <Progress :value="c.max ? (item[c.key] / c.max(item)) * 100 : item[c.key]" size="md" class="flex-1" /><span class="shrink-0 text-end text-sm tabular-nums text-ink-gray-6" :style="{ width: figures(c) }">{{ progress(c, item) }}</span>
                 </span>
-                <svg v-else-if="c.type === 'spark' && item[c.key]?.length" viewBox="0 0 80 24" class="h-6 w-20 text-[var(--chart-sequential-1)]" aria-hidden="true"><polyline :points="spark(item[c.key])" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
                 <span v-else class="flex min-w-0 items-center gap-2 text-base" :class="[right(c) && 'tabular-nums', INKS[c.tone?.(item) ?? ''] ?? 'text-ink-gray-7']">
                   <span v-if="iconOf(c, item)" :class="iconOf(c, item)" class="size-4 shrink-0 text-ink-gray-5" aria-hidden="true" />
                   <span class="truncate">{{ text(c, item) }}</span>

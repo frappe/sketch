@@ -151,6 +151,52 @@ class TestLooks(IntegrationTestCase):
 			<ListRow value="1"><ListCell><span style="margin-left: 12px">Tidewell</span></ListCell><ListCell>Lisbon</ListCell></ListRow></List>"""
 		self.assertIn("header-off", self.page("d2t-looks-header", template, script))
 
+	def test_uneven_padding_in_a_card_is_reported(self):
+		card = "<section style='width: 420px; border: 1px solid #ddd; border-radius: 10px; padding: {}'>{}</section>"
+		row = "<a style='display: block; border-radius: 8px; padding: 12px' class='hover:bg-surface-gray-2'>Invoice 1048, Tidewell</a>" * 3
+		self.assertIn("padding-uneven", self.page("d2t-looks-rowtop", card.format("0 4px 4px", row)))
+		self.assertNotIn("padding-uneven", self.page("d2t-looks-roweven", card.format("4px", row)))
+		text = "<h2>Tidewell</h2><p>Brand refresh, due on Friday</p>"
+		self.assertIn("padding-uneven", self.page("d2t-looks-edge", card.format("16px 0", text)))
+		self.assertNotIn("padding-uneven", self.page("d2t-looks-padded", card.format("16px", text)))
+
+	def test_a_card_left_mostly_blank_is_reported(self):
+		card = "<section style='width: 420px; height: {}px; border: 1px solid #ddd; border-radius: 10px; padding: 16px'><h2>Next steps</h2><p>Call Tidewell</p></section>"
+		self.assertIn("card-hollow", self.page("d2t-looks-hollow", card.format(420)))
+		self.assertNotIn("card-hollow", self.page("d2t-looks-full", card.format(110)))
+
+	def test_a_column_that_ends_far_above_the_next_is_reported(self):
+		card = "<section style='height: {}px; border: 1px solid #ddd; border-radius: 10px; padding: 16px'>Tidewell</section>"
+		pair = "<div style='display: grid; grid-template-columns: 1fr 1fr; gap: 16px'><div>{}</div><div>{}</div></div>"
+		self.assertIn("column-short", self.page("d2t-looks-short-col", pair.format(card.format(150), card.format(600))))
+		self.assertNotIn("column-short", self.page("d2t-looks-even-col", pair.format(card.format(560), card.format(600))))
+
+	def test_titles_cut_on_card_after_card_are_reported(self):
+		card = "<h3 style='width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600'>Maplewood three-bed search {}</h3>"
+		self.assertIn("titles-cut", self.page("d2t-looks-cut-titles", "".join(card.format(n) for n in range(3))))
+
+	def test_bars_that_are_all_alike_are_reported(self):
+		script = "import { Progress } from 'frappe-ui'"
+		bars = "<div style='width: 300px'><Progress v-for='v in [{}]' :key='v' :value='v' size='md' /></div>"
+		self.assertIn("bars-same", self.page("d2t-looks-bars", bars.format("60, 61, 62, 63"), script))
+		self.assertNotIn("bars-same", self.page("d2t-looks-bars-real", bars.format("20, 45, 62, 90"), script))
+
+	def test_figures_with_the_same_line_are_reported(self):
+		script = "import { Stats } from 'sketch:ui'"
+		figures = "<Stats :items=\"[{{ label: 'Sales', value: '$52,300', spark: [3, 5, 4, 7, 9] }}, {{ label: 'Orders', value: 412, spark: {} }}]\" />"
+		self.assertIn("figures-off", self.page("d2t-looks-twins", figures.format("[30, 50, 40, 70, 90]"), script))
+		self.assertNotIn("figures-off", self.page("d2t-looks-own", figures.format("[30, 24, 40, 38, 41]"), script))
+
+	def test_every_option_of_a_set_is_drawn_and_measured(self):
+		files = {
+			"src/App.vue": "<template><RouterView /></template>",
+			"src/router.ts": ROUTER,
+			"src/Page.vue": "<script setup>import { Variants } from 'sketch:variants'</script><template><Variants name=\"Order card\"><template #plain><p>Order 12</p></template><template #wide><p style='width: 2400px'>Order 12</p></template></Variants></template>",
+		}
+		result = self.check("d2t-looks-options", files)
+		self.assertEqual(result["visited"], ["/", "/?v=order-card.wide"])
+		self.assertEqual([(look["route"], look["kind"]) for look in result["looks"] if look["kind"] == "page-too-wide"], [("/?v=order-card.wide", "page-too-wide")])
+
 	def test_a_screen_left_half_empty_is_reported(self):
 		page = "<main style='padding: 20px 300px'><h1>Orders</h1><p>Twelve today</p></main>"
 		self.assertEqual(self.page("d2t-looks-empty", page), ["half-empty"])

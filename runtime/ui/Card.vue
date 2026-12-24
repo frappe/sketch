@@ -28,8 +28,8 @@ const { drawn, card, hover } = useSurface()
       <div v-if="look === 'side' && lead" class="w-16 shrink-0 self-stretch border-e border-outline-gray-1 pe-3 text-end"><p class="text-lg-semibold tabular-nums text-ink-gray-9">{{ lead[0] }}</p><p v-if="lead[1]" class="mt-1 text-sm text-ink-gray-5">{{ lead[1] }}</p></div>
       <Mark v-else :person="person" :company="company" :icon="icon" :image="image" :tone="tone" :size="look === 'figure' ? 'md' : 'xl'" />
       <div v-if="look !== 'mark'" class="min-w-0 flex-1">
-        <h3 class="truncate text-ink-gray-9" :class="look === 'figure' ? 'text-base-medium' : 'text-lg-semibold'">{{ title }}</h3>
-        <p v-if="look === 'side' && text" class="mt-1 truncate text-base text-ink-gray-6">{{ text }}</p>
+        <h3 class="line-clamp-2 !leading-[1.35] text-ink-gray-9" :class="look === 'figure' ? 'text-base-medium' : 'text-lg-semibold'">{{ title }}</h3>
+        <p v-if="look === 'side' && text" class="mt-0.5 truncate text-base text-ink-gray-6">{{ text }}</p>
       </div>
       <div class="flex shrink-0 items-center gap-2"><slot name="end"><Status v-if="status" :label="status" :tone="statusTone" class="!text-sm" /></slot></div>
     </div>

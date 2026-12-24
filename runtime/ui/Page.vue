@@ -34,12 +34,12 @@ const crumbs = computed(() => [...(props.back ? [{ label: props.back.label, rout
   <div v-else class="min-h-0 flex-1 overflow-y-auto" :class="!bar && 'sm:px-5'">
     <div class="mx-auto w-full px-3 pt-5 pb-12" data-page :data-short="width === 'narrow' || undefined" :class="[widest, bar && 'sm:px-5', title1 && 'sm:pt-8']">
       <RouterLink v-if="!bar && back" :to="back.to" class="mb-4 inline-flex items-center gap-1 text-base text-ink-gray-6 hover:text-ink-gray-9"><span class="lucide-chevron-left size-4" aria-hidden="true" />{{ back.label }}</RouterLink>
-      <div v-if="title1" class="mb-6 flex flex-wrap items-center gap-4">
+      <div v-if="title1" class="mb-6 flex flex-wrap items-start gap-4">
         <div class="min-w-0">
           <h1 class="text-4xl-semibold text-ink-gray-9">{{ title1 }}</h1>
           <p v-if="sub" class="mt-2 text-p-base text-ink-gray-6">{{ sub }}</p>
         </div>
-        <div v-if="$slots.lead || (!bar && $slots.actions)" class="ms-auto flex items-center gap-2"><slot name="lead" /><slot v-if="!bar" name="actions" /></div>
+        <div v-if="$slots.lead || (!bar && $slots.actions)" class="ms-auto flex h-8 items-center gap-2"><slot name="lead" /><slot v-if="!bar" name="actions" /></div>
       </div>
       <slot />
     </div>

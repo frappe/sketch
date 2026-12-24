@@ -28,7 +28,7 @@ blue | green | amber | red | violet | cyan | pink | teal | orange`.
 | Part | Props | Slots |
 |---|---|---|
 | `AppShell` | `name`, `sub`, `user: { name, sub }`, `nav`: items `{ label, to, icon, count?, company?, person? }` and groups `{ label, items }`; `bottom` (Settings, Help); `usage: { label, value }` (a plan's limit as a bar); `search` (a palette over the pages; pass groups `[{ label, items }]` to find records too); `layout="top"` for a site customers use. It holds `<RouterView />`, the theme switch and the phone tab bar | `actions` (top layout) |
-| `Page` | `title`; `back: { label, to }` on a detail page; `width`: `full` (tables, boards) `wide` (home, dashboards, card grids) `default` (records) `narrow` (settings, forms); `fill` for a `Board`, `Split` or `Week`; `heading` and `sub` for a large greeting on a home page; `cards="gray"` draws every card on the page gray | default, `actions` (top bar), `lead` (beside the heading), `panel` (full-height side column) |
+| `Page` | `title`; `back: { label, to }` on a detail page; `width`: `full` (tables, boards) `wide` (home, dashboards, card grids) `default` (records) `narrow` (settings, forms); `fill` for a `Board`, `Split` or `Week`; `heading` and `sub` for a large greeting on a home page | default, `actions` (top bar), `lead` (beside the heading), `panel` (full-height side column) |
 | `Panel` | `title`, `sub` (one line under it), `icon`, `count`, `to` (adds "View all"), `flush` when it holds `Rows`, `Tasks` or `SettingRow`; `bare`: a title over cards, with no frame | default, `actions`, `footer` (a gray strip) |
 | `Columns` | a wide column of panels, with a narrow one in `#side`: the home page and dashboard layout. The last panel of the shorter column grows, so end that column with a chart | default, `side` |
 
@@ -37,7 +37,7 @@ blue | green | amber | red | violet | cyan | pink | teal | orange`.
 | Part | Props | Slots |
 |---|---|---|
 | `DataTable` | `rows` (each with `id`), `columns`, `to: (row) => path` or `@open`; `group-by` with `groups: [{ value, label, tone }]`; `loading`; `currency` | `cell-<key>` `{ row, value }`, `actions` `{ row }`, `selected` (buttons for ticked rows, with `selectable` and `v-model:selection`), `empty` |
-| a column | `{ key, label, type, sortable, format: (v, row) => string, phone: true }`. The first is the title: give it `mark: (row) => ({ person }` or `{ company }` or `{ icon, tone })` and maybe `sub: (row) => string`. `type`: `status` `stage` (a ring) `priority` (signal bars) `tag` `tags` (array) `person` `people` `company` `number` `money` `date` (ISO) `progress` (with `max: (row) => n` for 3/12) `spark` (number array) or none for text (`icon` allowed). `tone: (row) => 'red'` colours a late date | |
+| a column | `{ key, label, type, sortable, format: (v, row) => string, phone: true }`. The first is the title: give it `mark: (row) => ({ person }` or `{ company }` or `{ icon, tone })` and maybe `sub: (row) => string`. `type`: `status` `stage` (a ring) `priority` (signal bars) `tag` `tags` (array) `person` `people` `company` `number` `money` `date` (ISO) `progress` (with `max: (row) => n` for 3/12) or none for text (`icon` allowed). `tone: (row) => 'red'` colours a late date | |
 | `Toolbar` | `v-model:tab` + `tabs: [{ label, value }]`, `v-model:query` + `placeholder`, `v-model:picked` + `filters: [{ key, label, icon, options }]` | default: one fact on the right |
 | `Board` | `items` (each with `id`), `stages: [{ value, label, tone, note? }]`, `stage-of: (item) => value`, `@move="(item, stage) => …"`, `@add="(stage) => …"`; `columns="plain"` for no gray behind the cards | default `{ item }`: a `BoardCard` |
 | `BoardCard` | `title`, `sub`, `company` or `person` or `icon`, `fact`, `date`, `late`, `owner`, `to`; or `facts: [{ icon, label, person?, late? }]`: the CRM board's card, a head with the logo, the name and `fact` (the money), then two to four short lines. For four stages or fewer: five narrow columns need the short card | `fact`, default (an `Inset`) |
@@ -57,7 +57,7 @@ blue | green | amber | red | violet | cyan | pink | teal | orange`.
 | `Timeline` | `items: [{ person or icon + tone, title, time, text? }]`; an email or a call adds `subject`, `facts: [{ icon, label }]`, `files: [{ name, note }]` and becomes a card | |
 | `Chart` | a frappe-ui chart in its own Panel: `title`, `sub`, `kind`, `data`, `x` (names), `y` (numbers; an array for several series), `format`: `money` `percent` or a function; `value`, `delta`, `caption` for the figure above it; `target`; `height="h-64"`. Pass `data` as `{ '3M': rows, '6M': rows, '1Y': rows }` and it draws the period tabs; `value` may then be `(rows) => string` | `actions` |
 | `Goal` | `title`, `value`, `target`, `pace` (where it should be today), `format` | |
-| `Stats` | frappe-ui NumberCards in a row, 2 to 4: `items: [{ label, value, delta?, caption?, upIsGood?, target?, spark?: number[], sparkAs?: 'bar', progress? }]`. Give every card a `spark` or none. `look="strip"`: one card, a column each; `look="lead"`: the first is large with its chart, the rest listed beside it | |
+| `Stats` | frappe-ui NumberCards in a row, 2 to 4: `items: [{ label, value, delta?, caption?, upIsGood?, target?, spark?: number[], sparkAs?: 'bar', progress? }]`. `spark` is a figure's own past (sales, reply time), and a row has one on every card or on none; `progress` is a share of a whole (19 of 36); a count of right now takes neither. `look="strip"`: one plain card, a column each; `look="lead"`: the first is large with its chart, the rest listed beside it | |
 | `Steps` | where someone is in a set order (a form in parts, an application, an order): `items: [{ label, text? }]`, `at` (from 0) | |
 | `Agenda` | today's schedule: `items: [{ time, title, sub, people, tone, to }]`, in a `Panel` | |
 | `Tasks` | things to tick off: `items: [{ title, due, late, priority, person or company, done }]`, in a `Panel flush` | |
@@ -180,8 +180,7 @@ table, 10 to 14 for a board, 8 or more for a grid, 4 or more a day for a week.
 ## The last look
 
 Take a screenshot of every screen at 1440x900 and one at 390 wide. For each,
-answer these, then fix what fails. `check` also measures the page: fix every
-`looks off` line it returns.
+answer these, then fix what fails.
 
 1. Squint. Is one block clearly first, and is the weight spread across the
    width rather than piled on one side?

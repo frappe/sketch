@@ -23,7 +23,7 @@ const cities = ['Lisbon', 'Austin', 'Berlin', 'Nairobi', 'Toronto', 'Pune', 'Osl
 export const clients = companies.slice(0, 14).map((c, i) => ({
   id: String(i + 1), name: c.name, industry: industries[i % 9], city: cities[(i * 4) % 9], owner: team[(i * 3) % 8],
   status: ['Active', 'Active', 'On hold', 'Active', 'New', 'Active', 'Archived'][i % 7], revenue: [84200, 61500, 48900, 37250, 32000, 28400, 21900, 19750, 14200, 12800, 9600, 7400, 5200, 0][i],
-  contact: people[17 - i].name, since: 2019 + (i % 6), open: [2, 1, 0, 3, 1, 0, 0][i % 7], spark: Array.from({ length: 10 }, (_, n) => 20 + ((i * 7 + n * 13) % 11) + n * ((i % 3) - 0.6) * 2),
+  contact: people[17 - i].name, since: 2019 + (i % 6), open: [2, 1, 0, 3, 1, 0, 0][i % 7],
 }))
 const work = ['Brand refresh', 'Website redesign', 'Mobile app, phase 2', 'Quarterly retainer', 'Packaging design', 'Annual report', 'Design system audit', 'Campaign landing pages', 'Onboarding research', 'Trade show booth', 'Icon set', 'Investor deck']
 export const invoices = Array.from({ length: 16 }, (_, i) => ({
@@ -213,7 +213,7 @@ const span = ref('Last 6 months')
         <div class="px-3 pb-2">
           <DataTable :rows="clients.slice(0, 8)" :to="(r) => `/clients/${r.id}`" :columns="[
             { key: 'name', label: 'Client', mark: (r) => ({ company: r.name }) },
-            { key: 'owner', label: 'Lead', type: 'person' }, { key: 'spark', label: 'Last 10 weeks', type: 'spark', width: '7rem' },
+            { key: 'owner', label: 'Lead', type: 'person' }, { key: 'industry', label: 'Industry', type: 'tag' },
             { key: 'open', label: 'Open projects', type: 'number' }, { key: 'revenue', label: 'Revenue', type: 'money', sortable: true },
           ]" />
         </div>

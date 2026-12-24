@@ -14,7 +14,7 @@ export { registerExtras, registerSeen } from './extras'
 export { registerCatalog } from './hosts'
 export { badges } from './badges'
 export { bridge, canvasReport, findTile, landed } from './bridge'
-export { closeCanvas, openCanvas, titleOfRoute } from './state'
+export { closeCanvas, openCanvas, pickSet, titleOfRoute, undrawnOn } from './state'
 export { applyPicks, currentPicks, demoEntries } from './picks'
 export { demoModel, measureDemo, setDemo } from './model'
 

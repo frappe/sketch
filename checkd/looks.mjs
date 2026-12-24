@@ -2,7 +2,8 @@
  * What a person would see is wrong with a page, measured: text cut off, text on
  * text, a table's headers off its cells, a page wider than its screen, a screen left
  * half empty, a card's border inside another card's, a gray card beside an outlined one,
- * coloured text too pale to read, a class that does not exist.
+ * coloured text too pale to read, a class that does not exist, uneven padding, a card or
+ * a column left mostly blank, titles cut on card after card, bars that are all alike.
  *
  * `measureLooks` runs inside the page (Playwright serialises it), so it uses
  * nothing from this module. It reports only what can be measured without taste,
@@ -40,6 +41,8 @@ export function measureLooks() {
 
 	// Every line of text on screen, with the box it is painted in.
 	const runs = []
+	// The same lines at their full size, those below the fold included.
+	const texts = []
 	const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
 	for (let node = walker.nextNode(); node && runs.length < 1500; node = walker.nextNode()) {
 		const el = node.parentElement
@@ -49,6 +52,7 @@ export function measureLooks() {
 		range.selectNodeContents(node)
 		const full = range.getBoundingClientRect()
 		if (full.width < 4 || full.height < 4) continue
+		texts.push({ el, box: full })
 		const box = { left: full.left, right: full.right, top: full.top, bottom: full.bottom }
 		let ellipsis = false
 		let ends = null
@@ -77,8 +81,17 @@ export function measureLooks() {
 		// A short label that lost half of itself. A calendar's narrow events (data-dense) are meant to shorten.
 		else if (ends && ends.clientWidth < full.width * 0.5 && full.width < 200 && !el.closest('[data-dense]'))
 			add('text-squeezed', `${quote(node.data)} shows only ${Math.round((ends.clientWidth / full.width) * 100)}% of itself: give its column more room`)
-		runs.push({ el, text: node.data, box, floats })
+		runs.push({ el, text: node.data, box, floats, short: ends && ends.clientWidth < full.width - 2 && full.width < 360 && Number(getComputedStyle(el).fontWeight) >= 500 })
 	}
+
+	// A part of sketch:ui that can tell its own figures are wrong says so itself.
+	for (const el of document.querySelectorAll('[data-off]')) if (el.checkVisibility()) add('figures-off', el.dataset.off)
+
+	const short = runs.filter((r) => r.short && !r.floats && !r.el.closest('nav,[data-dense]'))
+	if (short.length > 2) add('titles-cut', `${short.length} titles end in "…", such as ${quote(short[0].text)}: give them a wider column, a second line, or shorter words`)
+
+	const meters = [...document.querySelectorAll('[role="progressbar"],[role="meter"]')].filter((el) => el.checkVisibility()).map((el) => Number(el.getAttribute('aria-valuenow')))
+	if (meters.length > 3 && Math.max(...meters) - Math.min(...meters) <= 5 && !meters.includes(100)) add('bars-same', `all ${meters.length} bars are at about ${Math.round(meters[0])}%, so they say nothing: show a figure that differs, or leave the bars out`)
 
 	// A desktop screen whose content stops above the middle. A form or an empty state (data-short) is short on purpose.
 	const content = runs.filter((r) => !r.el.closest('nav,aside,header,footer,[data-slot^="sidebar"]') && r.box.right > 250)
@@ -88,11 +101,13 @@ export function measureLooks() {
 			add('half-empty', `the content stops ${Math.round(end * 100)}% of the way down and the rest is blank: show more real records (a whole week, not one day), give each item more to say, or put what belongs with it underneath`)
 	}
 
+	const block = (el) => (getComputedStyle(el).display.startsWith('inline') ? block(el.parentElement) : el)
 	for (let i = 0; i < runs.length; i++) {
 		for (let j = i + 1; j < runs.length; j++) {
 			const a = runs[i]
 			const b = runs[j]
-			if (a.floats || b.floats || a.el === b.el) continue
+			// Words of one paragraph wrap around each other: their boxes meet, the words do not.
+			if (a.floats || b.floats || a.el === b.el || block(a.el) === block(b.el)) continue
 			const across = Math.min(a.box.right, b.box.right) - Math.max(a.box.left, b.box.left)
 			const down = Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top)
 			if (across > 4 && down > 6) add('text-overlap', `${quote(a.text)} and ${quote(b.text)} are painted on top of each other`)
@@ -167,7 +182,53 @@ export function measureLooks() {
 	}
 
 	const gray = ([r, g, b, a]) => a > 200 && Math.max(r, g, b) - Math.min(r, g, b) < 6 && Math.abs(r - page[0]) > 3 && Math.abs(r - page[0]) < 40
+	// What a card or a column holds: its text, pictures and controls, as one box.
+	const marks = [...document.body.querySelectorAll('img,svg,canvas,button,input,[class*="lucide-"],[role="progressbar"],[role="meter"]')].filter((el) => el.checkVisibility({ opacityProperty: true, visibilityProperty: true })).map((el) => ({ el, box: el.getBoundingClientRect() })).filter((m) => m.box.width > 2)
+	const held = (el) => {
+		// A mark that runs past the edge is a decoration, cut on purpose.
+		const own = el.getBoundingClientRect()
+		const inside = [...texts, ...marks.filter(({ box }) => box.right <= own.right + 1 && box.bottom <= own.bottom + 1)].filter((m) => el.contains(m.el) && m.el !== el)
+		if (!inside.length) return null
+		const side = (pick, end) => pick(...inside.map((m) => m.box[end]))
+		return { left: side(Math.min, 'left'), top: side(Math.min, 'top'), right: side(Math.max, 'right'), bottom: side(Math.max, 'bottom') }
+	}
+	const drawn = (el) => framed(el) || (parseFloat(getComputedStyle(el).borderTopLeftRadius) >= 6 && gray(paint(getComputedStyle(el).backgroundColor)))
+	const raised = (el) => framed(el) || (parseFloat(getComputedStyle(el).borderTopLeftRadius) >= 6 && paint(getComputedStyle(el).backgroundColor)[3] > 200)
+	const px = (n) => `${Math.max(0, Math.round(n))}px`
+	// A row's box is seen when the pointer is on it, so its gaps to the card's edges show then.
+	const lit = (el) => /(^|\s)hover:!?bg-/.test(el.className?.toString() ?? '') || (el.matches('a,button,[role="button"]') && el.querySelector(':scope > [class*="group-hover:bg-"]'))
 	const outlined = []
+	for (const el of [...document.body.querySelectorAll('div,section,article,li,a,form')]) {
+		const box = el.getBoundingClientRect()
+		if (box.width < 180 || box.height < 64 || box.height > innerHeight * 3 || !drawn(el) || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || el.closest('nav,aside,header,[role="dialog"],[role="menu"],[role="listbox"],[contenteditable],[data-dense],[data-chat]')) continue
+		// A board's column or a tray holds cards, and a prompt box holds a field: neither is laid out as a card.
+		if (el.querySelector('textarea,[draggable="true"]') || [...el.querySelectorAll('div,section,article,li,a')].filter((d) => d.offsetHeight >= 48 && d.offsetWidth >= 120 && raised(d)).length > 1) continue
+		const inner = held(el)
+		if (!inner) continue
+		const gap = { left: inner.left - box.left, top: inner.top - box.top, right: box.right - inner.right, bottom: box.bottom - inner.bottom }
+		const name = quote(el.innerText || 'with no text')
+		const scrolls = [el, ...el.querySelectorAll('*')].some((e) => e.scrollHeight > e.clientHeight + 4 && ['auto', 'scroll'].includes(getComputedStyle(e).overflowY))
+		const bleeds = marks.some((m) => m.el.matches('canvas,svg,img') && el.contains(m.el) && m.box.width > box.width * 0.8)
+		const row = [...el.querySelectorAll('a,button,li,div')].find((r) => lit(r) && r.getBoundingClientRect().width > box.width * 0.8)
+		const at = row?.getBoundingClientRect()
+		const sides = at && at.left - box.left
+		const above = at && at.top - box.top
+		if (at && sides > 1.5 && sides < 24 && above < 24 && Math.abs(above - sides) > 2) add('padding-uneven', `the first row in the card ${name} has ${px(above)} above it and ${px(sides)} beside it, which shows when the pointer is on it: make the two equal`)
+		else if (!bleeds && !scrolls && gap.left < 40 && (gap.top < 5 || gap.left < 5 || gap.bottom < 5)) add('padding-uneven', `the card ${name} has its content ${px(Math.min(gap.top, gap.left, gap.bottom))} from its edge: give it the same padding on every side`)
+		else if (!bleeds && !scrolls && gap.left >= 5 && gap.left < 40 && ((gap.top > gap.left + 14 && Math.abs(gap.top - gap.bottom) > 8) || gap.top < gap.left - 10)) add('padding-uneven', `the card ${name} has ${px(gap.top)} above its content and ${px(gap.left)} beside it: make the two equal`)
+		if (width >= 1024 && !bleeds && !scrolls && gap.top < 40 && gap.bottom > Math.max(110, box.height * 0.4)) add('card-hollow', `the bottom ${Math.round((gap.bottom / box.height) * 100)}% of the card ${name} is blank: put more in it, or let it end where its content does`)
+	}
+
+	// Columns side by side end near each other, or the page looks unfinished on one side.
+	for (const el of width >= 1024 ? document.body.querySelectorAll('div,main,section') : []) {
+		if (!/grid|flex/.test(getComputedStyle(el).display) || el.children.length < 2 || el.children.length > 3 || el.closest('nav,aside,header,[role="dialog"]')) continue
+		const columns = [...el.children].map((c) => ({ c, box: c.getBoundingClientRect() })).filter(({ box }) => box.width > 200)
+		if (columns.length !== el.children.length || columns.some(({ c, box }) => Math.abs(box.top - columns[0].box.top) > 4 || c.matches('aside,nav') || [c, ...c.querySelectorAll('*')].some((e) => e.clientHeight > 300 && ['auto', 'scroll'].includes(getComputedStyle(e).overflowY)))) continue
+		const ends = columns.map(({ c, box }) => ({ c, end: drawn(c) ? box.bottom : Math.max(box.top, ...[...c.querySelectorAll('div,section,article,a,li')].filter(drawn).map((d) => d.getBoundingClientRect().bottom), held(c)?.bottom ?? 0), top: box.top })).sort((a, b) => a.end - b.end)
+		const [first, last] = [ends[0], ends[ends.length - 1]]
+		if (last.end - first.end > 260 && first.end - first.top < (last.end - last.top) * 0.62) add('column-short', `the column ${quote(first.c.innerText)} ends ${Math.round(last.end - first.end)}px above the one beside it: move a panel across, or give it what belongs with it`)
+	}
+
 	for (const el of [...document.body.querySelectorAll('div,section,article,li,a,button,label,form,aside')].filter(framed)) {
 		if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || el.closest('[role="dialog"],[role="menu"],[role="listbox"],table,[contenteditable]') || el.querySelector(':scope > input, :scope > textarea')) continue
 		const name = quote(el.innerText || el.className.toString())

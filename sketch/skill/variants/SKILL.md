@@ -17,7 +17,7 @@ Different designs of one thing are always a `<Variants>` set, never a demo state
 ## What an option is
 
 Different pictures of the same thing: same data, same job, another form. As
-small tiles, text too small to read, each is told apart at once.
+small tiles, each is told apart at once.
 
 A form decides how much it can carry. A table row holds seven facts, a picture
 card four. Keep what identifies the item, its status and its action in every
@@ -35,7 +35,7 @@ option; a minor fact may drop out. "Shows more" is never the idea of an option.
    |---|---|
    | one repeating item | `MediaCard` (a tinted tile leads) · `Card` (mark and status lead) · `Card look="figure"` (the number leads) · `Card look="side"` (wide: the mark, or a time with `lead`, at the side) · `BoardCard` with `facts` (a contact card) · `Row` (one line of a list) |
    | the whole collection | `DataTable` · a grid of cards · `Board` · `Week` · `Split` · rows grouped by day or status |
-   | a few figures | `Stats` with sparks · `Stats look="lead"` (one large with its chart, the rest listed) · `Stats look="strip"` (one card in columns) · one `Chart` with its figure on top |
+   | a few figures | `Stats` with sparks · `Stats look="lead"` (one large with its chart, the rest listed) · `Stats look="strip"` (one plain card in columns) · one `Chart` with its figure on top |
    | one chart | its other kinds: `area`, stacked `bar`, `donut`, `heat`, `Bars` with faces |
    | a page's top | `RecordHeader` with `Stats` · a cover with the header under it · two columns: the main figure or map left, `Fields` right |
    | a whole home page | the main figure and its chart lead · today leads (`Agenda` and `Tasks` wide, figures in a strip) · what needs a decision, with its details beside it (`Split`) |
@@ -50,7 +50,7 @@ For a page, put the set inside `<Page>`: each slot is the whole body, and the
 title, actions and shell stay.
 
 Every option is finished: the page's real data, all its items, nothing clipped
-at phone width.
+at phone width. `check` draws each one: look at them all before you hand off.
 
 ## In a first draft
 
@@ -122,7 +122,7 @@ const state = useDemoState('State', ['Default', 'First use', 'Loading', 'Error']
 ```
 
 It returns a writable ref of the chosen label; the first option is the
-default. Never build a persona menu or a phase pill.
+default.
 Declare a role once, in `App.vue`; a page's own states in that page. Loading
 holds still until switched. Read
 [references/demo-states.md](references/demo-states.md) for roles, grouped

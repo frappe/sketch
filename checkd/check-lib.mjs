@@ -10,15 +10,20 @@ import { MAX_LOOKS, measureLooks } from './looks.mjs'
 /** How long a route with a chart waits before its screenshot: ECharts' default entry animation is 1000 ms. */
 export const CHART_SETTLE_MS = 1200
 export const MAX_ROUTES = 20
+/** Options of `<Variants>` sets drawn in one check, over all its routes, and the time one takes with a chart in it. */
+export const MAX_OPTIONS = 12
+const OPTION_MS = 4000
 export const CHECK_TIMEOUT_MS = 30000
 export const VIEWPORT = { width: 1280, height: 800 }
 
 // A route with a parameter or a catch-all cannot be visited blind.
 const isStatic = (path) => !path.includes(':') && !path.includes('*')
+const withOption = (route, link) => `${route}${route.includes('?') ? '&' : '?'}v=${link}`
 
 const REASON_PARAM = 'route takes a parameter, so it cannot be visited blind'
 const REASON_WILDCARD = 'route is a catch-all pattern, so it cannot be visited blind'
 const REASON_CAP = `the route walk is capped at ${MAX_ROUTES} routes`
+const REASON_OPTIONS = 'not drawn in this check: pass this route to see it'
 const REASON_DEADLINE = 'the check ran out of time before this route'
 
 /**
@@ -292,6 +297,7 @@ export async function runCheck(
 		const skipped = []
 		const screenshots = []
 		let walked = 0
+		let drawn = 0
 
 		for (const path of selectedRoutes ?? routes) {
 			if (!selectedRoutes && !isStatic(path)) {
@@ -312,8 +318,28 @@ export async function runCheck(
 			const actual = await page.evaluate(() => location.hash.slice(1) || '/')
 			visited.push(actual)
 			walked += 1
-			const faults = await page.evaluate(measureLooks).catch(() => [])
-			for (const fault of faults.slice(0, MAX_LOOKS)) looks.push({ route: actual, ...fault })
+			const known = await look(actual)
+
+			// The other options of the page's variants, each drawn once: an option nobody opened is one nobody checked.
+			// A route that names an option (`?v=`) is asked for as it is.
+			const options = thumbnails || /[?&]v=/.test(path) ? [] : await page.evaluate(() => window.__sketchOptions?.() ?? []).catch(() => [])
+			for (const option of options) {
+				if (drawn >= MAX_OPTIONS || Date.now() >= deadline - OPTION_MS) {
+					skipped.push({ route: withOption(actual, option.link), reason: REASON_OPTIONS })
+					continue
+				}
+				drawn += 1
+				await page.evaluate((o) => window.__sketchPick(o, o.value), option)
+				visited.push(withOption(actual, option.link))
+				await look(withOption(actual, option.link), known)
+				await page.evaluate((o) => window.__sketchPick(o, o.back), option)
+			}
+		}
+
+		// `known` are the faults of the page itself: an option repeats those it does not change, and is told only its own.
+		async function look(route, known = new Set()) {
+			const faults = (await page.evaluate(measureLooks).catch(() => [])).filter((f) => !known.has(f.message))
+			for (const fault of faults.slice(0, MAX_LOOKS)) looks.push({ route, ...fault })
 			if (screenshot) {
 				// Charts (ECharts, frappe-ui/charts) grow in over about a second. A shot taken at once shows empty
 				// bars, and agents then chase a bug that is not there. The chart bundle loads on demand, so give a
@@ -322,9 +348,14 @@ export async function runCheck(
 					.waitForFunction(() => !!document.querySelector('canvas'), null, { timeout: 1000 })
 					.then(() => true, () => false)
 				if (chart) await page.waitForTimeout(Math.min(CHART_SETTLE_MS, Math.max(0, left() - 2000)))
+				// A face or a logo that has not arrived leaves a gray circle in the picture.
+				await page
+					.waitForFunction(() => [...document.images].every((i) => i.complete), null, { timeout: Math.min(1500, left()) })
+					.catch(() => {})
 				const png = await page.screenshot({ type: 'png', fullPage, timeout: left() })
-				screenshots.push({ route: actual, viewport, fullPage, png_base64: png.toString('base64') })
+				screenshots.push({ route, viewport, fullPage, png_base64: png.toString('base64') })
 			}
+			return new Set(faults.map((f) => f.message))
 		}
 		const walkedAt = Date.now()
 

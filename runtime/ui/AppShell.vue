@@ -6,7 +6,7 @@ import { computed, defineAsyncComponent, h, provide, ref } from 'vue'
 import { RouterView, useRoute } from 'vue-router'
 import { useMediaQuery } from '@vueuse/core'
 import {
-  BottomSheet, DesktopShell, Dropdown, MobileNav, MobileNavItem, MobileShell, Progress, ScrollArea, Sidebar, SidebarHeader, SidebarItem,
+  BottomSheet, Button, DesktopShell, Dropdown, MobileNav, MobileNavItem, MobileShell, Progress, ScrollArea, Sidebar, SidebarHeader, SidebarItem,
   useColorScheme, useKeyboardShortcut,
 } from 'frappe-ui'
 import { logo } from 'sketch:people'
@@ -74,7 +74,7 @@ addStyles()
           </nav>
           <div class="ms-auto flex items-center gap-3">
             <slot name="actions" />
-            <Dropdown :options="account" align="end"><button type="button" class="flex rounded-full" :aria-label="`Account: ${user.name}`"><Mark :person="user.name" class="!size-7" /></button></Dropdown>
+            <Dropdown :options="account" align="end"><Button variant="ghost" class="!rounded-full !p-0" :label="`Account: ${user.name}`"><template #icon><Mark :person="user.name" class="!size-7" /></template></Button></Dropdown>
           </div>
         </div>
       </header>
@@ -99,14 +99,12 @@ addStyles()
             <div v-if="usage" class="px-2 pt-1.5 pb-2"><Progress :value="usage.value" size="sm" /><p class="mt-2 text-sm text-ink-gray-6">{{ usage.label }}</p></div>
             <SidebarItem v-for="n in bottom" :key="n.to" :label="n.label" :icon="n.icon" :route="n.to" :active="isActive(n)" />
             <Dropdown :options="account" side="top" match-trigger-width>
-              <button type="button" class="flex h-10 w-full items-center gap-2 rounded-4 px-1.5 text-start hover:bg-surface-gray-2">
-                <Mark :person="user.name" />
-                <span class="min-w-0 flex-1">
-                  <span class="block truncate text-sm-medium text-ink-gray-8">{{ user.name }}</span>
-                  <span v-if="user.sub" class="mt-0.5 block truncate text-xs text-ink-gray-5">{{ user.sub }}</span>
-                </span>
-                <span class="lucide-chevrons-up-down size-3.5 text-ink-gray-5" aria-hidden="true" />
-              </button>
+              <Button variant="ghost" class="!h-10 w-full !px-1.5 text-start [&>span:nth-child(2)]:min-w-0 [&>span:nth-child(2)]:flex-1">
+                <template #prefix><Mark :person="user.name" /></template>
+                <span class="block truncate text-sm-medium text-ink-gray-8">{{ user.name }}</span>
+                <span v-if="user.sub" class="mt-0.5 block truncate text-xs text-ink-gray-5">{{ user.sub }}</span>
+                <template #suffix><span class="lucide-chevrons-up-down size-3.5 text-ink-gray-5" aria-hidden="true" /></template>
+              </Button>
             </Dropdown>
           </div>
         </Sidebar>

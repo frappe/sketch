@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // What happened, newest first: faces for people, soft icons for the system, one line joining them.
+import { Badge } from 'frappe-ui'
 import Mark from './Mark.vue'
 import { useSurface } from './surfaces'
 import type { Tone } from './tones'
@@ -19,7 +20,7 @@ const { drawn, card } = useSurface()
         <div v-else-if="e.subject || e.files || e.facts" :data-ground="drawn" class="mt-2 space-y-2.5 rounded-5 px-3.5 py-3" :class="card">
           <p v-if="e.subject" class="text-base-medium text-ink-gray-9">{{ e.subject }}</p>
           <p v-if="e.text" class="whitespace-pre-line text-p-base text-ink-gray-7">{{ e.text }}</p>
-          <div v-if="e.facts" class="flex flex-wrap gap-1.5"><span v-for="f in e.facts" :key="f.label" class="flex h-6 items-center gap-1.5 rounded-full bg-surface-gray-2 px-2 text-sm text-ink-gray-7"><span :class="f.icon" class="size-3.5" aria-hidden="true" />{{ f.label }}</span></div>
+          <div v-if="e.facts" class="flex flex-wrap gap-1.5"><Badge v-for="f in e.facts" :key="f.label" size="lg" :label="f.label" class="!gap-1.5 !text-sm !tracking-normal !text-ink-gray-7 [&>*:first-child]:!size-auto"><template #prefix><span :class="f.icon" class="size-3.5" aria-hidden="true" /></template></Badge></div>
           <div v-if="e.files" class="flex flex-wrap gap-2"><span v-for="f in e.files" :key="f.name" class="flex min-w-40 items-center gap-2.5 rounded-4 px-2.5 py-2" :class="drawn === 'gray' ? 'bg-surface-base' : 'bg-surface-gray-1'"><span class="lucide-file-text size-4 text-ink-gray-6" aria-hidden="true" /><span class="min-w-0"><span class="block truncate text-sm-medium text-ink-gray-8">{{ f.name }}</span><span v-if="f.note" class="mt-0.5 block text-xs text-ink-gray-5">{{ f.note }}</span></span></span></div>
         </div>
       </div>

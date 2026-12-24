@@ -3,6 +3,7 @@
 // are done. The head folds the steps away.
 import { computed, onMounted, ref, watch } from 'vue'
 import { useIntervalFn } from '@vueuse/core'
+import { Badge, Button } from 'frappe-ui'
 import Mark from './Mark.vue'
 import Sparkle from './Sparkle.vue'
 import { useTimers, type Step } from './chat'
@@ -42,12 +43,12 @@ const shown = computed(() => props.steps.slice(0, at.value + 1))
 
 <template>
   <div class="min-w-0 text-base" role="status" :aria-busy="busy">
-    <button type="button" class="group -mx-1 flex h-7 items-center gap-3 rounded-4 px-1 text-start" :aria-expanded="open" @click="open = !open">
-      <Sparkle :live="busy" class="size-4 transition-colors duration-300" :class="halted ? 'text-ink-gray-4' : 'text-ink-gray-7'" />
+    <Button variant="ghost" class="group -mx-1 !gap-3 !bg-transparent !px-1" :aria-expanded="open" @click="open = !open">
+      <template #prefix><Sparkle :live="busy" class="size-4 transition-colors duration-300" :class="halted ? 'text-ink-gray-4' : 'text-ink-gray-7'" /></template>
       <span v-if="busy"><span class="ui-sweep text-base-medium">Thinking</span><span class="ms-2 tabular-nums text-ink-gray-5">{{ spent }}s</span></span>
       <span v-else class="ui-in text-base-medium text-ink-gray-8">{{ halted ? 'Stopped after' : 'Worked for' }} {{ worked }}s</span>
-      <span class="lucide-chevron-down size-4 text-ink-gray-5 transition" :class="[!open && '-rotate-90', !(folds && !busy) && 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100']" aria-hidden="true" />
-    </button>
+      <template #suffix><span class="lucide-chevron-down size-4 text-ink-gray-5 transition" :class="[!open && '-rotate-90', !(folds && !busy) && 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100']" aria-hidden="true" /></template>
+    </Button>
     <div class="grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none" :class="open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr] opacity-0'" :inert="!open">
       <ol class="min-h-0 overflow-hidden">
         <li v-for="(s, i) in shown" :key="i" class="relative flex gap-3 pt-3" :class="live && 'ui-in'">
@@ -59,8 +60,10 @@ const shown = computed(() => props.steps.slice(0, at.value + 1))
           <div class="min-w-0 flex-1">
             <p class="leading-4" :class="i < at || halted ? 'text-ink-gray-7' : 'ui-sweep'">{{ i < at ? (s.done ?? s.label) : s.label }}</p>
             <ul v-if="s.sources?.length" class="mt-2.5 flex flex-wrap gap-2">
-              <li v-for="(c, n) in s.sources.slice(0, 4)" :key="c.title" class="flex h-7 max-w-full items-center gap-2 rounded-4 bg-surface-gray-2 ps-1.5 pe-2.5 text-ink-gray-8" :class="live && 'ui-pop'" :style="{ animationDelay: `${n * 160}ms` }">
-                <Mark v-if="c.company" :company="c.company" size="sm" class="!size-4" /><span v-else :class="c.icon ?? 'lucide-file-text'" class="size-4 shrink-0 text-ink-gray-6" aria-hidden="true" /><span class="truncate text-sm">{{ c.title }}</span>
+              <li v-for="(c, n) in s.sources.slice(0, 4)" :key="c.title" class="flex max-w-full" :class="live && 'ui-pop'" :style="{ animationDelay: `${n * 160}ms` }">
+                <Badge size="lg" :label="c.title" class="max-w-full !h-7 !gap-2 !rounded-4 !ps-1.5 !pe-2.5 !text-sm !tracking-normal !text-ink-gray-8 [&>*:first-child]:!size-auto">
+                  <template #prefix><Mark v-if="c.company" :company="c.company" size="sm" class="!size-4" /><span v-else :class="c.icon ?? 'lucide-file-text'" class="size-4 text-ink-gray-6" aria-hidden="true" /></template>
+                </Badge>
               </li>
               <li v-if="s.sources.length > 4" class="flex h-7 items-center px-1.5 text-sm text-ink-gray-5" :class="live && 'ui-pop'" style="animation-delay: 640ms">+{{ s.sources.length - 4 }} more</li>
             </ul>

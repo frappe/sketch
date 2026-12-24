@@ -96,7 +96,7 @@ const vote = ref<'up' | 'down'>()
             <span class="mt-2 line-clamp-2 text-p-sm-medium text-ink-gray-8">{{ s.title }}</span>
           </component>
         </li>
-        <li v-if="rest && found > fit" :class="played && 'ui-pop'"><button type="button" class="flex h-full w-full flex-col justify-between rounded-5 px-2.5 pt-2.5 pb-2 text-start transition-colors hover:bg-surface-gray-2" :class="lit.some((i) => i >= fit) ? 'bg-surface-gray-3' : 'bg-surface-gray-1'" @click="all = true"><span class="text-base-medium text-ink-gray-8">+{{ rest }}</span><span class="text-sm text-ink-gray-5">more</span></button></li>
+        <li v-if="rest && found > fit" :class="played && 'ui-pop'"><Button class="!h-full w-full !items-stretch !rounded-5 !px-2.5 !pt-2.5 !pb-2 text-start [&>span]:flex [&>span]:w-full [&>span]:flex-col [&>span]:justify-between" :class="lit.some((i) => i >= fit) ? '!bg-surface-gray-3' : '!bg-surface-gray-1'" @click="all = true"><span class="text-base-medium text-ink-gray-8">+{{ rest }}</span><span class="text-sm text-ink-gray-5">more</span></Button></li>
       </ul>
       <p v-if="framed" class="mb-2.5 flex items-center gap-2 text-sm"><Sparkle :live="busy" class="size-3.5 text-ink-gray-6" /><span :key="label" :class="busy ? 'ui-sweep' : 'ui-in text-ink-gray-5'">{{ label }}</span></p>
     </div>

@@ -2,6 +2,7 @@
 // Things to tick off: a round check, the task, when it is due and who it is about. Ticking one strikes it through.
 // Goes in a Panel with `flush`.
 import { ref } from 'vue'
+import { Checkbox } from 'frappe-ui'
 import { day } from './formats'
 import Mark from './Mark.vue'
 import Priority from './Priority.vue'
@@ -21,9 +22,10 @@ function toggle(t: Task) {
 <template>
   <ul data-tasks class="px-3 pb-2">
     <li v-for="t in items" :key="t.id ?? t.title" class="flex items-center gap-3 border-t border-outline-gray-1" :class="t.sub ? 'min-h-14' : 'min-h-11'">
-      <button type="button" role="checkbox" :aria-checked="isDone(t)" :aria-label="t.title" class="-m-2 grid shrink-0 place-items-center p-2" @click="toggle(t)">
-        <span class="grid size-4 place-items-center rounded-full border transition-colors" :class="isDone(t) ? 'border-transparent bg-surface-green-7 text-ink-base' : 'border-outline-gray-4 hover:border-outline-gray-5'"><span v-if="isDone(t)" class="lucide-check size-3" aria-hidden="true" /></span>
-      </button>
+      <!-- The label makes the target 32px. The check is round and green: a box is for picking rows, a circle for finishing. -->
+      <label class="-m-2 grid shrink-0 cursor-pointer place-items-center p-2">
+        <Checkbox size="md" :model-value="isDone(t)" :aria-label="t.title" class="[&_input]:!mt-0 [&_input]:!rounded-full [&_input:checked]:!text-[color:var(--surface-green-7)]" @update:model-value="toggle(t)" />
+      </label>
       <span class="min-w-0 flex-1">
         <span class="block truncate text-base transition-colors" :class="isDone(t) ? 'text-ink-gray-5 line-through' : 'text-ink-gray-9'">{{ t.title }}</span>
         <span v-if="t.sub" class="mt-1 block truncate text-sm text-ink-gray-5">{{ t.sub }}</span>

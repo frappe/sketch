@@ -3,6 +3,7 @@
 // Facts never go in the tile: they belong to the lines under it. Titles hold two lines and footers sit on one
 // line across a row of cards.
 import { computed } from 'vue'
+import { Badge } from 'frappe-ui'
 import { RouterLink } from 'vue-router'
 import { photo } from 'sketch:people'
 import Mark from './Mark.vue'
@@ -27,7 +28,7 @@ const face = computed(() => (props.person ? photo(props.person) : props.image &&
         <span :class="icon ?? 'lucide-image'" class="absolute -bottom-7 -end-3 size-32 -rotate-12 opacity-[0.13] transition-transform duration-300 group-hover:-rotate-6 group-hover:scale-105" aria-hidden="true" />
         <span :class="icon ?? 'lucide-image'" class="absolute start-3.5 top-3.5 size-6" aria-hidden="true" />
       </slot>
-      <span v-if="badge" class="absolute end-2 top-2 rounded-full bg-surface-base px-2 py-1 text-sm-medium text-ink-gray-8 shadow-sm">{{ badge }}</span>
+      <Badge v-if="badge" size="lg" :label="badge" class="!absolute end-2 top-2 !bg-surface-base !text-sm-medium !tracking-normal !text-ink-gray-8 shadow-sm" />
     </div>
     <div class="flex flex-1 flex-col px-2.5 pt-3 pb-2">
       <div v-if="label || people?.length" class="flex h-6 items-center justify-between gap-2">

@@ -3,7 +3,7 @@
 import { computed, onMounted, onUpdated, ref, watch } from 'vue'
 import { useElementSize } from '@vueuse/core'
 import { Button, Progress, Skeleton } from 'frappe-ui'
-import { List, ListCell, ListHeader, ListHeaderCell, ListHeaderCellSort, ListRow, ListRows } from 'frappe-ui/list'
+import { List, ListCell, ListGroup, ListHeader, ListHeaderCell, ListHeaderCellSort, ListRow, ListRows } from 'frappe-ui/list'
 import { day } from './formats'
 import Mark from './Mark.vue'
 import People from './People.vue'
@@ -142,12 +142,14 @@ const link = (r: Row) => (props.to ? { route: props.to(r) } : { onClick: () => e
         <ListHeaderCell v-if="$slots.actions" />
       </ListHeader>
       <div v-if="loading" aria-busy="true"><div v-for="n in 6" :key="n" class="mx-3 flex items-center gap-3 border-b border-outline-gray-1" :class="twoLines ? 'h-14' : 'h-11'"><Skeleton class="size-7 rounded-full" /><Skeleton class="h-3 w-40" /><Skeleton class="ms-auto h-3 w-24" /><Skeleton class="h-3 w-16" /></div></div>
-      <template v-for="g in loading ? [] : bands" :key="g.value">
-        <button v-if="groups" type="button" class="mx-3 mb-1 mt-3 flex h-9 w-[calc(100%-1.5rem)] items-center gap-2 rounded-4 bg-surface-gray-1 px-2.5" @click="flip(g.value)">
-          <span class="lucide-chevron-down size-4 text-ink-gray-5 transition-transform" :class="closed.has(g.value) && '-rotate-90'" aria-hidden="true" />
-          <Status ring :label="g.label" :tone="g.tone" :icon="g.icon" class="!text-base-medium" />
-          <span class="text-base tabular-nums text-ink-gray-5">{{ g.rows.length }}</span>
-        </button>
+      <ListGroup v-for="g in loading ? [] : bands" :key="g.value" :aria-label="g.label" class="[&>[data-slot=list-group-header]]:!h-auto [&>[data-slot=list-group-header]]:!ps-3">
+        <template v-if="groups" #label>
+          <Button class="mb-1 mt-3 !h-9 w-full !justify-start !bg-surface-gray-1 !px-2.5" :aria-expanded="!closed.has(g.value)" @click="flip(g.value)">
+            <template #prefix><span class="lucide-chevron-down size-4 text-ink-gray-5 transition-transform" :class="closed.has(g.value) && '-rotate-90'" aria-hidden="true" /></template>
+            <Status ring :label="g.label" :tone="g.tone" :icon="g.icon" class="!text-base-medium" />
+            <template #suffix><span class="text-base tabular-nums text-ink-gray-5">{{ g.rows.length }}</span></template>
+          </Button>
+        </template>
         <ListRows v-if="!closed.has(g.value)" :items="g.rows" v-slot="{ item }">
           <ListRow :value="String(item[rowKey])" v-bind="link(item)">
             <ListCell v-for="(c, i) in columns" :key="c.key" :class="[hide(c, i), right(c) && 'justify-end', c === phoneColumn && 'max-md:justify-end']">
@@ -182,7 +184,7 @@ const link = (r: Row) => (props.to ? { route: props.to(r) } : { onClick: () => e
             <ListCell v-if="$slots.actions" class="justify-end max-md:hidden" @click.stop.prevent><div data-row-actions class="flex w-max items-center gap-2"><slot name="actions" :row="item" /></div></ListCell>
           </ListRow>
         </ListRows>
-      </template>
+      </ListGroup>
     </List>
     <slot v-if="!rows.length && !loading" name="empty" />
     <!-- What to do with the ticked rows floats over the foot of the list. -->

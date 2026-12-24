@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // A file beside a message, on one line: a small picture or the icon of its kind, then name and size. `removable` adds the cross.
 import { computed } from 'vue'
-import { Button } from 'frappe-ui'
+import { Badge, Button } from 'frappe-ui'
 import { SOFT, type Tone } from './tones'
 const props = defineProps<{ name: string; size?: string; /** A picture's address. */ url?: string; removable?: boolean }>()
 defineEmits<{ remove: [] }>()
@@ -16,11 +16,14 @@ const ink = computed(() => SOFT[kind.value?.[2] ?? 'gray'].split(' ')[1])
 </script>
 
 <template>
-  <span class="flex h-7 max-w-60 shrink-0 items-center gap-1.5 rounded-4 bg-surface-gray-2 text-sm" :class="[url ? 'ps-1' : 'ps-2', removable ? 'pe-0.5' : 'pe-2']" :title="name">
-    <img v-if="url" :src="url" alt="" class="size-5 shrink-0 rounded-1 object-cover" />
-    <span v-else :class="[kind?.[1] ?? 'lucide-file', ink]" class="size-4 shrink-0" aria-hidden="true" />
-    <span class="min-w-0 truncate text-ink-gray-8">{{ name }}</span>
-    <span v-if="size" class="shrink-0 text-ink-gray-5">{{ size }}</span>
-    <Button v-if="removable" variant="ghost" size="xs" icon="lucide-x" :label="`Remove ${name}`" class="!text-ink-gray-5" @click="$emit('remove')" />
-  </span>
+  <Badge size="lg" :label="name" class="max-w-60 shrink-0 !h-7 !gap-1.5 !rounded-4 !text-sm !tracking-normal !text-ink-gray-8 [&>*:not(:nth-child(2))]:!size-auto" :class="[url ? '!ps-1' : '!ps-2', removable ? '!pe-0.5' : '!pe-2']" :title="name">
+    <template #prefix>
+      <img v-if="url" :src="url" alt="" class="size-5 rounded-1 object-cover" />
+      <span v-else :class="[kind?.[1] ?? 'lucide-file', ink]" class="size-4" aria-hidden="true" />
+    </template>
+    <template v-if="size || removable" #suffix>
+      <span v-if="size" class="text-ink-gray-5" :class="removable && 'me-1.5'">{{ size }}</span>
+      <Button v-if="removable" variant="ghost" size="xs" icon="lucide-x" :label="`Remove ${name}`" class="!text-ink-gray-5" @click="$emit('remove')" />
+    </template>
+  </Badge>
 </template>

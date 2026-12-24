@@ -133,9 +133,10 @@ defineExpose({ ask })
     <div class="min-h-0 transition-[flex-grow] duration-500 ease-out motion-reduce:transition-none" :class="empty ? 'grow-[1.7]' : 'grow-0'" style="flex-basis: 0">
       <ul v-if="empty && suggestions?.length" class="mx-auto grid w-full max-w-[44rem] gap-2 pt-1" :class="suggestions.length > 2 && suggestions.length !== 4 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'">
         <li v-for="s in suggestions" :key="s.label">
-          <button type="button" class="flex h-full w-full gap-2.5 rounded-6 p-3 text-start transition-colors max-sm:items-center sm:flex-col" :class="[card, hover]" @click="ask(s.text ?? s.label)">
-            <span :class="s.icon ?? 'lucide-message-circle'" class="size-4 shrink-0 text-ink-gray-6" aria-hidden="true" /><span class="line-clamp-2 text-p-base text-ink-gray-7">{{ s.label }}</span>
-          </button>
+          <Button variant="ghost" class="!h-full w-full !justify-start !gap-2.5 !rounded-6 !p-3 text-start sm:flex-col sm:!items-start [&>span:last-child]:whitespace-normal" :class="[card, hover]" @click="ask(s.text ?? s.label)">
+            <template #prefix><span :class="s.icon ?? 'lucide-message-circle'" class="size-4 shrink-0 text-ink-gray-6" aria-hidden="true" /></template>
+            <span class="line-clamp-2 text-p-base text-ink-gray-7">{{ s.label }}</span>
+          </Button>
         </li>
       </ul>
     </div>

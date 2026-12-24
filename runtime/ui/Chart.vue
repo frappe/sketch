@@ -66,7 +66,7 @@ const total = computed(() => rows.value.reduce((n, r) => n + (r[y.value] ?? 0), 
       <Delta v-if="delta" :value="delta" :up-is-good="upIsGood" />
       <span v-if="caption" class="text-base text-ink-gray-5">{{ caption }}</span>
     </div>
-    <div class="min-h-0 shrink-0 grow" :class="[tall, kind === 'funnel' && '-mx-4 -mb-4 ps-4', kind === 'share' && '!grow-0']">
+    <div class="min-h-0 shrink-0 grow" :class="[tall, kind === 'funnel' && '-mx-4 -mb-4 ps-4', kind === 'share' && '!grow-0', kind === 'donut' && 'my-auto max-h-48']">
       <component
         :is="AXIS[kind]" v-if="AXIS[kind]" :data="rows" :x="x" :y="y === undefined ? [] : ys" :series-config="series" :stacked="stacked" :reference-lines="goal"
         v-bind="kind === 'bar' ? { horizontal: across } : { xAxis: { echartOptions: { boundaryGap: false } } }" :y-axis="{ format: short }" class="h-full"

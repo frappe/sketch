@@ -32,5 +32,17 @@ const WORDS: [RegExp, Tone][] = [
   [/\b(done|paid|approv|complete|active|live|won|hired|on track|on shift|delivered|confirmed|available|healthy|resolved|solved|success|ok\b|okay|good|in stock|present|checked in|fixed|signed|occupied|ahead|on pace|on time|arrived)/i, 'green'],
   [/\b(new|offer|schedul|planned|upcoming|booked|trial)/i, 'violet'],
 ]
-/** The tone a status word usually carries, when the app has not said. */
-export const toneOf = (word = ''): Tone => WORDS.find(([re]) => re.test(word))?.[1] ?? 'blue'
+const STAGES: [RegExp, Tone][] = [
+  [/\b(lost|reject|declin)/i, 'red'],
+  [/\b(won|signed|hired|installed|done|complete|delivered|live)/i, 'green'],
+  [/\b(contract|closing|negotiat|permit|install|legal)/i, 'orange'],
+  [/\b(proposal|quote|offer|review|approval)/i, 'amber'],
+  [/\b(survey|visit|showing|viewing|demo|interview|design|progress|build|loading)/i, 'violet'],
+  [/\b(qualif|contacted|screen|discovery|scheduled|planned)/i, 'blue'],
+  [/\b(lead|new|enquir|inquir|applied|to.?do|backlog|draft)/i, 'gray'],
+]
+const find = (list: [RegExp, Tone][], word: string) => list.find(([re]) => re.test(word))?.[1]
+/** A stage's tone when the app has not said: early ones are cool, late ones warm, and one word has one colour on every screen. */
+export const stageTone = (word = ''): Tone => find(STAGES, word) ?? find(WORDS, word) ?? 'blue'
+/** The tone a status word usually carries, when the app has not said. A stage written as a status keeps its stage's colour. */
+export const toneOf = (word = ''): Tone => find(WORDS, word) ?? find(STAGES, word) ?? 'blue'

@@ -1,9 +1,9 @@
 <script setup lang="ts">
 // A dot and a word. The tone is guessed from the word unless you pass one. `ring` marks a stage rather than a state.
 import { computed } from 'vue'
-import { DOT, INK, toneOf, type Tone } from './tones'
+import { DOT, INK, stageTone, toneOf, type Tone } from './tones'
 const props = defineProps<{ label: string; tone?: Tone; icon?: string; ring?: boolean }>()
-const tint = computed(() => props.tone ?? toneOf(props.label))
+const tint = computed(() => props.tone ?? (props.ring ? stageTone : toneOf)(props.label))
 </script>
 
 <template>

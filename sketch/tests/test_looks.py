@@ -187,6 +187,11 @@ class TestLooks(IntegrationTestCase):
 		self.assertIn("figures-off", self.page("d2t-looks-twins", figures.format("[30, 50, 40, 70, 90]"), script))
 		self.assertNotIn("figures-off", self.page("d2t-looks-own", figures.format("[30, 24, 40, 38, 41]"), script))
 
+	def test_a_rows_buttons_never_cover_its_last_figure(self):
+		script = "import { Button } from 'frappe-ui'; import { DataTable, Page } from 'sketch:ui'; const rows = Array.from({ length: 12 }, (_, i) => ({ id: i, name: `Tenant ${i}`, rent: 1200 + i * 135 }))"
+		template = "<Page title='Rent'><DataTable :rows='rows' :columns=\"[{ key: 'name', label: 'Tenant' }, { key: 'rent', label: 'Rent', type: 'money' }]\"><template #actions><Button label='Send a reminder' /><Button label='Record payment' /></template></DataTable></Page>"
+		self.assertEqual(self.page("d2t-looks-buttons", template, script), [])
+
 	def test_every_option_of_a_set_is_drawn_and_measured(self):
 		files = {
 			"src/App.vue": "<template><RouterView /></template>",

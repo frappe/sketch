@@ -4,7 +4,7 @@
 import { computed, ref } from 'vue'
 import { Button, ScrollArea } from 'frappe-ui'
 import { tellGround } from './surfaces'
-import { INK, type Tone } from './tones'
+import { INK, stageTone, type Tone } from './tones'
 const props = withDefaults(defineProps<{ stages: { value: string; label: string; tone?: Tone; note?: string }[]; items: T[]; stageOf: (item: T) => string; onAdd?: (stage: string) => void; columns?: 'gray' | 'plain' }>(), { columns: 'gray' })
 const emit = defineEmits<{ move: [item: T, stage: string] }>()
 const stacks = computed(() => props.stages.map((s) => ({ ...s, items: props.items.filter((i) => props.stageOf(i) === s.value) })))
@@ -26,7 +26,7 @@ function drop(stage: string) {
       @dragover.prevent="over = c.value" @dragleave.self="over = null" @drop="drop(c.value)"
     >
       <header class="flex h-10 shrink-0 items-center gap-2 ps-3.5 pe-2">
-        <span class="size-3 shrink-0 rounded-full border-[3px]" :style="{ borderColor: INK[c.tone ?? 'gray'] }" aria-hidden="true" />
+        <span class="size-3 shrink-0 rounded-full border-[3px]" :style="{ borderColor: INK[c.tone ?? stageTone(c.label)] }" aria-hidden="true" />
         <h2 class="truncate text-base-medium text-ink-gray-9">{{ c.label }}</h2>
         <span class="text-base tabular-nums text-ink-gray-5">{{ c.items.length }}</span>
         <span class="ms-auto truncate text-sm tabular-nums text-ink-gray-5"><slot name="column-end" :stage="c">{{ c.note }}</slot></span>

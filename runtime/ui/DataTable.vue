@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // A table whose header, cells and gutters always line up. Describe the columns; each type draws itself.
-import { computed, ref } from 'vue'
+import { computed, onMounted, onUpdated, ref, watch } from 'vue'
 import { useElementSize } from '@vueuse/core'
 import { Button, Progress, Skeleton } from 'frappe-ui'
 import { List, ListCell, ListHeader, ListHeaderCell, ListHeaderCellSort, ListRow, ListRows } from 'frappe-ui/list'
@@ -66,10 +66,19 @@ const longest = (words: unknown[]) => Math.max(0, ...words.map((w) => String(w ?
 function wants(c: Column, first: boolean) {
   const rows = props.rows.slice(0, 60)
   const words = longest(rows.map((r) => text(c, r))) * (right(c) ? 0.56 : 0.49) + (BESIDE[c.type ?? ''] ?? (c.icon ? 1.5 : 0))
-  return first ? Math.min(17, Math.max(words, c.sub ? longest(rows.map((r) => c.sub!(r))) * 0.44 : 0) + (c.mark ? 2.75 : 0)) : Math.min(14, words)
+  return first ? Math.min(24, Math.max(words, c.sub ? longest(rows.map((r) => c.sub!(r))) * 0.44 : 0) + (c.mark ? 2.75 : 0)) : Math.min(14, words)
 }
 const box = ref<HTMLElement>()
 const { width } = useElementSize(box)
+// The buttons of a row get a column as wide as the widest of them, in rem, so they never cover the figure before them.
+const buttons = ref(1.75)
+function measure() {
+  const wide = Math.max(0, ...[...(box.value?.querySelectorAll('[data-row-actions]') ?? [])].map((el) => el.getBoundingClientRect().width))
+  if (wide && Math.abs(wide / 16 - buttons.value) > 0.05) buttons.value = wide / 16
+}
+onMounted(measure)
+onUpdated(measure)
+watch(width, measure, { flush: 'post' })
 const tracks = computed(() => {
   const list = props.columns.map((c, i) => {
     const size = track(c, i)
@@ -80,7 +89,7 @@ const tracks = computed(() => {
     const full = Math.max(floor, heading, wants(c, !i))
     return { size, min: Math.max(base, full), full, floor: right(c) ? full : Math.max(floor, heading) }
   })
-  const actions = hasActions.actions ? 1.75 : 0
+  const actions = hasActions.actions ? buttons.value : 0
   let over = width.value ? list.reduce((n, c) => n + c.min, 0) + actions + (list.length - (actions ? 0 : 1)) * 1.25 + 1.5 + (props.selectable ? 2.25 : 0) - width.value / 16 : 0
   for (const to of ['full', 'floor'] as const) {
     const spare = list.reduce((n, c) => n + c.min - c[to], 0)
@@ -94,7 +103,7 @@ const tracks = computed(() => {
 const phoneColumn = computed(() => props.columns.slice(1).find((c) => c.phone) ?? props.columns.slice(1).find((c) => c.type === 'status'))
 const template = computed(() => ({
   base: ['minmax(0,1fr)', ...(phoneColumn.value ? ['minmax(5.5rem,auto)'.replace(',auto', ',7rem')] : [])],
-  md: [...tracks.value, ...(hasActions.actions ? ['1.75rem'] : [])],
+  md: [...tracks.value, ...(hasActions.actions ? [`${buttons.value.toFixed(2)}rem`] : [])],
 }))
 const twoLines = computed(() => props.columns[0]?.sub)
 const sort = ref<{ key: string; dir: 'asc' | 'desc' } | null>(null)
@@ -170,7 +179,7 @@ const link = (r: Row) => (props.to ? { route: props.to(r) } : { onClick: () => e
                 </span>
               </slot>
             </ListCell>
-            <ListCell v-if="$slots.actions" class="justify-end max-md:hidden" @click.stop.prevent><slot name="actions" :row="item" /></ListCell>
+            <ListCell v-if="$slots.actions" class="justify-end max-md:hidden" @click.stop.prevent><div data-row-actions class="flex w-max items-center gap-2"><slot name="actions" :row="item" /></div></ListCell>
           </ListRow>
         </ListRows>
       </template>

@@ -10,28 +10,24 @@ description: Builds design options in a Sketch prototype with `<Variants>` from 
 - `Variants`: a set of design options for one part of a screen. Sketch adds the
   pill, the URL and the Keep button. Never build a switcher of your own.
 - `useDemoState`: a condition of the product (persona, role, phase, data
-  state). Sketch shows it in a pill of its own.
+  state), in a pill of its own.
 
-A demo state is never a design choice. When the choices are different designs
-of one thing (a layout, a card's look, its footer), they are a `<Variants>` set.
+Different designs of one thing are always a `<Variants>` set, never a demo state.
 
 ## What an option is
 
-Options are different pictures of the same thing. Same item, same data, same
-job; a different form. Side by side as small tiles, text too small to read,
-each is told apart at once, and each could ship.
+Different pictures of the same thing: same data, same job, another form. As
+small tiles, text too small to read, each is told apart at once.
 
 A form decides how much it can carry. A table row holds seven facts, a picture
 card four. Keep what identifies the item, its status and its action in every
-option; a minor fact may drop out or gain an icon where the form asks for it.
-Never make "shows more" or "shows less" the idea of an option.
+option; a minor fact may drop out. "Shows more" is never the idea of an option.
 
 ## Before you build options
 
-1. **Scope one piece per run** when the user asks for options. "Options for
-   the dashboard" is several pieces. Pick the one that changes the most for the
-   user, say which and why, and offer the rest as the next round. When the user
-   names what to vary, vary that.
+1. **Vary what they named, at its size**: a card, a section or a whole page.
+   When they named nothing, pick the piece that changes the most for the user,
+   say which, and offer the rest as the next round.
 2. **Pick forms that are far apart.** Start from different `sketch:ui` parts,
    not from three edits of one:
 
@@ -42,14 +38,19 @@ Never make "shows more" or "shows less" the idea of an option.
    | a few figures | `Stats` with sparks · `Stats look="lead"` (one large with its chart, the rest listed) · `Stats look="strip"` (one card in columns) · one `Chart` with its figure on top |
    | one chart | its other kinds: `area`, stacked `bar`, `donut`, `heat`, `Bars` with faces |
    | a page's top | `RecordHeader` with `Stats` · a cover with the header under it · two columns: the main figure or map left, `Fields` right |
+   | a whole home page | the main figure and its chart lead · today leads (`Agenda` and `Tasks` wide, figures in a strip) · what needs a decision, with its details beside it (`Split`) |
+   | a whole record page | `Fields` beside the main column · `Stats` across, tabs under · `Timeline` leads, facts in a card |
    | a choice or a step | `Choices` · a calendar with times beside it · one question per screen |
 
 3. **Check for convergence.** Two options that differ in spacing, order, colour
    or copy are one option: replace one with a form from another line above.
-4. **3 options by default**, 2 to 4. If two converge while you build, cut one.
+4. **3 options by default**, 2 to 4.
 
-Every option is finished: the page's real data, as many items as it really
-carries, nothing clipped at phone width.
+For a page, put the set inside `<Page>`: each slot is the whole body, and the
+title, actions and shell stay.
+
+Every option is finished: the page's real data, all its items, nothing clipped
+at phone width.
 
 ## In a first draft
 
@@ -109,8 +110,7 @@ After `commit`, reply with a short table and stop: the choice is the user's.
 | Compact | density: one tight line | scanning 50+ deals a day | hides the next step |
 | Timeline | layout: stacked by date | deals with long histories | twice the height |
 
-Don't name a favourite. Asked, answer from how often the screen is used and
-by whom, not from looks alone.
+Don't name a favourite. Asked, answer from how the screen is used, not looks.
 
 ## `useDemoState`
 
@@ -122,7 +122,7 @@ const state = useDemoState('State', ['Default', 'First use', 'Loading', 'Error']
 ```
 
 It returns a writable ref of the chosen label; the first option is the
-default. Sketch draws the switch: never build a persona menu or a phase pill.
+default. Never build a persona menu or a phase pill.
 Declare a role once, in `App.vue`; a page's own states in that page. Loading
 holds still until switched. Read
 [references/demo-states.md](references/demo-states.md) for roles, grouped

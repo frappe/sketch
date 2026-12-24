@@ -165,9 +165,9 @@ const link = (r: Row) => (props.to ? { route: props.to(r) } : { onClick: () => e
                 <Status v-else-if="c.type === 'status'" :label="text(c, item)" :tone="c.tone?.(item)" />
                 <Status v-else-if="c.type === 'stage'" ring :label="text(c, item)" :tone="c.tone?.(item) ?? groups?.find((g) => g.value === item[c.key])?.tone" />
                 <Priority v-else-if="c.type === 'priority' && item[c.key]" :label="text(c, item)" />
-                <span v-else-if="c.type === 'tags'" class="flex min-w-0 items-center gap-1.5"><Tag v-for="t in (item[c.key] ?? []).slice(0, 2)" :key="t" :label="t" /><span v-if="item[c.key]?.length > 2" class="text-sm text-ink-gray-5">+{{ item[c.key].length - 2 }}</span></span>
+                <span v-else-if="c.type === 'tags'" class="flex min-w-0 items-center gap-1"><Tag v-for="t in (item[c.key] ?? []).slice(0, 2)" :key="t" size="sm" :label="t" /><Tag v-if="item[c.key]?.length > 2" class="!shrink-0" size="sm" :label="`+${item[c.key].length - 2}`" /></span>
                 <span v-else-if="c.type === 'person' && !item[c.key]" class="flex items-center gap-2 text-base text-ink-gray-5"><span class="grid size-5 place-items-center rounded-full border border-dashed border-outline-gray-4"><span class="lucide-user size-3" aria-hidden="true" /></span>Unassigned</span>
-                <Tag v-else-if="c.type === 'tag' && item[c.key]" :label="text(c, item)" :tone="c.tone?.(item)" />
+                <Tag v-else-if="c.type === 'tag' && item[c.key]" size="sm" :label="text(c, item)" :tone="c.tone?.(item)" />
                 <People v-else-if="c.type === 'people'" :names="item[c.key] ?? []" />
                 <span v-else-if="(c.type === 'person' || c.type === 'company') && item[c.key]" class="flex min-w-0 items-center gap-2 text-base text-ink-gray-8">
                   <Mark :person="c.type === 'person' ? item[c.key] : undefined" :company="c.type === 'company' ? item[c.key] : undefined" size="sm" />

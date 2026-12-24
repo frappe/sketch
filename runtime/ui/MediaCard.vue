@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// A card for browsing: classes, courses, rooms, dishes. Its top is a soft tile with an icon, or the user's own picture.
+// A card for browsing: classes, courses, rooms, dishes. Its top is a gray tile with an icon, or the user's own picture.
 // Facts never go in the tile: they belong to the lines under it. Titles hold two lines and footers sit on one
 // line across a row of cards.
 import { computed } from 'vue'
@@ -9,23 +9,21 @@ import { photo } from 'sketch:people'
 import Mark from './Mark.vue'
 import People from './People.vue'
 import { useSurface } from './surfaces'
-import { SOFT, type Tone } from './tones'
-const props = withDefaults(defineProps<{
-  title: string; to?: string; image?: string; person?: string; icon?: string; tone?: Tone; badge?: string; label?: string; text?: string
+const props = defineProps<{
+  title: string; to?: string; image?: string; person?: string; icon?: string; badge?: string; label?: string; text?: string
   people?: string[]; meta?: { icon?: string; label: string }[]; end?: string
-}>(), { tone: 'gray' })
+}>()
 const { drawn, card, hover } = useSurface()
 // A stock face is a small square photo: blown up to a cover it crops badly, so it sits as a round portrait.
 const face = computed(() => (props.person ? photo(props.person) : props.image && /face-\d+\.png/.test(props.image) ? props.image : undefined))
 </script>
 
 <template>
-  <component :is="to ? RouterLink : 'article'" :to="to" :data-ground="drawn" class="group flex h-full min-w-0 flex-col rounded-6 p-1.5 transition-colors" :class="[card, hover]">
-    <div class="relative flex overflow-hidden rounded-[7px]" :class="[face || !image ? SOFT[tone] : 'aspect-[16/9]', face ? 'h-28 items-center justify-center' : !image && 'h-28 items-center justify-center']">
+  <component :is="to ? RouterLink : 'article'" :to="to" :data-ground="drawn" class="flex h-full min-w-0 flex-col rounded-6 p-1.5 transition-colors" :class="[card, hover]">
+    <div class="relative flex overflow-hidden rounded-[7px]" :class="[face || !image ? 'bg-surface-gray-2 text-ink-gray-7' : 'aspect-[16/9]', face ? 'h-28 items-center justify-center' : !image && 'h-28 items-center justify-center']">
       <Mark v-if="face" :person="person ?? title" :image="face" size="2xl" class="!size-20" />
       <img v-else-if="image" :src="image" alt="" class="absolute inset-0 size-full object-cover" />
       <slot v-else name="cover">
-        <span :class="icon ?? 'lucide-image'" class="absolute -bottom-7 -end-3 size-32 -rotate-12 opacity-[0.13] transition-transform duration-300 group-hover:-rotate-6 group-hover:scale-105" aria-hidden="true" />
         <span :class="icon ?? 'lucide-image'" class="absolute start-3.5 top-3.5 size-6" aria-hidden="true" />
       </slot>
       <Badge v-if="badge" variant="ghost" size="lg" :label="badge" class="absolute end-2 top-2 bg-surface-base" />

@@ -6,8 +6,11 @@ import { Checkbox } from 'frappe-ui'
 import { day } from './formats'
 import Mark from './Mark.vue'
 import Priority from './Priority.vue'
+import { useGround } from './surfaces'
 type Task = { id?: string | number; title: string; sub?: string; due?: string; late?: boolean; person?: string; company?: string; priority?: string; done?: boolean }
 const props = defineProps<{ items: Task[] }>()
+// Inside a card, space parts the tasks, as it does in Rows.
+const ground = useGround()
 const emit = defineEmits<{ toggle: [item: Task, done: boolean] }>()
 const done = ref(new Set(props.items.filter((t) => t.done).map((t) => t.id ?? t.title)))
 const isDone = (t: Task) => done.value.has(t.id ?? t.title)
@@ -21,7 +24,7 @@ function toggle(t: Task) {
 
 <template>
   <ul data-tasks class="px-3 pb-2">
-    <li v-for="t in items" :key="t.id ?? t.title" class="flex items-center gap-3 border-t border-outline-gray-1" :class="t.sub ? 'min-h-14' : 'min-h-11'">
+    <li v-for="t in items" :key="t.id ?? t.title" class="flex items-center gap-3" :class="[t.sub ? 'min-h-14' : 'min-h-11', !ground && 'border-t border-outline-gray-1']">
       <!-- The label makes the target 32px. -->
       <label class="-m-2 grid shrink-0 cursor-pointer place-items-center p-2">
         <Checkbox size="md" :model-value="isDone(t)" :aria-label="t.title" @update:model-value="toggle(t)" />

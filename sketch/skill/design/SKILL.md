@@ -42,7 +42,7 @@ blue | green | amber | red | violet | cyan | pink | teal | orange`.
 | `Board` | `items` (each with `id`), `stages: [{ value, label, tone, note? }]`, `stage-of: (item) => value`, `@move="(item, stage) => …"`, `@add="(stage) => …"`; `columns="plain"` for no gray behind the cards | default `{ item }`: a `BoardCard` |
 | `BoardCard` | `title`, `sub`, `company` or `person` or `icon`, `fact`, `date`, `late`, `owner`, `to`; or `facts: [{ icon, label, person?, late? }]`: the CRM board's card, a head with the logo, the name and `fact` (the money), then two to four short lines. For four stages or fewer: five narrow columns need the short card | `fact`, default (an `Inset`) |
 | `Card` | for things known by name (a job, a branch, a project, a plan): `title`, `text`, `icon` + `tone` or `person` or `company`, `status`, `value` with `note` ("92% of target"), `progress`, `people`, `meta: [{ icon, label }]` on one line or `facts: [{ icon, label, person? }]` one under another, `to`; `look="figure"` leads with the number, `look="side"` puts the mark beside the text, or a time or date with `:lead="['7:00', 'AM']"`. In `grid gap-4 sm:grid-cols-2 lg:grid-cols-3` | `end`, `action` (a full-width button), default |
-| `MediaCard` | for browsing (classes, courses, rooms, dishes): a soft tile on top with `icon` + `tone` (nothing else goes in the tile: times, dates and prices sit in the lines under it); `image` only when the user gives one; `title`, `label`, `text`, `badge`, `people`, `meta: [{ icon, label }]`, `end` (price), `to`. In `grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4` | `end` |
+| `MediaCard` | for browsing (classes, courses, rooms, dishes): a gray tile on top with `icon` (nothing else goes in the tile: times, dates and prices sit in the lines under it); `image` only when the user gives one; `title`, `label`, `text`, `badge`, `people`, `meta: [{ icon, label }]`, `end` (price), `to`. In `grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4` | `end` |
 | `Inset` | a gray block inside a card: the next step, what holds it up, a quote, a short total. `label`, `title`, `text`, `icon` + `tone` or `person` or `company` | default, `end` |
 | `Rows` + `Row` | `Rows :items` `#default="{ item }"`; `Row`: `title`, `sub`, `person` or `company` or `icon` + `tone`, `to` or `:on-click` | `end`: one or two things |
 | `Split` + `SplitItem` | `v-model:open` (phone); `SplitItem`: `title`, `time`, `sub`, `preview`, `person`, `active`, `unread`, `@click` | `top`, `list`, default, `footer` |
@@ -88,7 +88,7 @@ piece from frappe-ui atoms (`Button`, `Badge`, `Avatar`, `Checkbox`) inside a
 - Gray belongs inside a card. Set a part of it apart with an `Inset`, a `footer`
   or a nested `Panel` (`bg-surface-gray-1`, no border). Two or three cards on a
   page have something worth setting apart; use it there.
-- No border inside a border, and no border around a gray fill. The parts see to
+- No border inside a border, or around a fill, gray or tinted. The parts see to
   this wherever you nest them. Only a board's cards have a shadow at rest. No
   gradients.
 - Colour comes from the content: faces, logos, icon tiles, status dots, a

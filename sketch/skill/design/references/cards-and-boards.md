@@ -20,8 +20,8 @@
   no border, on a gray column or straight on the page; `hover:shadow-sm` invites the drag.
 - **Card content in three short lines**: who or what (a small square logo or
   avatar plus the name in `text-base-medium text-ink-gray-9`), the number
-  that matters (`text-base-semibold text-ink-gray-8`) with one category as an
-  outline `Badge`, then the owner (avatar and name) and the next date
+  that matters (`text-base-semibold text-ink-gray-8`) with one category as a
+  `Tag`, then the owner (avatar and name) and the next date
   (`lucide-calendar size-3.5` plus `text-sm text-ink-gray-5`).
 - **Card actions appear on hover**: a ghost `lucide-ellipsis` at
   `opacity-0 group-hover:opacity-100`, always visible on touch
@@ -45,7 +45,7 @@ Adapted from the sales pipeline (`DealCard.vue`):
 </div>
 <div class="mt-2 flex items-center justify-between">
   <span class="text-base-semibold text-ink-gray-8">{{ money(deal.amount) }}</span>
-  <Badge variant="outline" :label="deal.tag" />
+  <Tag size="sm" :label="deal.tag" />
 </div>
 <div class="mt-3 flex items-center justify-between">
   <span class="flex items-center gap-1.5">

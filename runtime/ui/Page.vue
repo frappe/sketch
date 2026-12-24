@@ -3,6 +3,7 @@
 // #panel adds a full-height side column (a record's fields). `cards="gray"` draws every card on the page gray.
 import { computed, inject, type Ref } from 'vue'
 import { Breadcrumbs, PageHeader } from 'frappe-ui'
+import SideColumn from './SideColumn.vue'
 import { tellCards, type Surface } from './surfaces'
 const props = withDefaults(defineProps<{
   title: string; back?: { label: string; to: string }
@@ -28,7 +29,7 @@ const crumbs = computed(() => [...(props.back ? [{ label: props.back.label, rout
   </PageHeader>
   <div v-if="$slots.panel" class="flex min-h-0 flex-1 max-lg:flex-col max-lg:overflow-y-auto">
     <div class="min-w-0 flex-1 px-3 pt-6 pb-10 sm:px-6 lg:overflow-y-auto"><div class="mx-auto w-full" :class="widest" data-page><slot /></div></div>
-    <aside class="w-full shrink-0 border-outline-gray-1 px-3 py-5 max-lg:border-t sm:px-5 lg:w-[21rem] lg:overflow-y-auto lg:border-s"><slot name="panel" /></aside>
+    <SideColumn><slot name="panel" /></SideColumn>
   </div>
   <div v-else-if="fill" class="flex min-h-0 flex-1 flex-col px-3 pt-4 sm:px-5"><slot /></div>
   <div v-else class="min-h-0 flex-1 overflow-y-auto" :class="!bar && 'sm:px-5'">

@@ -12,10 +12,11 @@ const COLS = { 1: '', 2: 'sm:[&>[role=radiogroup]]:grid-cols-2', 3: 'sm:[&>[role
 
 <template>
   <RadioGroup v-model="value" :orientation="(columns ?? 1) > 1 ? 'horizontal' : 'vertical'" class="[&>[role=radiogroup]]:!grid [&>[role=radiogroup]]:!items-stretch [&>[role=radiogroup]]:!gap-2" :class="COLS[columns ?? 1]">
+    <!-- The whole card is the radio: its ring says it is picked, so Radio's own circle is hidden. -->
     <Radio
       v-for="o in options" :key="o.value" :value="o.value" :disabled="o.disabled" :data-ground="value === o.value ? 'base' : drawn"
-      class="min-w-0 !rounded-6 p-3 disabled:opacity-50 [&>span:last-child]:min-w-0 [&>span:last-child]:flex-1 [&_[data-slot=label]]:w-full"
-      :class="[value === o.value ? 'bg-surface-base ring-[1.5px] ring-[var(--outline-gray-8)]' : [card, !o.disabled && hover]]"
+      class="min-w-0 !rounded-6 p-3 disabled:opacity-50 [&>span:first-child]:hidden [&>span:last-child]:w-full [&_[data-slot=label]]:w-full"
+      :class="[o.text ? '!items-start' : '!items-center', value === o.value ? 'bg-surface-base ring-[1.5px] ring-[var(--outline-gray-8)]' : [card, !o.disabled && hover]]"
     >
       <template #label>
         <span class="flex min-w-0 gap-3" :class="o.text ? 'items-start' : 'items-center'">

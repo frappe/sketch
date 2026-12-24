@@ -33,7 +33,7 @@ option; a minor fact may drop out. "Shows more" is never the idea of an option.
 
    | The piece | Forms to choose from |
    |---|---|
-   | one repeating item | `MediaCard` (a tinted tile leads) · `Card` (mark and status lead) · `Card look="figure"` (the number leads) · `Card look="side"` (wide: the mark, or a time with `lead`, at the side) · `BoardCard` with `facts` (a contact card) · `Row` (one line of a list) |
+   | one repeating item | `MediaCard` (a gray tile leads) · `Card` (mark and status lead) · `Card look="figure"` (the number leads) · `Card look="side"` (wide: the mark, or a time with `lead`, at the side) · `BoardCard` with `facts` (a contact card) · `Row` (one line of a list) |
    | the whole collection | `DataTable` · a grid of cards · `Board` · `Week` · `Split` · rows grouped by day or status |
    | a few figures | `Stats` with sparks · `Stats look="lead"` (one large with its chart, the rest listed) · `Stats look="strip"` (one plain card in columns) · one `Chart` with its figure on top |
    | one chart | its other kinds: `area`, stacked `bar`, `donut`, `heat`, `Bars` with faces |

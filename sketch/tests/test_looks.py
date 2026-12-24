@@ -127,6 +127,11 @@ class TestLooks(IntegrationTestCase):
 		self.assertIn("cards-mixed", self.page("d2t-looks-mixed", row.format(outlined + gray)))
 		self.assertNotIn("cards-mixed", self.page("d2t-looks-same", row.format(gray + gray)))
 
+	def test_a_made_up_class_is_reported(self):
+		label = "<p class='{} rounded-4 px-2 text-p-sm-medium'>Oakland</p>"
+		self.assertIn("class-unknown", self.page("d2t-looks-madeup", label.format("text-ink-white")))
+		self.assertNotIn("class-unknown", self.page("d2t-looks-real", label.format("text-ink-base")))
+
 	def test_pale_coloured_text_is_reported(self):
 		self.assertIn("text-pale", self.page("d2t-looks-pale", "<p style='color: #f5a3a3'>Two days late</p>"))
 		self.assertNotIn("text-pale", self.page("d2t-looks-red", "<p style='color: #c42121'>Two days late</p>"))

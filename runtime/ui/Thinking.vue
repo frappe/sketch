@@ -4,6 +4,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useIntervalFn } from '@vueuse/core'
 import Mark from './Mark.vue'
+import Sparkle from './Sparkle.vue'
 import { useTimers, type Step } from './chat'
 import { addStyles } from './styles'
 const props = defineProps<{ steps: Step[]; live?: boolean; seconds?: number; /** Folds itself when it is done, as in a chat. */ folds?: boolean; /** The person pressed Stop. */ halted?: boolean }>()
@@ -42,7 +43,7 @@ const shown = computed(() => props.steps.slice(0, at.value + 1))
 <template>
   <div class="min-w-0 text-base" role="status" :aria-busy="busy">
     <button type="button" class="group -mx-1 flex h-7 items-center gap-3 rounded-4 px-1 text-start" :aria-expanded="open" @click="open = !open">
-      <span class="grid size-4 shrink-0 grid-cols-3 place-content-center gap-[1.5px]" aria-hidden="true"><span v-for="i in 9" :key="i" class="size-[3.5px] rounded-[1px] bg-surface-blue-6" :class="[busy && 'ui-cell', halted && 'opacity-40']" :style="{ animationDelay: `${(((i - 1) % 3) + Math.floor((i - 1) / 3)) * 130}ms` }" /></span>
+      <Sparkle :live="busy" class="size-4 transition-colors duration-300" :class="halted ? 'text-ink-gray-4' : 'text-ink-gray-7'" />
       <span v-if="busy"><span class="ui-sweep text-base-medium">Thinking</span><span class="ms-2 tabular-nums text-ink-gray-5">{{ spent }}s</span></span>
       <span v-else class="ui-in text-base-medium text-ink-gray-8">{{ halted ? 'Stopped after' : 'Worked for' }} {{ worked }}s</span>
       <span class="lucide-chevron-down size-4 text-ink-gray-5 transition" :class="[!open && '-rotate-90', !(folds && !busy) && 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100']" aria-hidden="true" />
@@ -53,7 +54,7 @@ const shown = computed(() => props.steps.slice(0, at.value + 1))
           <span v-if="i < shown.length - 1 || done" class="absolute start-[7.5px] bottom-[-0.6rem] w-px bg-[var(--outline-gray-2)]" :class="s.icon ? 'top-8' : 'top-7'" aria-hidden="true" />
           <span class="grid size-4 shrink-0 place-items-center" aria-hidden="true">
             <span v-if="s.icon" :class="s.icon" class="size-4 text-ink-gray-6" />
-            <span v-else class="transition-all duration-300" :class="i < at || halted ? 'size-1.5 rounded-full bg-surface-gray-5' : 'ui-pulse size-2 rounded-[2px] bg-surface-blue-6'" />
+            <span v-else class="transition-all duration-300" :class="i < at || halted ? 'size-1.5 rounded-full bg-surface-gray-5' : 'ui-pulse size-2 rounded-full bg-surface-gray-7'" />
           </span>
           <div class="min-w-0 flex-1">
             <p class="leading-4" :class="i < at || halted ? 'text-ink-gray-7' : 'ui-sweep'">{{ i < at ? (s.done ?? s.label) : s.label }}</p>
@@ -65,7 +66,7 @@ const shown = computed(() => props.steps.slice(0, at.value + 1))
             </ul>
           </div>
         </li>
-        <li v-if="done" class="flex items-center gap-3 pt-3" :class="live && 'ui-in'"><span class="grid size-4 shrink-0 place-items-center rounded-full bg-surface-blue-6" aria-hidden="true"><span class="lucide-check size-3 text-white" /></span><span class="leading-4 text-ink-gray-7">Finished</span></li>
+        <li v-if="done" class="flex items-center gap-3 pt-3" :class="live && 'ui-in'"><span class="grid size-4 shrink-0 place-items-center rounded-full bg-surface-gray-7" aria-hidden="true"><span class="lucide-check size-3 text-ink-base" /></span><span class="leading-4 text-ink-gray-7">Finished</span></li>
       </ol>
     </div>
   </div>

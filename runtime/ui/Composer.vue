@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// The box you ask an assistant from: a white writing area on a gray base. Its toolbar shows only what you pass: `modes`
-// (how much it may do on its own), `models`, `voice`; the gray row under it holds `scope` and `apps`.
+// The box you ask an assistant from: an outlined writing area with a gray tray under it. The toolbar shows only what you
+// pass: `modes` (how much it may do on its own), `voice`; the tray holds `scope`, `models` and `apps`.
 import { computed, h, nextTick, ref, watch } from 'vue'
 import { Button, Dropdown, Textarea } from 'frappe-ui'
 import Mark from './Mark.vue'
@@ -94,8 +94,8 @@ defineExpose({ focus })
 </script>
 
 <template>
-  <div class="w-full min-w-0 overflow-hidden rounded-7 border border-outline-gray-2 bg-surface-base transition-colors focus-within:border-outline-gray-3">
-    <div class="relative z-[1] cursor-text rounded-b-7 bg-surface-base" :class="(scope || apps?.length) && 'shadow-[0_1px_0_var(--outline-gray-2)]'" @click.self="focus">
+  <div class="w-full min-w-0">
+    <div class="relative z-[1] cursor-text overflow-hidden rounded-7 border border-outline-gray-2 bg-surface-base transition-colors focus-within:border-outline-gray-3" @click.self="focus">
       <div v-if="files.length" class="flex flex-wrap gap-2 px-3 pt-3">
         <span v-for="(f, i) in files" :key="i" class="ui-pop flex h-7 max-w-52 items-center gap-1.5 rounded-4 bg-surface-gray-2 ps-2 pe-1 text-sm text-ink-gray-8"><span class="lucide-file-text size-3.5 shrink-0 text-ink-gray-6" aria-hidden="true" /><span class="truncate">{{ f }}</span><button type="button" class="grid size-5 shrink-0 place-items-center rounded-3 text-ink-gray-5 hover:bg-surface-gray-3 hover:text-ink-gray-8" :aria-label="`Remove ${f}`" @click="files.splice(i, 1)"><span class="lucide-x size-3.5" aria-hidden="true" /></button></span>
       </div>
@@ -121,7 +121,6 @@ defineExpose({ focus })
           </Dropdown>
           <slot name="toolbar" />
           <span class="ms-auto flex items-center gap-1">
-            <Dropdown v-if="models?.length" :options="menu(models, nowModel, (v) => (model = v))" side="top" align="end"><Button variant="ghost" icon-right="lucide-chevron-down" :aria-label="`Model: ${nowModel?.label}`"><span :key="nowModel?.label" class="ui-swap">{{ nowModel?.label }}</span></Button></Dropdown>
             <Button v-if="voice" variant="ghost" icon="lucide-mic" tooltip="Dictate" label="Dictate" @click="record" />
             <Button
               :variant="busy || text.trim() || files.length ? 'solid' : 'subtle'" :disabled="!busy && !text.trim() && !files.length" :label="busy ? 'Stop' : 'Send'" class="!rounded-full"
@@ -131,9 +130,10 @@ defineExpose({ focus })
         </template>
       </div>
     </div>
-    <div v-if="scope || apps?.length" class="-mt-4 flex h-14 items-center justify-between gap-3 bg-surface-gray-1 px-2 pt-4">
+    <div v-if="scope || models?.length || apps?.length" class="-mt-5 flex h-[3.75rem] items-center gap-1 rounded-b-7 bg-surface-gray-2 px-2 pt-5">
       <Dropdown v-if="scope" :options="menu(scopes, nowScope, (v) => (within = v))" side="top"><Button variant="ghost" class="min-w-0"><span :key="within ?? ''" class="ui-swap flex min-w-0 items-center gap-2 text-ink-gray-6"><span :class="scope.icon ?? 'lucide-folder'" class="size-4 shrink-0" aria-hidden="true" /><span class="truncate">{{ nowScope?.label }}</span></span></Button></Dropdown>
-      <Dropdown v-if="apps?.length" :options="appMenu" side="top" align="end" class="ms-auto"><Button variant="ghost"><span class="flex items-center gap-2 text-ink-gray-6"><span class="max-sm:sr-only">Connected</span><span class="flex gap-1.5"><template v-for="a in apps" :key="a.name"><Mark v-if="a.company" :company="a.company" size="sm" class="!size-4 transition" :class="!on[a.name] && 'opacity-40 grayscale'" /><span v-else :class="[a.icon ?? 'lucide-plug', !on[a.name] && 'opacity-35']" class="size-4 transition-opacity" aria-hidden="true" /></template></span></span></Button></Dropdown>
+      <Dropdown v-if="models?.length" :options="menu(models, nowModel, (v) => (model = v))" side="top"><Button variant="ghost" class="shrink-0" :aria-label="`Model: ${nowModel?.label}`"><span :key="nowModel?.label" class="ui-swap flex items-center gap-2 text-ink-gray-6"><span v-if="nowModel?.icon" :class="nowModel.icon" class="size-4 shrink-0" aria-hidden="true" />{{ nowModel?.label }}</span></Button></Dropdown>
+      <span v-if="apps?.length" class="ms-auto"><Dropdown :options="appMenu" side="top" align="end"><Button variant="ghost"><span class="flex items-center gap-2 text-ink-gray-6"><span class="max-sm:sr-only">Connected</span><span class="flex gap-1.5"><template v-for="a in apps" :key="a.name"><Mark v-if="a.company" :company="a.company" size="sm" class="!size-4 transition" :class="!on[a.name] && 'opacity-40 grayscale'" /><span v-else :class="[a.icon ?? 'lucide-plug', !on[a.name] && 'opacity-35']" class="size-4 transition-opacity" aria-hidden="true" /></template></span></span></Button></Dropdown></span>
     </div>
   </div>
 </template>

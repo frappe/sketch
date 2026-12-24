@@ -15,13 +15,13 @@ tellGround(computed(() => (props.bare ? ground?.value : drawn.value)))
   <section class="flex min-w-0 flex-col" :data-ground="bare ? undefined : drawn" :class="!bare && ['overflow-hidden rounded-6', card]">
     <header v-if="title || $slots.actions" class="flex shrink-0 items-start gap-3" :class="bare ? 'pb-3' : sub ? 'ps-4 pe-3 pt-4 pb-3.5' : 'min-h-[3.25rem] ps-4 pe-3 pt-4 pb-3'">
       <div class="min-w-0 flex-1">
-        <h2 class="flex items-center gap-2 text-lg-semibold text-ink-gray-9">
+        <h2 class="flex h-5 items-center gap-2 text-lg-semibold text-ink-gray-9">
           <span v-if="icon" :class="icon" class="size-4 shrink-0 text-ink-gray-6" aria-hidden="true" /><span class="truncate">{{ title }}</span>
           <span v-if="count !== undefined" class="text-base font-normal tabular-nums text-ink-gray-5">{{ count }}</span>
         </h2>
         <p v-if="sub" class="mt-1.5 text-base text-ink-gray-5">{{ sub }}</p>
       </div>
-      <div class="-my-1.5 flex shrink-0 items-center gap-1">
+      <div class="flex h-5 shrink-0 items-center gap-1">
         <slot name="actions" />
         <Button v-if="to" variant="ghost" :route="to" :label="toLabel ?? 'View all'" icon-right="lucide-chevron-right" />
       </div>

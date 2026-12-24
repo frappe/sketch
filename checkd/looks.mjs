@@ -2,7 +2,7 @@
  * What a person would see is wrong with a page, measured: text cut off, text on
  * text, a table's headers off its cells, a page wider than its screen, a screen left
  * half empty, a card's border inside another card's, a gray card beside an outlined one,
- * coloured text too pale to read.
+ * coloured text too pale to read, a class that does not exist.
  *
  * `measureLooks` runs inside the page (Playwright serialises it), so it uses
  * nothing from this module. It reports only what can be measured without taste,
@@ -18,6 +18,25 @@ export function measureLooks() {
 	const width = document.documentElement.clientWidth
 	if (document.documentElement.scrollWidth > width + 2)
 		add('page-too-wide', `the page is ${document.documentElement.scrollWidth}px wide in a ${width}px window, so it scrolls sideways`)
+
+	// A colour, corner or type class no stylesheet has is a made-up name, and draws nothing.
+	const real = new Set()
+	const collect = (rules) => {
+		for (const rule of rules) {
+			for (const [, name] of (rule.selectorText ?? '').matchAll(/\.((?:\\.|[\w-])+)/g)) real.add(name.replace(/\\(.)/g, '$1'))
+			if (rule.cssRules) collect(rule.cssRules)
+		}
+	}
+	for (const sheet of [...document.styleSheets, ...document.adoptedStyleSheets]) {
+		try {
+			collect(sheet.cssRules)
+		} catch {
+			// A sheet from another origin cannot be read.
+		}
+	}
+	const token = /^!?(?:text-ink|bg-surface|border-outline|rounded|text-(?:p-)?(?:\d?xs|sm|base|lg|\d?xl))(?:-[\w-]+)?$/
+	for (const name of new Set([...document.body.querySelectorAll('[class]')].flatMap((el) => [...el.classList])))
+		if (token.test(name) && !real.has(name)) add('class-unknown', `\`${name}\` is not a class frappe-ui has, so it draws nothing: take a name from the prototype skill's references/tokens.md`)
 
 	// Every line of text on screen, with the box it is painted in.
 	const runs = []

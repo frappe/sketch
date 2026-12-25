@@ -121,7 +121,6 @@ GROUPS = (
 	(events.SIGNED_UP, "Signed up"),
 	(events.PROTOTYPE_CREATED, "Prototype created"),
 	(events.VERSION_COMMITTED, "Version committed"),
-	(events.OUTSIDE_REQUEST, "Outside request"),
 )
 
 
@@ -762,15 +761,19 @@ def activity(since: str) -> list:
 	Groups come out in `GROUPS` order, and each group's rows come out busiest
 	first. An event `GROUPS` does not name sorts last, under its own raw name,
 	so a newly recorded event is visible without touching this module.
+
+	`outside_request` is left out. Its discriminator is a host that anyone who can
+	open a Prototype may make up, and each would be a line here. `outside_requests`
+	reads those.
 	"""
 	rows = frappe.db.sql(
 		"""
 		SELECT event, detail, COUNT(*) AS n, SUM(1 - ok) AS not_ok
 		FROM `tabSketch Event`
-		WHERE creation >= %(since)s
+		WHERE creation >= %(since)s AND event != %(outside)s
 		GROUP BY event, detail
 		""",
-		{"since": since},
+		{"since": since, "outside": events.OUTSIDE_REQUEST},
 		as_dict=True,
 	)
 	label_of = dict(GROUPS)

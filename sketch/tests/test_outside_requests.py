@@ -119,7 +119,8 @@ class TestLimits(IntegrationTestCase):
 	def earns(
 		self, host: str = "a.example", visitor: str = "203.0.113.1", prototype: str | None = None
 	) -> bool:
-		return outside_requests.within_limits(prototype or self.doc.name, f"connect {host}", visitor)
+		detail = f"connect {host}"
+		return outside_requests.within_limits(prototype or self.doc.name, detail, visitor) == detail
 
 	def test_one_row_a_day_whoever_reports_it(self):
 		self.assertTrue(self.earns())
@@ -132,6 +133,16 @@ class TestLimits(IntegrationTestCase):
 			for n in range(outside_requests.ROWS_PER_PROTOTYPE + 5)
 		]
 		self.assertEqual(sum(earned), outside_requests.ROWS_PER_PROTOTYPE)
+
+	def test_running_out_of_rows_is_said_once(self):
+		"""Otherwise a page could hide a real host behind 20 made-up ones."""
+		earned = [
+			outside_requests.within_limits(self.doc.name, f"connect h{n}.example", "203.0.113.1")
+			for n in range(outside_requests.ROWS_PER_PROTOTYPE + 5)
+		]
+		self.assertEqual(
+			earned[outside_requests.ROWS_PER_PROTOTYPE :], [outside_requests.FULL, None, None, None, None]
+		)
 
 	def test_repeats_do_not_use_up_a_visitors_hour(self):
 		for _ in range(outside_requests.REPORTS_PER_VISITOR + 5):
@@ -153,6 +164,11 @@ class TestLimits(IntegrationTestCase):
 		with patch.object(frappe, "cache", side_effect=ConnectionError):
 			self.assertFalse(self.earns())
 			self.assertTrue(throttle.allow("d2t", 1, 60))
+
+	def test_a_failed_count_does_not_log_the_visitor(self):
+		with patch.object(frappe, "cache", side_effect=ConnectionError), patch.object(frappe, "logger") as log:
+			self.earns(visitor="203.0.113.9")
+		self.assertEqual(log().error.call_args.args, ("throttle outside not counted",))
 
 
 class TestTheHeader(IntegrationTestCase):
@@ -282,7 +298,9 @@ class TestTheEndpoint(IntegrationTestCase):
 		url = self.url(self.public.name)
 		for n in range(outside_requests.ROWS_PER_PROTOTYPE + 10):
 			self.post(url, body(f"https://h{n}.example/"))
-		self.assertEqual(len(self.rows(self.public.name)), outside_requests.ROWS_PER_PROTOTYPE)
+		rows = self.rows(self.public.name)
+		self.assertEqual(len(rows), outside_requests.ROWS_PER_PROTOTYPE + 1)
+		self.assertIn(outside_requests.FULL, str(rows))
 
 
 class TestTheOffSwitch(IntegrationTestCase):
@@ -334,6 +352,8 @@ class TestTheReport(IntegrationTestCase):
 		self.assertIn(("connect", "d2t-api.example", urls[:1]), found)
 		self.assertIn(("font", "d2t-font.example", ["deleted: d2t-gone"]), found)
 		self.assertEqual(len(found), 3)
+
+		self.assertNotIn("d2t-", str(analytics.activity(analytics.since_days(14))))
 
 		text = commands.outside_report(14)
 		self.assertIn("d2t-cdn.example, script", text)

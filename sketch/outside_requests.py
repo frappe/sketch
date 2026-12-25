@@ -14,7 +14,9 @@ each one the rule would have stopped. `bench sketch-outside-requests` reads it.
 What is kept is one `outside_request` row (`sketch.events`) per Prototype, kind
 and host a day: `connect api.github.com`. The browser also sends the page's
 address, the full URL, the script's place and the policy, and all of that is
-dropped here.
+dropped here. A host is still text the page chose: one built from what a visitor
+typed would be kept as it is. Like every event, a row also goes to Frappe's own
+telemetry on a site that has it on (`sketch.events`).
 
 ## What this does not see
 
@@ -23,6 +25,7 @@ dropped here.
   shell's own `frame-src` (`sketch.viewer.SHELL_HEADERS`) refuses it.
 - Image, video and audio addresses on `https`, which the rule allows. Data can
   leave in the address of an image.
+- WebRTC, `<link rel="prefetch">`, and an address that is a bare IPv6 number.
 - In Safari, a request made inside a worker.
 - A Prototype nobody opened, and a visitor whose browser blocks reports.
 
@@ -34,7 +37,8 @@ Prototype, good for a day (`signature.REPORT`). Somebody who may not open a
 Prototype has none, and is refused before anything is read. Somebody who may can
 still report a made-up host for it: the page's own code could ask for that host
 and get the same row, so read a row as "this page said so". The limits below
-bound how many rows that makes.
+bound how many rows that makes. A page can use its rows up on made-up hosts to
+hide a real one, so the day it runs out leaves a row that says so (`FULL`).
 
 The answer is an empty 204 whatever came in, so it says nothing about which
 Prototypes exist.
@@ -113,6 +117,10 @@ REPORTS_PER_VISITOR = 60
 #: How many rows one Prototype may get a day.
 ROWS_PER_PROTOTYPE = 20
 
+#: The one row more that says a Prototype reached further hosts that day, in the
+#: same "kind host" shape. No host has brackets.
+FULL = "any (more-hosts-not-kept)"
+
 
 def is_on() -> bool:
 	"""On, unless the site config holds `"outside_request_log": 0`."""
@@ -172,8 +180,8 @@ def take(request) -> None:
 	if not found or is_own(found[1], request):
 		return
 
-	detail = " ".join(found)
-	if within_limits(prototype, detail, visits.client_ip(request)):
+	detail = within_limits(prototype, " ".join(found), visits.client_ip(request))
+	if detail:
 		events.record(events.OUTSIDE_REQUEST, user="", prototype=prototype, detail=detail)
 
 
@@ -204,8 +212,8 @@ def is_own(host: str, request) -> bool:
 	return host == own or host.removeprefix("www.") in visits.own_hosts()
 
 
-def within_limits(prototype: str, detail: str, visitor: str) -> bool:
-	"""True when this report earns a row.
+def within_limits(prototype: str, detail: str, visitor: str) -> str | None:
+	"""The row this report earns: its own `detail`, `FULL` once, or None.
 
 	A repeat from the same visitor stops first, so a map that loads a hundred
 	tiles does not use up their hour. The day's row is claimed last, so a visitor
@@ -218,10 +226,14 @@ def within_limits(prototype: str, detail: str, visitor: str) -> bool:
 	def first(key: str, limit: int, seconds: int) -> bool:
 		return throttle.allow(f"outside|{key}", limit, seconds, if_redis_fails=False)
 
-	return bool(
+	is_new = (
 		first(f"{visitor}|{prototype}|{detail}", 1, HOUR)
 		and first(visitor, REPORTS_PER_VISITOR, HOUR)
 		and frappe.db.exists("Sketch Prototype", prototype)
 		and first(f"{prototype}|{detail}", 1, DAY)
-		and first(prototype, ROWS_PER_PROTOTYPE, DAY)
 	)
+	if not is_new:
+		return None
+	if first(prototype, ROWS_PER_PROTOTYPE, DAY):
+		return detail
+	return FULL if first(f"{prototype}|{FULL}", 1, DAY) else None

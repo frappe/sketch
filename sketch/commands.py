@@ -70,8 +70,8 @@ def outside_report(days: int) -> str:
 	lines += [
 		"",
 		f"  {reaching} prototypes reached an outside host. Nothing was blocked.",
-		"  Not seen: popups, https images and media, requests a worker makes in Safari,",
-		"  and anything past a prototype's first 20 rows in a day.",
+		"  Not seen: popups, https images and media, WebRTC, prefetched links, and",
+		"  requests a worker makes in Safari.",
 		"",
 	]
 	return "\n".join(lines)

@@ -200,6 +200,23 @@ function choices() {
   return list.length ? ` The ${layer() ? 'open layer' : 'page'} has: ${list.slice(0, 14).join(' · ')}${list.length > 14 ? ' …' : ''}` : ''
 }
 
+// Why nothing could be pressed: there are fewer of it, or it is there and is no control.
+function noClick(spec: string, nth: number) {
+  const want = spec.replace(/^=/, '')
+  let n = 0
+  while (n < nth && find(spec, n)) n++
+  if (n) return `only ${n} to click say${n > 1 ? '' : 's'} "${want}", and nth ${nth} is number ${nth + 1}.`
+  if (/^(css|role):/.test(spec)) return `nothing to click is ${want}.${choices()}`
+  const top = layer() ?? document.body
+  const said = [...top.querySelectorAll<HTMLElement>('*')].filter((e) => visible(e) && norm(e.innerText ?? '').includes(norm(want))).pop()
+  if (!said) return `nothing to click says "${want}".${choices()}`
+  // `to` on a component that has no such prop ends up as a bare attribute, and the row leads nowhere.
+  const dead = said.closest<HTMLElement>('[to]:not(a)')
+  const why = dead ? ` It sits in a <${dead.tagName.toLowerCase()} to="${dead.getAttribute('to')}">, which is not a link: that component has no \`to\` prop (ListRow takes \`route\`).` : ''
+  const whole = spec.startsWith('=') && find(want) ? ` "${words(find(want)!).slice(0, 40)}" can be, without the = sign.` : ''
+  return `"${want}" is there, but it is not something to click.${why}${whole || (why ? '' : choices())}`
+}
+
 export async function act(a: Do, router: any) {
   const nth = ('nth' in a && a.nth) || 0
   if ('go' in a) {
@@ -207,7 +224,7 @@ export async function act(a: Do, router: any) {
     await router.push(a.go)
   } else if ('click' in a) {
     const e = await until(() => find(a.click, nth))
-    if (!e) throw new StepError(`nothing to click says "${a.click.replace(/^=/, '')}".${choices()}`)
+    if (!e) throw new StepError(noClick(a.click, nth))
     for (let i = 0; i < 10 && isOff(e); i++) await frames(2)
     if (isOff(e)) throw new StepError(`"${a.click.replace(/^=/, '')}" is switched off here`)
     press(e)

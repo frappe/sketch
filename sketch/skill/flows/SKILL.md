@@ -70,7 +70,7 @@ first, then on the page.
 | Action | What it does |
 |---|---|
 | `{ click: 'New order' }` | presses the button, link, tab, row or menu item that says it |
-| `{ click: '=Save' }` | the same, when the whole text is "Save" and not "Save draft" |
+| `{ click: '=Save' }` | the same, when that is the whole text: not "Save draft", and not "Save 3" |
 | `{ type: 'Asha', into: 'Full name' }` | types in the field with that label |
 | `{ open: 'Leave type' }` | opens the select, date picker or menu with that label; then `click` an option |
 | `{ write: 'Hello team' }` | writes in the rich text editor |
@@ -80,7 +80,9 @@ first, then on the page.
 | `{ scroll: 600 }` | scrolls the page to that many pixels |
 | `{ go: '/orders/PO-12' }` | opens an address; only when no control on the page leads there |
 
-- Several things say the same words: add `nth`, counted from 0.
+- Each step starts where the one before it ended: a search stays typed, an open
+  dialog stays open.
+- Several things to press say the same words: add `nth`, counted from 0.
 - An icon button is found by its `label`. For a control with no words at all,
   `click: 'css:[data-slot=close]'` works; give the control a label instead.
 
@@ -146,6 +148,14 @@ flows: 2 played, 1 problem(s)
 problem src/flows/return-item.ts: Step 3b, "Refund refused": nothing to click says "Reject". The page has: Approve · Decline · Back
 ```
 
-Fix the flow, or the prototype when the flow is right. "The page looks the
-same after it" means the button does nothing visible: usually a dead button.
+Fix the flow, or the prototype when the flow is right. Never write around a
+control that should work, such as a `go` in place of a row that leads nowhere:
+the person who opens the prototype meets the same dead row.
+
+- "Is there, but it is not something to click": the words are plain text. Make
+  them a button or a link, or fix the prop that was meant to (`ListRow` takes
+  `route`, not `to`).
+- "The page looks the same after it": the button does nothing visible, or
+  opens what is open already, such as the current tab.
+
 Then `commit`, which also makes the Map again.

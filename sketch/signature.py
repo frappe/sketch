@@ -34,7 +34,8 @@ DEFAULT_TTL = 60
 #: The one scope. It is inside the HMAC message, so a signature minted for
 #: anything else, by an older build, verifies as nothing here. VIEW opens the
 #: whole Viewer document, which carries the source tree. Only `check` mints
-#: it, and it lives for `DEFAULT_TTL` seconds.
+#: it, and it lives for `DEFAULT_TTL` seconds; the one a map recording opens with
+#: outlives the recording it may have to wait for (`checkd.RECORD_TIMEOUT`).
 VIEW = "view"
 
 

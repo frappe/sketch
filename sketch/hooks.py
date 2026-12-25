@@ -123,6 +123,7 @@ page_renderer = [
 	"sketch.viewer.SketchViewerRenderer",
 	"sketch.profile_link.ProfileLinkRenderer",
 	"sketch.thumbnail.SketchThumbnailRenderer",
+	"sketch.map_file.SketchMapRenderer",
 	"sketch.mcp.http.McpPageRenderer",
 ]
 

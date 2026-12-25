@@ -1,0 +1,494 @@
+# Copyright (c) 2026, Faris Ansari and contributors
+# For license information, please see license.txt
+
+"""The map of a Prototype: its screens, how they lead to each other, and the flows through them.
+
+Nobody draws it. sketch-checkd opens the Prototype in its own browser and the
+Runtime's recorder (`runtime/record`) walks the routes, plays the flows and
+brings back a list and pictures (`checkd/record-lib.mjs`). This module keeps
+the last recording and says when a new one is due. It is `sketch/thumbnails.py`
+for a whole Prototype: private files, one background job at a time, and a
+reader never waits for a browser.
+
+Where it lives. `private/files/sketch-maps/<name>/<stamp>/`: `map.json` and the
+pictures. `meta.json` beside the folders names the current one. A recording is
+written to a folder of its own and `meta.json` is moved into place last, so a
+reader sees the whole old map or the whole new one. The map before it stays
+until the next, because a page that is open still asks for its pictures.
+
+What it holds is data from a page that ran a stranger's code, so `clean` builds
+the map again from what it recognises, and a picture is kept only when it is a
+WebP. Nothing here is reachable over HTTP but through `sketch/map_file.py`,
+which runs the Viewer's access ladder.
+"""
+
+import base64
+import json
+import os
+import re
+import shutil
+import time
+
+import frappe
+
+from sketch import prototype_files
+
+#: `private/files/sketch-maps`, under the site path.
+ROOT = ("private", "files", "sketch-maps")
+
+META = "meta.json"
+MAP = "map.json"
+
+#: Counted up when the recorder learns to do better, so maps made before are made again when they are next opened.
+RECORDER = 1
+
+#: The most recordings one account may queue in a window. One takes checkd's recording lane for a minute or more.
+RECORDINGS_PER_ACCOUNT = 12
+RECORDING_WINDOW = 600
+
+#: How long after somebody opened a map it is kept up to date by every commit.
+KEPT_FRESH = 30 * 24 * 3600
+
+MAX_PICTURE = 1_500_000
+MAX_PICTURES = 60_000_000
+MAX_SCREENS = 300
+MAX_FLOWS = 60
+MAX_STEPS = 60
+
+ID = re.compile(r"[a-z0-9][a-z0-9-]{0,159}")
+PICTURE = re.compile(r"\d{1,4}-[sl]")
+STAMP = re.compile(r"\d{10,20}")
+
+
+# -------------------------------------------------------------- on the disk
+
+
+def map_dir(name: str) -> str:
+	"""Absolute path to sites/<site>/private/files/sketch-maps/<name>. Does not create it."""
+	if not name or "/" in name or "\\" in name or name in (".", ".."):
+		frappe.throw(frappe._("Invalid prototype id"), frappe.ValidationError)
+
+	return os.path.abspath(frappe.get_site_path(*ROOT, name))
+
+
+def meta(name: str) -> dict:
+	"""The sidecar, `{}` when there is none.
+
+	`stamp` names the folder of the current map and `rev` the tree it shows.
+	`failed` is the tree the last recording failed on, with `error` for the
+	reader. `opened` is when somebody last opened the map, in unix seconds.
+	"""
+	try:
+		with open(os.path.join(map_dir(name), META), encoding="utf-8") as handle:
+			loaded = json.load(handle)
+	except (OSError, ValueError):
+		return {}
+
+	return loaded if isinstance(loaded, dict) else {}
+
+
+def _save_meta(name: str, **changes) -> None:
+	folder = map_dir(name)
+	os.makedirs(folder, exist_ok=True)
+	path = os.path.join(folder, META)
+	partial = f"{path}.{frappe.generate_hash(length=8)}.part"
+	with open(partial, "w", encoding="utf-8") as handle:
+		json.dump({**meta(name), **changes}, handle)
+	os.replace(partial, path)
+
+
+def file_path(name: str, stamp: str, filename: str) -> str | None:
+	"""Absolute path of one file of one recording, or None when it is not a name this module writes."""
+	stem, dot, kind = filename.partition(".")
+	known = filename == MAP or (dot and kind == "webp" and PICTURE.fullmatch(stem))
+	if not known or not STAMP.fullmatch(stamp):
+		return None
+
+	return os.path.join(map_dir(name), stamp, filename)
+
+
+def forget(name: str) -> None:
+	"""Delete the map of a Prototype. Called from `on_trash`."""
+	shutil.rmtree(map_dir(name), ignore_errors=True)
+
+
+# ----------------------------------------------------- what a recording holds
+
+
+def _text(value, most: int) -> str:
+	return value[:most] if isinstance(value, str) else ""
+
+
+def _whole(value, most: int) -> int | None:
+	"""`value` as a whole number from 0 up to `most`, else None. A bool is not one."""
+	if isinstance(value, bool) or not isinstance(value, int | float) or not 0 <= value <= most:
+		return None
+
+	return int(value)
+
+
+def _dicts(value, most: int) -> list[dict]:
+	return [entry for entry in value[:most] if isinstance(entry, dict)] if isinstance(value, list) else []
+
+
+def _id(value) -> str:
+	return value if isinstance(value, str) and ID.fullmatch(value) else ""
+
+
+def _screens(raw: dict) -> list[dict]:
+	screens = {}
+	for entry in _dicts(raw.get("screens"), MAX_SCREENS):
+		key = _id(entry.get("id"))
+		if key and key not in screens:
+			screens[key] = {
+				"id": key,
+				"name": _text(entry.get("name"), 120) or key,
+				"route": _text(entry.get("route"), 300),
+				"path": _text(entry.get("path"), 500),
+				"area": _text(entry.get("area"), 120),
+				"parent": _id(entry.get("parent")),
+				"linked": entry.get("linked") is True,
+				"problem": _text(entry.get("problem"), 300),
+			}
+
+	for screen in screens.values():
+		if screen["parent"] not in screens or screen["parent"] == screen["id"]:
+			screen["parent"] = ""
+	return list(screens.values())
+
+
+def _spot(value) -> dict | None:
+	if not isinstance(value, dict):
+		return None
+
+	spot = {key: _whole(value.get(key), 4000) for key in ("x", "y", "w", "h", "r")}
+	return None if None in spot.values() else spot
+
+
+def _steps(raw: dict, known: set[str]) -> list[dict]:
+	steps = []
+	for entry in _dicts(raw.get("steps"), MAX_STEPS):
+		screen = _id(entry.get("screen"))
+		step = {
+			"name": _text(entry.get("name"), 200),
+			"label": _text(entry.get("label"), 120),
+			"note": _text(entry.get("note"), 500),
+			"screen": screen if screen in known else "",
+			"path": _text(entry.get("path"), 500),
+			"overlay": entry.get("overlay") is True,
+			"problem": _text(entry.get("problem"), 500),
+		}
+		at = _spot(entry.get("at"))
+		steps.append({**step, "at": at} if at else step)
+	return steps
+
+
+def _forks(raw: dict, main: int, count: int) -> list[dict]:
+	"""The places a flow splits, each path inside the list of steps. One that points outside it is left out."""
+	forks = []
+	for entry in _dicts(raw.get("forks"), 12):
+		after = _whole(entry.get("after"), main - 1)
+		if after is None:
+			continue
+
+		paths = []
+		for way in _dicts(entry.get("paths"), 6):
+			start, length = _whole(way.get("from"), count), _whole(way.get("count"), count)
+			if start is None or length is None or (length and not main <= start <= count - length):
+				continue
+			path = {"label": _text(way.get("label"), 120), "from": start, "count": length}
+			back = _whole(way.get("back"), main - 1)
+			paths.append(path if back is None else {**path, "back": back})
+		if paths:
+			forks.append(
+				{
+					"after": after,
+					"question": _text(entry.get("question"), 200),
+					"first": _text(entry.get("first"), 120),
+					"paths": paths,
+				}
+			)
+	return forks
+
+
+def _flows(raw: dict, known: set[str]) -> list[dict]:
+	flows = {}
+	for entry in _dicts(raw.get("flows"), MAX_FLOWS):
+		key = _id(entry.get("id"))
+		steps = _steps(entry, known)
+		main = _whole(entry.get("main"), len(steps))
+		if not key or key in flows or not steps or not main:
+			continue
+		flows[key] = {
+			"id": key,
+			"name": _text(entry.get("name"), 160) or key,
+			"goal": _text(entry.get("goal"), 300),
+			"role": _text(entry.get("role"), 80),
+			"source": "written" if entry.get("source") == "written" else "found",
+			"main": main,
+			"steps": steps,
+			"forks": _forks(entry, main, len(steps)),
+		}
+	return list(flows.values())
+
+
+def _pics(raw: dict, screens: list[dict], flows: list[dict], files: dict) -> dict:
+	"""Which picture shows a screen (its id) or a step (`flow:<id>:<n>`): the numbers of the light and the dark one."""
+	keys = [s["id"] for s in screens] + [f"flow:{f['id']}:{i}" for f in flows for i in range(len(f["steps"]))]
+	given = raw.get("pics") if isinstance(raw.get("pics"), dict) else {}
+	pics = {}
+	for key in keys:
+		pair = given.get(key)
+		if not isinstance(pair, list) or len(pair) != 2:
+			continue
+		numbers = [_whole(number, 9999) for number in pair]
+		if all(n is not None and f"{n}-s" in files and f"{n}-l" in files for n in numbers):
+			pics[key] = numbers
+	return pics
+
+
+def clean(raw: dict, files: dict) -> dict:
+	"""The map, built again from the parts of a recording this module knows. Nothing else in it is kept."""
+	screens = _screens(raw)
+	known = {screen["id"] for screen in screens}
+	flows = _flows(raw, known)
+	areas = [
+		{
+			"name": _text(entry.get("name"), 120),
+			"ids": [i for i in entry.get("ids", []) if isinstance(i, str) and i in known]
+			if isinstance(entry.get("ids"), list)
+			else [],
+		}
+		for entry in _dicts(raw.get("areas"), MAX_SCREENS)
+	]
+	links = [
+		list(pair)
+		for pair in (raw.get("links") if isinstance(raw.get("links"), list) else [])[:4000]
+		if isinstance(pair, list) and len(pair) == 2 and all(isinstance(i, str) and i in known for i in pair)
+	]
+	size = raw.get("size") if isinstance(raw.get("size"), dict) else {}
+	home = _id(raw.get("home"))
+	return {
+		"v": RECORDER,
+		"size": {"w": _whole(size.get("w"), 4000) or 1280, "h": _whole(size.get("h"), 4000) or 800},
+		"title": _text(raw.get("title"), 200),
+		"theme": raw.get("theme") if raw.get("theme") in ("light", "dark") else "",
+		"home": home if home in known else "",
+		"screens": screens,
+		"areas": [area for area in areas if area["ids"]],
+		"links": links,
+		"flows": flows,
+		"problems": [_text(p, 500) for p in raw["problems"][:60] if isinstance(p, str)]
+		if isinstance(raw.get("problems"), list)
+		else [],
+		"pics": _pics(raw, screens, flows, files),
+	}
+
+
+def pictures(raw) -> dict[str, bytes]:
+	"""The recording's pictures, decoded. One that is not a WebP, or too large, is left out."""
+	kept = {}
+	total = 0
+	for key, data in raw.items() if isinstance(raw, dict) else ():
+		if not isinstance(key, str) or not PICTURE.fullmatch(key) or not isinstance(data, str):
+			continue
+		try:
+			picture = base64.b64decode(data, validate=True)
+		except ValueError:
+			continue
+		total += len(picture)
+		if picture[:4] != b"RIFF" or picture[8:12] != b"WEBP" or len(picture) > MAX_PICTURE or total > MAX_PICTURES:
+			continue
+		kept[key] = picture
+	return kept
+
+
+def store(name: str, answer: dict, rev: str) -> str:
+	"""Keep a recording as the current map of a Prototype. Returns its stamp, or "" when it shows nothing.
+
+	`rev` is the tree the recording was made of, read before it started, so a
+	file written meanwhile leaves the map stale (as in `thumbnails.store`).
+	"""
+	files = pictures(answer.get("files"))
+	recording = clean(answer.get("map") if isinstance(answer.get("map"), dict) else {}, files)
+	if not recording["screens"]:
+		return ""
+
+	used = {number for pair in recording["pics"].values() for number in pair}
+	stamp = str(time.time_ns())
+	folder = os.path.join(map_dir(name), stamp)
+	os.makedirs(folder)
+	for number in used:
+		for size in ("s", "l"):
+			with open(os.path.join(folder, f"{number}-{size}.webp"), "wb") as handle:
+				handle.write(files[f"{number}-{size}"])
+	with open(os.path.join(folder, MAP), "w", encoding="utf-8") as handle:
+		json.dump(recording, handle, ensure_ascii=False, separators=(",", ":"))
+
+	before = meta(name).get("stamp")
+	_save_meta(name, stamp=stamp, rev=rev, recorder=RECORDER, failed="", error="")
+	for entry in os.listdir(map_dir(name)):
+		if STAMP.fullmatch(entry) and entry not in (stamp, before):
+			shutil.rmtree(os.path.join(map_dir(name), entry), ignore_errors=True)
+	return stamp
+
+
+# ------------------------------------------------------------ when it is due
+
+
+def revision(name: str) -> str:
+	"""The tree and the Pin, without the count of cleared annotations: those are not drawn on the map."""
+	return re.sub(r":a\d+$", "", prototype_files.revision(name))
+
+
+def has_flows(name: str) -> bool:
+	"""True when the Prototype has flows its agent wrote (`src/flows/*.ts`)."""
+	return os.path.isdir(os.path.join(prototype_files.prototype_dir(name), "src", "flows"))
+
+
+def job_id(name: str) -> str:
+	return f"sketch-map-{name}"
+
+
+def _busy_key(name: str) -> str:
+	return f"sketch-map-busy|{name}"
+
+
+def recording(name: str) -> bool:
+	"""True while a recording is queued or running. False when Redis cannot say."""
+	from frappe.utils.background_jobs import is_job_enqueued
+
+	try:
+		return is_job_enqueued(job_id(name)) or bool(frappe.cache().get_value(_busy_key(name)))
+	except Exception:
+		return False
+
+
+def state(name: str) -> dict:
+	"""What a page needs to know: `state`, `stamp`, `recording` and `error`.
+
+	"fresh" and "stale" have a map to show (`stamp`). "missing" has none yet.
+	"failed" could not be recorded as the tree is now, and may still have an
+	older map to show.
+	"""
+	stored = meta(name)
+	current = revision(name)
+	stamp = stored.get("stamp") or ""
+	if stamp and stored.get("rev") == current and stored.get("recorder") == RECORDER:
+		status = "fresh"
+	elif current and stored.get("failed") == current:
+		status = "failed"
+	else:
+		status = "stale" if stamp else "missing"
+	return {
+		"state": status,
+		"stamp": stamp,
+		"recording": status != "fresh" and recording(name),
+		"error": stored.get("error", "") if status == "failed" else "",
+	}
+
+
+def record(name: str) -> str:
+	"""Record this Prototype's map now. The body of the background job. Returns the stamp, or ""."""
+	from sketch import checkd
+
+	if not frappe.db.exists("Sketch Prototype", name):
+		return ""
+
+	# Read before the recording, never after. See `store`.
+	rev = revision(name)
+	if not rev:
+		return ""
+
+	answer = checkd.record(frappe.get_doc("Sketch Prototype", name))
+	if answer.get("status") == "busy":
+		# Not this Prototype's fault. A page that waits asks again in a moment.
+		frappe.cache().set_value(_busy_key(name), 1, expires_in_sec=20)
+		return ""
+
+	stamp = store(name, answer, rev) if answer.get("status") == "ok" else ""
+	if not stamp:
+		# Remembered with the tree it failed on, so a tree that does not open is not tried again by every reader.
+		_save_meta(name, failed=rev, error=failure(answer))
+	return stamp
+
+
+def failure(answer: dict) -> str:
+	"""Why there is no map, for the person reading. The Prototype's own error when it has one."""
+	first = next((e for e in _dicts(answer.get("errors"), 5) if e.get("message")), None)
+	if not first:
+		return frappe._("No screen of this prototype could be opened.")
+
+	place = _text(first.get("file"), 200)
+	return f"{place}: {_text(first['message'], 300)}" if place else _text(first["message"], 300)
+
+
+def request_refresh(name: str, *, after_commit: bool = True) -> bool:
+	"""Ask for a recording in the background, at most one per Prototype at a time. Never raises.
+
+	True when one is on its way, False when the account has used up its share
+	or nothing could be queued.
+
+	`after_commit=False` is for a page load, which Frappe never commits.
+	"""
+	from sketch import throttle
+
+	try:
+		if recording(name):
+			return True
+
+		owner = frappe.db.get_value("Sketch Prototype", name, "owner")
+		if not throttle.allow(f"maps|{owner}", RECORDINGS_PER_ACCOUNT, RECORDING_WINDOW):
+			return False
+
+		frappe.enqueue(
+			"sketch.maps.record",
+			queue="long",
+			name=name,
+			job_id=job_id(name),
+			deduplicate=True,
+			enqueue_after_commit=after_commit,
+		)
+		return True
+	except Exception:
+		frappe.logger("sketch").error(f"map recording not queued for {name}", exc_info=True)
+		return False
+
+
+def opened(name: str, *, may_refresh: bool) -> dict:
+	"""Somebody opened the map. Asks for a recording when one is due, and returns `state`.
+
+	The owner and invited editors get a new recording whenever the tree has
+	changed. Anyone else only gets the first one: a stranger must not be able
+	to buy a browser run by reading (the rule `api` has for thumbnails).
+	"""
+	stored = meta(name)
+	if time.time() - (stored.get("opened") or 0) > 24 * 3600:
+		_save_meta(name, opened=int(time.time()))
+
+	now = state(name)
+	if now["state"] == "missing" or (now["state"] == "stale" and may_refresh):
+		now["recording"] = request_refresh(name, after_commit=False)
+	return now
+
+
+def changed(name: str) -> None:
+	"""The Prototype's files or Pin changed for good (a commit).
+
+	Records again when somebody uses the map, or when the agent wrote flows
+	for it: then it is ready before it is first opened.
+	"""
+	try:
+		stored = meta(name)
+		used = time.time() - (stored.get("opened") or 0) < KEPT_FRESH or has_flows(name)
+		if used and state(name)["state"] != "fresh":
+			request_refresh(name)
+	except Exception:
+		frappe.logger("sketch").error(f"map not refreshed for {name}", exc_info=True)
+
+
+def retry(name: str) -> dict:
+	"""Forget that the last recording failed, and try again."""
+	_save_meta(name, failed="", error="")
+	queued = request_refresh(name, after_commit=False)
+	return {**state(name), "recording": queued}

@@ -36,6 +36,8 @@ from sketch import (
 	badges,
 	build_state,
 	comments,
+	map_file,
+	maps,
 	prototype,
 	prototype_files,
 	prototype_theme,
@@ -101,7 +103,10 @@ SHELL_HEADERS = {
 #: bundle in public/frontend, because that folder ships in prebuilt assets and a templates path does not.
 SHELL_HTML = ("public", "frontend", "viewer.html")
 
-#: The literal frontend/viewer.html carries once, for the shell's boot JSON.
+#: The map's page (frontend/map.html), beside it and built the same way.
+MAP_HTML = ("public", "frontend", "map.html")
+
+#: The literal frontend/viewer.html and frontend/map.html carry once, for the page's boot JSON.
 SHELL_SLOT = "SKETCH_SHELL"
 
 
@@ -176,12 +181,16 @@ class SketchViewerRenderer(BaseRenderer):
 
 		check  the Guest `check` request (?exp&sig): the Prototype's document, with no chrome
 		frame  ?frame=1, the shell's iframe: the Prototype and nothing that can act as anyone
+		map    ?map=1: Sketch's page with the map of the Prototype (sketch/maps.py), pictures and no iframe
 		shell  everything else: Sketch's page around the iframe
 		"""
 		if frappe.form_dict.get("sig"):
 			return "check"
 
-		return "frame" if frappe.form_dict.get("frame") == "1" else "shell"
+		if frappe.form_dict.get("frame") == "1":
+			return "frame"
+
+		return "map" if frappe.form_dict.get("map") == "1" else "shell"
 
 	def can_render(self) -> bool:
 		"""True only when this path is a Prototype the caller may see."""
@@ -262,6 +271,10 @@ class SketchViewerRenderer(BaseRenderer):
 			# No Prototype source here, so no sandbox: the page loads core's own styles and font.
 			return self.build_response(private_html(self.doc.owner), 403, dict(HEADERS))
 
+		if self.mode == "map":
+			# Not counted as an open: the reader comes from the Prototype's page, or goes on to it.
+			return self.render_page(MAP_HTML, self.map_payload())
+
 		if self.mode == "shell":
 			return self.render_shell()
 
@@ -309,7 +322,9 @@ class SketchViewerRenderer(BaseRenderer):
 			frappe.db.commit()
 
 		if frappe.form_dict.get("sig"):
-			events.record(events.VIEWER_OPEN, prototype=self.doc.name, detail="check")
+			# The map's recorder comes the same way, and is not an agent's check.
+			if frappe.form_dict.get("record") != "1":
+				events.record(events.VIEWER_OPEN, prototype=self.doc.name, detail="check")
 			return
 
 		# Counting may never break the page: anything that fails here skips the count.
@@ -348,7 +363,14 @@ class SketchViewerRenderer(BaseRenderer):
 		It carries no Prototype source, so it needs no Runtime and no sandbox: everything in it is
 		Sketch's code. The iframe loads this URL with ?frame=1, which `can_render` checks again.
 		"""
-		path = frappe.get_app_path("sketch", *SHELL_HTML)
+		response = self.render_page(SHELL_HTML, self.shell_payload())
+		if response.status_code == 200:
+			self.count_open()
+		return response
+
+	def render_page(self, html: tuple[str, ...], payload: dict):
+		"""One of Sketch's own pages as the frontend build wrote it, with its boot JSON filled in."""
+		path = frappe.get_app_path("sketch", *html)
 		if not os.path.isfile(path):
 			return self.build_response(missing_shell_html(), 500, dict(SHELL_HEADERS))
 
@@ -360,8 +382,7 @@ class SketchViewerRenderer(BaseRenderer):
 			return self.build_response(bad_shell_html(count), 500, dict(SHELL_HEADERS))
 
 		document = document.replace(TITLE, self.head_html(), 1)
-		body = document.replace(SHELL_SLOT, to_json(self.shell_payload()), 1)
-		self.count_open()
+		body = document.replace(SHELL_SLOT, to_json(payload), 1)
 		return self.build_response(body, 200, dict(SHELL_HEADERS))
 
 	def head_html(self) -> str:
@@ -468,6 +489,29 @@ class SketchViewerRenderer(BaseRenderer):
 			# reader. `check` is the agent itself asking, so it always sees the settled screen.
 			"building": self.mode != "check" and build_state.building(self.doc.name),
 		}
+
+	def map_payload(self) -> dict:
+		"""The map page's boot JSON: whose Prototype it is, where its files are, and whether a recording is on its way.
+
+		The map itself is fetched (`sketch/map_file.py`): a recording that finishes while the page is
+		open is then read the same way as the one that was there.
+		"""
+		signed_in = frappe.session.user != "Guest"
+		payload = {
+			"name": self.doc.name,
+			"title": self.doc.title,
+			"slug": self.doc.slug,
+			"owner_username": self.username,
+			"role": sharing.role_of(self.doc.name, frappe.session.user),
+			"base": map_file.base(self.username, self.doc.slug),
+			"map": maps.opened(self.doc.name, may_refresh=map_file.may_refresh(self.doc.name)),
+			"prototype_theme": prototype_theme.read(frappe.session.user) if signed_in else None,
+			"csrf_token": frappe.sessions.get_csrf_token() if signed_in else "",
+		}
+		if signed_in:
+			# A GET is never committed, and a token that is not saved fails the first write.
+			frappe.db.commit()
+		return payload
 
 	def shell_payload(self) -> dict:
 		"""The shell's boot JSON: who is reading and what their chrome needs. Never the tree.

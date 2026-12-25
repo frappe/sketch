@@ -33,6 +33,7 @@ from sketch import (
 	checkd,
 	comments,
 	events,
+	maps,
 	prototype,
 	prototype_files,
 	sharing,
@@ -395,6 +396,7 @@ def do_set_runtime(args: dict) -> ToolResult:
 		doc.pin = pin
 		doc.save()
 		thumbnails.request_refresh(doc.name)
+		maps.changed(doc.name)
 	payload = {**record(doc, pins), "previous_pin": previous}
 	return ToolResult(
 		text=f"Runtime: {previous} -> {pin}. Source files are unchanged. Verify compatibility in the user's browser, or use check if browser access is unavailable. Previews refresh in the background.",
@@ -536,6 +538,7 @@ def do_commit(args: dict) -> ToolResult:
 		)
 
 	thumbnails.request_refresh(doc.name)
+	maps.changed(doc.name)
 	payload = {
 		"recorded": True,
 		"sequence": version.sequence,

@@ -55,11 +55,14 @@ export type Step = {
   label: string
   note?: string
   overlay?: boolean
-  // The words of what is done next, for the glow on the enlarged page.
+  // What is done to get here.
   do: Do[]
+  // Where on the picture of the step before it is done, in that picture's own pixels.
+  at?: Spot
   problem?: string
   skipped?: boolean
 }
+export type Spot = { x: number; y: number; w: number; h: number; r: number }
 export type Path = { label: string; from: number; count: number; back?: number }
 export type Fork = { after: number; question: string; first: string; paths: Path[] }
 export type Flow = {

@@ -1,0 +1,84 @@
+# Copyright (c) 2026, Faris Ansari and contributors
+# For license information, please see license.txt
+
+"""The page_renderer for the files of a map, on /m/<username>/<slug>/.
+
+    state.json               what `maps.state` says now, never cached. A page that waits for a recording reads it
+    <stamp>/map.json         the screens and flows of one recording
+    <stamp>/<n>-<s|l>.webp   one picture of it, small or large
+
+The one door to `sketch/maps.py`'s private files, with the thumbnail's access
+rule (`sketch/thumbnail.py`): the map of a Prototype is for whoever may open
+the Prototype. A URL carries the recording's stamp, so its bytes never change,
+and the cache rules are the thumbnail's for the thumbnail's reasons.
+"""
+
+import json
+import os
+
+import frappe
+from frappe.website.page_renderers.base_renderer import BaseRenderer
+
+from sketch import maps, prototype, sharing
+from sketch.thumbnail import IMMUTABLE, PUBLIC_MAX_AGE
+
+STATE = "state.json"
+
+
+class SketchMapRenderer(BaseRenderer):
+	"""Serves one file of one Prototype's map."""
+
+	def __init__(self, path=None, http_status_code=None):
+		super().__init__(path=path, http_status_code=http_status_code)
+		self.doc = None
+		self.file = ""
+
+	def can_render(self) -> bool:
+		"""True only when this path is a file of a map the caller may see."""
+		if self.path.startswith("m/"):
+			# A guest's 404 must not prevent the owner or an editor from loading this file.
+			frappe.local.no_cache = True
+
+		parts = self.path.split("/")
+		if len(parts) not in (4, 5) or parts[0] != "m" or not parts[1] or not parts[2]:
+			return False
+		if len(parts) == 4 and parts[3] != STATE:
+			return False
+
+		self.doc = prototype.resolve_public(parts[1], parts[2])
+		if not self.doc or not sharing.can_view(self.doc.name, frappe.session.user):
+			return False
+
+		if len(parts) == 5:
+			self.file = maps.file_path(self.doc.name, parts[3], parts[4]) or ""
+			return bool(self.file)
+		return True
+
+	def render(self):
+		"""The file, or a 404 with nothing in it: the callers are `fetch` and `<img>`."""
+		if not self.file:
+			body = json.dumps(maps.opened(self.doc.name, may_refresh=may_refresh(self.doc.name)))
+			return self.build_response(body, 200, self.headers_for("application/json; charset=utf-8", "no-store"))
+
+		try:
+			with open(self.file, "rb") as handle:
+				data = handle.read()
+		except OSError:
+			return self.build_response(b"", 404, {"Cache-Control": "no-store"})
+
+		kind = "image/webp" if os.path.splitext(self.file)[1] == ".webp" else "application/json; charset=utf-8"
+		cache = f"public, {PUBLIC_MAX_AGE}" if self.doc.is_public else f"private, {IMMUTABLE}"
+		return self.build_response(data, 200, self.headers_for(kind, cache))
+
+	def headers_for(self, kind: str, cache: str) -> dict:
+		return {"Content-Type": kind, "Cache-Control": cache, "X-Content-Type-Options": "nosniff"}
+
+
+def may_refresh(name: str) -> bool:
+	"""Whether this reader's visit may ask for a new recording of a map that is out of date (`maps.opened`)."""
+	return sharing.role_of(name, frappe.session.user) in ("owner", "editor")
+
+
+def base(username: str, slug: str) -> str:
+	"""The path every file of this Prototype's map is under, with a trailing slash."""
+	return f"/m/{username}/{slug}/"

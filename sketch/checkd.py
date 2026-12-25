@@ -20,6 +20,9 @@ from sketch import signature
 #: sketch-checkd, the Node service that opens the Viewer in one Chromium.
 URL = "http://127.0.0.1:8010/check"
 
+#: checkd gives a recording four minutes, and it may wait for the one before it. Only a background job waits this long.
+RECORD_TIMEOUT = 540
+
 #: checkd hard-timeouts a check at 30 s. Wait just past that, then give up. The
 #: caller is a web worker, so every extra second is a worker another request
 #: cannot have.
@@ -31,7 +34,7 @@ TIMEOUT = 35
 COOLDOWN_SECONDS = 20
 
 
-def viewer_url(doc, theme: str = "light") -> str:
+def viewer_url(doc, theme: str = "light", ttl: int = signature.DEFAULT_TTL) -> str:
 	"""The signed, loopback Viewer URL for one Prototype.
 
 	Loopback and not the public hostname: the public name routes every request
@@ -42,7 +45,7 @@ def viewer_url(doc, theme: str = "light") -> str:
 	`theme` sits outside it, because it picks a stylesheet and not a permission
 	(spec 7.3).
 	"""
-	signed = signature.mint(doc.name)
+	signed = signature.mint(doc.name, ttl)
 	username = frappe.db.get_value("User", doc.owner, "username")
 	port = frappe.conf.webserver_port or 8000
 	return (
@@ -164,3 +167,26 @@ def run(
 			frappe.throw(frappe._("the check service answered with something that is not JSON"))
 	finally:
 		release_slot()
+
+
+def record(doc, only: str = "all") -> dict:
+	"""POST /record: checkd walks the Prototype's screens and plays its flows (`checkd/record-lib.mjs`).
+
+	Never raises. The answer has a `status`: "ok" with `map` and `files`,
+	"busy" when checkd is down or its line is full, or why the Prototype did
+	not open, with `errors`. `only="flows"` plays the flows written in
+	`src/flows` and takes no pictures.
+	"""
+	import requests
+
+	body = {"url": viewer_url(doc, ttl=RECORD_TIMEOUT), "host": frappe.local.site, "only": only}
+	try:
+		response = requests.post(URL.rsplit("/", 1)[0] + "/record", json=body, timeout=RECORD_TIMEOUT)
+		answer = response.json()
+	except (requests.exceptions.RequestException, ValueError):
+		return {"status": "busy", "errors": []}
+
+	if response.status_code == 404:
+		# A checkd from before recordings. It is updated by hand, after the app (sketch-checkd.service).
+		return {"status": "busy", "errors": []}
+	return answer if isinstance(answer, dict) else {"status": "busy", "errors": []}

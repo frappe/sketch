@@ -5,11 +5,12 @@
 //
 // What it finds is a first draft, and the map says so. A flow the agent wrote (src/flows) is always better: once a
 // prototype has one, nothing is looked for here.
+import { aim } from './aim'
 import { act, CONTROL, find, isOff, labelOf, layer, norm, StepError, textFields, visible, words } from './act'
 import { capture } from './capture'
 import { stepKey } from './flows'
 import type { Site } from './sitemap'
-import type { Do, Flow, Fork, Screen, Snap, Step } from './types'
+import type { Do, Flow, Fork, Screen, Snap, Spot, Step } from './types'
 import { open, settled, type Env, type World } from './worlds'
 
 const MOST = 12
@@ -112,7 +113,7 @@ const isSearch = (f: HTMLInputElement) => f.type === 'search' || /search|filter|
 const blanks = (scope: ParentNode) => textFields(scope).filter((f) => !isSearch(f) && !(scope === document.body && f.closest(BAR)))
 
 // ---- Walking ---------------------------------------------------------------------------------
-type Seen = { name: string; do: Do[]; label: string; screen: string; path: string; overlay: boolean; snap: Snap; toast: string }
+type Seen = { name: string; do: Do[]; label: string; screen: string; path: string; overlay: boolean; snap: Snap; toast: string; at?: Spot; moved: boolean }
 type End = 'done' | 'stuck' | 'refused'
 type Rival = { spec: Do; label: string }
 type Walk = { seen: Seen[]; end: End; splits: { at: number; question: string; first: string; rivals: Rival[] }[] }
@@ -139,6 +140,8 @@ export class Walker {
   splits: Walk['splits'] = []
   // What was pressed where, so it is not pressed for ever.
   pressed = new Set<string>()
+  // Where the first thing after the last picture was done.
+  aimed: ReturnType<typeof aim> | null = null
   constructor(
     private env: Env,
     private site: Site,
@@ -147,13 +150,19 @@ export class Walker {
   ) {}
 
   take(name: string, list: Do[], label: string) {
-    this.seen.push({ name, do: list, label, screen: this.site.at(this.world.route()), path: this.world.path(), overlay: !!layer(), snap: capture(), toast: toastNow() })
+    this.seen.push({ name, do: list, label, screen: this.site.at(this.world.route()), path: this.world.path(), overlay: !!layer(), snap: capture(), toast: toastNow(), at: this.aimed?.spot, moved: !!this.aimed?.moved })
+    this.aimed = null
   }
   screenName() {
     return this.site.screens.find((s) => s.id === this.site.at(this.world.route()))?.name ?? 'the page'
   }
   async do(a: Do) {
     if (!this.time()) throw new Error('no time left')
+    if (!this.aimed) {
+      this.aimed = aim([a])
+      const last = this.seen[this.seen.length - 1]
+      if (this.aimed.moved && last && !last.toast) last.snap = capture()
+    }
     await act(a, this.world.router)
     await settled(this.env, 900)
   }
@@ -447,6 +456,7 @@ async function one(env: Env, site: Site, screen: Screen, job: Job, time: () => b
       w.take(`Opens ${screen.name}`, [], '')
       // What came before the way that is being tried, not kept.
       for (const a of first.slice(0, -1)) await w.do(a)
+      w.aimed = null
       w.splits = []
       if (first.length > 1) w.seen = [w.seen[0]]
       if (start === 0) {
@@ -487,6 +497,8 @@ async function one(env: Env, site: Site, screen: Screen, job: Job, time: () => b
       const own = other.seen.slice(1)
       // The same picture as the first way is no other way.
       if (own[own.length - 1].snap.html === steps[Math.min(s.at + own.length, main.seen.length - 1)]?.snap.html) continue
+      // Its place is on the first way's picture only when the page was scrolled alike.
+      if (own[0].moved !== !!main.seen[s.at + 1]?.moved) own[0].at = undefined
       paths.push({ label: r.label, from: steps.length, count: own.length })
       steps.push(...own)
     }
@@ -505,7 +517,7 @@ async function one(env: Env, site: Site, screen: Screen, job: Job, time: () => b
     goal: '',
     role: '',
     source: 'found',
-    steps: steps.map((s): Step => ({ name: s.name, screen: s.screen, path: s.path, label: s.label, do: s.do, ...(s.overlay ? { overlay: true } : {}) })),
+    steps: steps.map((s): Step => ({ name: s.name, screen: s.screen, path: s.path, label: s.label, do: s.do, ...(s.overlay ? { overlay: true } : {}), ...(s.at ? { at: s.at } : {}) })),
     main: main.seen.length,
     forks,
   }

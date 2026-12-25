@@ -100,7 +100,7 @@ export const labelOf = (f: HTMLInputElement) =>
   words(f.labels?.[0] ?? document.createElement('i')) || f.getAttribute('aria-label') || f.placeholder || f.name || ''
 const bare = (t: string) => norm(t).replace(/\s*\*?\s*\(required\)\s*$/, '').replace(/\s*\*$/, '').trim()
 
-function field(into: string, nth: number): HTMLInputElement | null {
+export function fieldNow(into: string, nth: number): HTMLInputElement | null {
   const want = bare(into)
   const top = layer() ?? document.body
   const all = textFields(top)
@@ -177,7 +177,7 @@ async function upload(near: string, nth: number) {
 }
 
 // The select, date or combobox under a label.
-function opener(label: string, nth: number): HTMLElement | null {
+export function openerNow(label: string, nth: number): HTMLElement | null {
   const want = bare(label)
   const top = layer() ?? document.body
   const all = [...top.querySelectorAll<HTMLElement>('[role=combobox],button[aria-haspopup],select')].filter(visible)
@@ -212,11 +212,11 @@ export async function act(a: Do, router: any) {
     if (isOff(e)) throw new StepError(`"${a.click.replace(/^=/, '')}" is switched off here`)
     press(e)
   } else if ('open' in a) {
-    const e = await until(() => opener(a.open, nth))
+    const e = await until(() => openerNow(a.open, nth))
     if (!e) throw new StepError(`no select, date or menu is labelled "${a.open}".${choices()}`)
     press(e)
   } else if ('type' in a) {
-    const f = await until(() => field(a.into, nth))
+    const f = await until(() => fieldNow(a.into, nth))
     if (!f) throw new StepError(`no field is labelled "${a.into}". The fields are: ${textFields(layer() ?? document.body).map(labelOf).filter(Boolean).slice(0, 12).join(' · ') || 'none'}`)
     typed(f, a.type)
   } else if ('write' in a) await write(a.write, nth)

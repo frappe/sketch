@@ -1,4 +1,4 @@
-// sketch-checkd. A daemon on 127.0.0.1:8010 that serves POST /check.
+// sketch-checkd. A daemon on 127.0.0.1:8010 that serves POST /check, and POST /record for the map of a Prototype.
 //
 // A daemon, not one process per check: the 350 ms gap is Node boot and the
 // Playwright import, not the browser. Chromium launches in 45 ms (spec 7.3).
@@ -7,11 +7,13 @@
 import { createServer } from 'node:http'
 import { chromium } from 'playwright'
 import { CHECK_TIMEOUT_MS, hostRewrite, runCheck, validateCheckOptions } from './check-lib.mjs'
+import { RECORD_TIMEOUT_MS, runRecord } from './record-lib.mjs'
 
 const PORT = Number(process.env.SKETCH_CHECKD_PORT || 8010)
 const HOST = process.env.SKETCH_CHECKD_HOST || '127.0.0.1'
 const CONCURRENCY = Number(process.env.SKETCH_CHECKD_CONCURRENCY || 4)
 const TIMEOUT_MS = Number(process.env.SKETCH_CHECKD_TIMEOUT_MS || CHECK_TIMEOUT_MS)
+const RECORD_MS = Number(process.env.SKETCH_CHECKD_RECORD_TIMEOUT_MS || RECORD_TIMEOUT_MS)
 const MAX_BODY = 64 * 1024
 
 // ------------------------------------------------------------ the browsers
@@ -35,26 +37,31 @@ async function getBrowser(rule) {
 // The wait line itself is capped. One account can fire many checks at once, and
 // an unbounded array holds a promise per call for as long as the process lives,
 // even after every caller has timed out and gone.
-const MAX_WAITING = 32
-let running = 0
-const waiting = []
-
-function acquire() {
-	if (running < CONCURRENCY) {
-		running += 1
-		return Promise.resolve()
+function lane(size, maxWaiting) {
+	let running = 0
+	const waiting = []
+	return {
+		acquire() {
+			if (running < size) {
+				running += 1
+				return Promise.resolve()
+			}
+			// The server catch turns this into bootFailed(), checkd's normal answer
+			// for its own failure.
+			if (waiting.length >= maxWaiting) return Promise.reject(new Error('the check service is busy'))
+			return new Promise((resolve) => waiting.push(resolve))
+		},
+		release() {
+			const next = waiting.shift()
+			if (next) return next()
+			running -= 1
+		},
 	}
-	// The server catch turns this into bootFailed(), checkd's normal answer for
-	// its own failure.
-	if (waiting.length >= MAX_WAITING) return Promise.reject(new Error('the check service is busy'))
-	return new Promise((resolve) => waiting.push(resolve))
 }
-
-function release() {
-	const next = waiting.shift()
-	if (next) return next()
-	running -= 1
-}
+const checks = lane(CONCURRENCY, 32)
+// A recording takes minutes where a check takes seconds, so it has a lane of its own: one at a time, and no agent ever
+// waits for one. Its callers are background jobs, which come back later when the line is full.
+const records = lane(1, 4)
 
 // ------------------------------------------------------------- the answer
 // checkd's own failure is still an answer. The agent gets HTTP 200 and one
@@ -80,7 +87,7 @@ function deadline(promise, ms, cancelled) {
 	const cap = new Promise((_, reject) => {
 		timer = setTimeout(() => {
 			cancelled.value = true
-			reject(new Error(`the check did not finish in ${ms} ms`))
+			reject(new Error(`the ${ms > TIMEOUT_MS ? 'recording' : 'check'} did not finish in ${ms} ms`))
 		}, ms)
 	})
 	return Promise.race([promise, cap]).finally(() => clearTimeout(timer))
@@ -109,14 +116,32 @@ async function check(request) {
 }
 
 async function queued(browser, url, options, cancelled) {
-	await acquire()
+	await checks.acquire()
 	try {
 		// The cap already answered this caller while the check sat in the queue.
 		// Give the browser slot back rather than spend it on a dead read.
 		if (cancelled.value) return bootFailed('cancelled')
 		return await runCheck(browser, { url, ...options, timeoutMs: TIMEOUT_MS })
 	} finally {
-		release()
+		checks.release()
+	}
+}
+
+// The time starts when the recording does: a job may wait for the one before it.
+async function record(request) {
+	const { url, rule } = hostRewrite(request.url, request.host)
+	try {
+		await records.acquire()
+	} catch {
+		return { status: 'busy', errors: [] }
+	}
+	try {
+		const browser = await getBrowser(rule && `${rule},MAP * ~NOTFOUND`)
+		const cancelled = { value: false }
+		const only = request.only === 'flows' ? 'flows' : 'all'
+		return await deadline(runRecord(browser, { url, only, timeoutMs: RECORD_MS }), RECORD_MS + 15000, cancelled)
+	} finally {
+		records.release()
 	}
 }
 
@@ -166,8 +191,8 @@ function parse(raw) {
 }
 
 const server = createServer(async (req, res) => {
-	if (req.method !== 'POST' || (req.url || '').split('?')[0] !== '/check')
-		return send(res, 404, { error: 'POST /check is the only route' })
+	const route = req.method === 'POST' && { '/check': check, '/record': record }[(req.url || '').split('?')[0]]
+	if (!route) return send(res, 404, { error: 'POST /check and POST /record are the only routes' })
 
 	let request = null
 	try {
@@ -177,7 +202,7 @@ const server = createServer(async (req, res) => {
 	}
 
 	try {
-		send(res, 200, await check(request))
+		send(res, 200, await route(request))
 	} catch (e) {
 		send(res, 200, bootFailed(String(e?.message || e)))
 	}

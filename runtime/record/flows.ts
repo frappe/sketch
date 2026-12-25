@@ -1,6 +1,7 @@
 // The flows written in src/flows, played. Each is checked, laid flat (the main path, then each choice's other ways) and
 // run in a world of its own, with a still taken after every step. A way of a choice starts over and goes through the
 // main path up to the choice, so what it does is never on top of what the first way did.
+import { aim } from './aim'
 import { act, doList, labelFor, layer, StepError } from './act'
 import { capture } from './capture'
 import { humanise, type Site } from './sitemap'
@@ -63,11 +64,12 @@ function flat(def: FlowDef): Flat {
 }
 
 // One run through a list of steps, from the start page. `keep` is called for the steps that are to be shown.
-type Turn = { step: FlowStep; keep?: (s: Partial<Step>, snap: Snap | null) => void; no: string }
+type Turn = { step: FlowStep; keep?: (s: Partial<Step>, snap: Snap | null, moved?: boolean) => void; no: string }
 async function play(env: Env, site: Site, start: string, turns: Turn[]) {
   let world: World | null = null
   let broke = ''
   let was = ''
+  let last: Turn | null = null
   const problems: string[] = []
   try {
     world = await open(env, start)
@@ -82,7 +84,13 @@ async function play(env: Env, site: Site, start: string, turns: Turn[]) {
       }
       const list = doList(step.do)
       const before = world!.error()
+      let at: Step['at']
+      let shifted = false
       try {
+        const { spot, moved } = aim(list)
+        at = spot
+        shifted = moved
+        if (moved) last?.keep?.({}, capture())
         env.quiet()
         for (const a of list) {
           await act(a, world!.router)
@@ -100,7 +108,8 @@ async function play(env: Env, site: Site, start: string, turns: Turn[]) {
       const snap = capture()
       if (list.length && snap.html === was && !list.every((a) => 'wait' in a || 'scroll' in a)) problems.push(`Step ${no}, "${step.name}": the page looks the same after it.`)
       was = snap.html
-      keep?.({ screen: site.at(world!.route()), path: world!.path(), overlay: !!layer() }, snap)
+      keep?.({ screen: site.at(world!.route()), path: world!.path(), overlay: !!layer(), ...(at ? { at } : {}) }, snap, shifted)
+      last = { step, keep, no }
     }
   } finally {
     world?.end()
@@ -127,6 +136,7 @@ export async function writtenFlows(env: Env, site: Site, keep: (key: string, s: 
       f.problems.forEach(say)
       const start = def.start || '/'
       const nos = names(f)
+      const moved: boolean[] = []
       const steps: Step[] = f.steps.map((s) => ({
         name: s.name,
         screen: '',
@@ -138,8 +148,9 @@ export async function writtenFlows(env: Env, site: Site, keep: (key: string, s: 
       const shown = (i: number): Turn => ({
         step: f.steps[i],
         no: nos[i],
-        keep: (s, snap) => {
+        keep: (s, snap, shifted) => {
           Object.assign(steps[i], s)
+          if (shifted !== undefined) moved[i] = shifted
           if (snap) keep(stepKey(id, i), snap)
         },
       })
@@ -149,6 +160,8 @@ export async function writtenFlows(env: Env, site: Site, keep: (key: string, s: 
       for (const k of f.forks)
         for (const p of k.paths)
           if (p.count) await run([...Array.from({ length: k.after + 1 }, (_, i) => quiet(i)), ...Array.from({ length: p.count }, (_, i) => shown(p.from + i))])
+      // Another way starts on the same picture as the first way: its place is on it only when the page was scrolled alike.
+      for (const k of f.forks) for (const p of k.paths) if (p.count && !!moved[p.from] !== !!moved[k.after + 1]) delete steps[p.from].at
       flows.push({ id, name: def.name, goal: def.goal ?? '', role: def.role ?? '', source: 'written', file, steps, main: f.main, forks: f.forks })
     }
   }

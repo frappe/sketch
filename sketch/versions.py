@@ -30,7 +30,7 @@ import re
 import frappe
 from frappe.query_builder import Order
 
-from sketch import badges, events, sharing, snapshots, thumbnails
+from sketch import badges, events, maps, sharing, snapshots, thumbnails
 
 ADDED = "added"
 MODIFIED = "modified"
@@ -400,6 +400,7 @@ def restore(doc, sequence: int, dry_run: bool = False, source: str = "App") -> d
 	# A variant the restore moves between an editor's folder and `adopted/` takes its threads along.
 	editor_variants.follow(doc.name, current, target, moved)
 	thumbnails.request_refresh(doc.name)
+	maps.changed(doc.name)
 	return {
 		**result,
 		"recorded": True,

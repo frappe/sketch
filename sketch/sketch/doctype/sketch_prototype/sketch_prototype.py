@@ -91,13 +91,13 @@ class SketchPrototype(Document):
 		"""Delete the on-disk tree. Without this, orphan directories build up.
 
 		A force delete skips the link check, so the Version rows go too. The
-		card images (`sketch/thumbnails.py`) and the version snapshots
+		card images (`sketch/thumbnails.py`), the map (`sketch/maps.py`) and the version snapshots
 		(`sketch/snapshots.py`) live outside the tree, so they need their own
 		lines.
 		"""
 		from functools import partial
 
-		from sketch import snapshots, thumbnails
+		from sketch import maps, snapshots, thumbnails
 		from sketch.prototype_files import delete_tree
 
 		frappe.db.delete("Sketch Prototype Version", {"prototype": self.name})
@@ -108,6 +108,7 @@ class SketchPrototype(Document):
 		frappe.db.delete("Sketch Variant Stamp", {"prototype": self.name})
 		delete_tree(self.name)
 		thumbnails.forget(self.name)
+		maps.forget(self.name)
 		# After the commit, so a delete that rolls back keeps its history.
 		frappe.db.after_commit.add(partial(snapshots.forget, self.name))
 

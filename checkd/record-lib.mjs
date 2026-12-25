@@ -1,19 +1,21 @@
 // One recording: open the Prototype with `?record=1`, let the Runtime's recorder (runtime/record) walk its screens and
-// play its flows, then draw each still it brings back and take a small picture of it in both themes. The map
-// (sketch/maps.py) shows the pictures from afar and the stills up close.
+// play its flows, then draw each still it brings back and take its picture in both themes. The map (sketch/maps.py)
+// shows the pictures and nothing else: no HTML of a Prototype ever leaves this browser.
 //
-// The recorder runs in the Prototype's own page, so what it answers is as trustworthy as the Prototype: sizes are capped
-// here, and nothing of it is ever opened outside a sandbox.
+// The recorder runs in the Prototype's own page, so what it answers is as trustworthy as the Prototype. Everything is
+// capped here, and sketch/maps.py checks the shape of it again before it is kept.
 import { newRefusals, restrictEgress } from './check-lib.mjs'
 
-export const RECORD_TIMEOUT_MS = 90000
+// It runs in the background and one at a time, so it may take its time: a large Prototype has 40 screens.
+export const RECORD_TIMEOUT_MS = 240000
 export const SIZE = { width: 1280, height: 800 }
-// A picture is half the page's size: sharp on a tile until the still itself takes over.
-const SCALE = 0.5
 const THEMES = ['light', 'dark']
 const DRAWERS = 3
 const MAX_STILLS = 400
 const MAX_JSON = 24 * 1024 * 1024
+// Two pictures of a page: a small one for the map seen whole, and a large one for a tile looked at closely.
+const SMALL = { scale: 0.5, quality: 72 }
+const largeFor = (count) => ({ scale: count <= 80 ? 2 : count <= 160 ? 1.5 : 1, quality: 75 })
 
 // The page the stills are drawn in: no Prototype, no Runtime. It answers from here, so the site never sees the request,
 // and it is on the site's origin so the Runtime's font files are its own.
@@ -43,7 +45,7 @@ export async function runRecord(browser, { url, only = 'all', timeoutMs = RECORD
 		const booted = Date.now()
 
 		// Two thirds of the time for the recorder: the pictures come after.
-		const ms = Math.round(only === 'flows' ? left() * 0.9 : left() * 0.66)
+		const ms = Math.round(only === 'flows' ? left() * 0.9 : left() * 0.7)
 		const raw = await within(page.evaluate(([ms, only]) => window.__sketchRecord({ ms, only }).then((r) => JSON.stringify(r)), [ms, only]), ms + 8000)
 		if (typeof raw !== 'string' || raw.length > MAX_JSON) throw new Error('the recording is too large')
 		const { map, snaps, css, fonts, pictures, box } = JSON.parse(raw)
@@ -51,13 +53,12 @@ export async function runRecord(browser, { url, only = 'all', timeoutMs = RECORD
 		await page.close()
 
 		const keys = Object.keys(snaps ?? {}).filter((k) => /^[\w:.-]{1,200}$/.test(k)).slice(0, MAX_STILLS)
-		const pics = only === 'flows' ? {} : await draw(context, new URL(EASEL, url).toString(), keys, { snaps, css, fonts, pictures, box }, left, map.theme)
+		const drawn = only === 'flows' ? { pics: {}, files: {} } : await draw(context, new URL(EASEL, url).toString(), keys, { snaps, css, fonts, pictures, box }, left, map.theme)
 		return {
 			status: 'ok',
 			errors: [],
-			map: { ...map, ms: { ...map.ms, boot: booted - start, pictures: Date.now() - recorded, all: Date.now() - start } },
-			stills: only === 'flows' ? null : { snaps: Object.fromEntries(keys.map((k) => [k, snaps[k]])), css, fonts, pictures, box },
-			pics,
+			map: { ...map, pics: drawn.pics, ms: { ...map.ms, boot: booted - start, pictures: Date.now() - recorded, all: Date.now() - start } },
+			files: drawn.files,
 			blocked: refused.origins,
 		}
 	} finally {
@@ -71,35 +72,56 @@ function within(promise, ms) {
 	return Promise.race([promise, cap]).finally(() => clearTimeout(timer))
 }
 
-// Pictures of the screens' stills, a few pages at once. A flow's steps are shown as their stills, so they need none. A still that will not draw has no picture, and the map draws the still.
+// The pictures, taken in a few pages at once. `pics` says which picture is a key's, per theme: { key: [light, dark] },
+// and `files` holds them, `<n>-s` small and `<n>-l` large. Two keys that look the same (a flow starts on a screen) share
+// one. A still that will not draw has no picture, and the map says so on its tile.
 async function draw(context, easel, keys, { snaps, css, fonts, pictures, box }, left, own) {
-	const out = Object.fromEntries(THEMES.map((t) => [t, {}]))
+	const pics = {}
+	const files = {}
+	const same = new Map()
+	for (const key of keys) {
+		const look = snaps[key].html + JSON.stringify(snaps[key].scroll)
+		same.set(look, [...(same.get(look) ?? []), key])
+	}
+	const queue = [...same.values()]
+	const large = largeFor(queue.length)
+	let next = 0
 	await context.route(easel, (route) => route.fulfill({ contentType: 'text/html', body: EASEL_HTML }))
-	const queue = keys.filter((k) => !k.startsWith('flow:'))
 	await Promise.all(
 		Array.from({ length: Math.min(DRAWERS, queue.length) }, async () => {
 			const page = await context.newPage()
 			const cdp = await context.newCDPSession(page)
+			const take = async ({ scale, quality }) =>
+				(await cdp.send('Page.captureScreenshot', { format: 'webp', quality, clip: { x: 0, y: 0, ...SIZE, scale } })).data
 			await page.goto(easel, { timeout: left() })
 			await page.evaluate(setUp, { css, fonts, pictures, box, size: SIZE })
-			for (let key = queue.shift(); key && left() > 1500; key = queue.shift()) {
+			for (let group = queue.shift(); group && left() > 2500; group = queue.shift()) {
 				try {
-					await page.evaluate((s) => window.__draw(s), snaps[key])
-					for (const theme of THEMES) {
-						// A Prototype that sets its own theme looks the same whatever the reader's is.
-						await page.evaluate((t) => window.__theme(t), own || theme)
-						const { data } = await cdp.send('Page.captureScreenshot', { format: 'webp', quality: 72, clip: { x: 0, y: 0, ...SIZE, scale: SCALE } })
-						out[theme][key] = data
+					await page.evaluate((s) => window.__draw(s), snaps[group[0]])
+					const ids = []
+					// A Prototype that sets its own theme looks the same whatever the reader's is.
+					for (const theme of own ? [own] : THEMES) {
+						await page.evaluate((t) => window.__theme(t), theme)
+						const small = await take(SMALL)
+						if (ids.length && files[`${ids[0]}-s`] === small) {
+							ids.push(ids[0])
+							continue
+						}
+						const n = next++
+						files[`${n}-s`] = small
+						files[`${n}-l`] = await take(large)
+						ids.push(n)
 					}
+					for (const key of group) pics[key] = [ids[0], ids[1] ?? ids[0]]
 				} catch {}
 			}
 		}),
 	)
-	return out
+	return { pics, files }
 }
 
-// Runs in the easel. The same way the map draws a still (runtime/map/still.ts): a shadow root with a box that stands for
-// the page's <html> and <body>.
+// Runs in the easel: a shadow root with a box that stands for the page's <html> and <body>, so the still's rules reach
+// the still and nothing else.
 function setUp({ css, fonts, pictures, box: names, size }) {
 	const real = (t) => t.replace(/sketch-pic-(\d+)(?!\d)/g, (m, n) => pictures?.[n] ?? m)
 	const face = document.createElement('style')

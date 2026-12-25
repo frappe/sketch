@@ -15,7 +15,7 @@ export type Options = { ms?: number; only?: 'all' | 'flows' }
 
 export async function record(env: Env, o: Options = {}) {
   const t0 = performance.now()
-  const all = o.ms ?? 60000
+  const all = o.ms ?? 150000
   prepare()
   const snaps: Record<string, Snap> = {}
   const keep = (k: string, s: Snap) => (snaps[k] = s)

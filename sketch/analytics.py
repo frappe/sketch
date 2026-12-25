@@ -407,6 +407,30 @@ def outside_views(since: str) -> list:
 	)
 
 
+def outside_requests(since: str) -> list:
+	"""(kind, host, Prototype URLs) for each outside host Prototypes reached, the
+	one most Prototypes reach first (`sketch.outside_requests`). A Prototype
+	deleted since shows as its id."""
+	rows = frappe.db.sql(
+		"""
+		SELECT DISTINCT e.detail, COALESCE(CONCAT('/u/', u.username, '/', p.slug), CONCAT('deleted: ', e.prototype))
+		FROM `tabSketch Event` e
+		LEFT JOIN `tabSketch Prototype` p ON p.name = e.prototype
+		LEFT JOIN `tabUser` u ON u.name = p.owner
+		WHERE e.event = %(event)s AND e.creation >= %(since)s
+		ORDER BY 1, 2
+		""",
+		{"event": events.OUTSIDE_REQUEST, "since": since},
+	)
+	reached = {}
+	for detail, url in rows:
+		reached.setdefault(detail, []).append(url)
+	return [
+		(*detail.split(" ", 1), urls)
+		for detail, urls in sorted(reached.items(), key=lambda row: -len(row[1]))
+	]
+
+
 def traffic(since: str) -> dict:
 	"""Visits since `since`: by page kind and by device, each as (name, loads,
 	unique visitors), plus signed-in against guest visitors."""
@@ -737,15 +761,19 @@ def activity(since: str) -> list:
 	Groups come out in `GROUPS` order, and each group's rows come out busiest
 	first. An event `GROUPS` does not name sorts last, under its own raw name,
 	so a newly recorded event is visible without touching this module.
+
+	`outside_request` is left out. Its discriminator is a host that anyone who can
+	open a Prototype may make up, and each would be a line here. `outside_requests`
+	reads those.
 	"""
 	rows = frappe.db.sql(
 		"""
 		SELECT event, detail, COUNT(*) AS n, SUM(1 - ok) AS not_ok
 		FROM `tabSketch Event`
-		WHERE creation >= %(since)s
+		WHERE creation >= %(since)s AND event != %(outside)s
 		GROUP BY event, detail
 		""",
-		{"since": since},
+		{"since": since, "outside": events.OUTSIDE_REQUEST},
 		as_dict=True,
 	)
 	label_of = dict(GROUPS)

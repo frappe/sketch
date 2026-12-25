@@ -25,6 +25,8 @@ not states:
   share feature nobody uses.
 - **visit**, a page load by anyone, signed in or not (`sketch.visits`), with
   an anonymous visitor id for the day and where the visitor came from.
+- **outside_request**, a host outside Sketch that a Prototype reaches when it is
+  open, and for what (`sketch.outside_requests`). Nothing is blocked.
 - **signed_up**, **prototype_created**, **version_committed**: states Sketch
   keeps anyway, recorded as moments too so Pulse (below) sees them.
 
@@ -47,7 +49,10 @@ with a salt that is deleted the next day, and the two are used for that and
 dropped. A row is a name, a user, a Prototype id, a boolean, one short
 discriminator and a duration. A row from a page load adds that visitor id,
 a normalised source and referrer host, UTM medium and campaign, and phone or
-desktop (`sketch.visits` lists exactly what). The prompt a user typed is already in
+desktop (`sketch.visits` lists exactly what). An `outside_request` row holds the
+kind of request and the host: not the path, the query, the page's address, the
+code that asked, or anything about the visitor whose browser reported it, not
+even the visitor id. The prompt a user typed is already in
 `sketch.versions`, per Prototype, where it is readable in context and where the
 owner can delete it by deleting the Prototype.
 
@@ -118,6 +123,12 @@ PROTOTYPE_CREATED = "prototype_created"
 
 #: A version was committed. `detail` is who filed it: `Agent` or `App`.
 VERSION_COMMITTED = "version_committed"
+
+#: A Prototype reached a host outside Sketch while somebody had it open. `detail`
+#: is the kind and the host: `connect api.github.com`, `script cdn.jsdelivr.net`.
+#: One row per Prototype and `detail` a day (`sketch.outside_requests`), so a row
+#: says that it happens, not how often.
+OUTSIDE_REQUEST = "outside_request"
 
 #: The request fields a page-load row may carry, beside the core ones.
 CONTEXT_FIELDS = ("visitor", "source", "referrer", "medium", "campaign", "device")

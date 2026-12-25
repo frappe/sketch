@@ -6,6 +6,7 @@
 // queues, because eight at once degrades every one of them.
 import { createServer } from 'node:http'
 import { chromium } from 'playwright'
+import { prepare } from './prepare-lib.mjs'
 import { CHECK_TIMEOUT_MS, hostRewrite, runCheck, validateCheckOptions } from './check-lib.mjs'
 
 const PORT = Number(process.env.SKETCH_CHECKD_PORT || 8010)
@@ -183,15 +184,32 @@ const server = createServer(async (req, res) => {
 	}
 })
 
+// POST /prepare, which only the site's owner asks for, by a command and one at a time. So it has no place in the line of
+// checks, and is told apart here, ahead of the server that answers those.
+async function answerPrepare(req, res) {
+	try {
+		const request = parse(await readBody(req))
+		const { url, rule } = hostRewrite(request.url, request.host)
+		const browser = await getBrowser(rule && `${rule},MAP * ~NOTFOUND`)
+		send(res, 200, await prepare(browser, url, TIMEOUT_MS))
+	} catch (e) {
+		send(res, 400, { error: String(e?.message || e) })
+	}
+}
+
+const front = createServer((req, res) =>
+	req.method === 'POST' && req.url === '/prepare' ? answerPrepare(req, res) : server.emit('request', req, res),
+)
+
 for (const signal of ['SIGINT', 'SIGTERM']) {
 	process.on(signal, async () => {
-		server.close()
+		front.close()
 		for (const browser of browsers.values()) await browser.close().catch(() => {})
 		process.exit(0)
 	})
 }
 
-server.listen(PORT, HOST, () =>
+front.listen(PORT, HOST, () =>
 	console.log(
 		`sketch-checkd on ${HOST}:${PORT}, concurrency ${CONCURRENCY}, timeout ${TIMEOUT_MS} ms`,
 	),

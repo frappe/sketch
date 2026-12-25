@@ -6,7 +6,8 @@
 Two callers, one wire format. `sketch/mcp/tools.py` asks for a report the agent
 reads. `sketch/thumbnails.py` asks for the card images. Both need the same
 signed Viewer URL and the same error handling, so both come through here rather
-than each holding its own copy of Contract 5.
+than each holding its own copy of Contract 5. `sketch/prepared.py` asks another
+route, over the same `post`.
 
 This module knows nothing about what the answer means. It posts, it validates
 that the answer is JSON, and it turns every transport failure into a readable
@@ -103,6 +104,40 @@ def release_slot() -> None:
 		pass
 
 
+def post(route: str, body: dict) -> dict:
+	"""POST to one route of sketch-checkd and return its JSON. Every transport failure is a readable `frappe.throw`."""
+	import requests
+
+	url = f"{URL.rsplit('/', 1)[0]}/{route}"
+	try:
+		response = requests.post(url, json=body, timeout=TIMEOUT)
+	except requests.exceptions.ConnectionError:
+		frappe.throw(
+			frappe._("the check service is not running at {0}. Ask the site owner to start it.").format(url)
+		)
+	except requests.exceptions.Timeout:
+		frappe.throw(frappe._("the check service did not answer in {0}s").format(TIMEOUT))
+
+	if response.status_code == 404:
+		# checkd is updated and restarted by hand, after the app.
+		frappe.throw(
+			frappe._(
+				"the check service at {0} is older than this app. Update and restart sketch-checkd."
+			).format(url)
+		)
+	if response.status_code >= 400:
+		frappe.throw(
+			frappe._("the check service refused the request: HTTP {0} {1}").format(
+				response.status_code, response.text[:400]
+			)
+		)
+
+	try:
+		return response.json()
+	except ValueError:
+		frappe.throw(frappe._("the check service answered with something that is not JSON"))
+
+
 def run(
 	doc,
 	screenshot: bool = False,
@@ -123,8 +158,6 @@ def run(
 	throws must free the slot too, or one crashed check locks the account out
 	for the whole cooldown.
 	"""
-	import requests
-
 	body = {
 		"url": viewer_url(doc),
 		"host": frappe.local.site,
@@ -140,27 +173,6 @@ def run(
 		body["fullPage"] = True
 
 	try:
-		try:
-			response = requests.post(URL, json=body, timeout=TIMEOUT)
-		except requests.exceptions.ConnectionError:
-			frappe.throw(
-				frappe._("the check service is not running at {0}. Ask the site owner to start it.").format(
-					URL
-				)
-			)
-		except requests.exceptions.Timeout:
-			frappe.throw(frappe._("the check service did not answer in {0}s").format(TIMEOUT))
-
-		if response.status_code >= 400:
-			frappe.throw(
-				frappe._("the check service refused the request: HTTP {0} {1}").format(
-					response.status_code, response.text[:400]
-				)
-			)
-
-		try:
-			return response.json()
-		except ValueError:
-			frappe.throw(frappe._("the check service answered with something that is not JSON"))
+		return post("check", body)
 	finally:
 		release_slot()

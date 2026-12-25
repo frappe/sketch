@@ -4,6 +4,8 @@
 import frappe
 from frappe.model.document import Document
 
+from sketch import prepared
+
 #: Fields Sketch alone writes, through `frappe.db.set_value`, with what a new Prototype starts with.
 SERVER_FIELDS = {"pending_changes": None, "annotations": None, "annotations_epoch": 0, "moved_from_pin": None}
 
@@ -106,6 +108,7 @@ class SketchPrototype(Document):
 		frappe.db.delete("Sketch Prototype Like", {"prototype": self.name})
 		frappe.db.delete("Sketch Seen", {"prototype": self.name})
 		frappe.db.delete("Sketch Variant Stamp", {"prototype": self.name})
+		prepared.forget(self.name)
 		delete_tree(self.name)
 		thumbnails.forget(self.name)
 		# After the commit, so a delete that rolls back keeps its history.

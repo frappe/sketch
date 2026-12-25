@@ -74,6 +74,20 @@ function columnsOf(screens: Map<string, Screen>, areas: Area[], entry: Screen): 
 	return cols
 }
 
+// An area of up to three screens with nothing under them goes in a short row, a column for each screen.
+const isShort = (c: Column) => c.linked && c.roots.length <= 3 && !c.children.size
+// The areas and their screens in the order the canvas has them, for the panel and the enlarged pages: the first screen, the
+// short rows, the taller areas, what is not linked; and in an area each screen before the ones under it.
+export function readingOrder(screens: Map<string, Screen>, areas: Area[], home: string): Area[] {
+	const sorted = areas.map((a) => {
+		const own = a.ids.map((id) => screens.get(id)!)
+		const c = columnOf(a.name, own, own.every((s) => s.linked))
+		const under = (id: string): string[] => [id, ...(c.children.get(id) ?? []).flatMap(under)]
+		return { rank: a.ids.includes(home) ? 0 : !c.linked ? 3 : isShort(c) ? 1 : 2, area: { name: a.name, ids: c.roots.flatMap(under) } }
+	})
+	return sorted.sort((a, b) => a.rank - b.rank).map((s) => s.area)
+}
+
 const sizeOf = (c: Column, id: string): number => 1 + (c.children.get(id) ?? []).reduce((n, kid) => n + sizeOf(c, kid), 0)
 // A long area can go on in columns beside its first one, at most `most` tiles deep: the screens under its one root are dealt
 // out from left to right, or its roots when it has several.
@@ -98,8 +112,6 @@ type Row = { short: boolean; items: { c: Column; at: number }[] }
 type Plan = ReturnType<typeof planner>
 // The packings of the same columns: `n` columns across, an area broken after `most` tiles, names `label` high.
 function planner(cols: Column[]) {
-	// An area of up to three screens with nothing under them goes in a short row, a column for each screen.
-	const isShort = (c: Column) => c.linked && c.roots.length <= 3 && !c.children.size
 	const shorts = cols.filter(isShort)
 	const talls = cols.filter((c) => !isShort(c))
 	const dealt = new Map<number, Map<Column, string[][]>>()

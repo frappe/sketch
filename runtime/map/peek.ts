@@ -1,9 +1,9 @@
 // The enlarged tile, over the map: one page looked at in full without leaving the canvas. It steps through the tiles of the
-// view it was opened from, in the order the panel or the flow has them.
+// view it was opened from: the screens in the panel's order, and a flow along the path that is on show.
 import { computed, ref } from 'vue'
 import type { Spot } from '../record/types'
 import { stepName } from './flow'
-import { waysOn } from './shape'
+import { along, waysOn } from './shape'
 import { model, pickedFlow, screenPic, selectTile, state, stepPic } from './store'
 import { showTile } from './camera'
 
@@ -45,8 +45,16 @@ export function peekTo(key: string) {
 	selectTile(key)
 	showTile(key)
 }
-// Another tile of the same view. Not past either end.
-export function peekGo(step: 1 | -1) {
-	const next = peekItems.value[peekIndex.value + step]
-	if (next) peekTo(next.key)
+// The tile after or before this one; none past either end.
+const beside = (by: 1 | -1) => {
+	if (!peek.value) return null
+	if (state.view === 'screens') return peekItems.value[peekIndex.value + by]?.key ?? null
+	const to = pickedFlow.value && along(pickedFlow.value.shape, Number(peek.value.slice('step-'.length)), by)
+	return typeof to === 'number' ? `step-${to}` : null
+}
+export const peekNext = computed(() => beside(1))
+export const peekBefore = computed(() => beside(-1))
+export function peekGo(by: 1 | -1) {
+	const to = by === 1 ? peekNext.value : peekBefore.value
+	if (to) peekTo(to)
 }

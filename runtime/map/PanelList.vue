@@ -15,21 +15,18 @@ defineEmits<{ pick: [key: string] }>()
 const bare = (s: Section) => !s.label || (s.rows.length === 1 && s.rows[0].label === s.label)
 // A search shows every match, folded or not.
 const closed = (s: Section) => !bare(s) && !!state.collapsed[s.key] && !props.query.trim()
-// The ring goes round the whole row, the number too, and the number's tooltip opens for the keyboard as well: it is no stop
-// of its own, so it is sent the event it listens for.
+// The number's tooltip opens for the keyboard as well: it is no stop of its own, so it is sent the event it listens for.
 function onFocus(e: FocusEvent, on: boolean) {
 	const [row, button] = [e.currentTarget as HTMLElement, e.target as HTMLElement]
 	if (on && !button.matches(':focus-visible')) return
-	button.style.outline = on ? 'none' : ''
-	row.style.outline = on ? 'var(--focus-outline-default)' : ''
 	row.querySelector('[data-count]')?.dispatchEvent(new FocusEvent(on ? 'focus' : 'blur'))
 }
 </script>
 
 <template>
-	<p v-if="none" class="px-2 py-8 text-center text-sm text-ink-gray-5">Nothing here yet.</p>
-	<p v-else-if="!sections.length" class="px-2 py-8 text-center text-sm text-ink-gray-5">{{ noMatch }}</p>
-	<div v-else class="pt-2">
+	<!-- With nothing to list, the canvas says so. -->
+	<p v-if="!none && !sections.length" class="px-2 py-8 text-center text-sm text-ink-gray-5">{{ noMatch }}</p>
+	<div v-else-if="!none" class="pt-2">
 		<template v-for="(s, i) in sections" :key="s.key">
 			<div v-if="i" role="separator" class="mx-2 my-3 border-t border-outline-gray-1" />
 			<button
@@ -52,6 +49,7 @@ function onFocus(e: FocusEvent, on: boolean) {
 					:key="r.key"
 					:label="r.label"
 					:active="r.active"
+					class="map-row"
 					:class="r.active ? '!bg-surface-gray-3 !shadow-none' : ''"
 					:aria-label="r.tip ? `${r.label}, ${r.tip}` : r.label"
 					:data-active="r.active || undefined"
@@ -70,3 +68,13 @@ function onFocus(e: FocusEvent, on: boolean) {
 		</template>
 	</div>
 </template>
+
+<style>
+/* The ring of the keyboard goes round the whole row, the number too. */
+.map-row:has(:focus-visible) {
+	outline: var(--focus-outline-default);
+}
+.map-row :focus-visible {
+	outline: none !important;
+}
+</style>

@@ -642,6 +642,37 @@ class TestMapRecording(MapCase):
 		self.assertEqual([step["label"] for step in flow["steps"]], ["", "Fill in", "Send invite"])
 		self.assertEqual(flow["steps"][-1]["screen"], "sent")
 
+	def test_a_screen_no_link_opens_shows_a_real_record(self):
+		people = "export const people = [{ id: 'asha', name: 'Asha Rao', note: 'Joined in March, sits in Pune, looks after payroll for the west.' }]\n"
+		person = (
+			"<script setup lang='ts'>\nimport { useRoute } from 'vue-router'\nimport { people } from '../data'\n"
+			"const one = people.find((p) => p.id === useRoute().params.id)\n</script>\n"
+			"<template><h1>Person</h1><p v-if='one'>{{ one.name }}: {{ one.note }}</p><p v-else>Person not found</p></template>\n"
+		)
+		router = (
+			"import Home from './pages/Home.vue'\nimport Person from './pages/Person.vue'\n"
+			"export default [{ path: '/', component: Home }, { path: '/people/:id', component: Person }]\n"
+		)
+		files = {**SCROLLED, "src/data.ts": people, "src/router.ts": router, "src/pages/Home.vue": "<template><h1>Home</h1></template>\n", "src/pages/Person.vue": person}
+		del files["src/flows/ask.ts"]
+
+		(shown,) = [s for s in self.recorded(files)["screens"] if s["route"] == "/people/:id"]
+
+		self.assertEqual((shown["path"], bool(shown.get("problem"))), ("/people/asha", False))
+
+	def test_a_found_flow_sends_a_form_with_the_button_that_sends_it(self):
+		"""Not with the row button that adds one more line, nor with another way to do it all."""
+		page = ASKING["src/pages/Home.vue"].replace(
+			"<Button variant='solid' label='Send invite' @click='send' />",
+			"<Button label='Send invite' @click='send' /><Button label='Continue with Google' /><Button label='Add row' />",
+		)
+		start = "<template><Button variant='solid' label='New invite' @click='open = true' /><div v-if='open' role='dialog'>"
+		page = page.replace("<template>", start, 1).replace("</template>", "</div></template>").replace("const said =", "const open = ref(false)\nconst said =")
+
+		(flow,) = [f for f in self.recorded({**ASKING, "src/pages/Home.vue": page})["flows"] if f["steps"][1]["label"] == "New invite"]
+
+		self.assertEqual([step["label"] for step in flow["steps"]], ["", "New invite", "Fill in", "Send invite"])
+
 	def test_the_theme_a_prototype_starts_in_is_not_the_only_one_it_has(self):
 		def app(script: str) -> dict:
 			page = f"<script setup lang='ts'>\nconst root = document.documentElement\n{script}\n</script>\n<template><RouterView /></template>\n"

@@ -107,6 +107,20 @@ function shouter(texts: string[]) {
   return (s: string) => s.replace(/\b[a-z]{2,6}\b/gi, (w) => (up.has(w.toUpperCase()) ? w.toUpperCase() : /s$/i.test(w) && up.has(w.slice(0, -1).toUpperCase()) ? w.slice(0, -1).toUpperCase() + 's' : w))
 }
 
+// What the page says beside the app's own frame.
+const plain = (t: string) => {
+  try {
+    return decodeURIComponent(t)
+  } catch {
+    return t
+  }
+}
+const mainText = () => {
+  const app = document.querySelector<HTMLElement>('main') ?? document.getElementById('app')!
+  const flat = (t: string) => t.replace(/\s+/g, ' ').trim()
+  return [...app.querySelectorAll<HTMLElement>(NAV)].reduce((text, bar) => text.replace(flat(bar.innerText) || ' ', ' '), flat(app.innerText))
+}
+
 // ---- The walk ----------------------------------------------------------------------------
 const NAV = 'nav,aside,[role=navigation],[data-sidebar],[class*=sidebar i]'
 const clean = (s: string) => s.replace(/,\s*\d[\d,.]*\s+\w+$/, '').replace(/\s*[\d,.]+\+?$/, '').replace(/\s+[⌘⇧⌥⌃].*$/, '').trim()
@@ -222,6 +236,9 @@ export async function siteOf(env: Env, deadline: number, keep: (key: string, sna
     page.path = page.problem ? to : world.path()
     page.heading = words(document.querySelector('main h1, h1') ?? document.createElement('i')).slice(0, 60)
     read(page)
+    // What a page before this one had to say.
+    env.quiet()
+    if (document.querySelector('[data-sonner-toast]')) await frames(2)
     keep(id, await still(env))
     pages.set(id, page)
     if (page.problem) {
@@ -308,13 +325,27 @@ export async function siteOf(env: Env, deadline: number, keep: (key: string, sna
       break
     }
   }
-  for (const r of waiting()) {
+  const known = new Map<string, Set<string>>()
+  // By its own name, and by what stands before it in the address: `/team/:id` and `/team/:person/notes` are about one thing.
+  const learn = (p: Page) => {
+    const [names, values] = [p.rec.path.split('/'), p.path.split(/[?#]/)[0].split('/')]
+    names.forEach((name, i) => {
+      if (!name.startsWith(':') || !values[i] || p.problem) return
+      for (const key of [name.slice(1).replace(/\W.*$/, ''), names[i - 1]]) if (key && key !== 'id') known.set(key, (known.get(key) ?? new Set()).add(plain(values[i])))
+    })
+  }
+  pages.forEach(learn)
+  const simplest = (a: Rec, b: Rec) => a.path.split(':').length - b.path.split(':').length || a.path.length - b.path.length
+  for (const r of waiting().sort(simplest)) {
     const id = ids.get(r)!
     if (performance.now() > deadline) problems.push(`${r.path} was not reached in time.`)
     // Nothing on any page opens it: an address made from an id the prototype's own data has.
     else {
-      const to = await guess(r.path, env, world, id, at)
+      const { to, full } = await guess(r.path, env, world, id, at, reach(fileOf(r), env, new Set()), known, deadline)
       if (to) await go(id, to)
+      const made = pages.get(id)
+      if (made && full) learn(made)
+      if (made && !made.problem && !full && mainText().length < 200) made.problem = 'No example was found that fills this screen. A user flow that opens it will show one.'
       if (!pages.has(id)) problems.push(`${r.path}: nothing in the prototype opens this screen.`)
     }
   }
@@ -590,32 +621,79 @@ async function navButtons(world: World, env: Env, home: Page, at: Site['at'], kn
   return out
 }
 
-// An address made of the ids the prototype's own data has. A made-up id shows what the screen says of a record that is
-// not there, so the first id that draws something else is a real one.
-async function guess(path: string, env: Env, world: World, id: string, at: Site['at']) {
-  const fill = (v: string) => path.replace(/:\w+(\([^)]*\))?[?*+]?/g, v)
-  const thing = singular(path.split('/').filter((s) => s && !s.startsWith(':')).pop() ?? '').toLowerCase()
-  const near: string[] = []
-  const far: string[] = []
-  for (const [f, src] of Object.entries(env.files)) {
-    if (!/\.(ts|js|vue)$/.test(f)) continue
-    const to = thing && (f.toLowerCase().includes(thing) || new RegExp(`\\b${thing}s?\\b\\s*[:=]`, 'i').test(src)) ? near : far
-    for (const m of src.matchAll(/\b(?:id|slug|key|token|code|name|number):\s*(?:(['"`])([\w.@-]{1,40})\1|(\d+))/g)) to.push(m[2] ?? m[3])
+// What a page says when the record its address names is not there.
+const ABSENT =
+  /\b(not found|(couldn|can|could ?no|canno)[\W]?t (find|be found)|(does|did|do)(n.t| not) (exist|work)|no longer (exists?|available|works?)|(is|are)(n.t| not) (available|here)|no such|no [\w ]{2,24} (with|for|by|at|matches) (the |this |that )?(id|code|number|name|link|address)|nothing here|has been (removed|deleted)|may have been)\b/i
+export const saysAbsent = (text: string) => ABSENT.test(text)
+
+// An address made of the ids the prototype's own data has. A made-up id shows what the screen says of a record that is not
+// there, so the first id that draws something else, and does not say the same in other words, is a real one.
+// `files`: what the screen is made of, where its data most likely is. `known`: what the addresses of other screens have
+// for a value of the same name.
+// What comes of it is the address, and whether the page there is a full one.
+async function guess(path: string, env: Env, world: World, id: string, at: Site['at'], files: Set<string>, known: Map<string, Set<string>>, deadline: number) {
+  const params = [...path.matchAll(/:(\w+)(?:\([^)]*\))?[?*+]?/g)].map((m) => m[1])
+  const fill = (v: string[]) => {
+    let n = 0
+    return path.replace(/:\w+(\([^)]*\))?[?*+]?/g, () => encodeURIComponent(v[n++]))
   }
-  const some = [...new Set([...near.filter((_, i) => i % Math.ceil(near.length / 10) === 0), ...near.slice(0, 4), ...far.slice(0, 4), '1'])].slice(0, 16)
-  const draw = async (v: string) => {
+  const segs = path.split('/').filter(Boolean)
+  const valuesFor = (param: string, last: boolean) => {
+    // `/teams/:team/monthly/:month`: what stands before a value, or the value's own name, says what it is an id of.
+    const before = segs[segs.findIndex((x) => x.startsWith(`:${param}`)) - 1] ?? ''
+    const things = [...new Set([param, before].map((t) => singular(t.replace(/^:/, '')).toLowerCase()))].filter((t) => t.length > 2 && t !== 'id')
+    const [own, near, far]: string[][] = [[], [], []]
+    for (const [f, src] of Object.entries(env.files)) {
+      if (!/\.(ts|js|vue)$/.test(f)) continue
+      for (const t of things) for (const m of src.matchAll(new RegExp(`\\b${t}(?:Id|_id)?:\\s*(['"\`])([\\w.@-]{1,40})\\1`, 'gi'))) own.push(m[2])
+      const about = files.has(f) || things.some((t) => f.toLowerCase().includes(t) || new RegExp(`\\b${t}s?\\b\\s*[:=]`, 'i').test(src))
+      for (const m of src.matchAll(/\b(?:id|slug|key|token|code|name|number):\s*(?:(['"`])([\w.@-]{1,40})\1|(\d+))/g)) (about ? near : far).push(m[2] ?? m[3])
+    }
+    const some = (list: string[], most: number) => {
+      const all = [...new Set(list)]
+      return all.filter((_, i) => i < 4 || i % Math.ceil(all.length / most) === 0)
+    }
+    return [...new Set([...some([...(known.get(param) ?? []), ...(known.get(before) ?? [])], 4), ...some(own, 6), ...some(near, last ? 44 : 8), ...some(far, 6), '1'])].slice(0, last ? 60 : 6)
+  }
+  // A value the data has under the parameter's own name (`token: 'old-link'` for `/invite/:token`) is a record, however
+  // little its page says.
+  const own = (v: string) => params[params.length - 1] !== 'id' && Object.values(env.files).some((src) => new RegExp(`\\b${params[params.length - 1]}:\\s*['"\`]${v.replace(/\W/g, '\\$&')}['"\`]`).test(src))
+  const values = params.map((p, i) => valuesFor(p, i === params.length - 1))
+  // Every value of the last one, for a few of those before it.
+  const tries = values.reduce<string[][]>((all, list) => all.flatMap((v) => list.map((x) => [...v, x])), [[]]).slice(0, 90)
+  // A page that reads its id once, as it is set up, stays as it was when only the id changes: `away` leaves it first.
+  const from = world.path()
+  const draw = async (v: string[], away = false) => {
     const to = fill(v)
     if (at(world.router.resolve(to)) !== id) return ''
+    if (away) await world.router.push(from).then(() => frames(1))
     await world.router.push(to)
     await settled(env, 400)
-    return at(world.route()) === id ? document.getElementById('app')!.innerText.replace(/\s+/g, ' ') : ''
+    return at(world.route()) === id ? mainText() : ''
   }
   const none = 'no-such-record'
-  const nothing = await draw(none)
-  for (const v of some) {
-    const said = await draw(v)
-    const bare = (t: string) => t.replaceAll(none, '').replaceAll(v, '')
-    if (said && bare(said) !== bare(nothing)) return fill(v)
+  const nothing = await draw(params.map(() => none))
+  const bare = (t: string, v: string[]) => [none, ...v].reduce((said, x) => said.replaceAll(x, ''), t)
+  const end = Math.min(deadline, performance.now() + 7000)
+  // "Not one of your reports" is no missing record, and no picture of the screen either: a page about a record says more
+  // than one that has none to show. Where even a made-up id shows a full page, any other full page will do.
+  const full = nothing.length > 240 && !saysAbsent(nothing) ? 0 : nothing.length + 60
+  let odd = ''
+  let sure = false
+  let most = 0
+  const look = async (list: string[][], away: boolean) => {
+    for (const v of list) {
+      if (performance.now() > end) break
+      const said = await draw(v, away)
+      if (!said || bare(said, v) === bare(nothing, v)) continue
+      const absent = saysAbsent(said)
+      if (!absent && said.length > full) return fill(v)
+      // Nothing may say much more: a short page that says a little more than the empty one can be all there is to a record.
+      if (said.length > most && !(odd && absent)) [odd, most, sure] = [fill(v), said.length, own(v[v.length - 1]) || (!absent && said.length > nothing.length + 20)]
+    }
+    return ''
   }
-  return at(world.router.resolve(fill(some[0]))) === id ? fill(some[0]) : ''
+  const to = (await look(tries, false)) || (!odd && at(world.router.resolve(from)) !== id && (await look(tries.slice(0, 24), true)))
+  if (to) return { to, full: true }
+  return { to: odd || (at(world.router.resolve(fill(tries[0]))) === id ? fill(tries[0]) : ''), full: sure }
 }

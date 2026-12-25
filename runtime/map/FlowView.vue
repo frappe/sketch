@@ -129,7 +129,7 @@ const pill = 'pointer-events-none absolute z-[1] max-w-[272px] -translate-x-1/2 
 			class="pointer-events-none absolute bg-current text-ink-gray-4"
 			:style="{ left: sum(`${b.x}px`, px(-0.5)), top: sum(`${MID}px`, small(1)), width: px(1), height: `calc(${b.row} * var(--pitch) - ${R}px - var(--small))` }"
 		/>
-		<div v-if="level === 2 && b.label && b.count" :class="pill" :style="{ ...text, left: `${b.x}px`, top: `calc(${b.row} * var(--pitch) - var(--above) - ${ROW_GAP / 2}px)` }">
+		<div v-if="level && b.label && b.count" :class="pill" :style="{ ...text, maxWidth: level === 2 ? undefined : px(150), left: `${b.x}px`, top: `calc(${b.row} * var(--pitch) - var(--above) - ${ROW_GAP / 2}px)` }">
 			{{ b.label }}
 		</div>
 		<template v-if="b.loop !== null">
@@ -188,8 +188,8 @@ const pill = 'pointer-events-none absolute z-[1] max-w-[272px] -translate-x-1/2 
 			</template>
 		</template>
 
-		<!-- A decision: the question in a box on the line, and the way on with its label. With no room for the words it is a
-		small diamond, so the path still visibly forks there. -->
+		<!-- A decision: the question in a box on the line, and the way on with its label. Further out, where only names are
+		left, it keeps its words and is cut to the room there is, and at the smallest it is a small diamond, so the path still visibly forks there. -->
 		<template v-if="!r">
 			<div
 				v-for="d in decisions"
@@ -201,14 +201,14 @@ const pill = 'pointer-events-none absolute z-[1] max-w-[272px] -translate-x-1/2 
 					<div class="relative h-full min-w-0 flex-1" :class="side === 'in' ? 'order-1' : 'order-3'">
 						<div class="absolute inset-x-0 top-1/2 bg-current" :style="{ height: px(1) }" />
 						<svg class="absolute right-0 top-1/2 -translate-y-1/2" viewBox="0 0 10 10" :style="{ width: px(5), height: px(5) }" aria-hidden="true"><path d="M0 0L10 5L0 10z" fill="currentColor" /></svg>
-						<TruncText v-if="level === 2 && side === 'out' && d.first" :text="d.first" class="absolute inset-x-0 bottom-[calc(50%+0.35em)] text-center text-ink-gray-5" />
+						<div v-if="level && side === 'out' && d.first" class="map-way absolute inset-x-0 bottom-[calc(50%+0.35em)]"><TruncText :text="d.first" class="text-center text-ink-gray-5" /></div>
 					</div>
 				</template>
-				<div v-if="level < 2" class="order-2 shrink-0 rotate-45 border-outline-gray-5 bg-surface-base" :style="{ borderStyle: 'solid', borderWidth: px(1), width: px(9), height: px(9), margin: `0 ${px(2)}` }" />
+				<div v-if="!level" class="order-2 shrink-0 rotate-45 border-outline-gray-5 bg-surface-base" :style="{ borderStyle: 'solid', borderWidth: px(1), width: px(9), height: px(9), margin: `0 ${px(2)}` }" />
 				<div
 					v-else
 					class="order-2 h-full shrink-0 rounded-[0.6em] border-outline-gray-3 bg-surface-base px-[0.9em] text-center font-medium text-ink-gray-9"
-					:style="{ borderStyle: 'solid', borderWidth: px(1), maxWidth: `${d.boxW * 1.3}px`, lineHeight: small(2) }"
+					:style="{ borderStyle: 'solid', borderWidth: px(1), maxWidth: level === 2 ? `${d.boxW * 1.3}px` : `calc(100% - ${px(d.goesOn ? 104 : 48)})`, lineHeight: small(2) }"
 				>
 					<TruncText :text="d.question" />
 				</div>
@@ -242,3 +242,15 @@ const pill = 'pointer-events-none absolute z-[1] max-w-[272px] -translate-x-1/2 
 		</div>
 	</div>
 </template>
+
+<style>
+/* The words on the way on go when there is no room for one. */
+.map-way {
+	container-type: inline-size;
+}
+@container (max-width: 4em) {
+	.map-way > * {
+		visibility: hidden;
+	}
+}
+</style>

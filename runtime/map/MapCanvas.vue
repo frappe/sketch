@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The canvas: the map of the screens, or the flow that is picked. It moves and zooms as one element (camera.ts), and only
-// what was selected or hovered is ever drawn again. A selected screen stays at full strength with the screens it leads to,
-// and the rest of the map steps back.
+// what was selected or hovered is ever drawn again. A selected screen stays at full strength with the screens it leads to and
+// the ones above it, and the rest of the map steps back.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import CanvasMenu from './CanvasMenu.vue'
 import FlowView from './FlowView.vue'
@@ -27,7 +27,16 @@ const flow = computed(() => (pickedFlow.value ? layoutFlow(pickedFlow.value, pic
 const onMap = computed(() => state.view === 'screens')
 const layout = computed(() => (onMap.value ? map.value : flow.value))
 
-const lit = computed(() => (onMap.value && state.selected ? new Set([state.selected, ...connectionsOf(state.selected).leadsTo.map((s) => s.id)]) : null))
+// The selected screen, the ones it leads to, and the ones it hangs under up to the first: where it goes, and where it sits.
+const lit = computed(() => {
+	if (!onMap.value || !state.selected) return null
+	const ids = new Set([state.selected, ...connectionsOf(state.selected).leadsTo.map((s) => s.id)])
+	const { screens, home } = model.value
+	const above = new Set<string>()
+	for (let at = screens.get(state.selected)?.parent; at && screens.has(at) && !above.has(at); at = screens.get(at)!.parent) above.add(at)
+	if (screens.get(state.selected)?.linked) above.add(home)
+	return new Set([...ids, ...above])
+})
 const litTree = computed(() => (lit.value && map.value.litTree?.(lit.value)) || '')
 // In dark the tiles that step back keep a little more, or they are gone.
 const opacityOf = (id: string) => (!lit.value || lit.value.has(id) ? 1 : dark.value ? 0.5 : 0.35)
@@ -106,8 +115,12 @@ function enter() {
 	if (state.hovered && !tileInfo(state.hovered)) state.hovered = null
 	enterLayout(l)
 	if (!was) {
-		selectTile(arrivedAt((key) => l.tiles.has(key)))
-		if (state.selected) showTile(state.selected)
+		// A link to a tile has it selected. Someone who comes from the prototype's page came to see the whole map, so nothing
+		// steps back: the canvas only goes to where they were.
+		const { key, linked } = arrivedAt((key) => l.tiles.has(key))
+		if (linked) selectTile(key)
+		else if (key) state.screen = key
+		if (key && (linked || key !== model.value.home)) showTile(key)
 	} else if (was !== l.key && onMap.value && state.selected) showTile(state.selected, true)
 	was = l.key
 }

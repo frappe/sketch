@@ -10,8 +10,8 @@ import { tileEl } from './keys'
 import { PAGE } from './layout'
 import { bar, canvasColours, surface } from './look'
 import { openPrototype } from './menu'
-import { peek, peekGo, peekIndex, peekItem, peekItems, peekTo } from './peek'
-import { narrow } from './store'
+import { peek, peekBefore, peekGo, peekIndex, peekItem, peekItems, peekNext, peekTo } from './peek'
+import { narrow, state } from './store'
 import NextGlow from './NextGlow.vue'
 import Pic from './Pic.vue'
 import ProblemMark from './ProblemMark.vue'
@@ -29,8 +29,6 @@ const box = computed(() => {
 	const [w, h] = [PAGE.w * scale.value, PAGE.h * scale.value]
 	return { w, h, x: (width.value - w) / 2, y: side.value + (height.value - side.value - PILL_ROOM - h) / 2 }
 })
-const atStart = computed(() => peekIndex.value <= 0)
-const atEnd = computed(() => peekIndex.value >= peekItems.value.length - 1)
 
 // Two ways on that start at the same control are one spot, and it takes the first.
 const same = (a: Spot, b: Spot) => a.x === b.x && a.y === b.y && a.w === b.w
@@ -128,10 +126,10 @@ const ROUND =
 		</div>
 
 		<template v-if="!narrow">
-			<button type="button" :class="[ROUND, surface]" :style="{ left: `${box.x - 52}px`, top: `${box.y + box.h / 2 - 20}px` }" aria-label="Previous" :disabled="atStart" @click="go(() => peekGo(-1))">
+			<button type="button" :class="[ROUND, surface]" :style="{ left: `${box.x - 52}px`, top: `${box.y + box.h / 2 - 20}px` }" aria-label="Previous" :disabled="!peekBefore" @click="go(() => peekGo(-1))">
 				<span class="lucide-chevron-left size-5 text-ink-gray-7" aria-hidden="true" />
 			</button>
-			<button type="button" :class="[ROUND, surface]" :style="{ left: `${box.x + box.w + 12}px`, top: `${box.y + box.h / 2 - 20}px` }" aria-label="Next" :disabled="atEnd" @click="go(() => peekGo(1))">
+			<button type="button" :class="[ROUND, surface]" :style="{ left: `${box.x + box.w + 12}px`, top: `${box.y + box.h / 2 - 20}px` }" aria-label="Next" :disabled="!peekNext" @click="go(() => peekGo(1))">
 				<span class="lucide-chevron-right size-5 text-ink-gray-7" aria-hidden="true" />
 			</button>
 		</template>
@@ -146,12 +144,13 @@ const ROUND =
 			aria-label="Preview"
 		>
 			<template v-if="narrow">
-				<Button variant="ghost" icon="lucide-chevron-left" aria-label="Previous" class="-ml-2 shrink-0" :disabled="atStart" @click="go(() => peekGo(-1))" />
-				<Button variant="ghost" icon="lucide-chevron-right" aria-label="Next" class="-ml-1 shrink-0" :disabled="atEnd" @click="go(() => peekGo(1))" />
+				<Button variant="ghost" icon="lucide-chevron-left" aria-label="Previous" class="-ml-2 shrink-0" :disabled="!peekBefore" @click="go(() => peekGo(-1))" />
+				<Button variant="ghost" icon="lucide-chevron-right" aria-label="Next" class="-ml-1 shrink-0" :disabled="!peekNext" @click="go(() => peekGo(1))" />
 			</template>
 			<ProblemMark v-if="peekItem.problem" :problem="peekItem.problem" />
 			<span class="min-w-0 max-w-[22rem] truncate text-base-medium text-ink-gray-8" :title="peekItem.name">{{ peekItem.name }}</span>
-			<span class="shrink-0 whitespace-nowrap text-base tabular-nums text-ink-gray-5">{{ peekIndex + 1 }} / {{ peekItems.length }}</span>
+			<!-- The name of a step has its number. -->
+			<span v-if="state.view === 'screens'" class="shrink-0 whitespace-nowrap text-base tabular-nums text-ink-gray-5">{{ peekIndex + 1 }} / {{ peekItems.length }}</span>
 			<Button class="shrink-0" variant="subtle" label="Open" @click="openPrototype(peekItem.key)" />
 			<Tooltip text="Close">
 				<Button class="shrink-0" variant="ghost" icon="lucide-x" aria-label="Close" @click="close" />

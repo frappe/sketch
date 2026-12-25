@@ -12,7 +12,7 @@ export type Shape = {
 	// The row of each step; -1 for one that no path has.
 	rows: number[]
 	decisions: Decision[]
-	// The steps in reading order: a decision's other paths come right after the step it follows.
+	// The steps in reading order: the main path to its end, then the other paths.
 	order: number[]
 	rowCount: number
 }
@@ -20,7 +20,6 @@ export type Shape = {
 export function shapeOf(flow: Flow): Shape {
 	const nos = flow.steps.map((_, i) => String(i + 1))
 	const rows: number[] = flow.steps.map((_, i) => (i < flow.main ? 0 : -1))
-	const beside: number[][] = []
 	const forks = [...flow.forks].sort((a, b) => a.after - b.after)
 	// The rows go down in the order of the decisions. A path so long that it reaches under a later decision would stand in
 	// the way of the line down from there: then the last decision has the first row, and every line has its way free.
@@ -36,13 +35,12 @@ export function shapeOf(flow: Flow): Shape {
 				for (let i = path.from; i < path.from + path.count; i++) {
 					nos[i] = `${fork.after + 1}${letter(n++)}`
 					rows[i] = row
-					;(beside[fork.after] ??= []).push(i)
 				}
 				return { ...path, row }
 			})
 			return { after: fork.after, question: fork.question, first: fork.first, paths }
 		})
-	const order = Array.from({ length: flow.main }, (_, i) => [i, ...(beside[i] ?? [])]).flat()
+	const order = [...Array.from({ length: flow.main }, (_, i) => i), ...decisions.flatMap((d) => d.paths.flatMap((p) => Array.from({ length: p.count }, (_, i) => p.from + i)))]
 	return { main: flow.main, nos, rows, decisions, order, rowCount: row + 1 }
 }
 
@@ -60,6 +58,18 @@ export function waysOn(shape: Shape, step: number): { step: number; back: boolea
 	if (!own) return []
 	if (step + 1 < own.from + own.count) return [{ step: step + 1, back: false }]
 	return own.back !== undefined ? [{ step: own.back, back: true }] : []
+}
+
+// One step on, or back, along the path a step is on: the main path runs to its end, and another one from the step it leaves
+// to the step it goes back to, if it does.
+export function along(shape: Shape, step: number, by: 1 | -1): number | null {
+	if (by === 1) {
+		const ways = waysOn(shape, step)
+		return (step < shape.main ? ways.find((w) => !w.back) : ways[0])?.step ?? null
+	}
+	if (step < shape.main) return step ? step - 1 : null
+	const fork = shape.decisions.find((d) => d.paths.some((p) => p.from === step))
+	return fork ? fork.after : step - 1
 }
 
 const some = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`

@@ -33,7 +33,7 @@ const notice = computed<Said | null>(() => {
 	if (recording.value) {
 		if (!model.value.screens.size) return { title: 'No screens yet', text: canEdit ? 'Ask your agent to build a screen.' : 'This prototype has no screens.' }
 		if (state.view === 'flows' && !model.value.flows.length)
-			return { title: 'No flows yet', text: canEdit ? 'Ask your agent to add user flows to this prototype.' : 'This prototype has no user flows.' }
+			return canEdit ? { title: 'No user flows yet', text: 'Ask your agent to add user flows to this prototype.' } : { title: 'No user flows', text: '' }
 		return null
 	}
 	if (unreachable.value) return { title: 'This map could not be loaded', text: 'Check your connection and try again.', action: 'Try again', act: reload }

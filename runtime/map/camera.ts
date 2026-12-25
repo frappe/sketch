@@ -288,7 +288,11 @@ export function zoomStep(factor: number) {
 	const k = clampK(v.k * factor)
 	// All the way out is the whole of it, centred.
 	if (factor < 1 && k <= minK() * 1.001) return fitWhole(l, true)
-	zoomAround(middle(), k)
+	// Around what is selected, when that is in sight: it was selected to be looked at.
+	const b = state.selected ? placed(state.selected)?.body : undefined
+	const at = b && { x: (b.x + b.w / 2) * v.k + v.x, y: (b.y + b.h / 2) * v.k + v.y }
+	const a = freeArea()
+	zoomAround(at && at.x > a.l && at.x < a.r && at.y > a.t && at.y < a.b ? at : middle(), k)
 	apply(true)
 }
 let before = { x: 0, y: 0, k: 1 }

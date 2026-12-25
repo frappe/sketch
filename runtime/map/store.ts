@@ -5,6 +5,7 @@ import type { Screen } from '../record/types'
 import { shapeOf } from './shape'
 import { recording } from './recording'
 import { savedLink } from './link'
+import { readingOrder } from './sitemap'
 
 export type View = 'screens' | 'flows'
 
@@ -33,7 +34,7 @@ export const model = computed(() => {
 	return {
 		home: map?.home ?? '',
 		screens,
-		areas: map?.areas ?? [],
+		areas: readingOrder(screens, map?.areas ?? [], map?.home ?? ''),
 		links: map?.links ?? [],
 		flows: (map?.flows ?? []).map((f) => ({ ...f, shape: shapeOf(f) })),
 	}
@@ -155,14 +156,14 @@ const onRoute = (path: string, route: string) => {
 	const [is, may] = [parts(path), parts(route)]
 	return is.length === may.length && may.every((part, i) => part.startsWith(':') || part === is[i])
 }
-export function arrivedAt(shows: (key: string) => boolean): string | null {
+export function arrivedAt(shows: (key: string) => boolean): { key: string | null; linked: boolean } {
 	// A step is named by its place in the flow, which says nothing in another flow.
 	const gone = state.view === 'flows' && saved.pick && !model.value.flows.some((f) => f.id === saved.pick)
-	if (saved.at && !gone && shows(saved.at)) return saved.at
-	if (!saved.path || state.view !== 'screens') return null
+	if (saved.at && !gone && shows(saved.at)) return { key: saved.at, linked: true }
+	if (!saved.path || state.view !== 'screens') return { key: null, linked: false }
 	const all = [...model.value.screens.values()]
 	const hit = all.find((s) => s.path === saved.path) ?? all.find((s) => s.route === saved.path) ?? all.find((s) => onRoute(saved.path, s.route))
-	return hit?.id ?? null
+	return { key: hit?.id ?? null, linked: false }
 }
 
 // The screen of the selected tile, in either view, is the current one.

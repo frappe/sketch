@@ -20,6 +20,10 @@ const STEPS = 9
 const START =
   /^(\+\s*)?(new|add|create|apply|request|invite|book|schedule|start|compose|write|raise|report|register|sign up|submit|upload|import|assign|approve|reject|review|reply|send|pay|checkout|buy|order|publish|merge|resolve|close|cancel (order|booking|request|subscription)|refund|transfer|convert|enrol|join|leave|connect|deploy|set up|setup|get started|begin|edit|change|update|claim|record|log|mark|move|renew|upgrade|generate|run|share|place|check ?in|check ?out|confirm)\b/i
 const ON = /^(continue|next|get started|start|proceed|finish|done|submit|confirm|save|create|add|send|place|pay|book|publish|apply|invite|import|upload|update|approve|sign|log ?in|register|join|review|checkout|go|yes|ok|okay|got it|request|assign|connect|verify|complete|set up|schedule|merge|convert|reply|post|share|move|delete|remove|close|record|generate|run|select|choose|use|open|buy|order|accept|allow|reject|decline|deny|refund|leave|archive|resolve|mark|e-?sign|join)\b/i
+// What finishes a form, before the buttons in it that add one more of something, and before another way to do it all.
+const ENDS = /^(create|save|submit|send|confirm|done|finish|place|pay|publish|book|apply|continue|next|log ?in|sign (in|up)|register|complete|update)\b/i
+const MORE = /^(\+|add|new|upload|import|attach)\b/i
+const ELSEWHERE = /\b(with|via|using) (google|github|gitlab|microsoft|apple|facebook|linkedin|slack|sso|saml|frappe)\b/i
 // Only where it is all a layer offers: beside other things it is a tool, not the way on.
 const TOOL = /^(remove|delete|open|edit|select|choose|use|run|connect|upload|import|add (a|another)|copy)\b/i
 const OFF = /^(cancel|close|back|dismiss|not now|no,? thanks|skip|discard|previous|reset|clear|undo|learn more|help|×|x)$/i
@@ -174,6 +178,8 @@ export class Walker {
   ) {}
 
   async take(name: string, list: Do[], label: string) {
+    // "Opens Inbox" twice says nothing: the second is what was pressed there.
+    if (label && label !== 'Fill in' && this.seen[this.seen.length - 1]?.name === name) name = label
     const snap = await still(this.env)
     this.seen.push({ name, do: list, label, screen: this.site.at(this.world.route()), path: this.world.path(), overlay: !!layer(), snap, toast: toastNow(), at: this.aimed?.spot, moved: !!this.aimed?.moved })
     this.aimed = null
@@ -196,8 +202,9 @@ export class Walker {
   here(was: { path: string; layer: boolean }, label: string) {
     const toast = toastNow()
     if (toast) return toast
-    if (this.alert) return this.alert.split('\n')[0].slice(0, 60)
     const l = layer()
+    // What a dialog that just opened has to say is a part of it, and its title names it.
+    if (this.alert && !(l && !was.layer)) return this.alert.split('\n')[0].slice(0, 60)
     if (l) return titleOf(l) || (l.getAttribute('role') === 'menu' ? 'Picks from the menu' : label)
     if (this.world.path() !== was.path) return `Opens ${this.screenName()}`
     return was.layer ? `Back on ${this.screenName()}` : label
@@ -304,9 +311,14 @@ export class Walker {
     if (same.length) return { on: same[0], rivals: same.slice(1), question: headingOver(same[0]) }
     const form = inLayer || blanks(scope).length > 0
     const go = all.filter((e) => ON.test(said(e)) && !DULL.test(said(e).replace(/^next$/i, '')))
-    const full = go.filter(solid)
+    // The button that opened this ("Log in", then a password) is the one that sends it.
+    const again = new Set(this.seen.map((s) => norm(s.label)))
+    const rank = (e: HTMLElement) =>
+      (ELSEWHERE.test(said(e)) ? -8 : 0) + (solid(e) ? 4 : 0) + (form && ENDS.test(said(e)) ? 2 : 0) + (form && !inLayer && MORE.test(said(e)) ? -3 : 0) + (form && again.has(norm(said(e))) ? 1 : 0)
+    // The last one of the best: a form is sent from its end.
+    const best = (list: HTMLElement[]) => list.reduce<HTMLElement | undefined>((a, e) => (a && rank(a) > rank(e) ? a : e), undefined)
     const plain = form ? go.filter((e) => !TOOL.test(said(e)) || go.length === 1) : []
-    const on = full[full.length - 1] ?? plain[plain.length - 1]
+    const on = best([...go.filter(solid), ...plain])
     // A few cards side by side, each a way to go on.
     if (inLayer && !on) {
       const cards = ways(scope)
@@ -429,14 +441,19 @@ const VERB: [RegExp, string][] = [
 ]
 // "Add a address" is "Add an address", and "Add a 5 leads" is "Add 5 leads".
 const an = (s: string) => (/ a (your|my|our|this|these|all)\b/i.test(s) || /[^su]s$/i.test(s) || /\ba \d/.test(s) ? s.replace(/ a /, ' ') : s.replace(/\ba (?!user|unit|one|uni)([aeiou])/i, 'an $1'))
-function flowName(label: string, screen: Screen, split: Walk['splits'][number] | undefined, title: string) {
-  const thing = screen.name.replace(/ (detail|page)$/i, '').toLowerCase()
+// `picked`: what was chosen first in what the label opened ("Move to" › "Archive").
+function flowName(label: string, screen: Screen, split: Walk['splits'][number] | undefined, title: string, picked: string) {
+  const thing = screen.name.replace(/ (detail|page)$/i, '')
+  // On the page of one record the job is done to that record; anywhere else, it is done there.
+  const there = (what: string) => (/:\w+\??$/.test(screen.route) && !/s$/.test(thing) ? an(`${what} a ${thing.toLowerCase()}`) : `${what} in ${thing}`)
   const both = split ? `${split.first} or ${split.rivals[0].label.charAt(0).toLowerCase()}${split.rivals[0].label.slice(1)}` : ''
   if (split && split.at === 0 && /which way\?$/i.test(split.question)) return both.length < 48 ? both : split.first
-  if (split && split.at === 0) return `${split.question.replace(/\?$/, '')}, on ${thing}`
-  const low = label.replace(/\s+/g, ' ')
+  if (split && split.at === 0) return there(split.question.replace(/\?$/, ''))
+  // "New" says less than the "New milestone" picked in its menu.
+  const low = (/^(new|add|create)$/i.test(label) && picked.length > label.length && picked.length < 28 && VERB.some(([re]) => re.test(picked)) ? picked : label).replace(/\s+/g, ' ')
   for (const [re, to] of VERB) if (re.test(low)) return an(low.replace(re, to)).replace(/^(\w)/, (c) => c.toUpperCase()).replace(/ ([A-Z][a-z]+)\b/g, (m) => m.toLowerCase())
-  if (/^\w+$/.test(low)) return title && title.length > low.length && title.length < 40 ? title : `${low}, on ${thing}`
+  if (/\b(to|from|with|in|as|by)$/i.test(low) && picked && picked.length < 28) return `${low} ${picked.charAt(0).toLowerCase()}${picked.slice(1)}`
+  if (/^\w+$/.test(low)) return title && title.length > low.length && title.length < 40 ? title : there(/^(new|add)$/i.test(low) ? 'Create' : low)
   return low.charAt(0).toUpperCase() + low.slice(1)
 }
 
@@ -473,7 +490,7 @@ export async function foundFlows(env: Env, site: Site, deadline: number, keep: (
       let id = made.flow.id
       while (found.some((f) => f.flow.id === id)) id += '-2'
       made.flow.id = id
-      if (found.some((f) => f.flow.name === made.flow.name)) made.flow.name += `, from ${screen.name}`
+      if (found.some((f) => f.flow.name === made.flow.name)) made.flow.name += ` (${screen.name})`
       for (const k of made.flow.forks) if (!k.after) k.paths.forEach((p) => done.add(`${screen.id}|${norm(p.label)}`))
       for (const s of made.flow.steps) if (s.label) done.add(`${s.screen}|${norm(s.label)}`)
       made.flow.steps.forEach((s, i, all) => i && s.label && done.add(`${all[i - 1].screen}|${norm(s.label)}`))
@@ -563,7 +580,8 @@ async function one(env: Env, site: Site, screen: Screen, job: Job, time: () => b
   if (main.end === 'refused' && !forks.length) return null
   const last = main.seen[main.seen.length - 1]
   const title = main.seen.find((s) => s.overlay)?.name ?? ''
-  const name = flowName(job.label, screen, main.splits.find((s) => forks.some((f) => f.after === s.at)), title)
+  const picked = main.seen[main.seen.findIndex((s) => s.overlay) + 1]?.label ?? ''
+  const name = flowName(job.label, screen, main.splits.find((s) => forks.some((f) => f.after === s.at)), title, picked === 'Fill in' ? '' : picked)
   const flow: Flow = {
     id: name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'flow',
     name,
@@ -574,7 +592,7 @@ async function one(env: Env, site: Site, screen: Screen, job: Job, time: () => b
     main: main.seen.length,
     forks,
   }
-  const score = (forks.length ? 6 : 0) + (last.toast ? 4 : 0) + (main.end === 'done' ? 3 : 0) + Math.min(4, main.seen.length) + job.score / 3
+  const score = (forks.length ? 6 : 0) + (last.toast ? 4 : 0) + (main.end === 'done' ? 3 : main.end === 'refused' ? -6 : 0) + Math.min(4, main.seen.length) + job.score / 3
   return { flow, snaps: steps.map((s) => s.snap), score }
 }
 export { CONTROL }

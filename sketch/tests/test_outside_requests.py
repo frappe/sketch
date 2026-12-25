@@ -171,7 +171,10 @@ class TestLimits(IntegrationTestCase):
 			self.assertTrue(throttle.allow("d2t", 1, 60))
 
 	def test_a_failed_count_does_not_log_the_visitor(self):
-		with patch.object(frappe, "cache", side_effect=ConnectionError), patch.object(frappe, "logger") as log:
+		with (
+			patch.object(frappe, "cache", side_effect=ConnectionError),
+			patch.object(frappe, "logger") as log,
+		):
 			self.earns(visitor="203.0.113.9")
 		self.assertEqual(log().error.call_args.args, ("throttle outside not counted",))
 

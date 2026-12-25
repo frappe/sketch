@@ -31,9 +31,7 @@ def allow(key: str, limit: int, seconds: int, if_redis_fails: bool = True) -> bo
 		if count == 1:
 			frappe.cache().expire(name, seconds)
 	except Exception:
-		frappe.logger("sketch").error(
-			f"throttle {key.split('|')[0]} not counted", exc_info=True
-		)
+		frappe.logger("sketch").error(f"throttle {key.split('|')[0]} not counted", exc_info=True)
 		return if_redis_fails
 
 	return count <= limit

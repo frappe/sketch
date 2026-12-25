@@ -133,6 +133,9 @@ const refused = () => {
   const t = document.querySelector<HTMLElement>('[data-sonner-toast]:not([data-removed=true])')
   return !!t && (t.dataset.type === 'error' || NO.test(toastNow()) || EMPTY.test(toastNow()))
 }
+// The same said in the page: an alert that was not there before.
+const alertNow = () => [...document.querySelectorAll<HTMLElement>('[role=alert]')].filter((e) => visible(e) && !e.closest('[data-sonner-toaster]')).map((e) => e.innerText.replace(/\n+/g, '\n').trim()).filter(Boolean).join('\n')
+const saysNo = (text: string) => NO.test(text.replace(/\n/g, ' ')) || /\b(could not|couldn.t|error|went wrong)\b/i.test(text)
 const sign = () => `${location.hash}|${layer() ? 'L' : ''}|${document.body.innerText.length}|${norm(scopeNow().innerText).slice(0, 4000)}`
 
 export class Walker {
@@ -140,6 +143,8 @@ export class Walker {
   splits: Walk['splits'] = []
   // What was pressed where, so it is not pressed for ever.
   pressed = new Set<string>()
+  // The alert that the last press brought up.
+  alert = ''
   // Where the first thing after the last picture was done.
   aimed: ReturnType<typeof aim> | null = null
   constructor(
@@ -171,6 +176,7 @@ export class Walker {
   here(was: { path: string; layer: boolean }, label: string) {
     const toast = toastNow()
     if (toast) return toast
+    if (this.alert) return this.alert.split('\n')[0].slice(0, 60)
     const l = layer()
     if (l) return titleOf(l) || (l.getAttribute('role') === 'menu' ? 'Picks from the menu' : label)
     if (this.world.path() !== was.path) return `Opens ${this.screenName()}`
@@ -180,8 +186,11 @@ export class Walker {
   async press(spec: Do, label: string) {
     const was = { path: this.world.path(), layer: !!layer() }
     const before = sign()
+    const alert = alertNow()
     this.env.quiet()
     await this.do(spec)
+    this.alert = alertNow()
+    if (this.alert === alert) this.alert = ''
     if (sign() === before && !toastNow()) return false
     this.pressed.add(`${was.path}|${was.layer}|${norm(label)}`)
     this.take(this.here(was, label), [spec], label)
@@ -281,7 +290,7 @@ export class Walker {
       const inLayer = !!layer()
       let { on, rivals, question } = this.next()
       // A toast, with nothing more open: that was the job.
-      if (refused()) return 'refused'
+      if (refused() || saysNo(this.alert)) return 'refused'
       if (last.toast && !inLayer && !there) return 'done'
       const isForm = inLayer || blanks(document.body).some((f) => !f.value) || (!!on && /^(continue|next|proceed|finish|submit|place|pay|confirm|get started)\b/i.test(said(on)) && solid(on))
       if (!isForm && !rivals.length && !(there && on)) return this.seen.length > 2 || last.screen !== this.seen[0].screen ? 'done' : 'stuck'
@@ -297,7 +306,7 @@ export class Walker {
       const n = this.seen.length
       if (!(await this.press(spec, label))) return 'stuck'
       const now = this.seen[n]
-      if (refused()) return 'refused'
+      if (refused() || saysNo(this.alert)) return 'refused'
       // Said to be done, whatever is still open.
       if (now.toast && !there) return 'done'
       if (!there && !layer() && (now.toast || inLayer || now.screen !== last.screen)) {

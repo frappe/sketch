@@ -91,5 +91,7 @@ export type Recording = {
   links: [string, string][]
   flows: Flow[]
   problems: string[]
+  // The time was up before every screen was opened and every flow played.
+  unfinished: boolean
   ms: Record<string, number>
 }

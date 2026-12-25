@@ -514,6 +514,23 @@ FLOW = """export default {
 """
 
 
+SCROLLED = {
+	"src/App.vue": "<template><RouterView /></template>\n",
+	"src/router.ts": "import Home from './pages/Home.vue'\nexport default [{ path: '/', component: Home }]\n",
+	"src/pages/Home.vue": (
+		"<script setup lang='ts'>\nimport { ref } from 'vue'\nconst open = ref(false)\n</script>\n"
+		"<template><main style='height:3000px;background:#fff'>"
+		"<i style='position:absolute;left:0;top:100px;width:100px;height:100px;background:#000' />"
+		"<header style='position:fixed;inset:0 0 auto 0;height:60px;background:#000' />"
+		"<button style='position:absolute;top:1500px' @click='open = true'>Ask</button>"
+		"<div v-if='open' role='dialog' style='position:fixed;left:440px;top:250px;width:400px;height:300px;background:#000'>Sure?</div>"
+		"</main></template>\n"
+	),
+	"src/flows/ask.ts": "export default { name: 'Ask', start: '/', steps: [{ name: 'Opens' }, { name: 'Is asked', do: { click: 'Ask' } }, "
+	+ "".join(f"{{ name: 'Down {y}', do: {{ scroll: {y} }} }}, " for y in range(300, 800, 100))
+	+ "{ name: 'Back up', do: { scroll: 0 } }] }\n",
+}
+
 ODD = """export default [
   { name: 'Number', start: '/', steps: [{ name: 'Opens' }, { name: 'Types', do: { type: 500, into: 'Amount' } }] },
   { name: 'Words', start: '/', steps: [{ name: 'Opens' }, { name: 'Presses', do: '=Approve' }] },
@@ -581,6 +598,31 @@ class TestMapRecording(MapCase):
 			# The Runtime's own stylesheet makes this page dark. It is out of a sandboxed page's reach, and the
 			# page is white until the transition is over.
 			self.assertLess(picture.convert("L").getpixel((320, 200)), 60)
+
+	def test_a_dialog_and_a_header_stay_in_place_on_a_scrolled_page(self):
+		found = self.recorded(SCROLLED)
+
+		(flow,) = found["flows"]
+		self.assertEqual(flow["steps"][1]["problem"], "")
+		dark = []
+		for number in (1, len(flow["steps"]) - 1):
+			picture = f"{found['pics'][f'flow:{flow["id"]}:{number}'][0]}-s.webp"
+			with Image.open(maps.file_path(self.doc.name, maps.state(self.doc.name)["stamp"], picture)) as opened:
+				grey = opened.convert("L")
+				dark.append([grey.getpixel(at) < 60 for at in ((20, 10), (320, 200), (20, 75), (20, 200))])
+		# The bar at the top and the dialog in the middle are there on both, and the mark on the page only when it is
+		# back at its top. The rest is white.
+		self.assertEqual(dark, [[True, True, False, False], [True, True, True, False]])
+
+	def test_the_theme_a_prototype_starts_in_is_not_the_only_one_it_has(self):
+		def app(script: str) -> dict:
+			page = f"<script setup lang='ts'>\nconst root = document.documentElement\n{script}\n</script>\n<template><RouterView /></template>\n"
+			return {**LIVE, "src/App.vue": page}
+
+		starts = "root.setAttribute('data-theme', 'light')"
+		holds = "new MutationObserver(() => { if (root.dataset.theme !== 'light') root.dataset.theme = 'light' }).observe(root, { attributes: true })"
+		self.assertEqual(self.recorded(app(starts))["theme"], "")
+		self.assertEqual(self.recorded(app(holds))["theme"], "light")
 
 	def check_flows(self, files: dict) -> dict:
 		prototype_files.write_files(self.doc.name, [{"path": path, "content": content} for path, content in files.items()])

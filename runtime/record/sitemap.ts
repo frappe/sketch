@@ -115,11 +115,22 @@ function linkWords(a: Element) {
   return clean((leaf?.innerText || words(a)).replace(/\s+/g, ' ').trim())
 }
 
+// The recorder's page is light, so dark is the prototype's own doing. One that is light and turns a switch to dark back
+// has no dark look; one that only starts light has, and the theme switch on its page shows it.
+async function ownTheme(): Promise<Site['theme']> {
+  const root = document.documentElement
+  if (root.dataset.theme === 'dark') return 'dark'
+  root.dataset.theme = 'dark'
+  await new Promise((r) => setTimeout(r, 50))
+  const held = root.dataset.theme !== 'dark'
+  root.dataset.theme = 'light'
+  return held ? 'light' : ''
+}
+
 export async function siteOf(env: Env, deadline: number, keep: (key: string, snap: Snap) => void, walk = true): Promise<Site> {
   const problems: string[] = []
   let world = await open(env, '/')
-  // The recorder's page is light: another theme is the prototype's own doing.
-  const theme = document.documentElement.dataset.theme === 'dark' ? 'dark' : ''
+  const theme = await ownTheme()
   const recs = records(world)
   const ids = new Map<Rec, string>()
   for (const r of recs) {

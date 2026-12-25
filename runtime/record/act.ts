@@ -74,8 +74,22 @@ async function until<T>(look: () => T | null | undefined, ms = 1500): Promise<T 
   }
 }
 
+// The part of it that shows: what it is scrolled in, and the page, cut it off.
+export function shown(e: HTMLElement) {
+  const r = e.getBoundingClientRect()
+  let [x0, y0, x1, y1] = [Math.max(0, r.left), Math.max(0, r.top), Math.min(innerWidth, r.right), Math.min(innerHeight, r.bottom)]
+  for (let a = e.parentElement; a && a !== document.body; a = a.parentElement) {
+    const c = getComputedStyle(a)
+    if (!/auto|scroll|hidden|clip/.test(c.overflowX + c.overflowY)) continue
+    const b = a.getBoundingClientRect()
+    ;[x0, y0, x1, y1] = [Math.max(x0, b.left), Math.max(y0, b.top), Math.min(x1, b.right), Math.min(y1, b.bottom)]
+  }
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0, cut: x1 - x0 < Math.min(r.width, innerWidth / 2) * 0.9 || y1 - y0 < Math.min(r.height, innerHeight / 2) * 0.9 }
+}
+
 export function press(e: HTMLElement) {
-  e.scrollIntoView({ block: 'center', inline: 'nearest' })
+  // Only when it is out of sight: a person does not scroll to a button they see.
+  if (shown(e).cut) e.scrollIntoView({ block: 'center', inline: 'nearest' })
   const r = e.getBoundingClientRect()
   const o = { bubbles: true, cancelable: true, composed: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, button: 0, view: window }
   // A menu's options are picked on a mouse's release, which a made-up event does not count as; a finger's tap is taken.

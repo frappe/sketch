@@ -55,7 +55,8 @@ ONE_AT_A_TIME = 1200
 #: How long a recording that failed is not tried again by itself. It may have been the server and not the Prototype.
 FAILED_FOR = 24 * 3600
 
-#: How long a map that lacks pictures, because the server was too busy to take them all, counts as up to date.
+#: How long a map that lacks screens, flows or pictures, because the server was too busy to get to them all, counts as
+#: up to date.
 UNFINISHED_FOR = 3600
 
 #: How long after somebody opened a map it is kept up to date by every commit.
@@ -89,7 +90,7 @@ def meta(name: str) -> dict:
 	`stamp` names the folder of the current map and `rev` the tree it shows.
 	`failed` is the tree the last recording failed on, with `error` for the
 	reader, and `failed_by` and `failed_at` say which recorder and when.
-	`unfinished` is when a map that lacks pictures was made, 0 for a whole one.
+	`unfinished` is when a map the time ran out on was made, 0 for a whole one.
 	"""
 	try:
 		with open(os.path.join(map_dir(name), META), encoding="utf-8") as handle:

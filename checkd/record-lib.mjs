@@ -63,7 +63,7 @@ export async function runRecord(browser, { url, only = 'all', timeoutMs = RECORD
 		return {
 			status: 'ok',
 			errors: [],
-			map: { ...map, pics: drawn.pics, unfinished: drawn.unfinished, ms: { ...map.ms, boot: booted - start, pictures: Date.now() - recorded, all: Date.now() - start } },
+			map: { ...map, pics: drawn.pics, unfinished: map.unfinished === true || drawn.unfinished, ms: { ...map.ms, boot: booted - start, pictures: Date.now() - recorded, all: Date.now() - start } },
 			files: drawn.files,
 			blocked: refused.origins,
 		}
@@ -142,7 +142,8 @@ async function draw(context, easel, keys, { snaps, css, fonts, pictures, box }, 
 }
 
 // Runs in the easel: a shadow root with a box that stands for the page's <html> and <body>, so the still's rules reach
-// the still and nothing else.
+// the still and nothing else. The box scrolls as the page did, and the frame around it is what a `fixed` header or dialog
+// is placed in, so those stay where they were.
 function setUp({ css, fonts, pictures, box: names, size }) {
 	const real = (t) => t.replace(/sketch-pic-(\d+)(?!\d)/g, (m, n) => pictures?.[n] ?? m)
 	const face = document.createElement('style')
@@ -155,18 +156,23 @@ function setUp({ css, fonts, pictures, box: names, size }) {
 	// A change of theme is there at once, not half way through a transition.
 	sheet.replaceSync(`${real(css)}\n*,*::before,*::after{transition:none!important;animation:none!important}`)
 	root.adoptedStyleSheets = [sheet]
+	const frame = document.createElement('div')
+	frame.style.cssText = `position:relative;width:${size.width}px;height:${size.height}px;overflow:hidden;transform:translateZ(0)`
 	const box = document.createElement('div')
 	box.className = names
-	root.append(box)
+	frame.append(box)
+	root.append(frame)
 	window.__theme = (t) => {
 		host.dataset.theme = box.dataset.theme = t
 		return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
 	}
 	window.__draw = async (still) => {
-		box.style.cssText = `position:relative;width:${size.width}px;height:${size.height}px;overflow:hidden;transform:translateZ(0)`
+		box.style.cssText = `position:relative;width:${size.width}px;height:${size.height}px;overflow:hidden`
 		// Stills are XHTML (runtime/record/capture.ts).
 		const tree = new DOMParser().parseFromString(real(still.html), 'application/xhtml+xml').documentElement
 		box.replaceChildren(...document.importNode(tree, true).childNodes)
+		// The still before may have been scrolled.
+		box.scrollTo(0, 0)
 		const all = box.querySelectorAll('*')
 		for (const [i, top, left] of still.scroll) {
 			const e = i < 0 ? box : all[i]

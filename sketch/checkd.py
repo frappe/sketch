@@ -175,13 +175,15 @@ def record(doc, only: str = "all") -> dict:
 	Never raises. The answer has a `status`: "ok" with `map` and `files`,
 	"busy" when checkd is down or its line is full, or why the Prototype did
 	not open, with `errors`. `only="flows"` plays the flows written in
-	`src/flows` and takes no pictures.
+	`src/flows` and takes no pictures: that is a check, with a check's time.
 	"""
 	import requests
 
-	body = {"url": viewer_url(doc, ttl=RECORD_TIMEOUT), "host": frappe.local.site, "only": only}
+	timeout = TIMEOUT if only == "flows" else RECORD_TIMEOUT
+
+	body = {"url": viewer_url(doc, ttl=timeout + signature.DEFAULT_TTL), "host": frappe.local.site, "only": only}
 	try:
-		response = requests.post(URL.rsplit("/", 1)[0] + "/record", json=body, timeout=RECORD_TIMEOUT)
+		response = requests.post(URL.rsplit("/", 1)[0] + "/record", json=body, timeout=timeout)
 		answer = response.json()
 	except (requests.exceptions.RequestException, ValueError):
 		return {"status": "busy", "errors": []}

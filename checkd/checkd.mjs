@@ -127,21 +127,22 @@ async function queued(browser, url, options, cancelled) {
 	}
 }
 
-// The time starts when the recording does: a job may wait for the one before it.
+// The time starts when the recording does: a job may wait for the one before it. `only: 'flows'` is an agent asking
+// whether the flows it wrote work, so it is a check: it has a check's lane and a check's time.
 async function record(request) {
 	const { url, rule } = hostRewrite(request.url, request.host)
+	const only = request.only === 'flows' ? 'flows' : 'all'
+	const [line, ms] = only === 'flows' ? [checks, TIMEOUT_MS] : [records, RECORD_MS]
 	try {
-		await records.acquire()
+		await line.acquire()
 	} catch {
 		return { status: 'busy', errors: [] }
 	}
 	try {
 		const browser = await getBrowser(rule && `${rule},MAP * ~NOTFOUND`)
-		const cancelled = { value: false }
-		const only = request.only === 'flows' ? 'flows' : 'all'
-		return await deadline(runRecord(browser, { url, only, timeoutMs: RECORD_MS }), RECORD_MS + 15000, cancelled)
+		return await deadline(runRecord(browser, { url, only, timeoutMs: ms }), ms + (only === 'flows' ? 0 : 15000), { value: false })
 	} finally {
-		records.release()
+		line.release()
 	}
 }
 

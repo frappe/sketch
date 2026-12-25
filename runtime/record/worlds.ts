@@ -15,7 +15,7 @@ export type Env = {
   imports: Record<string, string[]>
   title: string
   // The flows written in src/flows, loaded: [file, what it exports].
-  flows: () => [string, unknown][]
+  flows: () => [file: string, exported: unknown, broken?: string][]
   forget: () => void
   // Takes away the toasts on show.
   quiet: () => void

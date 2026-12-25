@@ -319,7 +319,7 @@ const fillName = (list: Do[]) => {
 function ask(a: HTMLElement, b: HTMLElement, about: string) {
   const few = (e: HTMLElement) => said(e).split(' ').slice(0, 3).join(' ')
   const q = `${few(a)} or ${few(b).toLowerCase()}?`
-  return q.length <= 34 ? q : about ? `${about.slice(0, 30)}?` : 'Which way?'
+  return q.length <= 44 ? q : about ? `${about.slice(0, 30)}?` : 'Which way?'
 }
 const headingOver = (e: HTMLElement) => {
   const all = [...document.querySelectorAll<HTMLElement>('h1,h2,h3')].filter((h) => visible(h) && h.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING)
@@ -424,6 +424,10 @@ export async function foundFlows(env: Env, site: Site, deadline: number, keep: (
       done.add(key)
       const made = await one(env, site, screen, job, time)
       if (!made) continue
+      // "Edit Anita" and "Edit Vikram" are one flow: what is done and what comes of it are the same.
+      const way = JSON.stringify([screen.id, made.flow.steps.slice(1).map((s) => s.name)])
+      if (made.flow.steps.length > 2 && done.has(way)) continue
+      done.add(way)
       let id = made.flow.id
       while (found.some((f) => f.flow.id === id)) id += '-2'
       made.flow.id = id

@@ -120,7 +120,11 @@ async function play(env: Env, site: Site, start: string, turns: Turn[]) {
 export async function writtenFlows(env: Env, site: Site, keep: (key: string, s: Snap) => void): Promise<{ flows: Flow[]; problems: string[] }> {
   const flows: Flow[] = []
   const problems: string[] = []
-  for (const [file, exported] of env.flows()) {
+  for (const [file, exported, broken] of env.flows()) {
+    if (broken) {
+      problems.push(`${file} does not load: ${broken}`)
+      continue
+    }
     const mod = exported as any
     const defs = [mod?.default ?? mod?.flow ?? mod?.flows].flat().filter(Boolean) as FlowDef[]
     if (!defs.length) problems.push(`${file} has no default export. It takes a flow: { name, start, steps }.`)

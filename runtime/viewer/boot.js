@@ -1062,7 +1062,18 @@ async function run() {
         load = makeRegistry(view, factories, bare, wrap, pageStyles)
         return { ...freshApp(), error: () => (errors.length ? errors[errors.length - 1].message : '') }
       },
-      flows: () => Object.keys(owned).filter((p) => /^src\/flows\/[^/]+\.(ts|js)$/.test(p)).map((p) => [p, load(p)]),
+      // By file name, which is how the agent orders them. One that throws says so, and the others still play.
+      flows: () =>
+        Object.keys(owned)
+          .filter((p) => /^src\/flows\/[^/]+\.(ts|js)$/.test(p))
+          .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))
+          .map((p) => {
+            try {
+              return [p, load(p)]
+            } catch (e) {
+              return [p, null, String(e?.message ?? e)]
+            }
+          }),
       forget: () => {
         bare.get('sketch:variants')?.forget?.()
         toast.dismiss()

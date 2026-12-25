@@ -180,6 +180,31 @@
   },
   {
     "skills": [
+      "flows",
+      "prototype"
+    ],
+    "query": "Build a small expense app: staff submit a claim, a manager approves or rejects it.",
+    "expected_behavior": [
+      "Writes the main journeys in src/flows/, one file each, after the screens work.",
+      "The manager's flow has a choice with two ways, and each way ends on its own outcome.",
+      "Gives every page its own route and leads to it from the page above it.",
+      "Runs check with flows: true and fixes what it reports before commit."
+    ]
+  },
+  {
+    "skills": [
+      "flows"
+    ],
+    "query": "Show me the user flows of this prototype.",
+    "expected_behavior": [
+      "Reads the router, the pages and any existing src/flows/ first.",
+      "Writes two to six flows named as jobs, with steps found by the words on screen and no image files.",
+      "Does not build a flow diagram or a map page inside the prototype.",
+      "Points the user to the prototype's Map."
+    ]
+  },
+  {
+    "skills": [
       "review"
     ],
     "query": "Review my prototype.",

@@ -93,7 +93,7 @@ function nameOf(p: Page, all: Page[], shout: (s: string) => string) {
   const last = segs[segs.length - 1]
   const things = segs.filter((s) => !s.startsWith(':'))
   // "/orders/new" is "New order", whatever its file is called.
-  if (DOES.test(last) && things.length > 1 && (shared || !own || DOES.test(own))) return shout(`${humanise(last)} ${singular(humanise(things[things.length - 2])).toLowerCase()}`)
+  if (DOES.test(last) && things.length > 1 && things[things.length - 2].length > 2 && (shared || !own || DOES.test(own))) return shout(`${humanise(last)} ${singular(humanise(things[things.length - 2])).toLowerCase()}`)
   if (!shared && own) return shout(own)
   if (!last.startsWith(':')) return shout(humanise(last))
   // "/f/:id" says nothing: the file does.

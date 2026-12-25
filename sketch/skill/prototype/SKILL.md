@@ -46,6 +46,7 @@ src/
   router.ts        export default [ { path, component }, ... ]
   pages/           one file per route
   components/      everything reused across pages
+  flows/           one file per user flow, for the Map: see the `flows` skill
 ```
 
 Every path you pass to a tool is the full relative path, such as
@@ -226,6 +227,10 @@ Ask for screenshots to judge appearance; for a phone detail page:
 
 A passing check verifies rendering, not clicks or form submission. Report which
 interactions you tested and what remains unverified.
+
+Once the screens of a new prototype work, write its main user flows in
+`src/flows/` as the `flows` skill shows, and run `check` with `flows: true`. It
+presses through each one and says which step broke.
 
 ### Notes, commit, undo
 

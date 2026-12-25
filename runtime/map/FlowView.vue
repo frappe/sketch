@@ -83,18 +83,25 @@ const branches = computed(() =>
 			const down = `M${d.x} ${y - R}Q${d.x} ${y} `
 			const up = (x: number, dir: number) => `H${x - dir * R}Q${x} ${y} ${x} ${y - R}`
 			const way = loop !== null && loop < d.x ? -1 : 1
+			const end = p.count ? right(p.from + p.count - 1) : 0
+			const ahead = loop !== null && loop - R > end + AFTER
 			return {
 				...p,
 				x: d.x,
 				loop,
 				out: p.count ? `${down}${d.x + R} ${y}H${body(p.from).x - BEFORE}` : loop !== null ? `${down}${d.x + way * R} ${y}${up(loop, way)}` : '',
-				home: p.count && loop !== null ? `M${right(p.from + p.count - 1) + AFTER} ${y}${up(loop, -1)}` : '',
+				home: p.count && ahead ? `M${end + AFTER} ${y}${up(loop!, 1)}` : '',
+				// Its own steps are in the way: from under the last one it goes back below them.
+				under: p.count && loop !== null && !ahead ? { x: loop, w: end - LOOP_IN - loop } : null,
+				to: p.back === undefined ? '' : `${p.back > d.after ? 'On' : 'Back'} to ${p.back + 1}`,
 			}
 		}),
 	),
 )
-// The words under a tile a path goes back to stop short of its line.
-const underW = (i: number) => geo.value.tw - (branches.value.some((b) => b.back === i) ? LOOP_IN * 2 + 8 : 0)
+// How far under the words of a row its way back runs.
+const UNDER = 18
+// The words under a tile stop short of a line that ends or starts there.
+const underW = (i: number) => geo.value.tw - (branches.value.some((b) => b.back === i || (b.under && i === b.from + b.count - 1)) ? LOOP_IN * 2 + 8 : 0)
 // The arrow of a way back stops just under its target.
 const tipY = computed(() => sum(`${geo.value.th}px`, px(7)))
 // A label on a line: no wider than a tile (272px).
@@ -128,12 +135,25 @@ const pill = 'pointer-events-none absolute z-[1] max-w-[272px] -translate-x-1/2 
 		<template v-if="b.loop !== null">
 			<div
 				class="pointer-events-none absolute bg-current text-ink-gray-4"
-				:style="{ left: sum(`${b.loop}px`, px(-0.5)), top: sum(tipY, px(5)), width: px(1), height: `calc(${b.row} * var(--pitch) + ${MID - R}px - ${tipY} - ${px(5)})` }"
+				:style="{ left: sum(`${b.loop}px`, px(-0.5)), top: sum(tipY, px(5)), width: px(1), height: `calc(${b.row} * var(--pitch) + ${b.under ? geo.th : MID - R}px - ${tipY} - ${px(5)})` }"
+			/>
+			<div
+				v-if="b.under"
+				class="pointer-events-none absolute border-current text-ink-gray-4"
+				:style="{
+					left: sum(`${b.under.x}px`, px(-0.5)),
+					top: sum(rowTop(b.row), `${geo.th}px`),
+					width: sum(`${b.under.w}px`, px(1)),
+					height: `calc(var(--below) + ${UNDER}px)`,
+					borderStyle: 'solid',
+					borderWidth: `0 ${px(1)} ${px(1)}`,
+					borderRadius: `0 0 ${R}px ${R}px`,
+				}"
 			/>
 			<svg class="pointer-events-none absolute -rotate-90 text-ink-gray-4" viewBox="0 0 10 10" :style="{ left: sum(`${b.loop}px`, px(-2.5)), top: tipY, width: px(5), height: px(5) }" aria-hidden="true">
 				<path d="M0 0L10 5L0 10z" fill="currentColor" />
 			</svg>
-			<div v-if="level === 2 && b.count" :class="pill" :style="{ ...text, left: `${b.loop}px`, top: sum(`${geo.th + ROW_GAP / 2}px`, 'var(--below)') }">Back to {{ b.back! + 1 }}</div>
+			<div v-if="level === 2 && b.count" :class="pill" :style="{ ...text, left: `${b.loop}px`, top: sum(`${geo.th + ROW_GAP / 2}px`, 'var(--below)') }">{{ b.to }}</div>
 		</template>
 	</template>
 

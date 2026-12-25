@@ -1,12 +1,22 @@
 <script setup lang="ts">
-// The picture of a page. The small one is there at once; the large one is put over it once it is decoded, and only while the
+// The picture of a page. The small one is there at once, and stays until the one of a newer recording or of the other theme
+// is decoded; the large one is put over it once it is decoded, and only while the
 // tile is big enough for it (`sharp`), so the swap shows no flash. A page with no picture is an empty frame with its name.
 import { computed, ref, watch } from 'vue'
 import { picUrl } from './recording'
 
 const props = defineProps<{ pic: string; name: string; problem?: string; sharp?: boolean }>()
 
-const small = computed(() => picUrl(props.pic, 's'))
+const wanted = computed(() => picUrl(props.pic, 's'))
+const small = ref(wanted.value)
+watch([wanted, () => props.pic], async ([url, pic], [, was]) => {
+	if (url && small.value && pic === was) {
+		const img = new Image()
+		img.src = url
+		await img.decode().catch(() => {})
+	}
+	if (url === wanted.value) small.value = url
+})
 const large = computed(() => (props.sharp ? picUrl(props.pic, 'l') : ''))
 const ready = ref('')
 watch(
@@ -26,7 +36,7 @@ const picture = 'pointer-events-none absolute inset-0 h-full w-full select-none'
 <template>
 	<div class="absolute inset-0 overflow-hidden" style="background: var(--canvas-2)">
 		<template v-if="small">
-			<img :key="small" :src="small" alt="" draggable="false" decoding="async" :class="picture" />
+			<img :src="small" alt="" draggable="false" :class="picture" />
 			<img v-if="large && ready === large" :src="large" alt="" draggable="false" :class="picture" />
 		</template>
 		<!-- Its words are sized by the frame, so they fit a tile and the enlarged page alike. -->

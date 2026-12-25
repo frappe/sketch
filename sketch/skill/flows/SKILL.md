@@ -106,6 +106,7 @@ sign in or make an account.
   the person who declined sees.
 - A mistake (a wrong code, an empty field) is a choice only when recovering
   from it is a designed moment. Two real outcomes come first.
+- Put a step between two choices: the page that asks the second question.
 - A choice cannot sit inside a way. Make that a second flow, with its `start`
   where the second decision begins.
 

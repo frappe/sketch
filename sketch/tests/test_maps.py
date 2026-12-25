@@ -114,6 +114,11 @@ class TestMapClean(IntegrationTestCase):
 
 		self.assertEqual(self.clean(flows=[flow])["flows"][0]["forks"], [])
 
+	def test_a_step_has_one_decision_after_it(self):
+		flow = recorded()["map"]["flows"][0]
+		(kept,) = self.clean(flows=[{**flow, "forks": flow["forks"] * 2}])["flows"]
+		self.assertEqual(len(kept["forks"]), 1)
+
 	def test_a_way_that_only_goes_back_has_no_steps(self):
 		fork = {"after": 1, "question": "Sure?", "first": "Yes", "paths": [{"label": "No", "from": 3, "count": 0, "back": 0}]}
 		flow = {**recorded()["map"]["flows"][0], "forks": [fork]}
@@ -505,6 +510,7 @@ ODD = """export default [
   { name: 'Words', start: '/', steps: [{ name: 'Opens' }, { name: 'Presses', do: '=Approve' }] },
   { name: 'Selector', start: '/', steps: [{ name: 'Opens' }, { name: 'Presses', do: { click: 'css:[[[' } }] },
   { name: 'Back', start: '/', steps: [{ name: 'Opens' }, { choice: 'Which?', ways: [{ label: 'A', back: 'Opens' }, { label: 'B', back: 'Opens' }] }] },
+  { name: 'Twice', start: '/', steps: [{ name: 'Opens' }, { choice: 'One?', ways: [{ label: 'A' }, { label: 'B', back: 'Opens' }] }, { choice: 'Two?', ways: [{ label: 'A' }, { label: 'B', back: 'Opens' }] }] },
 ]
 """
 
@@ -555,7 +561,7 @@ class TestMapRecording(MapCase):
 		flows = {flow["id"]: flow for flow in found["flows"]}
 		self.assertFalse(any(s["problem"] for s in flows["answer"]["steps"]))
 		said = "\n".join(found["problems"])
-		for words in ("type takes text", "do takes go, click", "[[[", "the first, which carries on"):
+		for words in ("type takes text", "do takes go, click", "[[[", "the first, which carries on", "right after another one"):
 			self.assertIn(words, said)
 
 	def test_a_picture_has_the_styles_of_the_page_and_is_taken_after_its_transition(self):

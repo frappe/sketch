@@ -11,6 +11,7 @@ import { boot, type MapState } from './boot'
 type Stored = Recording & { pics: Record<string, [number, number]> }
 
 const POLL_MS = 2500
+const RETRY_MS = 15000
 
 export const status = ref<MapState>(boot.map)
 export const recording = shallowRef<{ map: Stored; stamp: string } | null>(null)
@@ -24,29 +25,36 @@ async function read<T>(file: string): Promise<T> {
 	return res.json()
 }
 
-watch(
-	() => status.value.stamp,
-	async (stamp) => {
-		if (!stamp) return
-		try {
-			// The font too: the words of a flow are measured before they are drawn (flow.ts).
-			const [map] = await Promise.all([read<Stored>(`${stamp}/map.json`), document.fonts.load('16px InterVar').catch(() => [])])
-			if (stamp === status.value.stamp) recording.value = { map, stamp }
-		} catch {
-			unreachable.value = !recording.value
-		}
-	},
-	{ immediate: true },
-)
+async function load(stamp: string) {
+	if (!stamp || stamp !== status.value.stamp) return
+	try {
+		// The font too: the words of a flow are measured before they are drawn (flow.ts).
+		const [map] = await Promise.all([read<Stored>(`${stamp}/map.json`), document.fonts.load('16px InterVar').catch(() => [])])
+		if (stamp === status.value.stamp) recording.value = { map, stamp }
+	} catch {
+		unreachable.value = !recording.value
+		// The map before it is on show, so nobody is told: it is tried again.
+		if (recording.value) setTimeout(() => load(stamp), RETRY_MS)
+	}
+}
+watch(() => status.value.stamp, load, { immediate: true })
 
 // Asked again while a recording is on its way, and only while somebody looks at the tab.
 let timer: ReturnType<typeof setTimeout> | undefined
 function schedule() {
 	clearTimeout(timer)
-	if (status.value.recording && !document.hidden) timer = setTimeout(poll, POLL_MS)
+	if (status.value.recording && !document.hidden) timer = setTimeout(poll, failed ? RETRY_MS : POLL_MS)
 }
+let failed = false
 async function poll() {
-	status.value = await read<MapState>('state.json').catch(() => status.value)
+	try {
+		status.value = await read<MapState>('state.json')
+		failed = false
+	} catch (e) {
+		failed = true
+		// Deleted, or not this reader's any more: there is nothing to wait for.
+		if (/^40[134]$/.test((e as Error).message)) status.value = { ...status.value, recording: false }
+	}
 	schedule()
 }
 document.addEventListener('visibilitychange', schedule)

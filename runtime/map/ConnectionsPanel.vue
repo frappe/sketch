@@ -9,8 +9,9 @@ import TruncText from './TruncText.vue'
 const props = defineProps<{ id: string; name: string }>()
 
 function openFlow(id: string) {
-	pickFlow(id)
+	// In this order: a flow picked while the map is on show lets go of the screen.
 	setView('flows')
+	pickFlow(id)
 }
 const groups = computed(() => {
 	const c = connectionsOf(props.id)

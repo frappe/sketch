@@ -4,6 +4,7 @@
 import { aim } from './aim'
 import { act, doList, labelFor, layer, StepError } from './act'
 import { capture } from './capture'
+import { letter } from './nos'
 import { humanise, type Site } from './sitemap'
 import type { Choice, Do, Flow, FlowDef, FlowStep, Fork, Snap, Step } from './types'
 import { open, settled, type Env, type World } from './worlds'
@@ -53,6 +54,10 @@ function flat(def: FlowDef): Flat {
       }
       if (!steps.length) {
         problems.push(`The choice "${s.choice}" comes first: a flow starts with a step.`)
+        continue
+      }
+      if (forks.some((f) => f.after === steps.length - 1)) {
+        problems.push(`The choice "${s.choice}" comes right after another one. Put the step between them that asks it, or make it a flow of its own.`)
         continue
       }
       const rest = ways.slice(1).map((w) => ({
@@ -209,7 +214,7 @@ export function names(f: { steps: unknown[]; main: number; forks: Fork[] }) {
   const out = Array.from({ length: f.main }, (_, i) => String(i + 1))
   for (const k of f.forks) {
     let n = 0
-    for (const p of k.paths) for (let i = 0; i < p.count; i++) out[p.from + i] = `${k.after + 1}${String.fromCharCode(97 + n++)}`
+    for (const p of k.paths) for (let i = 0; i < p.count; i++) out[p.from + i] = `${k.after + 1}${letter(n++)}`
   }
   return out
 }

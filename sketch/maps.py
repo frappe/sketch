@@ -213,7 +213,7 @@ def _forks(raw: dict, main: int, count: int) -> list[dict]:
 	forks = []
 	for entry in _dicts(raw.get("forks"), 12):
 		after = _whole(entry.get("after"), main - 1)
-		if after is None:
+		if after is None or any(fork["after"] == after for fork in forks):
 			continue
 
 		paths = []

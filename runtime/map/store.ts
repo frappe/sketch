@@ -129,6 +129,24 @@ export function tileInfo(key: string | null): TileInfo | null {
 	return s ? { screen: s.id, name: s.name, where: s.name, path: s.path, pic: screenPic(s.id), problem: s.problem ?? '' } : null
 }
 
+// A newer recording. The flow on show stays the one on show, and a selected step is found by its name: its place may be
+// another step's now. One that is gone is let go of.
+watch(
+	model,
+	(now, was) => {
+		if (!was.flows.length) return
+		const before = was.flows.find((f) => f.id === state.flowId) ?? was.flows[0]
+		state.flowId = before.id
+		if (state.view !== 'flows' || !state.selected) return
+		const name = before.steps[Number(state.selected.slice('step-'.length))]?.name
+		const steps = now.flows.find((f) => f.id === before.id)?.steps ?? []
+		const same = steps[Number(state.selected.slice('step-'.length))]?.name === name
+		const i = steps.findIndex((s) => s.name === name)
+		if (!same) selectTile(i < 0 ? null : `step-${i}`)
+	},
+	{ flush: 'sync' },
+)
+
 // ---- Arriving
 // The tile the link names, or the screen of the prototype's page the person came from. A page can be at another address
 // than its screen's picture was taken at (`/tickets/7` for `/tickets/:id`), so the route is tried too.
@@ -138,7 +156,9 @@ const onRoute = (path: string, route: string) => {
 	return is.length === may.length && may.every((part, i) => part.startsWith(':') || part === is[i])
 }
 export function arrivedAt(shows: (key: string) => boolean): string | null {
-	if (saved.at && shows(saved.at)) return saved.at
+	// A step is named by its place in the flow, which says nothing in another flow.
+	const gone = state.view === 'flows' && saved.pick && !model.value.flows.some((f) => f.id === saved.pick)
+	if (saved.at && !gone && shows(saved.at)) return saved.at
 	if (!saved.path || state.view !== 'screens') return null
 	const all = [...model.value.screens.values()]
 	const hit = all.find((s) => s.path === saved.path) ?? all.find((s) => s.route === saved.path) ?? all.find((s) => onRoute(saved.path, s.route))

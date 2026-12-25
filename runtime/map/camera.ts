@@ -50,21 +50,24 @@ export const vSized: ObjectDirective<Styled, Sized> = {
 	beforeUnmount: (el) => void sized.delete(el),
 }
 // All of them take longer than a frame on a slow machine. While it is zoomed each step does a share, in turn, so a size is a
-// step or two behind (three at most), and all are right when it stops.
+// step or two behind (three at most), and all are right when it stops. `turn` is gone in between: a half read list keeps
+// every element that was in it.
 const SHARE = 60
-let turn = sized.entries()
+let turn: ReturnType<typeof sized.entries> | null = null
 let behind = false
 let sizedAt = 0
 function sizeAll() {
 	behind = false
+	turn = null
 	sizedAt = v.k
 	for (const [el, value] of sized) Object.assign(el.style, value(v.k))
 }
 function sizeSome() {
 	behind = true
+	turn ??= sized.entries()
 	for (let left = Math.max(SHARE, sized.size / 4); left > 0; left--) {
 		const next = turn.next()
-		if (next.done) return void (turn = sized.entries())
+		if (next.done) return void (turn = null)
 		const [el, value] = next.value
 		Object.assign(el.style, value(v.k))
 	}

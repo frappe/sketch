@@ -24,7 +24,7 @@ import Keycap from './Keycap.vue'
 import { CORNERS, INSET, localAnchor, useCorner, type Corner } from './corner'
 import { DIVIDER, TOOLBAR, float } from './floating'
 import { WIDE, chrome, phone, screenClip, setView, view } from './view'
-import { pickTheme, shown as themeShown } from './theme'
+import { pickTheme, shown as themeShown, urlTheme } from './theme'
 
 // `annotate`: the pill carries the annotate button (a signed-in person on a Prototype with a toolbar). `noter`: it is
 // the owner's, or an invited editor's own, Note; a reader's button is Comment.
@@ -194,6 +194,8 @@ const switchDevice = () => setView(inPhone.value ? 'desktop' : view.lastPhone)
 // The icon is the theme shown now (a "system" preference included); a click picks the other one explicitly. The same
 // path as the Prototype's own switch (theme.ts), saved for a reader on their account and for a guest for the visit.
 const dark = computed(() => themeShown.value === 'dark')
+// The map opens on this page, in the theme this link fixes. Picking a theme takes it out of the link (theme.ts).
+const mapUrl = () => `?map=1${urlTheme() ? `&theme=${urlTheme()}` : ''}#${page.fullPath}`
 const switchTheme = () => pickTheme(dark.value ? 'light' : 'dark')
 
 const hasDemo = computed(() => count.value > 0)
@@ -347,7 +349,7 @@ providePortalTarget(() => portalHost.value ?? undefined)
 
 				<Divider orientation="vertical" flex-item :class="DIVIDER" />
 				<Tooltip text="Map" :hover-delay="600">
-					<Button variant="ghost" icon="lucide-map" aria-label="Map" :href="`?map=1#${page.fullPath}`" target="_self" draggable="false" />
+					<Button variant="ghost" icon="lucide-map" aria-label="Map" :href="mapUrl()" target="_self" draggable="false" />
 				</Tooltip>
 
 				<template v-if="hasDemo">

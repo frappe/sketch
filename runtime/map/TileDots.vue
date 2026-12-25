@@ -29,6 +29,9 @@ const key = computed(() => held.value ?? [state.hovered ?? left.value, state.foc
 const page = computed(() => (key.value ? layout.value?.tiles.get(key.value)?.body : undefined))
 const row = computed(() => layout.value?.flow?.row.get(key.value ?? '') ?? 0)
 
+// A newer recording can take the tile away under its open menu.
+watch(layout, (l) => held.value && !l?.tiles.has(held.value) && (open.value = false))
+
 // All tiles of a view are as wide.
 const scale = ref(1)
 const room = computed(() => (page.value?.w ?? 0) * scale.value >= LEAST)

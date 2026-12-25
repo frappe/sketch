@@ -1,4 +1,5 @@
 // A flow as the map draws it: the main path on the first row, and a row under it for each other path of a decision.
+import { letter } from '../record/nos'
 import type { Flow, Path } from '../record/types'
 
 export type Decision = { after: number; question: string; first: string; paths: (Path & { row: number })[] }
@@ -20,15 +21,20 @@ export function shapeOf(flow: Flow): Shape {
 	const nos = flow.steps.map((_, i) => String(i + 1))
 	const rows: number[] = flow.steps.map((_, i) => (i < flow.main ? 0 : -1))
 	const beside: number[][] = []
+	const forks = [...flow.forks].sort((a, b) => a.after - b.after)
+	// The rows go down in the order of the decisions. A path so long that it reaches under a later decision would stand in
+	// the way of the line down from there: then the last decision has the first row, and every line has its way free.
+	const crosses = forks.some((f, n) => forks.slice(n + 1).some((later) => f.paths.some((p) => p.count > later.after - f.after)))
+	const rowOf = new Map<Path, number>()
 	let row = 0
-	const decisions = [...flow.forks]
-		.sort((a, b) => a.after - b.after)
+	for (const f of crosses ? [...forks].reverse() : forks) for (const p of f.paths) rowOf.set(p, ++row)
+	const decisions = forks
 		.map((fork) => {
-			let letter = 0
+			let n = 0
 			const paths = fork.paths.map((path) => {
-				row++
+				const row = rowOf.get(path)!
 				for (let i = path.from; i < path.from + path.count; i++) {
-					nos[i] = `${fork.after + 1}${String.fromCharCode(97 + letter++)}`
+					nos[i] = `${fork.after + 1}${letter(n++)}`
 					rows[i] = row
 					;(beside[fork.after] ??= []).push(i)
 				}

@@ -51,6 +51,7 @@ ALIGN_AND_SIDE = 'Use `align` ("start", "center" or "end") and `side`.'
 ADVICE = {
 	("Dropdown", "placement"): (("Dropdown.align", "Dropdown.side"), ALIGN_AND_SIDE),
 	("Popover", "placement"): (("Popover.align", "Popover.side"), ALIGN_AND_SIDE),
+	("Tooltip", "placement"): (("Tooltip.side",), "Use `side`."),
 	("TabButtons", "buttons"): (("TabButtons.options",), "Use `options`."),
 	("List", "rowKey"): (("ListRow.value",), "Put `value` on each ListRow."),
 	("ListRow", "item"): (("ListRow.value",), "Use `value`, the row's own id."),
@@ -75,8 +76,8 @@ VUE_NAMES = frozenset(("class", "style", "key", "ref", "is", "slot"))
 HTML_NAMES = frozenset(
 	"""
 	abbr accept acceptcharset accesskey action align allow allowfullscreen alt as async autocapitalize
-	autocomplete autocorrect autofocus autoplay blocking charset checked cite classname color cols colspan
-	content contenteditable controls coords crossorigin data datetime decoding default defer dir dirname
+	autocomplete autocorrect autofocus autoplay blocking capture charset checked cite classname color cols
+	colspan command commandfor content contenteditable controls coords crossorigin data datetime decoding default defer dir dirname
 	disabled download draggable enctype enterkeyhint exportparts fetchpriority for form formaction
 	formenctype formmethod formnovalidate formtarget headers height hidden high href hreflang htmlfor
 	httpequiv id imagesizes imagesrcset inert innerhtml innertext inputmode integrity ismap itemid itemprop
@@ -84,8 +85,8 @@ HTML_NAMES = frozenset(
 	multiple muted name nomodule nonce novalidate open optimum part pattern ping placeholder playsinline
 	popover popovertarget popovertargetaction poster preload readonly referrerpolicy rel required reversed
 	role rows rowspan sandbox scope scrollleft scrolltop selected shape sizes span spellcheck src srcdoc
-	srclang srcset start step tabindex target textcontent title translate type usemap value width wrap
-	writingsuggestions
+	srclang srcset start step tabindex target textcontent title translate type usemap value
+	webkitdirectory width wrap writingsuggestions
 	""".split()
 )
 
@@ -101,6 +102,8 @@ class Setting:
 	written: str
 	line: int
 	is_model: bool = False
+	#: The tag also gives what the advice would name, so this one only has to go.
+	is_replaced: bool = False
 
 
 @dataclass
@@ -171,6 +174,7 @@ def _written(name: str, paths: list[str]) -> Iterator[tuple[str, str]]:
 def check(path: str, source: str, known: dict) -> list[Finding]:
 	"""Every ignored or missing setting in one file, by the line it is first on."""
 	file = VueFile(source)
+	styles = source[source.find("<style") :] if "<style" in source else ""
 	components = {
 		tag: (exported, known[module][exported])
 		for local, (module, exported) in file.imports.items()
@@ -183,8 +187,11 @@ def check(path: str, source: str, known: dict) -> list[Finding]:
 		component, takes = components[tag.name]
 		if takes.get("open") or any(re.search("[\"'<]", name) for name, _ in tag.attributes):
 			continue
-		for setting, missing in _faults(tag, takes, line_of):
-			key = (component, setting.name, setting.is_model, missing)
+		for setting, missing in _faults(tag, component, takes, line_of):
+			# The file's own `[state="late"]` rule: it works as a plain attribute.
+			if f"[{setting.written}" in styles:
+				continue
+			key = (component, setting.name, setting.is_model, setting.is_replaced, missing)
 			found.setdefault(key, Finding(path, component, setting, missing)).lines.append(setting.line)
 	return sorted(found.values(), key=lambda finding: finding.lines[0])
 
@@ -209,10 +216,10 @@ def _line_counter(source: str):
 	return line_of
 
 
-def _faults(tag: Tag, takes: dict, line_of) -> Iterator[tuple[Setting, bool]]:
+def _faults(tag: Tag, component: str, takes: dict, line_of) -> Iterator[tuple[Setting, bool]]:
 	"""(setting, whether it is missing) for one tag."""
 	first_line = line_of(tag.position)
-	given, spread = set(), False
+	given, ignored, spread = set(), [], False
 	for name, position in tag.attributes:
 		setting = _setting(name)
 		if setting is None:
@@ -221,12 +228,26 @@ def _faults(tag: Tag, takes: dict, line_of) -> Iterator[tuple[Setting, bool]]:
 		given.add(setting.name)
 		if _is_ignored(setting, takes):
 			setting.line = line_of(position)
-			yield setting, False
+			ignored.append(setting)
+
+	advised = set()
+	for setting in ignored:
+		instead = _instead(component, setting.name)
+		setting.is_replaced = bool(instead) and instead <= given
+		advised |= instead
+		yield setting, False
 
 	if not spread:
 		for name in takes["required"]:
-			if name not in given:
+			# The line above already says to use it.
+			if name not in given and name not in advised:
 				yield Setting(name, name, first_line), True
+
+
+def _instead(component: str, setting: str) -> set[str]:
+	"""The settings of the same component that the advice names, if it has any."""
+	needs, _ = ADVICE.get((component, setting), ((), ""))
+	return {name for owner, _, name in (need.partition(".") for need in needs) if owner == component}
 
 
 def _setting(attribute: str) -> Setting | None:
@@ -306,6 +327,9 @@ def _line(finding: Finding, known: dict) -> str:
 
 
 def _advice(finding: Finding, known: dict) -> str:
+	if finding.setting.is_replaced:
+		return "Remove it."
+
 	components = {name: takes for module in known.values() for name, takes in module.items()}
 	needs, text = ADVICE.get((finding.component, finding.setting.name), ((), ""))
 	if text and all(_has(components, need) for need in needs):

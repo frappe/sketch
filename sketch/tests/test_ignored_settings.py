@@ -174,6 +174,18 @@ class TestCheck(UnitTestCase):
 					self.found('<Dropdown placement="right" />', f"<script setup>\n{script}\n</script>\n"), []
 				)
 
+	def test_an_attribute_the_page_uses(self):
+		"""Each of these reached the element and worked, in the real Runtime."""
+		buttons = '<Button command="show-modal" commandfor="dialog" />'
+		self.assertEqual(self.found(buttons), [])
+		files = '<FormControl type="file" capture="environment" webkitdirectory />'
+		self.assertEqual(self.found(files), [])
+
+		late = '<Dropdown state="late" />'
+		self.assertEqual(self.found(late), [("Dropdown.state", [1])])
+		styled = f"{late}</template><style scoped>[state=\"late\"] {{ color: red }}</style><template>"
+		self.assertEqual(self.found(styled), [])
+
 	def test_an_open_component_is_never_flagged(self):
 		self.known = {"frappe-ui": {"Dropdown": {"props": [], "required": ["options"], "open": True}}}
 		self.assertEqual(self.found('<Dropdown placement="right" />'), [])
@@ -220,11 +232,21 @@ class TestCheck(UnitTestCase):
 		self.assertIn("Did you mean `rowHeight`?", self.report('<List row-heigth="4" />'))
 		self.assertIn("It takes `active`, `columns`", self.report('<List zebra="4" />'))
 
+		# What to use is there already.
+		both = '<TabButtons :options="x" :buttons="x" />'
+		self.assertTrue(self.report(both).endswith("TabButtons ignores `buttons`. Remove it."))
+		self.assertIn("Use `align`", self.report('<Dropdown align="end" placement="right-end" />'))
+
 		# A version without `options` must not be told to use it.
 		self.known = {"frappe-ui": {"TabButtons": {"props": ["items"], "required": [], "passes": []}}}
 		self.assertTrue(
 			self.report('<TabButtons :buttons="x" />').endswith("ignores `buttons`. It takes `items`.")
 		)
+
+	def test_one_mistake_is_one_line(self):
+		"""`title` is required, and the line about `label` already asks for it."""
+		imports = IMPORTS.replace("SettingsNavItem,", "SettingsNavItem, SettingsRow,")
+		self.assertEqual(self.found('<SettingsRow label="Name" />', imports), [("SettingsRow.label", [1])])
 
 	def test_the_written_advice_fits_every_version(self):
 		"""Advice for a component a new version dropped is dead text here."""

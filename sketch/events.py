@@ -23,8 +23,8 @@ not states:
   not build, which is the quality signal for the whole product.
 - **ignored_setting**, per component and setting, such as `Dropdown.placement`.
   Vue drops a setting nobody declared, so nothing fails and the page is wrong.
-  The agent reads about it in the reply to its write (`sketch.ignored_settings`),
-  and these rows say whether fewer ship.
+  The agent reads about it in the reply to its write (`sketch.ignored_settings`)
+  and usually fixes it, so these rows count mistakes made, not mistakes shipped.
 - **viewer_open**, owner against public. A public link that nobody opens is a
   share feature nobody uses.
 - **visit**, a page load by anyone, signed in or not (`sketch.visits`), with

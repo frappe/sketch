@@ -24,7 +24,7 @@ BASE=/assets/sketch/runtimes/$VERSION
 # to this version's lockfile, changes the stamp.
 SOURCES="runtime-entry tailwind viewer fonts agent variants shared internals.css
   internals.tailwind.config.js vite.runtime.config.js vite.annotate.config.js
-  make-lucide-map.mjs make-manifest.mjs build.sh package.json"
+  make-lucide-map.mjs make-manifest.mjs build.sh package.json prepared"
 STAMP=$(cd "$HERE" && find $SOURCES "versions/$VERSION/package.json" "versions/$VERSION/yarn.lock" \
   -type f | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -c1-16)
 if [ "$2" != "--force" ] && [ "$(cat "$OUT/.build-stamp" 2>/dev/null)" = "$STAMP" ]; then
@@ -94,7 +94,7 @@ echo "[5/6] shell agent and variants"
 # the frappe-ui step because it shares that step's output folder (emptyOutDir is off in both).
 RUNTIME_OUT="$STAGE" "$NM/.bin/vite" build -c "$WORK/vite.annotate.config.js" >/dev/null
 
-echo "[6/6] viewer + manifest"
+echo "[6/6] viewer, prepared pages + manifest"
 # boot.js is cached by the browser and by Cloudflare. The document names it
 # with this hash, so a changed file is a changed URL and reaches every client
 # on the next page load.
@@ -107,6 +107,7 @@ sed -e "s#RUNTIME#$BASE#g" -e "s#SKETCH_DATA_SLOT#$DATA_SLOT#" \
   -e "s#CSS_VERSION#$CSS_VERSION#" -e "s#COMPONENTS_VERSION#$COMPONENTS_VERSION#" \
   "$WORK/viewer/viewer.html" > "$STAGE/viewer.html"
 cp "$WORK/viewer/boot.js" "$STAGE/boot.js"
+ESBUILD="$ESBUILD" sh "$WORK/prepared/build.sh" "$STAGE" "$BASE"
 node "$WORK/make-manifest.mjs" "$VERSION" "$STAGE/manifest.json"
 echo "$STAMP" > "$STAGE/.build-stamp"
 

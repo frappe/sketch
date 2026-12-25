@@ -22,7 +22,7 @@ from click.testing import CliRunner
 from frappe.tests import IntegrationTestCase
 
 from sketch import checkd, prepared, prototype_files, viewer
-from sketch.commands import prepare as command
+from sketch import prepare_command as command
 from sketch.tests import utils
 
 TREE = {
@@ -142,17 +142,17 @@ class TestPreparedPage(PreparedCase):
 	def test_a_changed_file_is_todays_page(self):
 		self.prepare()
 		prototype_files.write_files(self.doc.name, [{"path": "src/more.ts", "content": "export default 1"}])
-		self.assertToday()
+		self.assertToday(log=False)
 
 	def test_a_rebuilt_runtime_is_todays_page(self):
 		self.prepare()
 		self.build(".build-stamp", "two")
-		self.assertToday()
+		self.assertToday(log=False)
 
 	def test_another_pin_is_todays_page(self):
 		self.prepare()
 		frappe.db.set_value("Sketch Prototype", self.doc.name, "pin", "0.0.1")
-		self.assertToday()
+		self.assertToday(log=False)
 
 	def test_a_damaged_recording_is_todays_page(self):
 		self.prepare()

@@ -84,6 +84,3 @@ def named(address: str) -> str | None:
 def address_of(name: str) -> str:
 	owner, slug = frappe.db.get_value("Sketch Prototype", name, ["owner", "slug"])
 	return f"{frappe.db.get_value('User', owner, 'username')}/{slug}"
-
-
-commands = [sketch_prepare]

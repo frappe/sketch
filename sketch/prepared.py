@@ -9,12 +9,12 @@ and gets the same answer every time. So Sketch asks for that answer once
 browser's half: what makes the recording and what reads it.
 
 Off unless the site config holds `"prepared_pages": 1`. The command that makes
-recordings (`sketch/commands/prepare.py`) works either way. The setting decides
+recordings (`sketch/prepare_command.py`) works either way. The setting decides
 only whether a page is served with one.
 
 A recording is used for exactly what it was made from: the files as they go to
-the page, the Pin and the build of its Runtime (`fingerprint`). Anything else,
-and anything wrong with the stored file, is today's page and a log line. The
+the page, the Pin and the build of its Runtime (`fingerprint`). Anything else
+is today's page. A stored file that is wrong is that too, and a log line. The
 page checks the files once more itself (`runtime/prepared/recording.js`).
 
 Nobody is asked to trust a recording. It is made by Sketch's own page, which
@@ -129,11 +129,11 @@ def text_for(name: str, pin: str, files: dict) -> str | None:
 		return None
 
 	made_from, _, checksum = head.decode("ascii", "replace").partition(" ")
-	if made_from != fingerprint(pin, files):
-		log(f"{name} changed since it was prepared")
-		return None
 	if checksum != hashlib.sha256(text).hexdigest():
 		log(f"the recording of {name} is damaged")
+		return None
+	if made_from != fingerprint(pin, files):
+		# Changed since it was prepared. Not a log line: it would be one for every open until somebody prepares it again.
 		return None
 	return text.decode("utf-8")
 

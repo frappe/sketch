@@ -240,7 +240,7 @@ then connect yourself to it over MCP. Run each step, check it worked, and stop a
 8. Restart if your client reads its config only at start, call the Sketch tool that lists my prototypes,
    and tell me what it returned.
 
-Optional: the hosted `check` tool and gallery previews need checkd, a small Node service on 127.0.0.1:8010
+Optional: the hosted `check` tool, gallery previews and the Map need checkd, a small Node service on 127.0.0.1:8010
 that drives a browser. From apps/sketch/checkd: `npm ci`, `npx playwright install chromium`, `node checkd.mjs`.
 Skip it if you can open pages in my browser.
 ```

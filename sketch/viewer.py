@@ -36,7 +36,6 @@ from sketch import (
 	badges,
 	build_state,
 	comments,
-	outside_requests,
 	prototype,
 	prototype_files,
 	prototype_theme,
@@ -48,6 +47,7 @@ from sketch import (
 	variant_order,
 )
 from sketch.install import ICON_LINK
+from sketch.outside_requests import headers as report_headers
 
 #: The literal build.sh stamps into each per-Pin viewer.html (contract 4).
 SLOT = "SKETCH_DATA"
@@ -244,7 +244,7 @@ class SketchViewerRenderer(BaseRenderer):
 		headers = dict(HEADERS)
 		headers["Content-Security-Policy"] = f"{SANDBOX}; {HEADERS['Content-Security-Policy']}"
 		if self.mode == "frame":
-			headers.update(outside_requests.headers(self.doc.name))
+			headers.update(report_headers(self.doc.name))
 
 		return headers
 

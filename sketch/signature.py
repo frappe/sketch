@@ -35,10 +35,13 @@ from frappe.utils.verified_command import get_secret
 
 DEFAULT_TTL = 60
 
-#: The scope is inside the HMAC message, so a signature minted for one verifies
-#: as nothing for the other. VIEW opens the whole Viewer document, which carries
-#: the source tree. Only `check` mints it, and it lives for `DEFAULT_TTL` seconds.
+#: The scope is inside the HMAC message, so a signature minted for
+#: anything else, by an older build, verifies as nothing here. VIEW opens the
+#: whole Viewer document, which carries the source tree. Only `check` mints
+#: it, and it lives for `DEFAULT_TTL` seconds.
 VIEW = "view"
+
+#: The other scope. It opens nothing (`sketch.outside_requests`).
 REPORT = "report"
 
 

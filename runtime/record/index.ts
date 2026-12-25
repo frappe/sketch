@@ -33,7 +33,7 @@ export async function record(env: Env, o: Options = {}) {
   // A flow that was not kept leaves its stills behind.
   const names = new Set(flows.flatMap((f) => f.steps.map((_, i) => `flow:${f.id}:${i}`)))
   for (const k of Object.keys(snaps)) if (k.startsWith('flow:') && !names.has(k)) delete snaps[k]
-  const { css: full, fonts } = sheet(Object.values(snaps))
+  const { css: full, fonts } = await sheet(Object.values(snaps))
   const { css, pictures } = await pack(snaps, full)
   const map: Recording = {
     v: 1,

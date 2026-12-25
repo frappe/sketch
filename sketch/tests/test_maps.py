@@ -18,6 +18,7 @@ from unittest.mock import patch
 
 import frappe
 from frappe.tests import IntegrationTestCase, set_user
+from PIL import Image
 
 from sketch import checkd, maps, prototype_files, versions, viewer_api
 from sketch.mcp import tools
@@ -406,6 +407,16 @@ LIVE = {
 	),
 }
 
+DARK_PAGE = {
+	"src/App.vue": (
+		"<script setup lang='ts'>\nimport { RouterView } from 'vue-router'\n</script>\n"
+		"<template><RouterView v-slot='{ Component }'><Transition appear mode='out-in' enter-from-class='opacity-0' "
+		"enter-active-class='transition-opacity duration-200'><component :is='Component' /></Transition></RouterView></template>\n"
+	),
+	"src/router.ts": "import Home from './pages/Home.vue'\nexport default [{ path: '/', component: Home }]\n",
+	"src/pages/Home.vue": "<template><main class='h-screen bg-surface-gray-10'>Dark</main></template>\n",
+}
+
 FLOW = """export default {
   name: 'Answer a leave request',
   start: '/',
@@ -462,6 +473,15 @@ class TestMapRecording(MapCase):
 		self.assertEqual(flow["forks"][0]["question"], "Approve the leave?")
 		self.assertTrue(all("at" in s for s in flow["steps"][1:]))
 		self.assertEqual(found["problems"], [])
+
+	def test_a_picture_has_the_styles_of_the_page_and_is_taken_after_its_transition(self):
+		found = self.recorded(DARK_PAGE)
+
+		number = found["pics"][found["home"]][0]
+		with Image.open(maps.file_path(self.doc.name, maps.state(self.doc.name)["stamp"], f"{number}-s.webp")) as picture:
+			# The Runtime's own stylesheet makes this page dark. It is out of a sandboxed page's reach, and the
+			# page is white until the transition is over.
+			self.assertLess(picture.convert("L").getpixel((320, 200)), 60)
 
 	def check_flows(self, files: dict) -> dict:
 		prototype_files.write_files(self.doc.name, [{"path": path, "content": content} for path, content in files.items()])

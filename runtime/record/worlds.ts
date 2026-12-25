@@ -204,12 +204,11 @@ export async function settled(env: Env, cap = 1500) {
   const seen = new MutationObserver(() => (changed = true))
   seen.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true })
   try {
-    await frames(2)
-    changed = false
-    await frames(1)
-    while (performance.now() < end && (changed || now?.timers.size || now?.fetching || document.querySelector(BUSY))) {
+    // Three still frames in a row: a transition of Vue's puts its first look on the page, and takes it off two frames later.
+    for (let still = 0; still < 3 && performance.now() < end; ) {
       changed = false
       await frames(1)
+      still = changed || now?.timers.size || now?.fetching || document.querySelector(BUSY) ? 0 : still + 1
     }
   } finally {
     seen.disconnect()

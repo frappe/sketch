@@ -126,7 +126,31 @@ const absolute = (css: string, from: string | null) =>
     return `url(${q}${at.pathname}${at.search}${q})`
   })
 
-export function sheet(snaps: Snap[]): { css: string; fonts: string } {
+// The rules of every sheet of the page, with the address its own urls start from. A Prototype's page has an origin of its
+// own, so the rules of a linked sheet cannot be read off it: its text is fetched, which the Runtime's files allow.
+type Sheet = { rules: CSSRuleList; from: string | null }
+async function rulesOf(s: CSSStyleSheet): Promise<Sheet | null> {
+  try {
+    return { rules: s.cssRules, from: s.href }
+  } catch {
+    const from = s.href!
+    const text = await fetch(from).then((r) => (r.ok ? r.text() : null), () => null)
+    if (text === null) {
+      // Without the Runtime's own styles there is no picture. A sheet the Prototype links from elsewhere may be out of reach.
+      if (new URL(from).origin === new URL(location.href).origin) throw new Error(`The styles at ${from} could not be read.`)
+      return null
+    }
+    const own = new CSSStyleSheet()
+    own.replaceSync(text)
+    return { rules: own.cssRules, from }
+  }
+}
+const sheets = async () => {
+  const all = [...document.styleSheets].filter((s) => (s.ownerNode as Element | null)?.id !== 'record-still')
+  return (await Promise.all(all.map(rulesOf))).filter((s) => !!s)
+}
+
+export async function sheet(snaps: Snap[]): Promise<{ css: string; fonts: string }> {
   const doc = document.implementation.createHTMLDocument('')
   doc.documentElement.setAttribute('data-theme', 'dark')
   const seen = new Set<string>()
@@ -154,32 +178,27 @@ export function sheet(snaps: Snap[]): { css: string; fonts: string } {
     return hit
   }
   const fonts: string[] = []
-  const walk = (rules: CSSRuleList): string => {
+  const walk = (rules: CSSRuleList, from: string | null): string => {
     let css = ''
     for (const r of rules) {
-      if (r instanceof CSSFontFaceRule) fonts.push(absolute(r.cssText, r.parentStyleSheet?.href ?? null))
+      if (r instanceof CSSFontFaceRule) fonts.push(absolute(r.cssText, from))
       else if (r instanceof CSSKeyframesRule) continue
       else if (r instanceof CSSMediaRule) {
-        if (matchMedia(r.conditionText).matches && !/hover|pointer|print/.test(r.conditionText)) css += walk(r.cssRules)
+        if (matchMedia(r.conditionText).matches && !/hover|pointer|print/.test(r.conditionText)) css += walk(r.cssRules, from)
       } else if (r instanceof CSSSupportsRule) {
-        if (CSS.supports(r.conditionText)) css += walk(r.cssRules)
+        if (CSS.supports(r.conditionText)) css += walk(r.cssRules, from)
       } else if (r instanceof CSSStyleRule) {
         const keep = split(r.selectorText).filter(used)
-        const inner = r.cssRules?.length ? walk(r.cssRules) : ''
-        if (keep.length && (r.style.length || inner)) css += `${keep.map(boxed).join(',')}{${absolute(r.style.cssText, r.parentStyleSheet?.href ?? null)}${inner}}\n`
+        const inner = r.cssRules?.length ? walk(r.cssRules, from) : ''
+        if (keep.length && (r.style.length || inner)) css += `${keep.map(boxed).join(',')}{${absolute(r.style.cssText, from)}${inner}}\n`
       } else if ('cssRules' in r) {
-        const inner = walk((r as CSSGroupingRule).cssRules)
+        const inner = walk((r as CSSGroupingRule).cssRules, from)
         if (inner) css += `${r.cssText.slice(0, r.cssText.indexOf('{')).trim()}{${inner}}\n`
       }
     }
     return css
   }
   let css = ''
-  for (const s of document.styleSheets) {
-    if ((s.ownerNode as Element | null)?.id === 'record-still') continue
-    try {
-      css += walk(s.cssRules)
-    } catch {}
-  }
+  for (const s of await sheets()) css += walk(s.rules, s.from)
   return { css, fonts: [...new Set([...fonts, ...scriptFonts])].join('\n') }
 }

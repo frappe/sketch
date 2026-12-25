@@ -89,6 +89,7 @@ and the bench running on port 8007.
 | `build.sh`, `build-all.sh`, `add.sh` | Build one version, build all, add a version |
 | `sample-prototype/src/` | A hand-written two-page Prototype, used by every script |
 | `harness.mjs` | Substitutes the data slot the way the renderer does |
+| `prepared/` | Prepared pages, below: `prepared.js`, `prepare.js` and the two documents beside `viewer.html` |
 
 ## The data slot
 
@@ -102,6 +103,20 @@ The renderer replaces the **first** occurrence of `SKETCH_DATA` with the
 payload, and nothing else. The placeholder must never appear earlier in the
 document. The serialiser escapes `<` as `\u003c`, or the `</script>` in any Vue
 file closes the block early.
+
+## Prepared pages
+
+`prepared.html` is `viewer.html` with a second slot, for a recording of what
+the compiler and the styles engine answer for this Prototype, and
+`prepared.js` in the import map in place of both. `boot.js` is the same file
+and does not know. The real two stay in the map as `sketch:real-compiler` and
+`sketch:real-tailwind`, and load when a class or a file turns up that was not
+recorded. So whatever `boot.js` newly takes from `sketch:compiler` or
+`sketch:tailwind` needs an answer in `prepared/` too
+(`sketch/tests/test_prepared_assets.py`).
+
+`prepare.html` is the page a recording is made in. It runs the real two over
+the files and never the Prototype. The server's half is `sketch/prepared.py`.
 
 ## Adding an import specifier
 

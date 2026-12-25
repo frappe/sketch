@@ -16,6 +16,7 @@ import frappe
 from frappe.commands import get_site, pass_context
 
 from sketch import analytics, events
+from sketch.prepare_command import sketch_prepare
 
 
 @click.command("sketch-funnel")
@@ -168,4 +169,4 @@ def section(title: str, rows: list) -> list:
 	return ["", title] + [f"  {label!s:<{width}}{value:>10}" for label, value in rows]
 
 
-commands = [sketch_funnel]
+commands = [sketch_funnel, sketch_prepare]

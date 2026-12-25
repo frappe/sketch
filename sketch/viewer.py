@@ -117,15 +117,15 @@ def to_json(payload) -> str:
 	return text.replace("&", "\\u0026").replace("<", "\\u003c").replace(">", "\\u003e")
 
 
-def runtime_html_path(pin: str) -> str | None:
-	"""Absolute path to the pinned Runtime's viewer.html.
+def runtime_html_path(pin: str, page: str = "viewer.html") -> str | None:
+	"""Absolute path to the pinned Runtime's viewer.html, or to another of its documents (`sketch.prepared`).
 
 	None when pin is empty or steps outside the runtimes folder.
 	"""
 	if not pin or "/" in pin or "\\" in pin or pin.startswith("."):
 		return None
 
-	return frappe.get_app_path("sketch", "public", "runtimes", pin, "viewer.html")
+	return frappe.get_app_path("sketch", "public", "runtimes", pin, page)
 
 
 def url_theme() -> str | None:
@@ -175,11 +175,12 @@ class SketchViewerRenderer(BaseRenderer):
 		"""Which response this request gets.
 
 		check  the Guest `check` request (?exp&sig): the Prototype's document, with no chrome
+		prepare  the same signature with ?prepare=1: the page a recording is made in (sketch/prepared.py)
 		frame  ?frame=1, the shell's iframe: the Prototype and nothing that can act as anyone
 		shell  everything else: Sketch's page around the iframe
 		"""
 		if frappe.form_dict.get("sig"):
-			return "check"
+			return "prepare" if frappe.form_dict.get("prepare") == "1" else "check"
 
 		return "frame" if frappe.form_dict.get("frame") == "1" else "shell"
 
@@ -200,14 +201,15 @@ class SketchViewerRenderer(BaseRenderer):
 		self.username = parts[1]
 		self.is_owner = frappe.session.user == self.doc.owner
 		self.mode = self.request_mode()
-		if sharing.can_view(self.doc.name, frappe.session.user):
+		# Nobody reads the page a recording is made in, so only the signature opens it.
+		if self.mode != "prepare" and sharing.can_view(self.doc.name, frappe.session.user):
 			return True
 
 		if signature.verify(self.doc.name, frappe.form_dict.get("exp"), frappe.form_dict.get("sig")):
 			return True
 
 		# The frame is never a person's page: the shell around it has already said "made private".
-		self.former_commenter = self.mode != "frame" and self.is_former_commenter()
+		self.former_commenter = self.mode not in ("frame", "prepare") and self.is_former_commenter()
 		return self.former_commenter
 
 	def is_former_commenter(self) -> bool:
@@ -258,6 +260,8 @@ class SketchViewerRenderer(BaseRenderer):
 
 	def render(self):
 		"""The shell, or the pinned Runtime document with the tree in the data slot."""
+		from sketch import prepared
+
 		if self.former_commenter:
 			# No Prototype source here, so no sandbox: the page loads core's own styles and font.
 			return self.build_response(private_html(self.doc.owner), 403, dict(HEADERS))
@@ -269,7 +273,7 @@ class SketchViewerRenderer(BaseRenderer):
 		# script, so the sandbox changes nothing a reader sees. They still take
 		# the same headers as the document: one rule for the whole renderer is
 		# one rule to check.
-		path = runtime_html_path(self.doc.pin)
+		path = runtime_html_path(self.doc.pin, prepared.MAKER if self.mode == "prepare" else "viewer.html")
 		if not path or not os.path.isfile(path):
 			# Trap 11. Never a blank iframe.
 			return self.build_response(missing_runtime_html(self.doc.pin), 500, self.response_headers())
@@ -283,8 +287,15 @@ class SketchViewerRenderer(BaseRenderer):
 			# else and the page breaks in a way that is hard to read.
 			return self.build_response(bad_slot_html(self.doc.pin, count), 500, self.response_headers())
 
+		payload = self.frame_payload()
+		if self.mode == "prepare":
+			payload["made_from"] = prepared.fingerprint(self.doc.pin, payload["files"])
+		elif self.mode == "frame" and frappe.form_dict.get("prepared") != "0":
+			# ?prepared=0 is today's page always, so a person can hold the two side by side.
+			document = prepared.document(self.doc, payload["files"]) or document
+
 		document = document.replace(TITLE, self.head_html(), 1)
-		body = self.sandboxed_document(document.replace(SLOT, to_json(self.frame_payload()), 1))
+		body = self.sandboxed_document(document.replace(SLOT, to_json(payload), 1))
 		if self.mode == "check":
 			# Sketch drives that browser itself: an event for the counts, and no reader's badges.
 			self.count_open()

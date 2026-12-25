@@ -45,14 +45,15 @@ yarn runtime:add           # frappe-ui `latest` from npm
 yarn runtime:add 1.0.1     # a given version
 ```
 
-It copies the newest version's inputs, sets frappe-ui, installs and builds.
-The other tools keep the versions the newest lockfile pins. Then:
+It copies the newest version's inputs, sets frappe-ui, installs, builds, and
+lists the settings its components take. The other tools keep the versions the
+newest lockfile pins. Then:
 
 1. Render every Recipe on the new Runtime. New Prototypes and Recipes use
    the newest Runtime.
 2. Read the frappe-ui release notes. Apply any codemods to `../sketch/recipes/`
    and `sample-prototype/`.
-3. Commit `versions/<version>/`.
+3. Commit `versions/<version>/` and `../sketch/frappe_ui_settings/<version>.json`.
 
 ## Test it
 
@@ -84,6 +85,7 @@ and the bench running on port 8007.
 | `viewer/boot.js` | Read the tree, compile, link, mount, report |
 | `make-manifest.mjs` | `manifest.json`: assets, import map, sizes. The SPA reads it |
 | `make-lucide-map.mjs` | All 2,035 lucide icons as data URIs, for the browser preset |
+| `settings-list/` | `node settings-list/make.mjs <version>` writes `../sketch/frappe_ui_settings/<version>.json`: the settings each frappe-ui component takes, read off that version's source. The reply to a write uses it to name the settings frappe-ui ignores (`sketch/ignored_settings.py`) |
 | `versions/<version>/` | The pinned build inputs for one Runtime |
 | `versions.mjs` | Version order: a release sorts after its prereleases |
 | `build.sh`, `build-all.sh`, `add.sh` | Build one version, build all, add a version |

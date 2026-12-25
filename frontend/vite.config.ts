@@ -3,8 +3,8 @@ import vue from '@vitejs/plugin-vue'
 import path from 'path'
 import frappeui from 'frappe-ui/vite'
 
-// The Viewer shell's page (viewer.html) is read by sketch/viewer.py, which fills one slot of its own.
-// frappe-ui's jinjaBootData adds a Jinja loop to every page it builds, and this one is never rendered
+// The Viewer shell's page (viewer.html) and the map's (map.html) are read by sketch/viewer.py, which fills one slot of its own.
+// frappe-ui's jinjaBootData adds a Jinja loop to every page it builds, and these are never rendered
 // through Jinja, so it comes out again here.
 function viewerShell(): Plugin {
   return {
@@ -12,7 +12,7 @@ function viewerShell(): Plugin {
     transformIndexHtml: {
       order: 'post',
       handler(html, ctx) {
-        if (!ctx.filename.endsWith('viewer.html')) return html
+        if (!/(viewer|map)\.html$/.test(ctx.filename)) return html
         return html.replace(/\s*<script>\s*\{% for key in boot %\}[\s\S]*?<\/script>/, '')
       },
     },
@@ -55,10 +55,11 @@ export default defineConfig({
   },
   build: {
     rollupOptions: {
-      // The SPA, and the Viewer shell (sketch/public/frontend/viewer.html).
+      // The SPA, the Viewer shell and the map (sketch/public/frontend/viewer.html, map.html).
       input: {
         index: path.resolve(__dirname, 'index.html'),
         viewer: path.resolve(__dirname, 'viewer.html'),
+        map: path.resolve(__dirname, 'map.html'),
       },
     },
   },

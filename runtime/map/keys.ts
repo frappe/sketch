@@ -1,0 +1,91 @@
+// The keys of the canvas. They work wherever the focus is, but for a field, an open menu, and a button that has the same key.
+import { nextTick, onBeforeUnmount, onMounted } from 'vue'
+import { fitAll, layout, leaveArea, nextTile, showTile, view, zoomStep } from './camera'
+import { hold } from './gestures'
+import { openPeek, peek } from './peek'
+import { selectTile, setPanel, state } from './store'
+
+const TILE = '[data-tile-id]'
+export const tileEl = (key: string) => document.querySelector<HTMLElement>(`[data-tile-id="${CSS.escape(key)}"]`)
+// The tile a key is about: the one with the focus, or else the selected one.
+const tileOf = (el: Element | null) => (el?.matches(TILE) ? (el as HTMLElement).dataset.tileId! : state.selected)
+const menuOpen = () => !!document.querySelector('[role=menu], [role=listbox]')
+const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
+
+// One thing for each press, from what is on top to what is under it.
+function escape(el: HTMLElement | null, typing: boolean) {
+	if (state.panelOpen && state.query[state.view]) state.query[state.view] = ''
+	else if (typing) el!.blur()
+	else if (state.selected) selectTile(null)
+	else if (view.inArea) leaveArea()
+}
+function step(from: string | null, way: [number, number]) {
+	const to = nextTile(from, ...way)
+	if (!to) return
+	selectTile(to)
+	showTile(to)
+	nextTick(() => tileEl(to)?.focus({ preventScroll: true }))
+}
+function search() {
+	setPanel(true)
+	nextTick(() => document.querySelector<HTMLElement>('[data-search] input, input[data-search]')?.focus())
+}
+
+export function useKeys(openMenu: (key: string) => void) {
+	let spaceAt = 0
+	function onKeydown(e: KeyboardEvent) {
+		if (peek.value || menuOpen()) return
+		const el = e.target instanceof HTMLElement ? e.target : null
+		const typing = !!el?.matches('input, textarea, [contenteditable]')
+		if (e.key === 'Escape') {
+			if (!e.defaultPrevented) escape(el, typing)
+			return
+		}
+		if (typing || e.metaKey || e.ctrlKey || e.altKey) return
+		if (e.key === '/') {
+			e.preventDefault()
+			return search()
+		}
+		if (!layout.value?.tiles.size) return
+		const zoom = { '+': 1.3, '=': 1.3, '-': 1 / 1.3, _: 1 / 1.3 }[e.key]
+		if (zoom || e.key === '0' || (e.shiftKey && e.code === 'Digit1')) {
+			e.preventDefault()
+			return void (zoom ? zoomStep(zoom) : fitAll())
+		}
+		// A button, a link and a row of the panel have an Enter, a Space and arrows of their own.
+		if (el?.closest('button, a, [role=button], [role=toolbar]') && !el.closest(TILE)) return
+		const key = tileOf(el)
+		if (e.key === ' ') {
+			// Held, a drag pans. A quick tap enlarges the tile.
+			e.preventDefault()
+			if (e.repeat) return
+			Object.assign(hold, { space: true, used: false })
+			spaceAt = performance.now()
+		} else if (ARROWS[e.key]) {
+			e.preventDefault()
+			step(key, ARROWS[e.key])
+		} else if (key && e.key === 'Enter') {
+			e.preventDefault()
+			openPeek(key)
+		} else if (key && (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey))) {
+			e.preventDefault()
+			openMenu(key)
+		}
+	}
+	function onKeyup(e: KeyboardEvent) {
+		if (e.key !== ' ' || !hold.space) return
+		hold.space = false
+		if (!hold.used && performance.now() - spaceAt < 400) openPeek(tileOf(document.activeElement))
+	}
+	const onBlur = () => (hold.space = false)
+	onMounted(() => {
+		window.addEventListener('keydown', onKeydown)
+		window.addEventListener('keyup', onKeyup)
+		window.addEventListener('blur', onBlur)
+	})
+	onBeforeUnmount(() => {
+		window.removeEventListener('keydown', onKeydown)
+		window.removeEventListener('keyup', onKeyup)
+		window.removeEventListener('blur', onBlur)
+	})
+}

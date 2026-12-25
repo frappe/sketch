@@ -6,9 +6,12 @@ export default {
   content: [
     './index.html',
     './viewer.html',
+    './map.html',
     './src/**/*.{vue,js,ts,jsx,tsx}',
     // The Viewer shell's UI (frontend/src/viewer).
     '../runtime/shell/**/*.{vue,ts}',
+    // The map's UI (frontend/src/map).
+    '../runtime/map/**/*.{vue,ts}',
     // Tweak's pure half, which names the list rows' icons.
     '../runtime/shared/**/*.ts',
     // Tailwind v3 ignores `content` declared in presets, so scan frappe-ui's

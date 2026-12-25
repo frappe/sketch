@@ -1,7 +1,8 @@
 <script setup lang="ts">
-// The Viewer's one floating pill, drawn by the shell over the frame: [annotate button | device toggle | theme toggle | Demo]. The
+// The Viewer's one floating pill, drawn by the shell over the frame: [annotate button | device toggle | theme toggle | Map | Demo]. The
 // annotate button opens the Note, Tweak and Comment bar (Toolbar.vue), which stays its own bar. The device and
-// theme toggles are one icon button each, there for everyone. Demo, only when the page has demo states, opens a card with the app-wide states (Role),
+// theme toggles are one icon button each, there for everyone. So is Map, a link to the page with every screen and flow
+// (runtime/map), which opens on the screen shown here. Demo, only when the page has demo states, opens a card with the app-wide states (Role),
 // this page's states and this page's Variants sets, one row each, as the frame reports them (demo.ts): a name and its
 // picker. Make default and Keep only this live on the canvas tile's ⋯ only (TileMenu.vue).
 // The pill rests at 60% opacity until it is hovered, focused, dragged or a menu is open. It drags by its background
@@ -342,6 +343,11 @@ providePortalTarget(() => portalHost.value ?? undefined)
 				<Divider v-if="annotate || showSwitch" orientation="vertical" flex-item :class="DIVIDER" />
 				<Tooltip :text="dark ? 'Light mode' : 'Dark mode'" :hover-delay="600">
 					<Button variant="ghost" :icon="dark ? 'lucide-moon' : 'lucide-sun'" :aria-label="dark ? 'Light mode' : 'Dark mode'" @click="switchTheme" />
+				</Tooltip>
+
+				<Divider orientation="vertical" flex-item :class="DIVIDER" />
+				<Tooltip text="Map" :hover-delay="600">
+					<Button variant="ghost" icon="lucide-map" aria-label="Map" :href="`?map=1#${page.fullPath}`" target="_self" draggable="false" />
 				</Tooltip>
 
 				<template v-if="hasDemo">

@@ -1,0 +1,161 @@
+<script setup lang="ts">
+// One tile grown to the middle of the window, so its page can be looked at in full without leaving the canvas. The map is
+// dimmed, blurred and out of reach. Left and right step to the tile before and after; on a step of a flow the control that
+// leads on glows, and a click on it goes there.
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useWindowSize } from '@vueuse/core'
+import { Button, Tooltip } from 'frappe-ui'
+import type { Spot } from '../record/types'
+import { tileEl } from './keys'
+import { PAGE } from './layout'
+import { bar, canvasColours, surface } from './look'
+import { openPrototype } from './menu'
+import { peek, peekGo, peekIndex, peekItem, peekItems, peekTo } from './peek'
+import { narrow } from './store'
+import NextGlow from './NextGlow.vue'
+import Pic from './Pic.vue'
+import ProblemMark from './ProblemMark.vue'
+
+const root = ref<HTMLElement>()
+const frame = ref<HTMLElement>()
+const shade = ref<HTMLElement>()
+
+// As large as fits with room for the pill under the page, and never past the page's own size.
+const { width, height } = useWindowSize()
+const side = computed(() => (narrow.value ? 16 : 64))
+const PILL_ROOM = 64
+const scale = computed(() => Math.min(1, (width.value - side.value * 2) / PAGE.w, (height.value - side.value - PILL_ROOM) / PAGE.h))
+const box = computed(() => {
+	const [w, h] = [PAGE.w * scale.value, PAGE.h * scale.value]
+	return { w, h, x: (width.value - w) / 2, y: side.value + (height.value - side.value - PILL_ROOM - h) / 2 }
+})
+const atStart = computed(() => peekIndex.value <= 0)
+const atEnd = computed(() => peekIndex.value >= peekItems.value.length - 1)
+
+// Two ways on that start at the same control are one spot, and it takes the first.
+const same = (a: Spot, b: Spot) => a.x === b.x && a.y === b.y && a.w === b.w
+const glows = computed(() => (peekItem.value?.next ?? []).filter((n, i, all) => n.at && all.findIndex((m) => m.at && same(m.at, n.at!)) === i))
+// A click beside the glow makes it show itself again. On a page with nothing to point at, a click anywhere goes on.
+const beat = ref(0)
+function onPage() {
+	const next = peekItem.value?.next ?? []
+	if (glows.value.length) beat.value++
+	else if (next.length) go(() => peekTo(next[0].key))
+}
+
+// ---- It grows out of its tile and shrinks back into it.
+const MOTION = { duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 200, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)', fill: 'both' as const }
+function fly(out: boolean) {
+	const steps = (from: Keyframe, to: Keyframe) => (out ? [to, from] : [from, to])
+	const r = peek.value ? tileEl(peek.value)?.querySelector('[data-page]')?.getBoundingClientRect() : undefined
+	const inSight = r && r.right > 0 && r.bottom > 0 && r.left < width.value && r.top < height.value
+	const b = box.value
+	frame.value!.animate(
+		inSight ? steps({ transform: `translate(${r.left - b.x}px, ${r.top - b.y}px) scale(${r.width / b.w}, ${r.height / b.h})` }, { transform: 'none' }) : steps({ opacity: 0 }, { opacity: 1 }),
+		MOTION,
+	)
+	return shade.value!.animate(steps({ opacity: 0 }, { opacity: 1 }), MOTION).finished
+}
+const closing = ref(false)
+const go = (step: () => void) => closing.value || step()
+async function close() {
+	if (closing.value) return
+	closing.value = true
+	await fly(true).catch(() => {})
+	peek.value = null
+}
+// A newer recording can be without this page.
+watch(peekItem, (item) => item || (peek.value = null))
+
+// The rest of the page is out of reach, and gets the focus back on the tile.
+let last = peek.value
+watch(peek, (key) => (last = key ?? last), { flush: 'sync' })
+const others: Element[] = []
+onMounted(() => {
+	for (const el of root.value!.parentElement!.children) if (el !== root.value && !el.hasAttribute('inert')) others.push(el)
+	others.forEach((el) => el.setAttribute('inert', ''))
+	window.addEventListener('keydown', onKey, true)
+	fly(false)
+	root.value!.focus({ preventScroll: true })
+})
+onBeforeUnmount(() => {
+	window.removeEventListener('keydown', onKey, true)
+	others.forEach((el) => el.removeAttribute('inert'))
+	if (last) tileEl(last)?.focus({ preventScroll: true })
+})
+
+// Tab stays in here.
+function onTab(back: boolean) {
+	const all = [...root.value!.querySelectorAll<HTMLElement>('button:not([disabled])')]
+	const at = all.indexOf(document.activeElement as HTMLElement)
+	all[at < 0 ? (back ? all.length - 1 : 0) : (at + (back ? -1 : 1) + all.length) % all.length].focus()
+}
+function onKey(e: KeyboardEvent) {
+	const act = { Escape: close, ArrowLeft: () => go(() => peekGo(-1)), ArrowRight: () => go(() => peekGo(1)), Tab: () => onTab(e.shiftKey) }[e.key]
+	if (!act) return
+	e.preventDefault()
+	e.stopPropagation()
+	act()
+}
+const ROUND =
+	'absolute flex size-10 items-center justify-center rounded-full border border-outline-gray-2 shadow-md outline-none hover:bg-surface-gray-2 focus-visible:ring-2 focus-visible:ring-outline-gray-4 disabled:opacity-40'
+</script>
+
+<template>
+	<div
+		ref="root"
+		role="dialog"
+		aria-modal="true"
+		:aria-label="peekItem ? `Preview of ${peekItem.name}` : 'Preview'"
+		tabindex="-1"
+		class="fixed inset-0 z-[70] outline-none"
+		:style="canvasColours"
+		@wheel.prevent
+	>
+		<div ref="shade" class="absolute inset-0 bg-black/40 backdrop-blur-[6px]" @click="close" />
+
+		<div
+			ref="frame"
+			class="absolute origin-top-left overflow-hidden rounded-[10px] border border-outline-gray-2 bg-surface-base shadow-2xl"
+			:style="{ left: `${box.x}px`, top: `${box.y}px`, width: `${box.w}px`, height: `${box.h}px` }"
+		>
+			<template v-if="peekItem">
+				<div class="absolute inset-0" @click="onPage">
+					<Pic :key="peekItem.key" :pic="peekItem.pic" :name="peekItem.name" :problem="peekItem.problem" sharp />
+				</div>
+				<NextGlow v-for="n in glows" :key="`${peekItem.key} ${n.key} ${beat}`" :at="n.at!" :scale="scale" :name="n.name" @click="go(() => peekTo(n.key))" />
+			</template>
+		</div>
+
+		<template v-if="!narrow">
+			<button type="button" :class="[ROUND, surface]" :style="{ left: `${box.x - 52}px`, top: `${box.y + box.h / 2 - 20}px` }" aria-label="Previous" :disabled="atStart" @click="go(() => peekGo(-1))">
+				<span class="lucide-chevron-left size-5 text-ink-gray-7" aria-hidden="true" />
+			</button>
+			<button type="button" :class="[ROUND, surface]" :style="{ left: `${box.x + box.w + 12}px`, top: `${box.y + box.h / 2 - 20}px` }" aria-label="Next" :disabled="atEnd" @click="go(() => peekGo(1))">
+				<span class="lucide-chevron-right size-5 text-ink-gray-7" aria-hidden="true" />
+			</button>
+		</template>
+
+		<!-- One pill under the page: what it is, where it is in the run, and what to do with it. -->
+		<div
+			v-if="peekItem"
+			class="absolute left-1/2 flex h-9 max-w-[calc(100%-24px)] -translate-x-1/2 items-center gap-2 pl-3 pr-1"
+			:class="bar"
+			:style="{ top: `${box.y + box.h + 12}px` }"
+			role="toolbar"
+			aria-label="Preview"
+		>
+			<template v-if="narrow">
+				<Button variant="ghost" icon="lucide-chevron-left" aria-label="Previous" class="-ml-2 shrink-0" :disabled="atStart" @click="go(() => peekGo(-1))" />
+				<Button variant="ghost" icon="lucide-chevron-right" aria-label="Next" class="-ml-1 shrink-0" :disabled="atEnd" @click="go(() => peekGo(1))" />
+			</template>
+			<ProblemMark v-if="peekItem.problem" :problem="peekItem.problem" />
+			<span class="min-w-0 max-w-[22rem] truncate text-base-medium text-ink-gray-8" :title="peekItem.name">{{ peekItem.name }}</span>
+			<span class="shrink-0 whitespace-nowrap text-base tabular-nums text-ink-gray-5">{{ peekIndex + 1 }} / {{ peekItems.length }}</span>
+			<Button class="shrink-0" variant="subtle" label="Open" @click="openPrototype(peekItem.key)" />
+			<Tooltip text="Close">
+				<Button class="shrink-0" variant="ghost" icon="lucide-x" aria-label="Close" @click="close" />
+			</Tooltip>
+		</div>
+	</div>
+</template>

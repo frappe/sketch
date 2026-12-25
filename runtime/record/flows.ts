@@ -11,22 +11,42 @@ import { open, settled, type Env, type World } from './worlds'
 const isChoice = (s: FlowStep | Choice): s is Choice => !!s && typeof s === 'object' && 'choice' in s
 const idOf = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
 const KEYS = ['go', 'click', 'open', 'type', 'write', 'upload', 'press', 'wait', 'scroll']
+// What sketch/maps.py keeps of one flow.
+const MOST_STEPS = 60
+const LATE = 'there was no time left to play it. Fewer or shorter flows fit.'
 export const stepKey = (flow: string, i: number) => `flow:${flow}:${i}`
 
-type Flat = { steps: FlowStep[]; main: number; forks: Fork[]; problems: string[] }
+// A flow is an agent's file, so any part of it can be anything. `wrong` is what is not right with a step's `do`: the step
+// is there, says so, and does nothing.
+type Written = FlowStep & { wrong?: string }
+const text = (v: unknown) => (v == null || typeof v === 'object' ? '' : String(v))
+function wrongIn(a: any): string {
+  const key = a && typeof a === 'object' ? KEYS.find((k) => k in a) : undefined
+  if (!key) return `do takes ${KEYS.join(', ')}, as in { click: 'Save' }, and got ${JSON.stringify(a)}.`
+  if (key === 'scroll') return Number.isFinite(a.scroll) ? '' : 'scroll takes a number of pixels.'
+  if (typeof a[key] !== 'string') return `${key} takes text in quotes, and got ${JSON.stringify(a[key])}.`
+  if (key === 'type' && typeof a.into !== 'string') return `type needs into, the label of the field, as in { type: 'Asha', into: 'Name' }.`
+  return ''
+}
+function stepOf(s: any): Written {
+  const list = doList(s?.do) as unknown[]
+  const wrong = list.map(wrongIn).find(Boolean)
+  return { name: text(s?.name) || 'Step', ...(wrong ? { wrong } : { do: list as Do[] }), ...(s?.label ? { label: text(s.label) } : {}), ...(s?.note ? { note: text(s.note) } : {}) }
+}
+
+type Flat = { steps: Written[]; main: number; forks: Fork[]; problems: string[] }
 function flat(def: FlowDef): Flat {
   const problems: string[] = []
-  const steps: FlowStep[] = []
-  const forks: (Omit<Fork, 'paths'> & { ways: { label: string; steps: FlowStep[]; back?: string }[] })[] = []
+  const steps: Written[] = []
+  const forks: (Omit<Fork, 'paths'> & { ways: { label: string; steps: Written[]; back: string }[] })[] = []
   const read = (list: (FlowStep | Choice)[], where: string) => {
     for (const s of Array.isArray(list) ? list : []) {
       if (!isChoice(s)) {
         if (!s?.name) problems.push(`A step ${where} has no name.`)
-        for (const a of doList(s?.do)) if (!a || typeof a !== 'object' || !KEYS.some((k) => k in a)) problems.push(`"${s.name}": do takes ${KEYS.join(', ')}.`)
-        steps.push({ ...s, name: String(s?.name ?? 'Step') })
+        steps.push(stepOf(s))
         continue
       }
-      const ways = Array.isArray(s.ways) ? s.ways : []
+      const ways = (Array.isArray(s.ways) ? s.ways : []).filter((w) => w && typeof w === 'object')
       if (ways.length < 2) {
         problems.push(`The choice "${s.choice}" needs two ways or more.`)
         continue
@@ -36,15 +56,18 @@ function flat(def: FlowDef): Flat {
         continue
       }
       const rest = ways.slice(1).map((w) => ({
-        label: w.label,
-        back: w.back,
-        steps: (w.steps ?? []).filter((x): x is FlowStep => {
-          if (isChoice(x)) problems.push(`The way "${w.label}" has a choice inside it. Write that as a flow of its own.`)
-          return !isChoice(x)
-        }),
+        label: text(w.label),
+        back: text(w.back),
+        steps: (Array.isArray(w.steps) ? w.steps : [])
+          .filter((x) => {
+            if (isChoice(x)) problems.push(`The way "${w.label}" has a choice inside it. Write that as a flow of its own.`)
+            return !isChoice(x)
+          })
+          .map(stepOf),
       }))
+      if (ways[0].back) problems.push(`The way "${ways[0].label}" is the first, which carries on along the flow, so its back does nothing. Put it second.`)
       for (const w of rest) if (!w.steps.length && !w.back) problems.push(`The way "${w.label}" has no steps and does not go back to one.`)
-      forks.push({ after: steps.length - 1, question: s.choice, first: ways[0].label, ways: rest })
+      forks.push({ after: steps.length - 1, question: text(s.choice), first: text(ways[0].label), ways: rest })
       read(ways[0].steps ?? [], `of the way "${ways[0].label}"`)
     }
   }
@@ -64,20 +87,21 @@ function flat(def: FlowDef): Flat {
 }
 
 // One run through a list of steps, from the start page. `keep` is called for the steps that are to be shown.
-type Turn = { step: FlowStep; keep?: (s: Partial<Step>, snap: Snap | null, moved?: boolean) => void; no: string }
-async function play(env: Env, site: Site, start: string, turns: Turn[]) {
+type Turn = { step: Written; keep?: (s: Partial<Step>, snap: Snap | null, moved?: boolean) => void; no: string }
+async function play(env: Env, site: Site, start: string, turns: Turn[], end: number) {
   let world: World | null = null
   let broke = ''
   let was = ''
   let last: Turn | null = null
   const problems: string[] = []
   try {
-    world = await open(env, start)
+    if (performance.now() < end) world = await open(env, start)
   } catch (e: any) {
     broke = `The start page ${start} did not open: ${e?.message ?? e}`
   }
   try {
     for (const { step, keep, no } of turns) {
+      if (!broke && performance.now() > end) problems.push((broke = `Step ${no}, "${step.name}": ${LATE}`))
       if (broke) {
         keep?.({ skipped: true, problem: broke }, null)
         continue
@@ -87,6 +111,7 @@ async function play(env: Env, site: Site, start: string, turns: Turn[]) {
       let at: Step['at']
       let shifted = false
       try {
+        if (step.wrong) throw new StepError(step.wrong)
         const { spot, moved } = aim(list)
         at = spot
         shifted = moved
@@ -97,8 +122,8 @@ async function play(env: Env, site: Site, start: string, turns: Turn[]) {
           await settled(env)
         }
       } catch (e: any) {
-        if (!(e instanceof StepError)) throw e
-        broke = `Step ${no}, "${step.name}": ${e.message}`
+        // Not only a StepError: a selector that is none, or a guard of the prototype's own that throws.
+        broke = `Step ${no}, "${step.name}": ${e?.message ?? e}`
         problems.push(broke)
         keep?.({ problem: broke }, capture())
         continue
@@ -117,7 +142,8 @@ async function play(env: Env, site: Site, start: string, turns: Turn[]) {
   return problems
 }
 
-export async function writtenFlows(env: Env, site: Site, keep: (key: string, s: Snap) => void): Promise<{ flows: Flow[]; problems: string[] }> {
+// `end` is when to stop, on performance.now()'s clock: what is not played by then says so, and the rest is kept.
+export async function writtenFlows(env: Env, site: Site, end: number, keep: (key: string, s: Snap) => void): Promise<{ flows: Flow[]; problems: string[] }> {
   const flows: Flow[] = []
   const problems: string[] = []
   for (const [file, exported, broken] of env.flows()) {
@@ -130,15 +156,21 @@ export async function writtenFlows(env: Env, site: Site, keep: (key: string, s: 
     if (!defs.length) problems.push(`${file} has no default export. It takes a flow: { name, start, steps }.`)
     for (const def of defs) {
       const say = (p: string) => problems.push(`${file}: ${p}`)
-      if (!def.name || !Array.isArray(def.steps) || !def.steps.length) {
+      const name = text(def.name)
+      if (!name || !Array.isArray(def.steps) || !def.steps.length) {
         say('a flow needs a name and steps.')
         continue
       }
-      let id = idOf(def.id || (defs.length > 1 ? def.name : file.split('/').pop()!.replace(/\.\w+$/, '')))
+      let id = idOf(text(def.id) || (defs.length > 1 ? name : file.split('/').pop()!.replace(/\.\w+$/, ''))).slice(0, 100) || 'flow'
       while (flows.some((f) => f.id === id)) id += '-2'
       const f = flat(def)
       f.problems.forEach(say)
-      const start = def.start || '/'
+      if (f.steps.length > MOST_STEPS) {
+        say(`"${name}" has ${f.steps.length} steps, and a flow holds ${MOST_STEPS}. Make it two.`)
+        continue
+      }
+      if (!f.main) continue
+      const start = text(def.start) || '/'
       const nos = names(f)
       const moved: boolean[] = []
       const steps: Step[] = f.steps.map((s) => ({
@@ -159,14 +191,14 @@ export async function writtenFlows(env: Env, site: Site, keep: (key: string, s: 
         },
       })
       const quiet = (i: number): Turn => ({ step: f.steps[i], no: nos[i] })
-      const run = async (turns: Turn[]) => (await play(env, site, start, turns)).forEach(say)
+      const run = async (turns: Turn[]) => (await play(env, site, start, turns, end)).forEach(say)
       await run(Array.from({ length: f.main }, (_, i) => shown(i)))
       for (const k of f.forks)
         for (const p of k.paths)
           if (p.count) await run([...Array.from({ length: k.after + 1 }, (_, i) => quiet(i)), ...Array.from({ length: p.count }, (_, i) => shown(p.from + i))])
       // Another way starts on the same picture as the first way: its place is on it only when the page was scrolled alike.
       for (const k of f.forks) for (const p of k.paths) if (p.count && !!moved[p.from] !== !!moved[k.after + 1]) delete steps[p.from].at
-      flows.push({ id, name: def.name, goal: def.goal ?? '', role: def.role ?? '', source: 'written', file, steps, main: f.main, forks: f.forks })
+      flows.push({ id, name, goal: text(def.goal), role: text(def.role), source: 'written', file, steps, main: f.main, forks: f.forks })
     }
   }
   return { flows, problems: [...new Set(problems)] }

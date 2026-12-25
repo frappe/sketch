@@ -60,8 +60,9 @@ function lane(size, maxWaiting) {
 }
 const checks = lane(CONCURRENCY, 32)
 // A recording takes minutes where a check takes seconds, so it has a lane of its own: one at a time, and no agent ever
-// waits for one. Its callers are background jobs, which come back later when the line is full.
-const records = lane(1, 4)
+// waits for one. Its callers are background jobs, which come back later when the line is full. One may wait: each holds
+// a worker of the site while it does.
+const records = lane(1, 1)
 
 // ------------------------------------------------------------- the answer
 // checkd's own failure is still an answer. The agent gets HTTP 200 and one
@@ -80,20 +81,26 @@ function bootFailed(message) {
 	}
 }
 
-// The cap answers the caller. `cancelled` tells the run still in the queue that
-// nobody is reading any more.
+// Nobody is reading any more: the cap answered, or the caller hung up. A run still
+// in the queue does not start. One under way loses its browser context, because a
+// page that never yields answers nothing, and would keep its renderer for good.
+function cancel(cancelled) {
+	cancelled.value = true
+	cancelled.context?.close().catch(() => {})
+}
+
 function deadline(promise, ms, cancelled) {
 	let timer = null
 	const cap = new Promise((_, reject) => {
 		timer = setTimeout(() => {
-			cancelled.value = true
+			cancel(cancelled)
 			reject(new Error(`the ${ms > TIMEOUT_MS ? 'recording' : 'check'} did not finish in ${ms} ms`))
 		}, ms)
 	})
 	return Promise.race([promise, cap]).finally(() => clearTimeout(timer))
 }
 
-async function check(request) {
+async function check(request, cancelled) {
 	// Layer two, under the route filter in check-lib.mjs. Only the site under
 	// test resolves, so prototype JS cannot name an internal host. The rule
 	// matches the host string before resolution, so on Chromium 151 it covers a
@@ -111,7 +118,6 @@ async function check(request) {
 		viewport: request.viewport,
 		fullPage: request.fullPage,
 	}
-	const cancelled = { value: false }
 	return await deadline(queued(browser, url, options, cancelled), TIMEOUT_MS, cancelled)
 }
 
@@ -121,7 +127,7 @@ async function queued(browser, url, options, cancelled) {
 		// The cap already answered this caller while the check sat in the queue.
 		// Give the browser slot back rather than spend it on a dead read.
 		if (cancelled.value) return bootFailed('cancelled')
-		return await runCheck(browser, { url, ...options, timeoutMs: TIMEOUT_MS })
+		return await runCheck(browser, { url, ...options, timeoutMs: TIMEOUT_MS, onContext: (context) => (cancelled.context = context) })
 	} finally {
 		checks.release()
 	}
@@ -129,7 +135,7 @@ async function queued(browser, url, options, cancelled) {
 
 // The time starts when the recording does: a job may wait for the one before it. `only: 'flows'` is an agent asking
 // whether the flows it wrote work, so it is a check: it has a check's lane and a check's time.
-async function record(request) {
+async function record(request, cancelled) {
 	const { url, rule } = hostRewrite(request.url, request.host)
 	const only = request.only === 'flows' ? 'flows' : 'all'
 	const [line, ms] = only === 'flows' ? [checks, TIMEOUT_MS] : [records, RECORD_MS]
@@ -139,8 +145,16 @@ async function record(request) {
 		return { status: 'busy', errors: [] }
 	}
 	try {
-		const browser = await getBrowser(rule && `${rule},MAP * ~NOTFOUND`)
-		return await deadline(runRecord(browser, { url, only, timeoutMs: ms }), ms + (only === 'flows' ? 0 : 15000), { value: false })
+		if (cancelled.value) return { status: 'busy', errors: [] }
+		let browser = null
+		try {
+			browser = await getBrowser(rule && `${rule},MAP * ~NOTFOUND`)
+		} catch {
+			// This service's own trouble. What goes wrong from here on is told as the Prototype's.
+			return { status: 'busy', errors: [] }
+		}
+		const run = runRecord(browser, { url, only, timeoutMs: ms, onContext: (context) => (cancelled.context = context) })
+		return await deadline(run, ms + (only === 'flows' ? 0 : 15000), cancelled)
 	} finally {
 		line.release()
 	}
@@ -202,8 +216,10 @@ const server = createServer(async (req, res) => {
 		return send(res, 400, { error: String(e?.message || e) })
 	}
 
+	const cancelled = { value: false, context: null }
+	res.on('close', () => res.writableFinished || cancel(cancelled))
 	try {
-		send(res, 200, await route(request))
+		send(res, 200, await route(request, cancelled))
 	} catch (e) {
 		send(res, 200, bootFailed(String(e?.message || e)))
 	}

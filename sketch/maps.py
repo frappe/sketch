@@ -38,6 +38,9 @@ ROOT = ("private", "files", "sketch-maps")
 
 META = "meta.json"
 MAP = "map.json"
+#: Empty. Its mtime is when somebody last opened the map. A file of its own, so a reader never writes `meta.json`
+#: while a recording does.
+OPENED = "opened"
 
 #: Counted up when the recorder learns to do better, so maps made before are made again when they are next opened.
 RECORDER = 1
@@ -45,6 +48,12 @@ RECORDER = 1
 #: The most recordings one account may queue in a window. One takes checkd's recording lane for a minute or more.
 RECORDINGS_PER_ACCOUNT = 12
 RECORDING_WINDOW = 600
+
+#: The longest an account's own recording keeps its next one waiting, in seconds: what one job takes at most.
+ONE_AT_A_TIME = 1200
+
+#: How long a recording that failed is not tried again by itself. It may have been the server and not the Prototype.
+FAILED_FOR = 24 * 3600
 
 #: How long after somebody opened a map it is kept up to date by every commit.
 KEPT_FRESH = 30 * 24 * 3600
@@ -76,7 +85,7 @@ def meta(name: str) -> dict:
 
 	`stamp` names the folder of the current map and `rev` the tree it shows.
 	`failed` is the tree the last recording failed on, with `error` for the
-	reader. `opened` is when somebody last opened the map, in unix seconds.
+	reader, and `failed_by` and `failed_at` say which recorder and when.
 	"""
 	try:
 		with open(os.path.join(map_dir(name), META), encoding="utf-8") as handle:
@@ -95,6 +104,21 @@ def _save_meta(name: str, **changes) -> None:
 	with open(partial, "w", encoding="utf-8") as handle:
 		json.dump({**meta(name), **changes}, handle)
 	os.replace(partial, path)
+
+
+def last_opened(name: str) -> float:
+	"""When somebody last opened the map, in unix seconds. 0 for never."""
+	try:
+		return os.path.getmtime(os.path.join(map_dir(name), OPENED))
+	except OSError:
+		return 0
+
+
+def _note_opened(name: str) -> None:
+	os.makedirs(map_dir(name), exist_ok=True)
+	path = os.path.join(map_dir(name), OPENED)
+	with open(path, "a"):
+		os.utime(path)
 
 
 def file_path(name: str, stamp: str, filename: str) -> str | None:
@@ -116,7 +140,8 @@ def forget(name: str) -> None:
 
 
 def _text(value, most: int) -> str:
-	return value[:most] if isinstance(value, str) else ""
+	"""`value` cut to `most`. Half an emoji, which a page can cut a word down to, has no UTF-8 and is dropped."""
+	return value[:most].encode("utf-8", "ignore").decode() if isinstance(value, str) else ""
 
 
 def _whole(value, most: int) -> int | None:
@@ -318,12 +343,16 @@ def store(name: str, answer: dict, rev: str) -> str:
 	stamp = str(time.time_ns())
 	folder = os.path.join(map_dir(name), stamp)
 	os.makedirs(folder)
-	for number in used:
-		for size in ("s", "l"):
-			with open(os.path.join(folder, f"{number}-{size}.webp"), "wb") as handle:
-				handle.write(files[f"{number}-{size}"])
-	with open(os.path.join(folder, MAP), "w", encoding="utf-8") as handle:
-		json.dump(recording, handle, ensure_ascii=False, separators=(",", ":"))
+	try:
+		for number in used:
+			for size in ("s", "l"):
+				with open(os.path.join(folder, f"{number}-{size}.webp"), "wb") as handle:
+					handle.write(files[f"{number}-{size}"])
+		with open(os.path.join(folder, MAP), "w", encoding="utf-8") as handle:
+			json.dump(recording, handle, ensure_ascii=False, separators=(",", ":"))
+	except Exception:
+		shutil.rmtree(folder, ignore_errors=True)
+		raise
 
 	before = meta(name).get("stamp")
 	_save_meta(name, stamp=stamp, rev=rev, recorder=RECORDER, failed="", error="")
@@ -354,6 +383,14 @@ def _busy_key(name: str) -> str:
 	return f"sketch-map-busy|{name}"
 
 
+def _again_key(name: str) -> str:
+	return f"sketch-map-again|{name}"
+
+
+def _owner_key(owner: str) -> str:
+	return f"sketch-map-owner|{owner}"
+
+
 def recording(name: str) -> bool:
 	"""True while a recording is queued or running. False when Redis cannot say."""
 	from frappe.utils.background_jobs import is_job_enqueued
@@ -374,9 +411,11 @@ def state(name: str) -> dict:
 	stored = meta(name)
 	current = revision(name)
 	stamp = stored.get("stamp") or ""
+	if not (stamp and os.path.isfile(os.path.join(map_dir(name), stamp, MAP))):
+		stamp = ""
 	if stamp and stored.get("rev") == current and stored.get("recorder") == RECORDER:
 		status = "fresh"
-	elif current and stored.get("failed") == current:
+	elif current and _still_failed(stored, current):
 		status = "failed"
 	else:
 		status = "stale" if stamp else "missing"
@@ -388,28 +427,59 @@ def state(name: str) -> dict:
 	}
 
 
+def _still_failed(stored: dict, current: str) -> bool:
+	return (
+		stored.get("failed") == current
+		and stored.get("failed_by") == RECORDER
+		and time.time() - (stored.get("failed_at") or 0) < FAILED_FOR
+	)
+
+
 def record(name: str) -> str:
 	"""Record this Prototype's map now. The body of the background job. Returns the stamp, or ""."""
-	from sketch import checkd
-
 	if not frappe.db.exists("Sketch Prototype", name):
 		return ""
 
+	doc = frappe.get_doc("Sketch Prototype", name)
+	cache = frappe.cache()
+	try:
+		cache.delete_value(_again_key(name))
+		stamp = _record(doc)
+		if cache.get_value(_again_key(name)):
+			# Committed while the browser was still on the tree before. Once: the next commit asks for itself.
+			stamp = _record(doc) or stamp
+	finally:
+		cache.delete_value(_owner_key(doc.owner))
+	return stamp
+
+
+def _record(doc) -> str:
+	from sketch import checkd
+
+	name = doc.name
 	# Read before the recording, never after. See `store`.
 	rev = revision(name)
 	if not rev:
 		return ""
 
-	answer = checkd.record(frappe.get_doc("Sketch Prototype", name))
+	answer = checkd.record(doc)
 	if answer.get("status") == "busy":
 		# Not this Prototype's fault. A page that waits asks again in a moment.
 		frappe.cache().set_value(_busy_key(name), 1, expires_in_sec=20)
 		return ""
 
-	stamp = store(name, answer, rev) if answer.get("status") == "ok" else ""
+	if not os.path.isdir(prototype_files.prototype_dir(name)):
+		# Deleted meanwhile, its map with it. The database still answers from when this job began.
+		return ""
+
+	try:
+		stamp = store(name, answer, rev) if answer.get("status") == "ok" else ""
+	except Exception:
+		frappe.logger("sketch").error(f"map not stored for {name}", exc_info=True)
+		answer, stamp = {"errors": [{"message": frappe._("The map was made and could not be saved.")}]}, ""
 	if not stamp:
 		# Remembered with the tree it failed on, so a tree that does not open is not tried again by every reader.
-		_save_meta(name, failed=rev, error=failure(answer))
+		_save_meta(name, failed=rev, failed_by=RECORDER, failed_at=int(time.time()), error=failure(answer))
 	return stamp
 
 
@@ -427,7 +497,9 @@ def request_refresh(name: str, *, after_commit: bool = True) -> bool:
 	"""Ask for a recording in the background, at most one per Prototype at a time. Never raises.
 
 	True when one is on its way, False when the account has used up its share
-	or nothing could be queued.
+	or nothing could be queued. An account has one at a time: while another
+	Prototype of its owner is recorded this answers True and queues nothing,
+	and the page that waits asks again.
 
 	`after_commit=False` is for a page load, which Frappe never commits.
 	"""
@@ -438,17 +510,23 @@ def request_refresh(name: str, *, after_commit: bool = True) -> bool:
 			return True
 
 		owner = frappe.db.get_value("Sketch Prototype", name, "owner")
+		other = frappe.cache().get_value(_owner_key(owner))
+		if other and other != name and recording(other):
+			return True
+
 		if not throttle.allow(f"maps|{owner}", RECORDINGS_PER_ACCOUNT, RECORDING_WINDOW):
 			return False
 
 		frappe.enqueue(
 			"sketch.maps.record",
 			queue="long",
+			timeout=ONE_AT_A_TIME,
 			name=name,
 			job_id=job_id(name),
 			deduplicate=True,
 			enqueue_after_commit=after_commit,
 		)
+		frappe.cache().set_value(_owner_key(owner), name, expires_in_sec=ONE_AT_A_TIME)
 		return True
 	except Exception:
 		frappe.logger("sketch").error(f"map recording not queued for {name}", exc_info=True)
@@ -462,9 +540,8 @@ def opened(name: str, *, may_refresh: bool) -> dict:
 	changed. Anyone else only gets the first one: a stranger must not be able
 	to buy a browser run by reading (the rule `api` has for thumbnails).
 	"""
-	stored = meta(name)
-	if time.time() - (stored.get("opened") or 0) > 24 * 3600:
-		_save_meta(name, opened=int(time.time()))
+	if time.time() - last_opened(name) > 24 * 3600:
+		_note_opened(name)
 
 	now = state(name)
 	if now["state"] == "missing" or (now["state"] == "stale" and may_refresh):
@@ -479,10 +556,14 @@ def changed(name: str) -> None:
 	for it: then it is ready before it is first opened.
 	"""
 	try:
-		stored = meta(name)
-		used = time.time() - (stored.get("opened") or 0) < KEPT_FRESH or has_flows(name)
-		if used and state(name)["state"] != "fresh":
-			request_refresh(name)
+		used = time.time() - last_opened(name) < KEPT_FRESH or has_flows(name)
+		if not used or state(name)["state"] == "fresh":
+			return
+		if recording(name):
+			# The one under way is of the tree before this commit. `record` looks here when it is done.
+			frappe.cache().set_value(_again_key(name), 1, expires_in_sec=ONE_AT_A_TIME)
+			return
+		request_refresh(name)
 	except Exception:
 		frappe.logger("sketch").error(f"map not refreshed for {name}", exc_info=True)
 

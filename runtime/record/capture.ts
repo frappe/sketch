@@ -58,7 +58,9 @@ export function capture(): Snap {
     const at = n++
     if (from.scrollTop || from.scrollLeft) scroll.push([at, Math.round(from.scrollTop), Math.round(from.scrollLeft)])
     if (from instanceof HTMLInputElement) {
-      if (from.type !== 'file' && from.type !== 'password') to.setAttribute('value', from.value.replace(NOT_XML, ''))
+      // A password shows as dots, and only how many of them is kept.
+      if (from.type === 'password') to.setAttribute('value', '•'.repeat(from.value.length))
+      else if (from.type !== 'file') to.setAttribute('value', from.value.replace(NOT_XML, ''))
       if (from.checked) to.setAttribute('checked', '')
       else to.removeAttribute('checked')
     } else if (from instanceof HTMLTextAreaElement) {

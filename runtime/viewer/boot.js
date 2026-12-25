@@ -7,7 +7,7 @@ import { createApp, h } from 'vue'
 import { createRouter, createWebHashHistory } from 'vue-router'
 import { FrappeUI, FrappeUIProvider, toast } from 'frappe-ui'
 import { compileSFC, compileTS, toCJS } from 'sketch:compiler'
-import { idle as stylesBuilt, seed as seedStyles, start as startTailwind, stats as twStats } from 'sketch:tailwind'
+import * as tailwind from 'sketch:tailwind'
 
 const t = { boot: performance.now() }
 const errors = []
@@ -633,7 +633,7 @@ function paintStatus(status, data) {
   if (!shape) return
 
   const root = document.getElementById('app')
-  // startTailwind runs after the mount and can still throw, and that reports
+  // tailwind.start runs after the mount and can still throw, and that reports
   // boot-failed. The Prototype is on the screen by then, and a working page is
   // worth more than the message.
   if (!root || root.firstElementChild) return
@@ -1050,8 +1050,8 @@ async function run() {
         [...code.matchAll(SPEC)].flatMap((m) => (m[3].startsWith('.') ? [resolve(view, file, m[3])].filter(Boolean) : [])),
       ]),
     )
-    seedStyles(Object.values(owned))
-    await startTailwind()
+    tailwind.seed(Object.values(owned))
+    await tailwind.start()
     const env = {
       files,
       imports,
@@ -1081,7 +1081,7 @@ async function run() {
       quiet: () => toast.dismiss(),
       states: () => bare.get('sketch:variants')?.statesNow?.() ?? [],
       state: (id, value) => bare.get('sketch:variants')?.presetState?.(id, value),
-      styles: stylesBuilt,
+      styles: tailwind.idle,
     }
     window.__sketchRecord = (options) => record(env, options)
     return report('ok')
@@ -1118,7 +1118,7 @@ async function run() {
 
   // 5. Tailwind layer 2 for the Prototype's own utilities
   t.twStart = performance.now()
-  await startTailwind()
+  await tailwind.start()
   await nextPaint()
   t.twDone = performance.now()
 
@@ -1169,7 +1169,7 @@ function report(status) {
       tailwindMs: round(t.twDone - t.twStart),
       totalMs: round((t.twDone || performance.now()) - t.boot),
     },
-    tailwind: twStats,
+    tailwind: tailwind.stats,
   }
   window.__sketch = result
   // Every caller passes through here, including the run().catch below, so one

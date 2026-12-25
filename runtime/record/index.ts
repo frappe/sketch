@@ -27,14 +27,18 @@ export async function record(env: Env, o: Options = {}) {
     site = await siteOf(env, t0 + all * 0.6, keep)
   }
   const t1 = performance.now()
-  const written = await writtenFlows(env, site, keep)
+  // A written flow does everything itself, the sign-in too, so it plays the same here and in an agent's check.
+  const pass = env.pass
+  env.pass = null
+  const written = await writtenFlows(env, site, t0 + all, keep)
+  env.pass = pass
   const flows: Flow[] = written.flows.length || !walk ? written.flows : await foundFlows(env, site, t0 + all, keep)
   const t2 = performance.now()
   // A flow that was not kept leaves its stills behind.
   const names = new Set(flows.flatMap((f) => f.steps.map((_, i) => `flow:${f.id}:${i}`)))
   for (const k of Object.keys(snaps)) if (k.startsWith('flow:') && !names.has(k)) delete snaps[k]
-  const { css: full, fonts } = await sheet(Object.values(snaps))
-  const { css, pictures } = await pack(snaps, full)
+  const { css: full, fonts } = walk ? await sheet(Object.values(snaps)) : { css: '', fonts: '' }
+  const { css, pictures } = walk ? await pack(snaps, full) : { css: '', pictures: [] }
   const map: Recording = {
     v: 1,
     size: SIZE(),

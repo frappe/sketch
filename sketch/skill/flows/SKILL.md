@@ -60,12 +60,16 @@ export default {
   `/orders/:id`. It can carry a demo state: `/inbox?s=view-as.manager`.
 - The first step is the start page and has no `do`.
 - The file holds plain data. It imports nothing.
+- Every flow starts in a prototype nobody has used yet. When a sign-in stands
+  before `start`, the flow signs in with its own first steps, or `start`
+  carries the demo state that is past it.
 
 ## What a step can do
 
 `do` is one action, or a list of them done in order before the picture.
 Everything is found by the words a person sees, in the open dialog or menu
-first, then on the page.
+first, then on the page. `type`, `open` and `write` look only in the open
+dialog or menu while there is one.
 
 | Action | What it does |
 |---|---|
@@ -96,7 +100,8 @@ sign in or make an account.
 - The **first way is the main path**. Steps written after the choice carry on
   from it. Each other way has its own steps, down to its own ending.
 - `back: 'Name of a step'` is for a way that returns to an earlier step, such
-  as "Ask for changes". A way needs steps, `back`, or both.
+  as "Ask for changes". A way needs steps, `back`, or both. The first way
+  carries on, so it takes no `back`: put a way that returns second.
 - Show the outcome of every way, not only the button. "Decline" ends at what
   the person who declined sees.
 - A mistake (a wrong code, an empty field) is a choice only when recovering
@@ -112,7 +117,7 @@ something, build the other one first. The Map makes that gap plain.
 - Two to six flows for most prototypes: the job it was made for first, then
   the others. The file names sort them, so `1-place-order.ts`,
   `2-return-item.ts` keeps that order.
-- Three to eight steps each. A step is a moment the screen looks different: a
+- Three to eight steps each, 60 at the very most with every way counted. A step is a moment the screen looks different: a
   page, an open dialog, a filled form, the confirmation. Filling five fields
   is one step with five actions.
 - Go through what is on screen, by its buttons. A flow made of `go` hides

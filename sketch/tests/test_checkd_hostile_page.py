@@ -1,0 +1,58 @@
+# Copyright (c) 2026, Faris Ansari and contributors
+# For license information, please see license.txt
+
+"""A page that means harm neither keeps the check service nor runs where its pictures are drawn.
+
+A Prototype is JavaScript one user wrote, and `for (;;);` in it stops a page
+from answering anything at all. The caller gets an answer when the time is up.
+The run itself has to end as well, or each such page keeps a browser context
+and a place in the queue until checkd is restarted.
+
+A recording's stills are the page's own markup, drawn again on the site's
+origin (`checkd/record-lib.mjs`). Markup can carry a script.
+
+`checkd_hostile_page.mjs` starts a checkd of its own with room for one run. Skips
+when node or Playwright is absent. A skip is not a pass.
+"""
+
+import json
+import socket
+import unittest
+
+from frappe.tests import IntegrationTestCase
+
+from sketch.tests import utils
+
+SCRIPT = "checkd_hostile_page.mjs"
+
+
+class TestCheckdHostilePage(IntegrationTestCase):
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		if reason := utils.node_reason():
+			raise unittest.SkipTest(reason)
+
+		with socket.socket() as probe:
+			probe.bind(("127.0.0.1", 0))
+			port = probe.getsockname()[1]
+		run = utils.run_node(SCRIPT, str(port))
+		if run.returncode != 0:
+			raise AssertionError(f"{SCRIPT} failed:\n{run.stdout[-4000:]}\n{run.stderr[-4000:]}")
+		cls.answers = json.loads(run.stdout)
+
+	def test_the_caller_is_told_that_the_time_is_up(self):
+		self.assertIn("did not finish", self.answers["check"]["message"])
+		self.assertIn("did not finish", self.answers["flows"]["message"])
+
+	def test_the_next_run_has_its_place(self):
+		self.assertEqual(self.answers["checkAfter"]["status"], "ok")
+		self.assertEqual(self.answers["flowsAfter"]["status"], "ok")
+
+	def test_a_recording_ends_with_the_caller_that_hung_up(self):
+		# This page cannot be recorded, which only a recording that started can say. "busy" is a lane still taken.
+		self.assertEqual(self.answers["recordAfter"]["status"], "boot-failed")
+
+	def test_a_still_is_drawn_and_runs_nothing(self):
+		self.assertEqual(sorted(self.answers["still"]["files"]), ["0-l", "0-s"])
+		self.assertEqual(self.answers["reached"], ["/picture"])

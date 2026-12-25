@@ -139,6 +139,10 @@ class TestMapClean(IntegrationTestCase):
 			kept = maps.clean(raw, {})
 			self.assertEqual((kept["screens"], kept["flows"], kept["links"], kept["pics"]), ([], [], [], {}))
 
+	def test_half_an_emoji_is_dropped(self):
+		found = self.clean(title="Leave \ud83d", screens=[screen("home", name="\udc00Home")])
+		self.assertEqual((found["title"], found["screens"][0]["name"]), ("Leave ", "Home"))
+
 	def test_long_words_are_cut(self):
 		kept = self.clean(screens=[screen("home", name="x" * 5000, path="y" * 5000)])
 
@@ -260,6 +264,66 @@ class TestMapState(MapCase):
 
 		self.assertEqual((now["state"], now["recording"]), ("missing", True))
 
+	def test_a_failure_is_not_for_ever(self):
+		self.record({"status": "boot-failed", "errors": []})
+		self.assertEqual(self.state(), "failed")
+
+		with patch.object(maps, "RECORDER", maps.RECORDER + 1):
+			self.assertEqual(self.state(), "missing")
+		maps._save_meta(self.doc.name, failed_at=int(time.time()) - maps.FAILED_FOR - 1)
+		self.assertEqual(self.state(), "missing")
+
+	def test_a_map_that_cannot_be_saved_says_so_and_leaves_nothing(self):
+		with patch.object(json, "dump", side_effect=OSError("disk full")), patch.object(maps, "_save_meta") as save:
+			with patch.object(checkd, "record", return_value=recorded()):
+				self.assertEqual(maps.record(self.doc.name), "")
+		self.assertIn("could not be saved", save.call_args.kwargs["error"])
+		self.assertEqual([entry for entry in os.listdir(maps.map_dir(self.doc.name)) if entry.isdigit()], [])
+
+	def test_a_commit_while_it_records_is_recorded_after(self):
+		self.addCleanup(frappe.cache().delete_value, maps._again_key(self.doc.name))
+		trees = []
+
+		def slow(doc):
+			trees.append(maps.revision(doc.name))
+			if len(trees) == 1:
+				self.touch()
+				with patch.object(maps, "recording", return_value=True):
+					maps.changed(doc.name)
+			return recorded()
+
+		maps._note_opened(self.doc.name)
+		with patch.object(checkd, "record", side_effect=slow):
+			maps.record(self.doc.name)
+		self.assertEqual(len(set(trees)), 2)
+		self.assertEqual(self.state(), "fresh")
+
+	def test_a_prototype_deleted_while_it_records_leaves_nothing(self):
+		def deleted(doc):
+			prototype_files.delete_tree(doc.name)
+			maps.forget(doc.name)
+			return recorded()
+
+		with patch.object(checkd, "record", side_effect=deleted):
+			self.assertEqual(maps.record(self.doc.name), "")
+		self.assertFalse(os.path.exists(maps.map_dir(self.doc.name)))
+
+	def test_a_recording_whose_files_are_gone_is_missing(self):
+		stamp = self.store()
+		os.remove(maps.file_path(self.doc.name, stamp, maps.MAP))
+
+		now = maps.state(self.doc.name)
+		self.assertEqual((now["state"], now["stamp"]), ("missing", ""))
+
+	def test_an_account_has_one_recording_at_a_time(self):
+		other = utils.make_prototype(self.user, "d2t-map-second", files=TREE)
+		self.addCleanup(utils.drop_prototype, other.name)
+		with patch.object(maps, "recording", side_effect=lambda name: name == self.doc.name), patch.object(frappe, "enqueue") as enqueue:
+			frappe.cache().set_value(maps._owner_key(self.doc.owner), self.doc.name, expires_in_sec=60)
+			self.addCleanup(frappe.cache().delete_value, maps._owner_key(self.doc.owner))
+			self.assertTrue(maps.request_refresh(other.name))
+		enqueue.assert_not_called()
+
 	def test_checkd_down_or_without_recordings_is_busy(self):
 		with patch.object(checkd, "URL", "http://127.0.0.1:1/check"):
 			self.assertEqual(checkd.record(self.doc)["status"], "busy")
@@ -295,11 +359,12 @@ class TestMapState(MapCase):
 			maps.changed(self.doc.name)
 			ask.assert_not_called()
 
-			maps._save_meta(self.doc.name, opened=int(time.time()))
+			maps._note_opened(self.doc.name)
 			maps.changed(self.doc.name)
 			ask.assert_called_once_with(self.doc.name)
 
-			maps._save_meta(self.doc.name, opened=int(time.time()) - maps.KEPT_FRESH - 1)
+			long_ago = time.time() - maps.KEPT_FRESH - 1
+			os.utime(os.path.join(maps.map_dir(self.doc.name), maps.OPENED), (long_ago, long_ago))
 			maps.changed(self.doc.name)
 			self.assertEqual(ask.call_count, 1)
 
@@ -435,6 +500,15 @@ FLOW = """export default {
 """
 
 
+ODD = """export default [
+  { name: 'Number', start: '/', steps: [{ name: 'Opens' }, { name: 'Types', do: { type: 500, into: 'Amount' } }] },
+  { name: 'Words', start: '/', steps: [{ name: 'Opens' }, { name: 'Presses', do: '=Approve' }] },
+  { name: 'Selector', start: '/', steps: [{ name: 'Opens' }, { name: 'Presses', do: { click: 'css:[[[' } }] },
+  { name: 'Back', start: '/', steps: [{ name: 'Opens' }, { choice: 'Which?', ways: [{ label: 'A', back: 'Opens' }, { label: 'B', back: 'Opens' }] }] },
+]
+"""
+
+
 class TestMapRecording(MapCase):
 	"""Real recordings, in checkd's browser."""
 
@@ -473,6 +547,16 @@ class TestMapRecording(MapCase):
 		self.assertEqual(flow["forks"][0]["question"], "Approve the leave?")
 		self.assertTrue(all("at" in s for s in flow["steps"][1:]))
 		self.assertEqual(found["problems"], [])
+
+	def test_a_file_of_nonsense_costs_its_own_steps_and_not_the_map(self):
+		found = self.recorded({**LIVE, "src/flows/answer.ts": FLOW, "src/flows/odd.ts": ODD, "src/flows/none.ts": "export default [null, 7, { name: 1, steps: [null] }]"})
+
+		self.assertEqual(len(found["screens"]), 2)
+		flows = {flow["id"]: flow for flow in found["flows"]}
+		self.assertFalse(any(s["problem"] for s in flows["answer"]["steps"]))
+		said = "\n".join(found["problems"])
+		for words in ("type takes text", "do takes go, click", "[[[", "the first, which carries on"):
+			self.assertIn(words, said)
 
 	def test_a_picture_has_the_styles_of_the_page_and_is_taken_after_its_transition(self):
 		found = self.recorded(DARK_PAGE)

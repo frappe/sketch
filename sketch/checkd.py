@@ -173,7 +173,7 @@ def record(doc, only: str = "all") -> dict:
 	"""POST /record: checkd walks the Prototype's screens and plays its flows (`checkd/record-lib.mjs`).
 
 	Never raises. The answer has a `status`: "ok" with `map` and `files`,
-	"busy" when checkd is down or its line is full, or why the Prototype did
+	"busy" when checkd is down, broken or its line is full, or why the Prototype did
 	not open, with `errors`. `only="flows"` plays the flows written in
 	`src/flows` and takes no pictures: that is a check, with a check's time.
 	"""

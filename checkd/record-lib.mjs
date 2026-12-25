@@ -15,17 +15,23 @@ const MAX_STILLS = 400
 const MAX_JSON = 24 * 1024 * 1024
 // Two pictures of a page: a small one for the map seen whole, and a large one for a tile looked at closely.
 const SMALL = { scale: 0.5, quality: 72 }
+// What sketch/maps.py keeps at most, in base64: a picture past it is not worth carrying there.
+const MAX_PICTURE = 2_000_000
+const MAX_PICTURES = 80_000_000
 const largeFor = (count) => ({ scale: count <= 80 ? 2 : count <= 160 ? 1.5 : 1, quality: 75 })
 
 // The page the stills are drawn in: no Prototype, no Runtime. It answers from here, so the site never sees the request,
 // and it is on the site's origin so the Runtime's font files are its own.
 const EASEL = '/__sketch_still'
+// A still is a Prototype's own markup, and nothing in it may run here.
+const EASEL_CSP = "script-src 'none'; connect-src 'none'; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'"
 const EASEL_HTML = '<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;overflow:hidden}</style></head><body></body></html>'
 
-export async function runRecord(browser, { url, only = 'all', timeoutMs = RECORD_TIMEOUT_MS } = {}) {
+export async function runRecord(browser, { url, only = 'all', timeoutMs = RECORD_TIMEOUT_MS, onContext = null } = {}) {
 	const start = Date.now()
 	const left = () => Math.max(500, start + timeoutMs - Date.now())
 	const context = await browser.newContext({ viewport: SIZE, colorScheme: 'light', reducedMotion: 'reduce' })
+	onContext?.(context)
 	const refused = await restrictEgress(context, url, newRefusals(new URL(url).origin))
 	try {
 		const page = await context.newPage()
@@ -45,7 +51,7 @@ export async function runRecord(browser, { url, only = 'all', timeoutMs = RECORD
 		const booted = Date.now()
 
 		// Two thirds of the time for the recorder: the pictures come after.
-		const ms = Math.round(only === 'flows' ? left() * 0.9 : left() * 0.7)
+		const ms = Math.round(only === 'flows' ? left() * 0.8 : left() * 0.7)
 		const raw = await within(page.evaluate(([ms, only]) => window.__sketchRecord({ ms, only }).then((r) => JSON.stringify(r)), [ms, only]), ms + 8000)
 		if (typeof raw !== 'string' || raw.length > MAX_JSON) throw new Error('the recording is too large')
 		const { map, snaps, css, fonts, pictures, box } = JSON.parse(raw)
@@ -86,7 +92,8 @@ async function draw(context, easel, keys, { snaps, css, fonts, pictures, box }, 
 	const queue = [...same.values()]
 	const large = largeFor(queue.length)
 	let next = 0
-	await context.route(easel, (route) => route.fulfill({ contentType: 'text/html', body: EASEL_HTML }))
+	let size = 0
+	await context.route(easel, (route) => route.fulfill({ contentType: 'text/html', headers: { 'content-security-policy': EASEL_CSP }, body: EASEL_HTML }))
 	await Promise.all(
 		Array.from({ length: Math.min(DRAWERS, queue.length) }, async () => {
 			const page = await context.newPage()
@@ -95,7 +102,7 @@ async function draw(context, easel, keys, { snaps, css, fonts, pictures, box }, 
 				(await cdp.send('Page.captureScreenshot', { format: 'webp', quality, clip: { x: 0, y: 0, ...SIZE, scale } })).data
 			await page.goto(easel, { timeout: left() })
 			await page.evaluate(setUp, { css, fonts, pictures, box, size: SIZE })
-			for (let group = queue.shift(); group && left() > 2500; group = queue.shift()) {
+			for (let group = queue.shift(); group && left() > 2500 && size < MAX_PICTURES; group = queue.shift()) {
 				try {
 					await page.evaluate((s) => window.__draw(s), snaps[group[0]])
 					const ids = []
@@ -107,9 +114,13 @@ async function draw(context, easel, keys, { snaps, css, fonts, pictures, box }, 
 							ids.push(ids[0])
 							continue
 						}
+						let big = await take(large)
+						if (big.length > MAX_PICTURE) big = await take({ scale: 1, quality: 60 })
+						if (big.length > MAX_PICTURE || small.length > MAX_PICTURE) throw new Error('the picture is too large')
 						const n = next++
 						files[`${n}-s`] = small
-						files[`${n}-l`] = await take(large)
+						files[`${n}-l`] = big
+						size += small.length + big.length
 						ids.push(n)
 					}
 					for (const key of group) pics[key] = [ids[0], ids[1] ?? ids[0]]

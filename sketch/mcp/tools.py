@@ -33,13 +33,13 @@ from sketch import (
 	checkd,
 	comments,
 	events,
-	ignored_settings,
 	prototype,
 	prototype_files,
 	sharing,
 	thumbnails,
 	versions,
 )
+from sketch.ignored_settings import note as settings_note
 from sketch.mcp import skills
 
 
@@ -449,7 +449,7 @@ def do_write_files(args: dict) -> ToolResult:
 	written = prototype_files.write_files(doc.name, files)
 	versions.note_write(doc.name, written, existed, by)
 	text = "Wrote {0} file(s): {1}".format(len(written), ", ".join(written))
-	return ToolResult(text=text + ignored_settings.note(doc, written))
+	return ToolResult(text=text + settings_note(doc, written))
 
 
 def do_edit_file(args: dict) -> ToolResult:
@@ -464,7 +464,7 @@ def do_edit_file(args: dict) -> ToolResult:
 	by = guard_editor_edit(doc, role, [{"path": path, "old_string": old_string, "new_string": new_string}])
 	prototype_files.edit_file(doc.name, path, old_string, new_string)
 	versions.note(doc.name, path, versions.MODIFIED, by)
-	return ToolResult(text=f"Edited {path}." + ignored_settings.note(doc, [path]))
+	return ToolResult(text=f"Edited {path}." + settings_note(doc, [path]))
 
 
 def do_upload_asset(args: dict) -> ToolResult:
@@ -498,7 +498,7 @@ def do_edit_files(args: dict) -> ToolResult:
 	paths = prototype_files.edit_files(doc.name, args["edits"])
 	versions.note_write(doc.name, paths, set(paths), by)
 	text = f"Edited {len(paths)} file(s): {', '.join(paths)}"
-	return ToolResult(text=text + ignored_settings.note(doc, paths))
+	return ToolResult(text=text + settings_note(doc, paths))
 
 
 def do_delete_file(args: dict) -> ToolResult:

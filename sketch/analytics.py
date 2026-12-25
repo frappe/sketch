@@ -121,6 +121,7 @@ GROUPS = (
 	(events.SIGNED_UP, "Signed up"),
 	(events.PROTOTYPE_CREATED, "Prototype created"),
 	(events.VERSION_COMMITTED, "Version committed"),
+	(events.OUTSIDE_REQUEST, "Outside request"),
 )
 
 
@@ -405,6 +406,30 @@ def outside_views(since: str) -> list:
 		""",
 		{"event": events.VIEWER_OPEN, "since": since},
 	)
+
+
+def outside_requests(since: str) -> list:
+	"""(kind, host, Prototype URLs) for each outside host Prototypes reached, the
+	one most Prototypes reach first (`sketch.outside_requests`). A Prototype
+	deleted since shows as its id."""
+	rows = frappe.db.sql(
+		"""
+		SELECT DISTINCT e.detail, COALESCE(CONCAT('/u/', u.username, '/', p.slug), CONCAT('deleted: ', e.prototype))
+		FROM `tabSketch Event` e
+		LEFT JOIN `tabSketch Prototype` p ON p.name = e.prototype
+		LEFT JOIN `tabUser` u ON u.name = p.owner
+		WHERE e.event = %(event)s AND e.creation >= %(since)s
+		ORDER BY 1, 2
+		""",
+		{"event": events.OUTSIDE_REQUEST, "since": since},
+	)
+	reached = {}
+	for detail, url in rows:
+		reached.setdefault(detail, []).append(url)
+	return [
+		(*detail.split(" ", 1), urls)
+		for detail, urls in sorted(reached.items(), key=lambda row: -len(row[1]))
+	]
 
 
 def traffic(since: str) -> dict:

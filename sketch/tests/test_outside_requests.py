@@ -15,7 +15,7 @@ from urllib.parse import parse_qs, urlsplit
 import frappe
 from frappe.tests import IntegrationTestCase, set_user
 
-from sketch import events, outside_requests, signature, throttle
+from sketch import analytics, commands, events, outside_requests, signature, throttle
 from sketch.tests import utils
 from sketch.viewer import SketchViewerRenderer
 
@@ -295,3 +295,51 @@ class TestTheOffSwitch(IntegrationTestCase):
 		):
 			outside_requests.take(request)
 		read.assert_not_called()
+
+
+class TestTheReport(IntegrationTestCase):
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		utils.require_runtime()
+		cls.user = utils.make_user("outrep", "d2toutrep")
+		cls.addClassCleanup(utils.drop_user, cls.user)
+		cls.docs = [utils.make_prototype(cls.user, f"d2t-outrep-{n}", files=FILES) for n in (1, 2)]
+		for doc in cls.docs:
+			cls.addClassCleanup(utils.drop_prototype, doc.name)
+
+	def setUp(self):
+		# A leftover buffer from another case would be flushed into this one.
+		events._buffer()[:] = []
+
+	def record(self, prototype: str, detail: str, days_ago: int = 0) -> None:
+		events.record(events.OUTSIDE_REQUEST, user="", prototype=prototype, detail=detail)
+		events.flush()
+		row = frappe.get_last_doc("Sketch Event", {"prototype": prototype, "detail": detail})
+		self.addCleanup(frappe.db.delete, "Sketch Event", {"name": row.name})
+		row.db_set("creation", frappe.utils.add_days(frappe.utils.now_datetime(), -days_ago))
+
+	def test_hosts_are_listed_with_their_prototypes_most_used_first(self):
+		one, two = self.docs
+		for doc in (one, one, two):
+			self.record(doc.name, "script d2t-cdn.example")
+		self.record(one.name, "connect d2t-api.example")
+		self.record("d2t-gone", "font d2t-font.example")
+		self.record(two.name, "connect d2t-old.example", days_ago=20)
+
+		username = utils.username_of(self.user)
+		urls = [f"/u/{username}/{doc.slug}" for doc in self.docs]
+		found = [row for row in analytics.outside_requests(analytics.since_days(14)) if "d2t-" in row[1]]
+		self.assertEqual(found[0], ("script", "d2t-cdn.example", urls))
+		self.assertIn(("connect", "d2t-api.example", urls[:1]), found)
+		self.assertIn(("font", "d2t-font.example", ["deleted: d2t-gone"]), found)
+		self.assertEqual(len(found), 3)
+
+		text = commands.outside_report(14)
+		self.assertIn("d2t-cdn.example, script", text)
+		self.assertIn(urls[1], text)
+		self.assertNotIn("d2t-old.example", text)
+
+	def test_an_empty_report_says_so(self):
+		with patch.object(analytics, "outside_requests", return_value=[]):
+			self.assertIn("nothing recorded", commands.outside_report(14))

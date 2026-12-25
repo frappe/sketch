@@ -1,10 +1,15 @@
 # Copyright (c) 2026, Faris Ansari and contributors
 # For license information, please see license.txt
 
-"""`bench --site <site> sketch-funnel`: how far a Sketch user gets, as text.
+"""Sketch's numbers in a terminal: `bench --site <site> <command>`.
+
+`sketch-funnel`: how far a Sketch user gets.
 
 One command, because one question matters during the beta: of the people who
 signed in, how many ever got an agent to write something.
+
+`sketch-outside-requests`: which outside hosts Prototypes reach, and which
+Prototypes would break if Sketch blocked them (`sketch.outside_requests`).
 
 Every number comes from `sketch.analytics`, which the two Desk reports read
 too. This module owns the terminal rendering and nothing else. Reach for it
@@ -35,6 +40,41 @@ def sketch_funnel(context, days, source):
 		click.echo(report(days, source))
 	finally:
 		frappe.destroy()
+
+
+@click.command("sketch-outside-requests")
+@click.option("--days", default=14, help="How many days back to look.")
+@pass_context
+def sketch_outside_requests(context, days):
+	"""Print the outside hosts Prototypes reached, and which Prototypes."""
+	frappe.init(site=get_site(context))
+	frappe.connect()
+	try:
+		click.echo(outside_report(days))
+	finally:
+		frappe.destroy()
+
+
+def outside_report(days: int) -> str:
+	found = analytics.outside_requests(analytics.since_days(days))
+	lines = table(
+		f"Outside hosts prototypes reached on {frappe.local.site}, last {days}d",
+		("kind", "prototypes"),
+		[(host, kind, len(urls)) for kind, host, urls in found],
+		width=max((len(host) for _, host, _ in found), default=22),
+	)
+	for kind, host, urls in found:
+		lines += ["", f"{host}, {kind}", *[f"  {url}" for url in urls]]
+
+	reaching = len({url for _, _, urls in found for url in urls})
+	lines += [
+		"",
+		f"  {reaching} prototypes reached an outside host. Nothing was blocked.",
+		"  Not seen: popups, https images and media, requests a worker makes in Safari,",
+		"  and anything past a prototype's first 20 rows in a day.",
+		"",
+	]
+	return "\n".join(lines)
 
 
 def report(days: int, source: str | None = None) -> str:
@@ -168,4 +208,4 @@ def section(title: str, rows: list) -> list:
 	return ["", title] + [f"  {label!s:<{width}}{value:>10}" for label, value in rows]
 
 
-commands = [sketch_funnel]
+commands = [sketch_funnel, sketch_outside_requests]

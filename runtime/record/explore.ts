@@ -445,7 +445,8 @@ const an = (s: string) => (/ a (your|my|our|this|these|all)\b/i.test(s) || /[^su
 function flowName(label: string, screen: Screen, split: Walk['splits'][number] | undefined, title: string, picked: string) {
   const thing = screen.name.replace(/ (detail|page)$/i, '')
   // On the page of one record the job is done to that record; anywhere else, it is done there.
-  const there = (what: string) => (/:\w+\??$/.test(screen.route) && !/s$/.test(thing) ? an(`${what} a ${thing.toLowerCase()}`) : `${what} in ${thing}`)
+  // "Approve or reject a request" reads well; "Yes or no an article" and "Accept paying or decline a customer" do not.
+  const there = (what: string) => (/:\w+\??$/.test(screen.route) && !/s$/.test(thing) && /^(?!yes\b|no\b)\w+( or \w+)?$/i.test(what) ? an(`${what} a ${thing.toLowerCase()}`) : `${what} in ${thing}`)
   const both = split ? `${split.first} or ${split.rivals[0].label.charAt(0).toLowerCase()}${split.rivals[0].label.slice(1)}` : ''
   if (split && split.at === 0 && /which way\?$/i.test(split.question)) return both.length < 48 ? both : split.first
   if (split && split.at === 0) return there(split.question.replace(/\?$/, ''))

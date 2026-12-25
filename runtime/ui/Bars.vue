@@ -4,6 +4,8 @@ import { computed } from 'vue'
 import { Progress } from 'frappe-ui'
 import Mark from './Mark.vue'
 const props = defineProps<{ items: { label: string; value: number; display?: string; person?: string; company?: string; icon?: string }[] }>()
+// A share is of a whole, so amounts above and below zero are listed with no fill.
+const signed = computed(() => props.items.some((i) => i.value < 0))
 const top = computed(() => Math.max(1, ...props.items.map((i) => i.value)))
 // Every figure takes the width of the longest, so the bars all end on one line.
 const widest = computed(() => Math.max(...props.items.map((i) => String(i.display ?? i.value).length)))
@@ -12,8 +14,8 @@ const widest = computed(() => Math.max(...props.items.map((i) => String(i.displa
 <template>
   <ul class="space-y-1">
     <li v-for="i in items" :key="i.label" class="flex items-center gap-3">
-      <span class="relative flex h-9 min-w-0 flex-1 items-center gap-2.5 px-2.5">
-        <Progress :value="Math.max(2, (i.value / top) * 100)" class="!absolute inset-0 [&_[role=progressbar]]:!h-full [&_[role=progressbar]]:!rounded-4 [&_[role=progressbar]]:!bg-transparent [&_[role=progressbar]>*]:!rounded-4 [&_[role=progressbar]>*]:!bg-[color-mix(in_srgb,var(--chart-sequential-2)_18%,transparent)]" aria-hidden="true" />
+      <span class="relative flex h-9 min-w-0 flex-1 items-center gap-2.5" :class="!signed && 'px-2.5'">
+        <Progress v-if="!signed" :value="Math.max(2, (i.value / top) * 100)" class="!absolute inset-0 [&_[role=progressbar]]:!h-full [&_[role=progressbar]]:!rounded-4 [&_[role=progressbar]]:!bg-transparent [&_[role=progressbar]>*]:!rounded-4 [&_[role=progressbar]>*]:!bg-[color-mix(in_srgb,var(--chart-sequential-2)_18%,transparent)]" aria-hidden="true" />
         <Mark v-if="i.person || i.company || i.icon" class="relative" :person="i.person" :company="i.company" :icon="i.icon" size="sm" />
         <span class="relative truncate text-base text-ink-gray-8">{{ i.label }}</span>
       </span>

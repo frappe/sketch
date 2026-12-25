@@ -10,6 +10,10 @@ export type Stat = {
 }
 const props = withDefaults(defineProps<{ items: Stat[]; look?: 'cards' | 'strip' | 'lead' }>(), { look: 'cards' })
 const { drawn, card: frame } = useSurface()
+// Figures with nothing to compare them with. `check` asks whether the page needs them (`data-plain`).
+const plain = computed(() => (props.items.every((s) => !s.spark && s.delta === undefined && s.target === undefined && s.progress === undefined) ? props.items.length : undefined))
+// The figures as people read them: `check` looks for them elsewhere on the page (`data-values`).
+const values = computed(() => props.items.map((s) => String(s.value)).join('|'))
 // The chart library is large, so only a page that draws figures downloads it.
 const NumberCard = defineAsyncComponent(() => import('frappe-ui/charts').then((m) => m.NumberCard))
 const COLS: Record<number, string> = { 2: 'sm:grid-cols-2', 3: 'sm:grid-cols-3', 5: 'lg:grid-cols-5', 6: 'lg:grid-cols-6' }
@@ -65,7 +69,7 @@ const card = (s: Stat) => ({
     </div>
   </div>
   <!-- A strip is one card: hairlines between its columns are the gaps, showing what is under them. -->
-  <div v-else :data-stats="items.length" :data-off="off" :data-ground="look === 'strip' ? drawn : undefined" class="w-full min-w-0" :class="look === 'strip' && ['overflow-hidden rounded-6', frame]">
+  <div v-else :data-stats="items.length" :data-values="values" :data-plain="plain" :data-off="off" :data-ground="look === 'strip' ? drawn : undefined" class="w-full min-w-0" :class="look === 'strip' && ['overflow-hidden rounded-6', frame]">
     <div class="grid grid-cols-2 max-sm:[&>*:last-child:nth-child(odd)]:col-span-2" :class="[COLS[items.length] ?? 'lg:grid-cols-4', look === 'strip' ? 'gap-px bg-[var(--outline-gray-1)]' : 'gap-3 sm:gap-4']">
       <NumberCard
         v-for="s in items" :key="s.label" v-bind="card(s)" :card="false" :data-ground="look === 'strip' ? undefined : drawn" class="h-full min-h-[6.25rem] px-4 py-3.5"

@@ -84,6 +84,19 @@ export function measureLooks() {
 		runs.push({ el, text: node.data, box, floats, short: ends && ends.clientWidth < full.width - 2 && full.width < 360 && Number(getComputedStyle(el).fontWeight) >= 500 })
 	}
 
+	// Counts in a row of cards belong to a home, a report or a record. Over the thing people came to work on they compete with it.
+	const plain = [...document.querySelectorAll('[data-plain]')].find((el) => el.checkVisibility())
+	if (plain && !document.querySelector('[data-record-header]'))
+		add('figures-extra', `the ${plain.dataset.plain} figure cards are plain counts: on a screen people work on, write the one that matters in the Toolbar or a legend and remove the cards. On a home page, give them a trend or a target`)
+
+	// A figure in a card that the page also says in words. Short ones (3, 94%) meet by chance, so they are left out.
+	for (const strip of document.querySelectorAll('[data-values]')) {
+		if (!strip.checkVisibility()) continue
+		const own = strip.dataset.values.split('|').filter((v) => v.length > 3)
+		const twice = own.filter((v, i) => own.indexOf(v) !== i || texts.some(({ el }) => !strip.contains(el) && !el.closest('nav,aside:not([data-side])') && el.textContent.includes(v)))
+		if (twice.length > 1) add('figures-twice', `the figures ${twice.slice(0, 3).map(quote).join(', ')} in the cards are already on this page: say each once, and take the cards away when nothing new is left in them`)
+	}
+
 	// A part of sketch:ui that can tell its own figures are wrong says so itself.
 	for (const el of document.querySelectorAll('[data-off]')) if (el.checkVisibility()) add('figures-off', el.dataset.off)
 
@@ -93,12 +106,14 @@ export function measureLooks() {
 	const meters = [...document.querySelectorAll('[role="progressbar"],[role="meter"]')].filter((el) => el.checkVisibility()).map((el) => Number(el.getAttribute('aria-valuenow')))
 	if (meters.length > 3 && Math.max(...meters) - Math.min(...meters) <= 5 && !meters.includes(100)) add('bars-same', `all ${meters.length} bars are at about ${Math.round(meters[0])}%, so they say nothing: show a figure that differs, or leave the bars out`)
 
-	// A desktop screen whose content stops above the middle. A form or an empty state (data-short) is short on purpose.
+	// A desktop screen whose content stops above the middle. A form or an empty state (data-short) is short on purpose,
+	// and a list or a grid of six is a finished page.
 	const content = runs.filter((r) => !r.el.closest('nav,aside,header,footer,[data-slot^="sidebar"]') && r.box.right > 250)
-	if (width >= 1024 && content.length && !document.querySelector('[data-short],[role="dialog"]')) {
+	const listed = [...document.querySelectorAll('[data-slot="list-row"],article,li,[data-canvas-item]')].filter((el) => !el.closest('nav,aside') && el.offsetHeight >= 40 && el.checkVisibility()).length
+	if (width >= 1024 && content.length && listed < 6 && !document.querySelector('[data-short],[role="dialog"]')) {
 		const end = Math.max(...content.map((r) => r.box.bottom)) / innerHeight
 		if (end < 0.5)
-			add('half-empty', `the content stops ${Math.round(end * 100)}% of the way down and the rest is blank: show more real records (a whole week, not one day), give each item more to say, or put what belongs with it underneath`)
+			add('half-empty', `the content stops ${Math.round(end * 100)}% of the way down and the rest is blank: show more records of the same kind (a whole week, not one day), or make the main thing larger. Do not add a chart, figures or another topic to fill it`)
 	}
 
 	const block = (el) => (getComputedStyle(el).display.startsWith('inline') ? block(el.parentElement) : el)
@@ -203,7 +218,7 @@ export function measureLooks() {
 	const outlined = []
 	for (const el of [...document.body.querySelectorAll('div,section,article,li,a,form')]) {
 		const box = el.getBoundingClientRect()
-		if (box.width < 180 || box.height < 64 || box.height > innerHeight * 3 || !drawn(el) || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || el.closest('nav,aside,header,[role="dialog"],[role="menu"],[role="listbox"],[contenteditable],[data-dense],[data-chat]')) continue
+		if (box.width < 180 || box.height < 64 || box.height > innerHeight * 3 || !drawn(el) || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || el.closest('nav,aside,header,[role="dialog"],[role="menu"],[role="listbox"],[contenteditable],[data-dense],[data-chat],[data-canvas]')) continue
 		// A board's column or a tray holds cards, and a prompt box holds a field: neither is laid out as a card.
 		if (el.querySelector('textarea,[draggable="true"]') || [...el.querySelectorAll('div,section,article,li,a')].filter((d) => d.offsetHeight >= 48 && d.offsetWidth >= 120 && raised(d)).length > 1) continue
 		const inner = held(el)
@@ -219,7 +234,9 @@ export function measureLooks() {
 		if (at && sides > 1.5 && sides < 24 && above < 24 && Math.abs(above - sides) > 2) add('padding-uneven', `the first row in the card ${name} has ${px(above)} above it and ${px(sides)} beside it, which shows when the pointer is on it: make the two equal`)
 		else if (!bleeds && !scrolls && gap.left < 40 && (gap.top < 5 || gap.left < 5 || gap.bottom < 5)) add('padding-uneven', `the card ${name} has its content ${px(Math.min(gap.top, gap.left, gap.bottom))} from its edge: give it the same padding on every side`)
 		else if (!bleeds && !scrolls && gap.left >= 5 && gap.left < 40 && ((gap.top > gap.left + 14 && Math.abs(gap.top - gap.bottom) > 8) || gap.top < gap.left - 10)) add('padding-uneven', `the card ${name} has ${px(gap.top)} above its content and ${px(gap.left)} beside it: make the two equal`)
-		if (width >= 1024 && !bleeds && !scrolls && gap.top < 40 && gap.bottom > Math.max(110, box.height * 0.4)) add('card-hollow', `the bottom ${Math.round((gap.bottom / box.height) * 100)}% of the card ${name} is blank: put more in it, or let it end where its content does`)
+		// A plan's tables are placed over their room, not inside it.
+		const covered = [...texts, ...marks].some((m) => !el.contains(m.el) && m.box.left > box.left && m.box.right < box.right && m.box.top > inner.bottom && m.box.bottom < box.bottom)
+		if (width >= 1024 && !bleeds && !scrolls && !covered && gap.top < 40 && gap.bottom > Math.max(110, box.height * 0.4)) add('card-hollow', `the bottom ${Math.round((gap.bottom / box.height) * 100)}% of the card ${name} is blank: let it end where its content does`)
 	}
 
 	// Columns side by side end near each other, or the page looks unfinished on one side.
@@ -229,7 +246,7 @@ export function measureLooks() {
 		if (columns.length !== el.children.length || columns.some(({ c, box }) => Math.abs(box.top - columns[0].box.top) > 4 || c.matches('aside,nav') || [c, ...c.querySelectorAll('*')].some((e) => e.clientHeight > 300 && ['auto', 'scroll'].includes(getComputedStyle(e).overflowY)))) continue
 		const ends = columns.map(({ c, box }) => ({ c, end: drawn(c) ? box.bottom : Math.max(box.top, ...[...c.querySelectorAll('div,section,article,a,li')].filter(drawn).map((d) => d.getBoundingClientRect().bottom), held(c)?.bottom ?? 0), top: box.top })).sort((a, b) => a.end - b.end)
 		const [first, last] = [ends[0], ends[ends.length - 1]]
-		if (last.end - first.end > 260 && first.end - first.top < (last.end - last.top) * 0.62) add('column-short', `the column ${quote(first.c.innerText)} ends ${Math.round(last.end - first.end)}px above the one beside it: move a panel across, or give it what belongs with it`)
+		if (last.end - first.end > 260 && first.end - first.top < (last.end - last.top) * 0.62) add('column-short', `the column ${quote(first.c.innerText)} ends ${Math.round(last.end - first.end)}px above the one beside it: move a panel across, or let the page be one column. Do not add a topic to fill it`)
 	}
 
 	for (const el of [...document.body.querySelectorAll('div,section,article,li,a,button,label,form,aside')].filter(framed)) {
@@ -237,10 +254,68 @@ export function measureLooks() {
 		const name = quote(el.innerText || el.className.toString())
 		let outer = el.parentElement
 		while (outer && !framed(outer)) outer = outer.parentElement
-		if (outer) add('frame-in-frame', `the card ${name} has a border inside another bordered card: give the inner one a gray fill and no border, or take the outer border away`)
+		if (outer) add('frame-in-frame', `the card ${name} has a border inside another bordered card: take the outer border away, or give the inner one a gray fill and no border`)
 		else outlined.push(el)
 		if (gray(paint(getComputedStyle(el).backgroundColor))) add('fill-and-border', `the card ${name} has both a border and a gray fill: keep one of them`)
 	}
+
+	// A side column is one thing with one edge: boxes drawn down it bring back the lines it saves.
+	const stacked = outlined.filter((el) => el.closest('[data-side]'))
+	if (stacked.length > 2) add('column-boxed', `${stacked.length} boxes such as ${quote(stacked[0].innerText)} each have a border in the side column: use plain Rows, with space between them`)
+
+	// A side column that lists the people or things already in the list beside it. A plan names them where they sit.
+	const side = [...document.querySelectorAll('[data-side]')].find((el) => el.checkVisibility())
+	if (side && !document.querySelector('[data-canvas]')) {
+		const names = [...side.querySelectorAll('[data-slot="list-row"]')].map((row) => texts.find((t) => row.contains(t.el))?.el.textContent.trim()).filter(Boolean)
+		const said = names.filter((name) => texts.some(({ el }) => !side.contains(el) && !el.closest('nav,aside') && el.textContent.trim() === name))
+		if (names.length > 2 && said.length === names.length) add('list-twice', `the side column lists ${said.slice(0, 3).map(quote).join(', ')}, who are already in the list beside it: take the side column away, and show what it adds in their own rows`)
+	}
+
+	// One list is the page: it needs no card around it.
+	const frames = outlined.filter((el) => el.matches('section') && el.querySelector('[data-rows],[data-table]'))
+	if (outlined.length === 1 && frames.length === 1 && !document.querySelector('[data-record-header]')) add('list-boxed', `the list ${quote(frames[0].innerText)} is alone on the page in a card: take the Panel away and let the rows stand on the page (\`Panel bare\` keeps the title)`)
+
+	// A group's heading that every row under it says again.
+	for (const band of document.querySelectorAll('[data-rows] > section')) {
+		const heading = band.querySelector(':scope > h3')
+		const rows = [...band.querySelectorAll('[data-slot="list-row"]')]
+		if (!heading?.checkVisibility() || rows.length < 2) continue
+		const word = heading.dataset.label
+		if (word && rows.every((row) => texts.some((t) => row.contains(t.el) && t.el.textContent.trim() === word))) add('heading-twice', `every row under ${quote(word)} says ${quote(word)} again: leave it out of the rows`)
+	}
+
+	// The same names in the sidebar and on the page beside it.
+	const pinned = [...document.querySelectorAll('[data-slot^="sidebar"] a, aside:not([data-side]) nav a')].filter((a) => a.checkVisibility()).map((a) => texts.find((t) => a.contains(t.el))?.el.textContent.trim()).filter(Boolean)
+	const again = [...new Set(pinned)].filter((name) => texts.some(({ el }) => el.textContent.trim() === name && !el.closest('nav,aside,header,[data-slot^="sidebar"]')))
+	if (again.length > 3 && again.length > pinned.length * 0.6) add('list-twice', `the sidebar lists ${again.slice(0, 3).map(quote).join(', ')}, which are the page beside it: take that group out of the sidebar`)
+
+	// One black button leads a screen. The same one on card after card leads nowhere.
+	const black = [...document.querySelectorAll('button,a')].filter((el) => el.checkVisibility() && el.offsetWidth > 40 && page[0] > 200 && ((c) => c[3] > 200 && Math.max(...c.slice(0, 3)) < 70)(paint(getComputedStyle(el).backgroundColor))).map((el) => el.innerText.trim()).filter(Boolean)
+	const often = black.find((text) => black.filter((t) => t === text).length > 2)
+	if (often) add('black-repeated', `${black.filter((t) => t === often).length} black buttons all say ${quote(often)}: make them gray (no \`variant\`), and keep black for the one main action of the screen`)
+
+	// A column of dashes makes every row look unfinished.
+	for (const el of document.querySelectorAll('[data-blank]')) if (el.checkVisibility()) add('column-blank', `most rows have nothing under ${el.dataset.blank.split('|').map(quote).join(' and ')}: take the column out, and put the few values it has in the line under the title`)
+
+	// The last row of a small grid of cards holds one card, alone.
+	for (const el of width >= 1024 ? document.body.querySelectorAll('div,ul,section') : []) {
+		if (getComputedStyle(el).display !== 'grid' || el.children.length < 4 || el.children.length > 13 || !el.checkVisibility() || el.closest('nav,aside,[role="dialog"],[data-canvas],[data-dense]')) continue
+		const boxes = [...el.children].map((c) => c.getBoundingClientRect())
+		const first = boxes.filter((b) => Math.abs(b.top - boxes[0].top) < 5).length
+		const last = boxes.filter((b) => Math.abs(b.top - boxes.at(-1).top) < 5)
+		if (first < 3 || last.length !== 1 || last[0].width > boxes[0].width * 1.2 || boxes[0].width < 180 || boxes[0].height < 72) continue
+		const even = [4, 3, 2].find((n) => n !== first && boxes.length % n !== 1)
+		add('card-alone', `the last of the ${boxes.length} cards from ${quote(el.children[0].innerText)} on is alone in its row: ${even ? `use ${even} columns` : 'use Rows'}`)
+	}
+
+	// The same fault on small things: tables on a plan, tiles in a grid. One or two may be a callout or a picked option.
+	const tinted = ([r, g, b, a]) => a > 200 && Math.max(r, g, b) - Math.min(r, g, b) >= 6 && Math.min(r, g, b) > 200
+	const edged = (style) => ['Top', 'Right', 'Bottom', 'Left'].every((side) => parseFloat(style[`border${side}Width`]) > 0 && style[`border${side}Style`] === 'solid' && !clear(style[`border${side}Color`]))
+	const boxed = [...document.body.querySelectorAll('div,button,a,li,article,section')].filter((el) => {
+		const style = getComputedStyle(el)
+		return el.offsetWidth >= 36 && el.offsetHeight >= 32 && edged(style) && tinted(paint(style.backgroundColor)) && el.checkVisibility() && !el.closest('nav,aside,[data-dense],[role="alert"]')
+	})
+	if (boxed.length > 3) add('fill-and-border', `${boxed.length} boxes such as ${quote(boxed[0].innerText || 'one with no text')} have both a coloured fill and a border: drop the border`)
 
 	// Cards that share a row or a column look the same: all outlined, or all gray.
 	const beside = (a, b) => {
@@ -250,7 +325,7 @@ export function measureLooks() {
 	for (const el of outlined.length ? document.body.querySelectorAll('div,section,article,li,a') : []) {
 		const box = el.getBoundingClientRect()
 		const style = getComputedStyle(el)
-		if (box.width < 180 || box.height < 72 || parseFloat(style.borderTopLeftRadius) < 6 || !gray(paint(style.backgroundColor)) || framed(el) || outlined.some((o) => o.contains(el)) || !el.checkVisibility()) continue
+		if (box.width < 180 || box.height < 72 || parseFloat(style.borderTopLeftRadius) < 6 || !gray(paint(style.backgroundColor)) || framed(el) || outlined.some((o) => o.contains(el)) || el.closest('[data-canvas]') || !el.checkVisibility()) continue
 		const next = outlined.find((o) => beside(box, o.getBoundingClientRect()))
 		if (next) add('cards-mixed', `the gray card ${quote(el.innerText)} sits beside the outlined card ${quote(next.innerText)}: one page has one look, so outline them all, or make them all gray`)
 	}

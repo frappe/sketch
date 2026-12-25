@@ -7,6 +7,8 @@ export type Surface = 'outline' | 'gray'
 type Drawn = Surface | 'base'
 /** Set in a Page's side column: a Panel there has no frame of its own. */
 export const IN_COLUMN = 'sketch-ui-column'
+/** Set by Rows. A Row outside one brings its own list, so its height and gutters hold. */
+export const IN_ROWS = 'sketch-ui-rows'
 const GROUND = 'sketch-ui-ground', CARDS = 'sketch-ui-cards'
 const CLASSES: Record<Drawn, string> = {
   outline: 'border border-outline-gray-2 bg-surface-base',

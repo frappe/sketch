@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The whole frame: sidebar with logo, search, sections, counts and the account menu (theme included) on a desktop;
 // a tab bar and a menu sheet on a phone. App.vue is one <AppShell> with your nav. `layout="top"` puts the nav in a bar
-// across the top, for a site customers use (booking, a shop, a portal) rather than a work app.
+// across the top, for a site customers use (booking, a shop, a portal) or an app of one or two pages.
 import { computed, defineAsyncComponent, h, provide, ref } from 'vue'
 import { RouterView, useRoute } from 'vue-router'
 import { useMediaQuery } from '@vueuse/core'
@@ -17,7 +17,9 @@ import type { Tone } from './tones'
 type NavItem = { label: string; to: string; icon?: string; count?: number | string; company?: string; person?: string }
 type NavGroup = { label: string; items: NavItem[] }
 const props = defineProps<{
-  name: string; sub?: string; logo?: string; user: { name: string; sub?: string }
+  name: string; sub?: string; logo?: string
+  /** Who is signed in. Left out on a page anyone opens (an invoice, a booking). */
+  user?: { name: string; sub?: string }
   nav: (NavItem | NavGroup)[]; bottom?: NavItem[]
   /** A plan's limit, as a thin bar at the foot of the sidebar: { label: '48 of 100 seats', value: 48 }. */
   usage?: { label: string; value: number }
@@ -28,6 +30,9 @@ const props = defineProps<{
   accent?: Tone
 }>()
 provide('sketch-ui-top', computed(() => props.layout === 'top'))
+// The bar shares the page's width when there is one page. With several it keeps one width, so the logo stays put.
+const pageWidth = ref('')
+provide('sketch-ui-top-width', { alone: () => groups.value[0].items.length < 2, set: (name: string) => { pageWidth.value = name } })
 const Search = defineAsyncComponent(() => import('./Search.vue'))
 const searching = ref(false)
 const found = computed(() => [{ label: 'Pages', items: all.value.filter((n) => !n.company && !n.person) }, ...(Array.isArray(props.search) ? props.search : [])])
@@ -67,14 +72,14 @@ addStyles()
   <div :data-accent="accent" class="h-dvh w-full overflow-hidden bg-surface-base text-ink-gray-9">
     <div v-if="desktop && layout === 'top'" class="flex h-full flex-col">
       <header class="flex h-14 shrink-0 items-center border-b border-outline-gray-1 px-5">
-        <div class="mx-auto flex w-full max-w-[72rem] items-center gap-8">
+        <div class="mx-auto flex w-full items-center gap-8 px-3" :class="pageWidth || 'max-w-[72rem]'">
           <RouterLink to="/" class="flex items-center gap-2.5"><Mark :company="props.logo ? undefined : name" :image="props.logo" size="md" class="!size-7" /><span class="text-lg-semibold text-ink-gray-9">{{ name }}</span></RouterLink>
-          <nav class="flex h-14 items-center gap-6">
+          <nav v-if="groups[0].items.length > 1" class="flex h-14 items-center gap-6">
             <RouterLink v-for="n in groups[0].items" :key="n.to" :to="n.to" class="relative flex h-full items-center text-base transition-colors hover:text-ink-gray-9" :class="isActive(n) ? 'text-ink-gray-9 after:absolute after:inset-x-0 after:bottom-[-1px] after:h-0.5 after:bg-surface-gray-10' : 'text-ink-gray-6'">{{ n.label }}</RouterLink>
           </nav>
           <div class="ms-auto flex items-center gap-3">
             <slot name="actions" />
-            <Dropdown :options="account" align="end"><Button variant="ghost" class="!rounded-full !p-0" :label="`Account: ${user.name}`"><template #icon><Mark :person="user.name" class="!size-7" /></template></Button></Dropdown>
+            <Dropdown v-if="user" :options="account" align="end"><Button variant="ghost" class="!rounded-full !p-0" :label="`Account: ${user.name}`"><template #icon><Mark :person="user.name" class="!size-7" /></template></Button></Dropdown>
           </div>
         </div>
       </header>
@@ -98,7 +103,7 @@ addStyles()
           <div class="space-y-0.5 border-t border-outline-gray-1 p-2">
             <div v-if="usage" class="px-2 pt-1.5 pb-2"><Progress :value="usage.value" size="sm" /><p class="mt-2 text-sm text-ink-gray-6">{{ usage.label }}</p></div>
             <SidebarItem v-for="n in bottom" :key="n.to" :label="n.label" :icon="n.icon" :route="n.to" :active="isActive(n)" />
-            <Dropdown :options="account" side="top" match-trigger-width>
+            <Dropdown v-if="user" :options="account" side="top" match-trigger-width>
               <Button variant="ghost" class="!h-10 w-full !px-1.5 text-start [&>span:nth-child(2)]:min-w-0 [&>span:nth-child(2)]:flex-1">
                 <template #prefix><Mark :person="user.name" /></template>
                 <span class="block truncate text-sm-medium text-ink-gray-8">{{ user.name }}</span>

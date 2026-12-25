@@ -38,6 +38,8 @@ const props = withDefaults(defineProps<{
 const selection = defineModel<string[]>('selection', { default: () => [] })
 const emit = defineEmits<{ open: [row: Row] }>()
 
+// Under a heading that says "In office", a column that says it again on every row is noise.
+const shown = computed(() => props.columns.filter((c, i) => !i || !props.groups || c.key !== props.groupBy))
 const RIGHT = new Set(['number', 'money', 'date'])
 const right = (c: Column) => RIGHT.has(c.type ?? '')
 const TRACK: Record<string, string> = {
@@ -81,7 +83,7 @@ onMounted(measure)
 onUpdated(measure)
 watch(width, measure, { flush: 'post' })
 const tracks = computed(() => {
-  const list = props.columns.map((c, i) => {
+  const list = shown.value.map((c, i) => {
     const size = track(c, i)
     const base = +(/^(?:minmax\()?([\d.]+)rem/.exec(size)?.[1] ?? 0)
     const floor = i ? FLOOR[c.type ?? 'text'] : 10
@@ -101,12 +103,14 @@ const tracks = computed(() => {
   }
   return list.map((c) => c.size.replace(/[\d.]+(?=rem)/, c.min.toFixed(2)))
 })
-const phoneColumn = computed(() => props.columns.slice(1).find((c) => c.phone) ?? props.columns.slice(1).find((c) => c.type === 'status'))
+// Columns that are mostly dashes; `check` says so.
+const blank = computed(() => (props.rows.length < 6 ? [] : shown.value.slice(1).filter((c) => props.rows.filter((r) => ['', '–', '-', '—'].includes(text(c, r).trim())).length > props.rows.length * 0.6)).map((c) => c.label))
+const phoneColumn = computed(() => shown.value.slice(1).find((c) => c.phone) ?? shown.value.slice(1).find((c) => c.type === 'status'))
 const template = computed(() => ({
   base: ['minmax(0,1fr)', ...(phoneColumn.value ? ['minmax(5.5rem,auto)'.replace(',auto', ',7rem')] : [])],
   md: [...tracks.value, ...(hasActions.actions ? [`${buttons.value.toFixed(2)}rem`] : [])],
 }))
-const twoLines = computed(() => props.columns[0]?.sub)
+const twoLines = computed(() => shown.value[0]?.sub)
 const sort = ref<{ key: string; dir: 'asc' | 'desc' } | null>(null)
 function toggle(c: Column) {
   sort.value = sort.value?.key !== c.key ? { key: c.key, dir: 'asc' } : sort.value.dir === 'asc' ? { key: c.key, dir: 'desc' } : null
@@ -133,10 +137,10 @@ const link = (r: Row) => (props.to ? { route: props.to(r) } : { onClick: () => e
 
 <template>
   <!-- -mx-3 with list-row-px-3: the hover surface runs past the text, so header, cells and page edge share one line. -->
-  <div ref="box" data-table :data-off="unknown && `the column &quot;${unknown.label}&quot; asks for the type &quot;${unknown.type}&quot;, which DataTable does not have`" class="-mx-3">
+  <div ref="box" data-table :data-blank="blank.join('|') || undefined" :data-off="unknown && `the column &quot;${unknown.label}&quot; asks for the type &quot;${unknown.type}&quot;, which DataTable does not have`" class="-mx-3">
     <List v-model:selection="selection" :columns="template" :selectable="selectable" :row-height="twoLines ? 56 : 44" class="list-gap-5 list-row-px-3">
       <ListHeader class="sticky top-0 z-10 bg-surface-base max-md:hidden">
-        <template v-for="(c, i) in columns" :key="c.key">
+        <template v-for="(c, i) in shown" :key="c.key">
           <ListHeaderCellSort v-if="c.sortable" :direction="sort?.key === c.key ? sort.dir : null" :align="right(c) ? 'end' : 'start'" class="[&_*]:!font-normal !font-normal" @click="toggle(c)">{{ c.label }}</ListHeaderCellSort>
           <ListHeaderCell v-else :class="[right(c) && 'justify-end text-end']">{{ c.label }}</ListHeaderCell>
         </template>
@@ -153,7 +157,7 @@ const link = (r: Row) => (props.to ? { route: props.to(r) } : { onClick: () => e
         </template>
         <ListRows v-if="!closed.has(g.value)" :items="g.rows" v-slot="{ item }">
           <ListRow :value="String(item[rowKey])" v-bind="link(item)">
-            <ListCell v-for="(c, i) in columns" :key="c.key" :class="[hide(c, i), right(c) && 'justify-end', c === phoneColumn && 'max-md:justify-end']">
+            <ListCell v-for="(c, i) in shown" :key="c.key" :class="[hide(c, i), right(c) && 'justify-end', c === phoneColumn && 'max-md:justify-end']">
               <slot :name="`cell-${c.key}`" :row="item" :value="item[c.key]">
                 <div v-if="i === 0" class="flex min-w-0 items-center gap-3">
                   <Mark v-if="c.mark" v-bind="c.mark(item)" :size="twoLines ? 'lg' : 'md'" />

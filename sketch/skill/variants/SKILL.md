@@ -56,8 +56,8 @@ at phone width. `check` draws each one: look at them all before you hand off.
 
 A new prototype ships with options nobody asked for, so the user sees what
 variants do. Put 2 or 3 sets in it, 3 options each, on different pieces of the
-main screens: a repeating item (a card or a row), a section (stats, a summary)
-and one more only if it earns it. Never the whole page, never the shell. The
+main screens: a repeating item (a card or a row), a section it already
+needs (never add one to vary it). Never the whole page, never the shell. The
 first slot is the design you would ship. In the reply, name the pieces that
 have options.
 

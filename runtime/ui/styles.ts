@@ -17,7 +17,8 @@ const steps = (ramp: Step[], [hue, strength, darker]: [number, number, number]) 
 const ACCENTS = Object.entries(HUES).map(([name, hue]) => `[data-accent=${name}]{${steps(LIGHT, hue)}}[data-theme=dark] [data-accent=${name}]{${steps(DARK, name === 'gray' ? [0, 0, -0.16] : hue)}}`).join('')
 
 // Blocks stacked on a page keep a gap when the page forgot to give one. Any class on the block wins over it.
-const GAPS = ':where([data-page] > * + *){margin-top:1rem}'
+// (A button is named again because the reset takes its margin.)
+const GAPS = ':where([data-page] > * + *){margin-top:1rem}:where([data-page] > *) + button{margin-top:1rem}'
 
 // A part also narrows with the column it is in, not only with the screen: four figures in a slim column sit two by
 // two, and a task in a side column gives its room to the title.
@@ -30,7 +31,8 @@ const NARROW = `[data-stats],[data-tasks]{container-type:inline-size}
 const GROUNDS = `:root{--ui-gray-1:var(--surface-gray-1);--ui-gray-2:var(--surface-gray-2);--ui-gray-3:var(--surface-gray-3)}
 [data-ground=gray]{--ground:var(--ui-gray-1)}[data-ground=gray]>*{--surface-gray-1:var(--ui-gray-2);--surface-gray-2:var(--ui-gray-3)}
 [data-ground=base],[data-ground=outline]{--ground:var(--surface-base)}[data-ground=base]>*,[data-ground=outline]>*{--surface-gray-1:var(--ui-gray-1);--surface-gray-2:var(--ui-gray-2)}
-[data-panel-body=flush]>[data-table]{margin-inline:0}[data-panel-body]>*+[data-ground]{margin-top:1rem}[data-panel-body]>section[data-ground]:only-child{margin:-1rem;background:none;border-radius:0}[data-panel-body=flush]>section[data-ground]:only-child{margin:0 -.25rem -.25rem}[data-panel-body=flush]:first-child>section[data-ground]:only-child{margin-top:-.25rem}`
+[data-panel-body=flush]>[data-table]{margin-inline:0}[data-panel-body='']>[data-rows],[data-row-alone]{margin-inline:-.75rem}[data-panel-body=flush] [data-row-alone]{margin-inline:0}[data-panel-body]>*+[data-ground]{margin-top:1rem}[data-panel-body]>section[data-ground]:only-child{margin:-1rem;background:none;border-radius:0}[data-panel-body=flush]>section[data-ground]:only-child{margin:0 -.25rem -.25rem}[data-panel-body=flush]:first-child>section[data-ground]:only-child{margin-top:-.25rem}
+section[data-ground]:has(>[data-panel-body]>[data-canvas]){border:0;overflow:visible}section[data-ground]:has(>[data-panel-body]>[data-canvas])>*{padding-inline:0;background:none}`
 
 // The assistant's motion. Things arrive out of a light blur, and text that is still being worked on has a sweep of light.
 const MOTION = `@keyframes ui-in{from{opacity:0;filter:blur(4px);transform:translateY(5px)}}@keyframes ui-word{from{opacity:0}}
@@ -43,11 +45,18 @@ const MOTION = `@keyframes ui-in{from{opacity:0;filter:blur(4px);transform:trans
 @keyframes ui-turn{0%,12%{transform:rotate(0)}40%{transform:rotate(32deg) scale(.8);fill:color-mix(in srgb,currentColor 25%,transparent)}80%,to{transform:rotate(90deg)}}@keyframes ui-blink{50%{opacity:0;transform:scale(0) rotate(90deg)}}
 @media (prefers-reduced-motion:reduce){.ui-sparkle *{animation:none!important}.ui-in,.ui-word,.ui-pop,.ui-swap,.ui-pulse,.ui-sweep{animation:none}.ui-sweep{color:var(--ink-gray-6);background:none}}`
 
+// A Canvas that ends its page: rows on it grow with the window, up to the height a table still looks right at, and less
+// when there are many. So three rows take most of a screen, and none is stretched.
+const CANVAS = `@supports (max-height:calc-size(max-content,size + 1px)){[data-column]>:last-child:not([data-short],[data-chart]){flex:1;max-height:calc-size(max-content,size + 3rem)}}
+:where([data-canvas-item][data-round]){min-width:5rem;min-height:5rem}[data-canvas-item][data-round]{container-type:size;place-items:center}
+@media (min-width:64rem){:where([data-page]>[data-canvas]:last-child>[data-ground]>.grid){grid-auto-rows:minmax(min-content,clamp(8rem,16dvh,11rem))}
+:where([data-page]>[data-canvas]:last-child>[data-ground]>.grid:has(>:nth-child(25))){grid-auto-rows:minmax(min-content,clamp(5.5rem,14dvh,9rem))}:where([data-page]>[data-canvas]:last-child>[data-ground]>.grid:has(>:nth-child(49))){grid-auto-rows:min-content}}`
+
 /** Puts the parts' own rules on the page once. `data-accent` picks a colour, in both themes. */
 export function addStyles() {
   if (document.getElementById('sketch-ui')) return
   const style = document.createElement('style')
   style.id = 'sketch-ui'
-  style.textContent = ACCENTS + GAPS + GROUNDS + NARROW + MOTION
+  style.textContent = ACCENTS + GAPS + GROUNDS + CANVAS + NARROW + MOTION
   document.head.append(style)
 }

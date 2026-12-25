@@ -6,7 +6,7 @@ defineProps<{ title: string; sub?: string; person?: string; company?: string; ic
 </script>
 
 <template>
-  <div class="flex flex-wrap items-start gap-4">
+  <div data-record-header class="flex flex-wrap items-start gap-4">
     <Mark :person="person" :company="company" :icon="icon" :image="image" :tone="tone" size="2xl" />
     <div class="min-w-0 flex-1 self-center">
       <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5"><h1 class="text-2xl-semibold text-ink-gray-9">{{ title }}</h1><slot name="status" /></div>

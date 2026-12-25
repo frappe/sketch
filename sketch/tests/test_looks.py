@@ -80,7 +80,7 @@ class TestLooks(IntegrationTestCase):
 
 	def test_the_example_app_renders_with_no_fault(self):
 		files = example_app()
-		routes = ["/", "/invoices", "/clients/1", "/projects", "/workshops", "/reports", "/inbox", "/assistant"]
+		routes = ["/", "/invoices", "/clients/1", "/desks", "/projects", "/workshops", "/reports", "/inbox", "/assistant"]
 		self.assertEqual(len([f for f in files if f.startswith("src/pages/")]), len(routes))
 		for name, viewport in (("desktop", {"width": 1280, "height": 800}), ("phone", {"width": 390, "height": 844})):
 			with self.subTest(viewport=name):
@@ -119,6 +119,90 @@ class TestLooks(IntegrationTestCase):
 	def test_a_gray_card_with_a_border_is_reported(self):
 		style = "border: 1px solid #ddd; background: #f7f7f7; padding: 16px"
 		self.assertIn("fill-and-border", self.page("d2t-looks-both", f"<div style='{style}'>Tidewell<br>$84,200<br>Active</div>"))
+
+	def test_tinted_boxes_with_borders_are_reported(self):
+		box = "<div style='width: 90px; height: 70px; background: #e6f4ff; border: {}'>Table 4</div>"
+		self.assertIn("fill-and-border", self.page("d2t-looks-tables", box.format("1px solid #9cf") * 5))
+		self.assertNotIn("fill-and-border", self.page("d2t-looks-tables-plain", box.format("0") * 5))
+
+	def test_counts_over_a_working_screen_are_reported(self):
+		script = "import { Stats } from 'sketch:ui'"
+		counts = "<Stats :items=\"[{{ label: 'Free', value: 8 {0} }}, {{ label: 'Seated', value: 10 {0} }}]\" />"
+		self.assertIn("figures-extra", self.page("d2t-looks-counts", counts.format(""), script))
+		self.assertNotIn("figures-extra", self.page("d2t-looks-compared", counts.format(", delta: 4"), script))
+
+	def test_a_canvas_stands_alone(self):
+		script = "import { Canvas, CanvasItem, Page, Panel } from 'sketch:ui'"
+		canvas = "<Canvas :legend=\"[{ label: 'Free', count: 2 }]\"><div class='grid grid-cols-4 gap-4'><CanvasItem v-for='n in 12' :key='n' :title='`Table ${n}`' sub='4 seats' tone='blue' class='h-24' /></div></Canvas>"
+		self.assertEqual(self.page("d2t-looks-canvas", f"<Page title='Floor'>{canvas}</Page>", script), [])
+		self.assertEqual(self.page("d2t-looks-canvas-panel", f"<Page title='Floor'><Panel title='Dining room'>{canvas}</Panel></Page>", script), [])
+
+	def test_figures_the_page_already_says_are_reported(self):
+		script = "import { Stats } from 'sketch:ui'"
+		stats = "<Stats :items=\"[{ label: 'Longest', value: '164 days', delta: 4 }, { label: 'Best', value: '164 days', delta: 2 }]\" /><p>{0}</p>"
+		self.assertIn("figures-twice", self.page("d2t-looks-twice", stats.replace("{0}", "Spanish, 164 days"), script))
+		once = stats.replace("value: '164 days', delta: 2", "value: '87 days', delta: 2").replace("{0}", "Spanish")
+		self.assertNotIn("figures-twice", self.page("d2t-looks-once", once, script))
+
+	def test_a_card_alone_in_the_last_row_is_reported(self):
+		grid = "<div style='display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px'>{}</div>"
+		card = "<div style='height: 100px; border: 1px solid #ddd; border-radius: 12px; padding: 16px'>Habit</div>"
+		self.assertIn("card-alone", self.page("d2t-looks-alone", grid.format(card * 7)))
+		self.assertNotIn("card-alone", self.page("d2t-looks-even", grid.format(card * 6)))
+
+	def test_boxes_down_a_side_column_are_reported(self):
+		script = "import { Page, Panel, Row } from 'sketch:ui'"
+		box = "<div v-for='n in 4' :key='n' style='border: 1px solid #ddd; border-radius: 12px; padding: 10px'><Row :title='`Party ${n}`' sub='Waiting 5 min' icon='lucide-users' /></div>"
+		page = "<Page title='Floor'><p>Tables</p><template #panel><Panel title='Waiting'>{}</Panel></template></Page>"
+		self.assertIn("column-boxed", self.page("d2t-looks-column", page.format(box), script))
+
+	def test_a_side_column_that_repeats_the_list_is_reported(self):
+		script = "import { Page, Panel, Row, Rows } from 'sketch:ui'\nconst people = ['Mei Lin', 'Hana Sato', 'Leo Tan']"
+		row = "<Rows :items='{}' #default='{{ item }}'><Row :title='item' sub='{}' icon='lucide-user' /></Rows>"
+		page = "<Page title='Team'>{}<template #panel><Panel title='Back soon' flush>{}</Panel></template></Page>"
+		self.assertIn("list-twice", self.page("d2t-looks-again", page.format(row.format("people", "Off"), row.format("people", "Back Monday")), script))
+		other = script + "\nconst others = ['Amara Okafor', 'Tom Becker', 'Priya Nair']"
+		self.assertNotIn("list-twice", self.page("d2t-looks-apart", page.format(row.format("people", "Off"), row.format("others", "Back Monday")), other))
+
+	def test_one_list_alone_in_a_card_is_reported(self):
+		script = "import { Page, Panel, Row, Rows } from 'sketch:ui'"
+		rows = "<Rows :items='[1, 2, 3, 4, 5, 6, 7]' #default='{ item }'><Row :title='`Plant ${item}`' sub='Kitchen' icon='lucide-sprout' /></Rows>"
+		self.assertIn("list-boxed", self.page("d2t-looks-boxed", f"<Page title='Plants'><Panel title='Water today' flush>{rows}</Panel></Page>", script))
+		self.assertEqual([], self.page("d2t-looks-unboxed", f"<Page title='Plants'>{rows}</Page>", script))
+
+	def test_a_column_of_dashes_is_reported(self):
+		script = "import { DataTable } from 'sketch:ui'\nconst rows = Array.from({ length: 10 }, (_, id) => ({ id, name: `Person ${id}`, team: 'Design', back: id ? '' : 'Monday' }))"
+		table = "<DataTable :rows='rows' :columns=\"[{ key: 'name', label: 'Person' }, { key: '%s', label: 'Column' }]\" />"
+		self.assertIn("column-blank", self.page("d2t-looks-dashes", table % "back", script))
+		self.assertNotIn("column-blank", self.page("d2t-looks-filled", table % "team", script))
+
+	def test_rows_that_repeat_their_heading_are_reported(self):
+		script = "import { Page, Row, Rows } from 'sketch:ui'\nconst plants = [1, 2, 3, 4, 5, 6, 7].map((id) => ({ id, when: 'Today', room: `Room ${id}` }))"
+		page = "<Page title='Plants'><Rows :items='plants' group-by='when' #default='{ item }'><Row :title='`Plant ${item.id}`' :sub='%s' icon='lucide-sprout' /></Rows></Page>"
+		self.assertIn("heading-twice", self.page("d2t-looks-said", page % "item.when", script))
+		self.assertEqual([], self.page("d2t-looks-unsaid", page % "item.room", script))
+
+	def test_the_same_black_button_on_every_card_is_reported(self):
+		script = "import { Button } from 'frappe-ui'"
+		buttons = "<Button v-for='n in {}' :key='n' variant='{}' label='Check in' />"
+		self.assertIn("black-repeated", self.page("d2t-looks-black", buttons.format(4, "solid"), script))
+		self.assertNotIn("black-repeated", self.page("d2t-looks-one-black", buttons.format(1, "solid") + buttons.format(4, "subtle"), script))
+
+	def test_a_sidebar_that_repeats_the_page_is_reported(self):
+		names = "const names = ['Run', 'Read', 'Stretch', 'Guitar', 'Journal']"
+		nav = "[{ label: 'Streaks', to: '/' }, { label: 'Habits', items: names.map((label) => ({ label, to: `/${label}` })) }]"
+		files = {
+			"src/App.vue": f"<script setup>\nimport {{ AppShell }} from 'sketch:ui'\n{names}\nconst nav = {nav}\n</script>\n<template><AppShell name='Streaks' :nav='nav' /></template>",
+			"src/router.ts": ROUTER,
+			"src/Page.vue": f"<script setup>{names}</script><template><p v-for='n in names' :key='n'>{{{{ n }}}}</p></template>",
+		}
+		self.assertIn("list-twice", [look["kind"] for look in self.check("d2t-looks-pinned", files)["looks"]])
+
+	def test_a_page_anyone_opens_needs_no_user(self):
+		script = "import { AppShell } from 'sketch:ui'"
+		for layout in ("top", "sidebar"):
+			with self.subTest(layout=layout):
+				self.assertEqual(self.page(f"d2t-looks-open-{layout}", f"<AppShell name='Northlight' layout='{layout}' :nav='[]' />", script), [])
 
 	def test_a_gray_card_beside_an_outlined_one_is_reported(self):
 		base = "width: 240px; height: 100px; border-radius: 12px; box-sizing: border-box"
@@ -201,6 +285,10 @@ class TestLooks(IntegrationTestCase):
 		result = self.check("d2t-looks-options", files)
 		self.assertEqual(result["visited"], ["/", "/?v=order-card.wide"])
 		self.assertEqual([(look["route"], look["kind"]) for look in result["looks"] if look["kind"] == "page-too-wide"], [("/?v=order-card.wide", "page-too-wide")])
+
+	def test_a_short_list_that_is_complete_is_not_half_empty(self):
+		page = "<main style='padding: 20px 300px'><h1>Habits</h1><ul>{}</ul></main>"
+		self.assertNotIn("half-empty", self.page("d2t-looks-six", page.format("<li style='height: 44px'>Read 20 pages</li>" * 6)))
 
 	def test_a_screen_left_half_empty_is_reported(self):
 		page = "<main style='padding: 20px 300px'><h1>Orders</h1><p>Twelve today</p></main>"

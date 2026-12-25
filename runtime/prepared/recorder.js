@@ -9,23 +9,32 @@ import { wordsIn } from './words.js'
 const KEYFRAMES = /@(?:-webkit-)?keyframes\s+["']?([\w-]+)/g
 const keyframesIn = (text) => new Set([...text.matchAll(KEYFRAMES)].map((m) => m[1]))
 
+// `max-[600px]:p-2`. Where Tailwind puts one of these, and whether it makes one at all, depends on which others it has
+// met, and the recorder shows it every word there is where a page shows it only its own.
+const OWN_BREAKPOINT = /(?:^|:)(?:min|max)-\[[^\]]*\]:/
+
 // { recording } or { skipped: why }.
 export async function record(files) {
+  const sources = Object.values(files)
+  const text = sources.join('\n')
+  // On a prepared page these two names are the stand-ins, which answer to boot.js and to nobody else.
+  if (/sketch:(compiler|tailwind)\b/.test(text)) return { skipped: 'it imports the compiler or the styles engine' }
+  const words = wordsIn(sources)
+  const breakpoint = words.find((word) => OWN_BREAKPOINT.test(word))
+  if (breakpoint) return { skipped: `a breakpoint of its own, ${breakpoint}` }
+
   const recorded = {}
-  let css = ''
   for (const [path, source] of Object.entries(files)) {
-    if (path.endsWith('.css')) css += source
     if (!/\.(vue|ts|js)$/.test(path)) continue
     const compiled = path.endsWith('.vue') ? await compileSFC(path, source) : compileTS(path, source)
     recorded[path] = { source: hash(source), compiled, module: toCJS(path, compiled.code) }
-    css += compiled.css || ''
   }
-  const words = wordsIn(Object.values(files))
   const all = [...runtimeWords, ...words]
   const sheet = await sheetFor([all])
 
-  // The sheet holds the @keyframes of every word, on the page or not. One with the Prototype's own name would replace it.
-  const own = keyframesIn(css)
+  // The sheet holds the @keyframes of every word, on the page or not. One with the Prototype's own name would replace it,
+  // wherever the Prototype writes its own: a script can add a stylesheet too.
+  const own = keyframesIn(text)
   const shared = [...keyframesIn(sheet)].filter((name) => own.has(name))
   if (shared.length) return { skipped: `@keyframes ${shared.join(', ')}` }
 

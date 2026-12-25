@@ -20,7 +20,7 @@ The wayfinder map for the MVP spec lives in `.scratch/sketch-mvp/map.md`.
 - **Token**: the per-user Bearer credential an agent sends to `/mcp`.
 - **Recipe**: a starter Prototype tree. Eight come from `ui.frappe.io/recipes`, plus Blank. The Sketch UI offers none for now: New prototype only writes a prompt for the user's agent. The agent has no recipe tool: it meets a Recipe as working code, not as a document.
 - **Fixture**: sample data for a Prototype. Always inline, in plain `ref`s inside the prototype files. There is no Fixture API and no backend.
-- **Prepared page**: a Prototype's page sent together with what its compiler and styles engine came to, so a visitor downloads and runs neither. Off unless the site config says `"prepared_pages": 1`. `bench --site <site> sketch-prepare <username>/<slug>` makes one, with `sketch-checkd`; a changed file, Pin or Runtime puts the page back to the usual one until it is prepared again (`sketch/prepared.py`, `runtime/prepared/`).
+- **Prepared page**: a Prototype's page sent together with what its compiler and styles engine came to, so a visitor downloads and runs neither. Off unless the site config says `"prepared_pages": 1`. `bench --site <site> sketch-prepare <username>/<slug>` makes one, with `sketch-checkd`; a changed file, Pin or Runtime puts the page back to the usual one until it is prepared again. So after a deploy that changes `runtime/`, run `sketch-prepare --recent 50`. To compare the two pages, open the frame, `…?frame=1`, with and without `&prepared=0` (`sketch/prepared.py`, `runtime/prepared/`).
 
 ## Production
 

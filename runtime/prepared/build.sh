@@ -1,6 +1,6 @@
 #!/bin/sh
 # Adds what prepared pages need to one built Runtime: sh build.sh <built Runtime> <its URL>. runtime/build.sh calls it
-# last, with NM set to that version's node_modules, because the words come out of every file the Runtime ships.
+# last, with ESBUILD set, because the words come out of every file the Runtime ships.
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
 OUT=$1

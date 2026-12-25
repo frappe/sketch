@@ -25,6 +25,7 @@ They live in `private/files/sketch-prepared/<name>/`, outside the source tree
 for the reasons `sketch/thumbnails.py` gives, and no URL reaches them.
 """
 
+import gzip
 import hashlib
 import os
 import re
@@ -50,10 +51,10 @@ MAKER = "prepare.html"
 #: The literal `PAGE` carries once, where the recording goes.
 SLOT = "SKETCH_PREPARED"
 
-#: The largest recording kept, in bytes. It goes out with every open, because the page itself is never cached. A
-#: recording saves a first visit about 600 KB of compressed downloads, and compresses about eight times, so past this
-#: one it costs more than it saves. Of 308 real Prototypes the largest came to 6.2 MB and the middle one to 0.6 MB.
-MAX_BYTES = 8_000_000
+#: The largest recording kept, in compressed bytes. It goes out with every open, because the page itself is never
+#: cached, and saves only the first one about 600 KB of downloads. A real Prototype's is 30 to 170 KB. One with uploaded
+#: pictures in its code is far more, and opened slower than today's page.
+MAX_BYTES = 300_000
 
 
 class NotPrepared(Exception):
@@ -169,9 +170,10 @@ def prepare(name: str) -> int:
 		text = viewer.to_json(answer["recording"]).encode("utf-8")
 	except UnicodeEncodeError as error:
 		raise NotPrepared("a file holds half a character") from error
-	if len(text) > MAX_BYTES:
+	size = len(gzip.compress(text, 6))
+	if size > MAX_BYTES:
 		raise NotPrepared(
-			f"its recording is {len(text) / 1e6:.1f} MB, and the most kept is {MAX_BYTES / 1e6:.0f} MB"
+			f"its recording is {size / 1000:.0f} KB compressed, and the most kept is {MAX_BYTES / 1000:.0f} KB"
 		)
 
 	store(name, answer["made_from"], text)
@@ -223,49 +225,12 @@ def recent(count: int) -> list[str]:
 
 
 def is_answer(answer) -> bool:
-	"""Whether sketch-checkd's answer has the shape `runtime/prepared/recorder.js` gives it.
-
-	A wrong one would only break its own page, but it would break it for every visitor.
-	"""
-	if not isinstance(answer, dict) or not isinstance(answer.get("recording"), dict):
-		return False
-
-	recording = answer["recording"]
-	files, words, rules = (recording.get(key) for key in ("files", "words", "rules"))
+	"""Whether this is an answer of the page a recording is made in (`runtime/prepared/prepare.js`)."""
 	return (
-		re.fullmatch(r"[0-9a-f]{64}", str(answer.get("made_from"))) is not None
-		and recording.keys() == {"files", "words", "rules"}
-		and isinstance(files, dict)
-		and all(is_file(file) for file in files.values())
-		and isinstance(words, list)
-		and all(isinstance(word, str) for word in words)
-		and isinstance(rules, list)
-		and all(is_rule(rule) for rule in rules)
-	)
-
-
-def is_file(file) -> bool:
-	"""One file's entry: the hash of its source, and what the compiler said about it."""
-	return (
-		isinstance(file, dict)
-		and isinstance(file.get("source"), str)
-		and all(
-			isinstance(file.get(step), dict)
-			and isinstance(file[step].get("code"), str)
-			and isinstance(file[step].get("errors"), list)
-			for step in ("compiled", "module")
-		)
-	)
-
-
-def is_rule(rule) -> bool:
-	"""One rule of the sheet: its class, its CSS, and 1 when it is equal to the one before."""
-	return (
-		isinstance(rule, list)
-		and len(rule) in (2, 3)
-		and (rule[0] is None or isinstance(rule[0], str))
-		and isinstance(rule[1], str)
-		and rule[2:] in ([], [1])
+		isinstance(answer, dict)
+		and re.fullmatch(r"[0-9a-f]{64}", str(answer.get("made_from"))) is not None
+		and isinstance(answer.get("recording"), dict)
+		and answer["recording"].keys() == {"files", "words", "rules"}
 	)
 
 

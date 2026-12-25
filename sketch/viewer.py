@@ -176,7 +176,8 @@ class SketchViewerRenderer(BaseRenderer):
 
 		check  the Guest `check` request (?exp&sig): the Prototype's document, with no chrome
 		prepare  the same signature with ?prepare=1: the page a recording is made in (sketch/prepared.py)
-		frame  ?frame=1, the shell's iframe: the Prototype and nothing that can act as anyone
+		frame  ?frame=1, the shell's iframe: the Prototype and nothing that can act as anyone. With &prepared=0 never
+		       the prepared page, so a person can hold the two side by side.
 		shell  everything else: Sketch's page around the iframe
 		"""
 		if frappe.form_dict.get("sig"):
@@ -290,7 +291,7 @@ class SketchViewerRenderer(BaseRenderer):
 		payload = self.frame_payload()
 		if self.mode == "prepare":
 			payload["made_from"] = prepared.fingerprint(self.doc.pin, payload["files"])
-		elif self.mode == "frame":
+		elif self.mode == "frame" and frappe.form_dict.get("prepared") != "0":
 			document = prepared.document(self.doc, payload["files"]) or document
 
 		document = document.replace(TITLE, self.head_html(), 1)

@@ -136,6 +136,11 @@ class TestPreparedPage(PreparedCase):
 			with self.subTest(value=value), patch.dict(frappe.local.conf, {"prepared_pages": value}):
 				self.assertToday(log=False)
 
+	def test_prepared_0_is_todays_page(self):
+		self.prepare()
+		_, response = self.get(frame="1", prepared="0")
+		self.assertTrue(response.get_data(as_text=True).endswith("today"))
+
 	def test_never_prepared_says_nothing_in_the_log(self):
 		self.assertToday(log=False)
 
@@ -204,25 +209,21 @@ class TestPrepare(PreparedCase):
 		before = open(self.path(), "rb").read()
 		good = {"made_from": "a" * 64, "recording": recording()}
 		wrong = [
-			None,
 			[],
 			"text",
 			{},
 			{**good, "made_from": "../../x"},
 			{**good, "recording": None},
 			{**good, "recording": {**recording(), "more": 1}},
-			{**good, "recording": {**recording(), "files": {"src/App.vue": {"source": "x"}}}},
-			{**good, "recording": {**recording(), "words": [1]}},
-			{**good, "recording": {**recording(), "rules": [["p-4"]]}},
-			{**good, "recording": {**recording(), "rules": [["p-4", "css", 2]]}},
 		]
-		for answer in wrong[1:]:
+		for answer in wrong:
 			with self.subTest(answer=str(answer)[:80]):
 				self.refused(answer, "not a recording")
 		self.refused({"skipped": "@keyframes pulse"}, "@keyframes pulse")
 		self.refused({**good, "recording": recording("\ud800")}, "half a character")
-		with patch.object(prepared, "MAX_BYTES", 100):
-			self.refused(good, "the most kept")
+		# Pictures in the code do not compress.
+		picture = recording(os.urandom(prepared.MAX_BYTES).hex())
+		self.refused({**good, "recording": picture}, "the most kept")
 		self.assertEqual(open(self.path(), "rb").read(), before)
 		self.assertEqual(os.listdir(prepared.folder(self.doc.name)), [prepared.FILE])
 
@@ -332,8 +333,35 @@ class TestPreparePage(PreparedCase):
 			self.assertNotIn("maker", self.get(**query)[1].get_data(as_text=True))
 
 
+def page(script: str, template: str) -> dict:
+	"""A Prototype of one page. Its script puts the steps a test takes on `window`."""
+	return {
+		"src/App.vue": "<template><RouterView /></template>\n",
+		"src/router.ts": "import Page from './Page.vue'\nexport default [{ path: '/', component: Page }]\n",
+		"src/Page.vue": f"<script setup>\nimport {{ ref }} from 'vue'\n{script}\n</script>\n<template><main>{template}</main></template>\n",
+	}
+
+
+#: A class no file spells out, so the page has to bring in the real engine for it.
+LATE = "const n = ref(0)\nwindow.late = () => (n.value = 137)\n"
+
+#: Each has two classes Tailwind holds equal on one element. The one the page met later wins, whatever comes after.
+EQUALS = {
+	"a tab that is on": page(
+		LATE + "const on = ref(false)\nwindow.turn = () => (on.value = true)",
+		"<button :class=\"['text-ink-gray-5 bg-surface-gray-2', on && 'text-ink-blue-6 bg-surface-blue-2']\">Tab</button>"
+		'<i v-if="n" :class="`block w-[${n}px]`">x</i>',
+	),
+	"a card that opened": page(
+		LATE + "const on = ref(false)\nwindow.turn = () => (on.value = true)",
+		'<p class="p-10 text-sm">a</p><div v-if="on" class="p-10 p-4 text-sm text-lg">b</div>'
+		'<i v-if="n" :class="`block w-[${n}px]`">x</i>',
+	),
+}
+
+
 class TestRealRecording(IntegrationTestCase):
-	"""One recording made by a real sketch-checkd, of a file that would rather not be only read."""
+	"""Recordings made by a real sketch-checkd, and the pages they give in a real browser."""
 
 	HOSTILE = (
 		"<script>\nwindow.__sketchPrepared = JSON.stringify({ skipped: 'I ran' })\n"
@@ -341,23 +369,108 @@ class TestRealRecording(IntegrationTestCase):
 		'<template><p class="p-[13px]">hello</p></template>\n'
 	).replace("</script><!--", "<\\/script><!--")
 
-	def test_a_real_recording_of_a_hostile_file(self):
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
 		utils.require_runtime()
 		utils.require_webserver()
 		utils.require_checkd_install()
-		owner = utils.make_user("realrec", "d2trealrec")
-		self.addCleanup(utils.drop_user, owner)
-		doc = utils.make_prototype(owner, "d2t-real", files={"src/App.vue": self.HOSTILE})
+		cls.owner = utils.make_user("realrec", "d2trealrec")
+		cls.addClassCleanup(utils.drop_user, cls.owner)
+		service = patch.object(checkd, "URL", start_checkd(cls))
+		service.start()
+		cls.addClassCleanup(service.stop)
+
+	def make(self, files: dict):
+		doc = utils.make_prototype(self.owner, "d2t-real", files=files)
 		self.addCleanup(utils.drop_prototype, doc.name)
-		with patch.object(checkd, "URL", start_checkd(self)):
-			size = prepared.prepare(doc.name)
-		tree = prototype_files.read_tree(doc.name)
-		text = prepared.text_for(doc.name, doc.pin, tree)
+		return doc
+
+	def test_a_real_recording_of_a_hostile_file(self):
+		doc = self.make({"src/App.vue": self.HOSTILE})
+		size = prepared.prepare(doc.name)
+		text = prepared.text_for(doc.name, doc.pin, prototype_files.read_tree(doc.name))
 		self.assertEqual(len(text.encode()), size)
 		self.assertNotIn("<", text)
 		made = json.loads(text)
 		self.assertIn("p-[13px]", made["words"])
 		self.assertIn("I ran", made["files"]["src/App.vue"]["module"]["code"])
+
+	def test_what_a_recording_could_get_wrong_is_not_prepared(self):
+		keyframes = "document.head.append(Object.assign(document.createElement('style'), { textContent: '@keyframes pulse {}' }))"
+		for why, files in {
+			"a breakpoint of its own": page("", '<p class="max-[40rem]:p-2">a</p>'),
+			"@keyframes pulse": page(keyframes, '<p class="animate-pulse">a</p>'),
+			"imports the compiler": page("import { compile } from 'sketch:tailwind'", "<p>a</p>"),
+		}.items():
+			with self.subTest(why), self.assertRaisesRegex(prepared.NotPrepared, why):
+				prepared.prepare(self.make(files).name)
+
+	def test_a_prepared_page_looks_like_todays(self):
+		wiped = page(
+			"const on = ref(false)\n"
+			"window.wipe = () => document.querySelectorAll('style').forEach((el) => el.remove())\n"
+			"window.turn = () => (on.value = true)",
+			'<p class="p-[13px]">a</p><p v-if="on" class="p-[29px]">b</p>',
+		)
+		cases = [
+			self.both_pages("the sample", sample(), ["location.hash = '#/about'", "location.hash = '#/'"]),
+			self.both_pages("every style removed", wiped, ["wipe()", "turn()"]),
+			*(self.both_pages(name, files, ["turn()", "late()"]) for name, files in EQUALS.items()),
+		]
+		with tempfile.NamedTemporaryFile("w", suffix=".json") as handle:
+			json.dump(cases, handle)
+			handle.flush()
+			run = utils.run_node(
+				"prepared_same.mjs",
+				utils.playwright_entry(utils.checkd_modules()),
+				utils.site_host(),
+				str(utils.webserver_port()),
+				handle.name,
+			)
+		self.assertEqual(run.returncode, 0, run.stderr[-1500:])
+		answer = json.loads(run.stdout.strip().splitlines()[-1])
+
+		for case in cases:
+			with self.subTest(case["name"]):
+				said = answer[case["name"]]
+				self.assertEqual(said["differences"], [None] * (len(case["steps"]) + 1))
+				self.assertGreater(said["elements"], 0)
+				# Neither is loaded, or the recording was not used. A late class brings in the engine and only that.
+				self.assertEqual(said["loaded"], ["tailwind.js"] if "late()" in case["steps"] else [])
+
+	def both_pages(self, name: str, files: dict, steps: list[str]) -> dict:
+		"""One case for `prepared_same.mjs`: the frame's document as it is today and prepared."""
+		doc = self.make(files)
+		prepared.prepare(doc.name)
+		case = {"name": name, "steps": steps}
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user(self.owner)
+		with patch.dict(frappe.local.conf, {"prepared_pages": 1}):
+			for key, query in (("today", {"prepared": "0"}), ("prepared", {})):
+				with patch.object(frappe.local, "form_dict", frappe._dict(frame="1", **query)):
+					renderer = viewer.SketchViewerRenderer(path=f"u/d2trealrec/{doc.slug}")
+					self.assertTrue(renderer.can_render())
+					response = renderer.render()
+				case[key] = response.get_data(as_text=True)
+				case["headers"] = {
+					"Content-Type": "text/html; charset=utf-8",
+					"Content-Security-Policy": response.headers["Content-Security-Policy"],
+				}
+		frappe.set_user("Administrator")
+		return case
+
+
+def sample() -> dict:
+	"""The Prototype every Runtime script uses (runtime/sample-prototype)."""
+	root = os.path.join(frappe.get_app_path("sketch"), "..", "runtime", "sample-prototype")
+	files = {}
+	for base, _, names in os.walk(os.path.join(root, "src")):
+		for name in names:
+			path = os.path.join(base, name)
+			with open(path, encoding="utf-8") as handle:
+				files[os.path.relpath(path, root)] = handle.read()
+	return files
 
 
 def signed(doc) -> dict:
@@ -370,8 +483,8 @@ def data_of(html: str) -> dict:
 	return json.loads(html.split("<script id='sketch-data'>")[1].split("</script>")[0])
 
 
-def start_checkd(test) -> str:
-	"""A sketch-checkd of this checkout on a free port, stopped when the test is over."""
+def start_checkd(test: type) -> str:
+	"""A sketch-checkd of this checkout on a free port, stopped when this class of tests is over."""
 	with socket.socket() as sock:
 		sock.bind(("127.0.0.1", 0))
 		port = sock.getsockname()[1]
@@ -381,8 +494,8 @@ def start_checkd(test) -> str:
 		stdout=subprocess.DEVNULL,
 		stderr=subprocess.DEVNULL,
 	)
-	test.addCleanup(server.wait, 10)
-	test.addCleanup(server.terminate)
+	test.addClassCleanup(server.wait, 10)
+	test.addClassCleanup(server.terminate)
 	url = f"http://127.0.0.1:{port}/check"
 	for _ in range(100):
 		try:

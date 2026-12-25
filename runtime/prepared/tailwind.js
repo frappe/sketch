@@ -51,6 +51,8 @@ export function start() {
   const update = () => {
     const met = seen.size
     const missing = look()
+    // A Prototype can remove every <style>. The engine puts its sheet back at the next new class.
+    if (seen.size > met && !sheet.isConnected) document.head.append(sheet)
     if (seen.size > met && arrange(groups, seen)) sheet.textContent = textOf(groups)
     if (missing) engine ??= takeOver(sheet, missing, observer)
     return engine
@@ -65,20 +67,35 @@ export function start() {
   return update()
 }
 
-// The real engine reads its classes off the page. So the ones that were here and left are put on an element that is gone
-// again before anything draws: the engine has to know they came before the new one. The observer goes on while the engine
-// is on its way, because a dialog can open and close in that time.
+// The real engine has to meet the classes in the turns they came in, or two equal ones could swap and change what is
+// already on the page. So it is shown one turn at a time, with its sheet switched off, and then takes over. The observer
+// goes on meanwhile: a dialog can open and close in that time, and its classes are a turn of their own.
 async function takeOver(sheet, name, observer) {
   stats.push({ reason: 'not recorded', name })
   const engine = await import('sketch:real-tailwind')
-  observer.disconnect()
   look()
-  const past = document.createElement('meta')
-  past.className = [...seen.keys()].join(' ')
-  document.head.append(past)
-  const compiled = engine.start()
-  past.remove()
-  await compiled
-  // The engine appends its own sheet. It takes this one's place, so what was added after it still wins.
-  sheet.replaceWith(document.querySelector('#tw-runtime ~ #tw-runtime'))
+  let own
+  for (let n = 0; n < turn; n++) {
+    const words = [...seen.keys()].filter((word) => seen.get(word) === n)
+    if (!words.length) continue
+    await showing(words, () => engine.compile('recorded', true))
+    own ??= [...document.querySelectorAll('#tw-runtime')].find((el) => el !== sheet)
+    own.media = 'not all'
+  }
+  observer.disconnect()
+  await engine.start()
+  own.removeAttribute('media')
+  // In this one's place, so what was added after it still wins.
+  sheet.replaceWith(own)
+}
+
+// Calls `compile` with these words as the only classes on the page. It reads the page first thing, before it waits for
+// anything, so nobody else can find the page like this.
+function showing(words, compile) {
+  document.querySelectorAll = () => [{ classList: words }]
+  try {
+    return compile()
+  } finally {
+    delete document.querySelectorAll
+  }
 }

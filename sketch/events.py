@@ -21,6 +21,10 @@ not states:
   going in circles, and nothing recorded it.
 - **check**, per outcome. `compile-failed` is the agent writing Vue that does
   not build, which is the quality signal for the whole product.
+- **ignored_setting**, per component and setting, such as `Dropdown.placement`.
+  Vue drops a setting nobody declared, so nothing fails and the page is wrong.
+  The agent reads about it in the reply to its write (`sketch.ignored_settings`),
+  and these rows say whether fewer ship.
 - **viewer_open**, owner against public. A public link that nobody opens is a
   share feature nobody uses.
 - **visit**, a page load by anyone, signed in or not (`sketch.visits`), with
@@ -93,6 +97,12 @@ TOOL_CALL = "tool_call"
 #: `empty`, `compile-failed`, `link-failed` or `boot-failed`. A check that never
 #: reached the browser is a failed `tool_call` instead, and has no row here.
 CHECK = "check"
+
+#: A write held a setting frappe-ui ignores, or left out one it needs. `detail` is
+#: the component and the setting, such as `Dropdown.placement`. A setting the
+#: component does take, such as `SettingsNavItem.value`, is one that was missing.
+#: One row for each per write, names only (`sketch.ignored_settings`).
+IGNORED_SETTING = "ignored_setting"
 
 #: A Viewer document was served. `detail` is `owner`, `public` or `check`, so a
 #: real reader is told apart from the browser Sketch drives itself.

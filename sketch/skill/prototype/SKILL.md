@@ -181,7 +181,8 @@ built-ins: `Intl.NumberFormat`, `Intl.DateTimeFormat`, `structuredClone`,
 Use `write_files` for new or rewritten files, `edit_file` for one replacement,
 and `edit_files` for related replacements: its `edits` array holds `path`,
 `old_string` and `new_string`, run in order. Each old string must match exactly
-once; a failed match leaves every file unchanged.
+once; a failed match leaves every file unchanged. When the reply names settings
+that frappe-ui ignores or needs, fix them before you go on.
 
 ### Upload images
 

@@ -33,6 +33,7 @@ from sketch import (
 	checkd,
 	comments,
 	events,
+	ignored_settings,
 	prototype,
 	prototype_files,
 	sharing,
@@ -447,7 +448,8 @@ def do_write_files(args: dict) -> ToolResult:
 
 	written = prototype_files.write_files(doc.name, files)
 	versions.note_write(doc.name, written, existed, by)
-	return ToolResult(text="Wrote {0} file(s): {1}".format(len(written), ", ".join(written)))
+	text = "Wrote {0} file(s): {1}".format(len(written), ", ".join(written))
+	return ToolResult(text=text + ignored_settings.note(doc, written))
 
 
 def do_edit_file(args: dict) -> ToolResult:
@@ -462,7 +464,7 @@ def do_edit_file(args: dict) -> ToolResult:
 	by = guard_editor_edit(doc, role, [{"path": path, "old_string": old_string, "new_string": new_string}])
 	prototype_files.edit_file(doc.name, path, old_string, new_string)
 	versions.note(doc.name, path, versions.MODIFIED, by)
-	return ToolResult(text=f"Edited {path}.")
+	return ToolResult(text=f"Edited {path}." + ignored_settings.note(doc, [path]))
 
 
 def do_upload_asset(args: dict) -> ToolResult:
@@ -495,7 +497,8 @@ def do_edit_files(args: dict) -> ToolResult:
 	by = guard_editor_edit(doc, role, [e for e in args["edits"] if isinstance(e, dict)])
 	paths = prototype_files.edit_files(doc.name, args["edits"])
 	versions.note_write(doc.name, paths, set(paths), by)
-	return ToolResult(text=f"Edited {len(paths)} file(s): {', '.join(paths)}")
+	text = f"Edited {len(paths)} file(s): {', '.join(paths)}"
+	return ToolResult(text=text + ignored_settings.note(doc, paths))
 
 
 def do_delete_file(args: dict) -> ToolResult:

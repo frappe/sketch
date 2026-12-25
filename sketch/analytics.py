@@ -113,6 +113,7 @@ STEPS = (
 GROUPS = (
 	(events.TOOL_CALL, "Tool call"),
 	(events.CHECK, "Check"),
+	(events.IGNORED_SETTING, "Ignored setting"),
 	(events.AUTH_FAILED, "Auth failure"),
 	(events.VIEWER_OPEN, "Viewer open"),
 	(events.AGENT_CONNECTED, "Agent connected"),

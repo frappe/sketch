@@ -33,6 +33,7 @@ writeFileSync(
         'sketch:compiler': 'compiler.js',
         'sketch:tailwind': 'tailwind.js',
         'sketch:agent': 'agent.js',
+        'sketch:record': 'record.js',
         'sketch:variants': 'variants.js',
       },
       stylesheets: ['frappe-ui.css', 'frappe-ui-components.css'],

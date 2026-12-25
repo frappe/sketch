@@ -28,6 +28,8 @@ export default defineConfig({
         // The Viewer shell's frame side (runtime/agent): boot.js imports it when the payload says chrome 'shell'.
         agent: path.resolve(here, 'agent/index.ts'),
         variants: path.resolve(here, 'variants/index.ts'),
+        // The map's recorder: boot.js imports it when Sketch's own browser opens the page to record it.
+        record: path.resolve(here, 'record/index.ts'),
       },
       formats: ['es'],
     },

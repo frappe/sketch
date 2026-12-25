@@ -5,9 +5,9 @@
 // writes is the shell's (runtime/shell), on Sketch's own origin.
 import { createApp, h } from 'vue'
 import { createRouter, createWebHashHistory } from 'vue-router'
-import { FrappeUI, FrappeUIProvider } from 'frappe-ui'
+import { FrappeUI, FrappeUIProvider, toast } from 'frappe-ui'
 import { compileSFC, compileTS, toCJS } from 'sketch:compiler'
-import { start as startTailwind, stats as twStats } from 'sketch:tailwind'
+import { idle as stylesBuilt, seed as seedStyles, start as startTailwind, stats as twStats } from 'sketch:tailwind'
 
 const t = { boot: performance.now() }
 const errors = []
@@ -703,9 +703,8 @@ function namedImports(code) {
 // Each module runs once, into its own exports object, and that object is
 // registered before the body runs. An import cycle therefore sees the partly
 // filled exports, the way Node and a bundler resolve one.
-function makeRegistry(files, factories, bare, wrap) {
+function makeRegistry(files, factories, bare, wrap, styles = new Map()) {
   const modules = new Map()
-  const styles = new Map()
 
   function inject(path) {
     if (!styles.has(path)) {
@@ -827,6 +826,9 @@ async function isolate(view, load, tag) {
   new Function('exports', 'require', 'module', cjs.code)(module.exports, (spec) => load.request(tag.file, spec), module)
   return module.exports.default
 }
+
+// Sketch's own browser, recording the map (runtime/record). Only a `check` run can: it opens the page with a signature.
+const recording = (data) => chromeOff(data) && new URLSearchParams(location.search).get('record') === '1'
 
 // ------------------------------------------------------------------- run it
 async function run() {
@@ -998,7 +1000,8 @@ async function run() {
       )
     return wrapped.get(path)
   }
-  const load = makeRegistry(view, factories, bare, wrap)
+  const pageStyles = new Map()
+  let load = makeRegistry(view, factories, bare, wrap, pageStyles)
   // When each option first appeared, so every set shows its options oldest first (sketch/variant_order.py).
   bare.get('sketch:variants')?.registerSeen?.(data.variant_seen)
   bare.get('sketch:variants')?.registerCatalog?.(catalogOf(view, owned, variants), (tag) => isolate(view, load, tag))
@@ -1021,21 +1024,62 @@ async function run() {
 
   // 4. mount. The Runtime owns the mount and the router; a Prototype ships
   //    src/App.vue and src/router.ts and no entry file.
+  const freshApp = () => {
+    const App = load('src/App.vue').default
+    const routes = load(files['src/router.ts'] !== undefined ? 'src/router.ts' : 'src/router.js').default
+    const router = createRouter({ history: createWebHashHistory(), routes })
+    // FrappeUIProvider mounts the imperative dialog and toast surfaces. Without
+    // it `dialog.confirm()` and `toast.success()` do nothing and report no
+    // error, so the Runtime mounts it rather than trusting every Prototype to.
+    // It renders no wrapper element of its own.
+    // A Prototype that imports `sketch:variants` gets the Demo pill and the canvas beside its App. The canvas draws
+    // that App in frames, so it is handed the component. It is inside the provider, so its toasts and dialogs work.
+    const Chrome = bare.get('sketch:variants')?.Chrome
+    const app = createApp(() => h(FrappeUIProvider, null, { default: () => [h(App), Chrome && h(Chrome, { shell: App })] }))
+    app.config.errorHandler = (err, _i, info) =>
+      errors.push({ kind: 'vue', message: String(err?.message || err), info })
+    app.use(router).use(FrappeUI)
+    return { app, router }
+  }
+
+  if (recording(data)) {
+    const { record } = await import('sketch:record')
+    const imports = Object.fromEntries(
+      Object.entries(owned).map(([file, code]) => [
+        file,
+        [...code.matchAll(SPEC)].flatMap((m) => (m[3].startsWith('.') ? [resolve(view, file, m[3])].filter(Boolean) : [])),
+      ]),
+    )
+    seedStyles(Object.values(owned))
+    await startTailwind()
+    const env = {
+      files,
+      imports,
+      title: document.title,
+      // Every module new, so nothing a page did before is left. The styles are in the page already.
+      fresh: () => {
+        wrapped.clear()
+        load = makeRegistry(view, factories, bare, wrap, pageStyles)
+        return { ...freshApp(), error: () => (errors.length ? errors[errors.length - 1].message : '') }
+      },
+      flows: () => Object.keys(owned).filter((p) => /^src\/flows\/[^/]+\.(ts|js)$/.test(p)).map((p) => [p, load(p)]),
+      forget: () => {
+        bare.get('sketch:variants')?.forget?.()
+        toast.dismiss()
+      },
+      quiet: () => toast.dismiss(),
+      states: () => bare.get('sketch:variants')?.statesNow?.() ?? [],
+      state: (id, value) => bare.get('sketch:variants')?.presetState?.(id, value),
+      styles: stylesBuilt,
+    }
+    window.__sketchRecord = (options) => record(env, options)
+    return report('ok')
+  }
+
   t.mountStart = performance.now()
-  const App = load('src/App.vue').default
-  const routes = load(files['src/router.ts'] !== undefined ? 'src/router.ts' : 'src/router.js').default
-  router = createRouter({ history: createWebHashHistory(), routes })
-  // FrappeUIProvider mounts the imperative dialog and toast surfaces. Without
-  // it `dialog.confirm()` and `toast.success()` do nothing and report no
-  // error, so the Runtime mounts it rather than trusting every Prototype to.
-  // It renders no wrapper element of its own.
-  // A Prototype that imports `sketch:variants` gets the Demo pill and the canvas beside its App. The canvas draws
-  // that App in frames, so it is handed the component. It is inside the provider, so its toasts and dialogs work.
-  const Chrome = bare.get('sketch:variants')?.Chrome
-  const app = createApp(() => h(FrappeUIProvider, null, { default: () => [h(App), Chrome && h(Chrome, { shell: App })] }))
-  app.config.errorHandler = (err, _i, info) =>
-    errors.push({ kind: 'vue', message: String(err?.message || err), info })
-  app.use(router).use(FrappeUI)
+  const made = freshApp()
+  const app = made.app
+  router = made.router
 
   // Production Vue drops "Failed to resolve component". Rebuild it: every
   // globally registered name is on the app context once the plugins are in.

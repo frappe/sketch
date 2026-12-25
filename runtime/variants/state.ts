@@ -109,6 +109,16 @@ export const stateOf = (s: DState) => {
   return s.options.includes(v) ? v : s.options[0]
 }
 
+// Every pick and value put back to its default, for a new run of the prototype in the same page (runtime/record).
+export function forget() {
+  sets.splice(0)
+  for (const all of [choices, states, stateValues]) for (const k of Object.keys(all)) delete all[k]
+}
+
+// The states on the page now, and one given its value before the page that has it is drawn (runtime/record).
+export const statesNow = () => Object.values(states).map((s) => ({ id: idOf(s.path, s.key), options: [...s.options] }))
+export const presetState = (id: string, value: string) => void (stateValues[id] = value)
+
 const fromQueryRaw = (route: any, param: string) => String([route.query[param]].flat()[0] ?? '')
 // The option a link names for this key, as in #/inbox?v=leave-card.timeline.
 export const fromQuery = (route: any, param: 'v' | 's', key: string) =>
@@ -216,10 +226,10 @@ export const titleOfRoute = (r: any): string =>
   r.meta?.title ?? humanise(r.component?.__name ?? r.components?.default?.__name ?? r.name?.toString() ?? (r.path.slice(1) || 'Home'))
 export const slugOfRoute = (r: any) => slugOf(titleOfRoute(r))
 
-let hooked = false
+let hooked: unknown = null
 export function hookRouter(router: any) {
-  if (hooked) return
-  hooked = true
+  if (hooked === router) return
+  hooked = router
   // A navigation without the query puts it back, and drops the page we left.
   router.afterEach(() => setTimeout(() => { mirrorStates(router); mirrorSets(router) }, 0))
 }

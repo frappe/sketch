@@ -3,7 +3,7 @@
 // The first one brings in the real engine.
 import { recording } from './recording.js'
 import runtimeWords from './runtime-words.js'
-import { arrange, groupsOf, textOf } from './sheet.js'
+import { arrange, groupsOf, joinable, placesOf, textOf } from './sheet.js'
 
 const real = recording ? null : await import('sketch:real-tailwind')
 
@@ -15,22 +15,23 @@ const covered = recording && new Set([...runtimeWords, ...recording.words])
 
 // Never one of Tailwind's: a plain name with an upper case letter, and the names Vue gives a transition while it runs.
 const NEVER = /^[\w-]*[A-Z][\w-]*$|-(enter|leave)-(from|active|to)$/
+const isCovered = (name) => covered.has(name) || NEVER.test(name)
 
-// Every class that was on the page, and the turn it came in: 0 for the first screen, then one for every change.
+// Every class that was on the page, by the turn it came in: the first screen, then each change that brought a new one.
+const turns = []
 const seen = new Map()
-let turn = 0
 
-// Notes the classes on the page. Returns one that is not covered, if there is one.
+// Notes the new classes on the page as a turn. False when there are none.
 function look() {
-  let missing = null
+  const words = []
   for (const el of document.querySelectorAll('[class]'))
     for (const name of el.classList) {
       if (seen.has(name)) continue
-      seen.set(name, turn)
-      if (!covered.has(name) && !NEVER.test(name)) missing ??= name
+      seen.set(name, turns.length)
+      words.push(name)
     }
-  turn++
-  return missing
+  if (words.length) turns.push(words)
+  return words.length > 0
 }
 
 // The canvas map's recorder asks the engine for these two (feat/canvas-map). It never runs on a prepared page, but boot.js
@@ -49,11 +50,11 @@ export function start() {
   document.head.append(sheet)
   let engine
   const update = () => {
-    const met = seen.size
-    const missing = look()
+    if (!look()) return engine
     // A Prototype can remove every <style>. The engine puts its sheet back at the next new class.
-    if (seen.size > met && !sheet.isConnected) document.head.append(sheet)
-    if (seen.size > met && arrange(groups, seen)) sheet.textContent = textOf(groups)
+    if (!sheet.isConnected) document.head.append(sheet)
+    if (arrange(groups, seen)) sheet.textContent = textOf(groups)
+    const missing = turns.at(-1).find((name) => !isCovered(name))
     if (missing) engine ??= takeOver(sheet, missing, observer)
     return engine
   }
@@ -68,19 +69,21 @@ export function start() {
 }
 
 // The real engine has to meet the classes in the turns they came in, or two equal ones could swap and change what is
-// already on the page. So it is shown one turn at a time, with its sheet switched off, and then takes over. The observer
-// goes on meanwhile: a dialog can open and close in that time, and its classes are a turn of their own.
+// already on the page. So it is shown one turn after another, with its sheet switched off, and then takes over. The
+// observer goes on meanwhile: a dialog can open and close in that time, and its classes are a turn of their own.
 async function takeOver(sheet, name, observer) {
   stats.push({ reason: 'not recorded', name })
   const engine = await import('sketch:real-tailwind')
-  look()
+  const places = placesOf(groupsOf(recording.rules))
   let own
-  for (let n = 0; n < turn; n++) {
-    const words = [...seen.keys()].filter((word) => seen.get(word) === n)
-    if (!words.length) continue
-    await showing(words, () => engine.compile('recorded', true))
+  for (let next = 0; next < turns.length; ) {
+    const count = joinable(turns.slice(next), places, isCovered)
+    await showing(turns.slice(next, next + count).flat(), () => engine.compile('recorded', true))
+    next += count
     own ??= [...document.querySelectorAll('#tw-runtime')].find((el) => el !== sheet)
     own.media = 'not all'
+    // Each takes tens of milliseconds. The page draws and answers in between.
+    await new Promise((done) => setTimeout(done))
   }
   observer.disconnect()
   await engine.start()

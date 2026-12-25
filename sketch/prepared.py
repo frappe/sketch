@@ -52,7 +52,7 @@ MAKER = "prepare.html"
 SLOT = "SKETCH_PREPARED"
 
 #: The largest recording kept, in compressed bytes. It goes out with every open, because the page itself is never
-#: cached, and saves only the first one about 600 KB of downloads. A real Prototype's is 30 to 170 KB. One with uploaded
+#: cached, and saves only the first one about 600 KB of downloads. A real Prototype's is 30 to 220 KB. One with uploaded
 #: pictures in its code is far more, and opened slower than today's page.
 MAX_BYTES = 300_000
 

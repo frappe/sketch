@@ -357,7 +357,18 @@ EQUALS = {
 		'<p class="p-10 text-sm">a</p><div v-if="on" class="p-10 p-4 text-sm text-lg">b</div>'
 		'<i v-if="n" :class="`block w-[${n}px]`">x</i>',
 	),
+	"a late class with an equal of its own": page(
+		LATE + "window.turn = () => {}",
+		'<p class="w-full">a</p><i v-if="n" :class="`block w-full w-[${n}px]`">x</i>',
+	),
 }
+
+#: Thirty classes that arrive one by one, as in a list a visitor adds to.
+GROWS = page(
+	LATE + f"const all = {json.dumps([f'p-[{size}px]' for size in range(10, 40)])}\nconst shown = ref([])\n"
+	"window.turn = async () => { for (const name of all) { shown.value.push(name); await new Promise((done) => setTimeout(done, 20)) } }",
+	'<p v-for="name in shown" :class="name">a</p><i v-if="n" :class="`block w-[${n}px]`">x</i>',
+)
 
 
 class TestRealRecording(IntegrationTestCase):
@@ -416,6 +427,7 @@ class TestRealRecording(IntegrationTestCase):
 		cases = [
 			self.both_pages("the sample", sample(), ["location.hash = '#/about'", "location.hash = '#/'"]),
 			self.both_pages("every style removed", wiped, ["wipe()", "turn()"]),
+			self.both_pages("a list that grows", GROWS, ["turn()", "late()"]),
 			*(self.both_pages(name, files, ["turn()", "late()"]) for name, files in EQUALS.items()),
 		]
 		with tempfile.NamedTemporaryFile("w", suffix=".json") as handle:
@@ -438,6 +450,8 @@ class TestRealRecording(IntegrationTestCase):
 				self.assertGreater(said["elements"], 0)
 				# Neither is loaded, or the recording was not used. A late class brings in the engine and only that.
 				self.assertEqual(said["loaded"], ["tailwind.js"] if "late()" in case["steps"] else [])
+				# The engine is not shown thirty turns one by one when their order is no matter.
+				self.assertLess(said["runs"], 6)
 
 	def both_pages(self, name: str, files: dict, steps: list[str]) -> dict:
 		"""One case for `prepared_same.mjs`: the frame's document as it is today and prepared."""

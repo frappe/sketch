@@ -39,6 +39,28 @@ export function arrange(groups, seen) {
   return moved
 }
 
+// Where each word's rules are among their equals: word → [group, place in it] for each rule.
+export function placesOf(groups) {
+  const places = new Map()
+  for (const group of groups)
+    group.forEach(([word], place) => places.set(word, [...(places.get(word) ?? []), [group, place]]))
+  return places
+}
+
+// How many of these turns (lists of words) the engine can meet as one and still make the same order: it puts equal ones
+// met together in the order of the recording, so a turn may join when its rules come after those before it. A turn with a
+// word of no recording stays alone, because nothing is known about its place.
+export function joinable(turns, places, isRecorded) {
+  const last = new Map()
+  for (const [n, words] of turns.entries()) {
+    const found = words.flatMap((word) => places.get(word) ?? [])
+    const joins = words.every(isRecorded) && found.every(([group, place]) => place > (last.get(group) ?? -1))
+    if (!joins) return Math.max(n, 1)
+    for (const [group, place] of found) last.set(group, Math.max(place, last.get(group) ?? -1))
+  }
+  return turns.length
+}
+
 // -------------------------------------------------------- for the build and the recorder
 const WRAPPERS = /^@(media|supports|container|layer)\b/
 

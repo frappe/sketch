@@ -78,7 +78,10 @@ try {
 			differences.push(await agree(...pages))
 		}
 		const elements = await pages[1].page.evaluate(() => document.querySelectorAll('#app *').length)
-		answer[name] = { differences, elements, loaded: pages[1].loaded.filter((file) => /^(compiler|tailwind)\.js$/.test(file)) }
+		const loaded = pages[1].loaded.filter((file) => /^(compiler|tailwind)\.js$/.test(file))
+		// How often the real engine ran, when it had to come in. Each time holds the page up.
+		const runs = loaded.length ? await pages[1].page.evaluate(() => import('sketch:real-tailwind').then(({ stats }) => stats.length)) : 0
+		answer[name] = { differences, elements, loaded, runs }
 		for (const { page } of pages) await page.context().close()
 	}
 } finally {

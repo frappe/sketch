@@ -13,14 +13,14 @@ import time
 import frappe
 
 
-def allow(key: str, limit: int, seconds: int) -> bool:
+def allow(key: str, limit: int, seconds: int, if_redis_fails: bool = True) -> bool:
 	"""True for the first `limit` calls with `key` in each window of `seconds`, False after.
 
 	The windows are fixed clock windows, not rolling ones: the bound is per
 	window, so a burst that spans two of them may get up to twice `limit`.
 
 	Never raises. When Redis fails the call is allowed, as it was before this
-	existed.
+	existed, unless the caller asks for the opposite with `if_redis_fails`.
 	"""
 	try:
 		window = int(time.time() // seconds)
@@ -30,6 +30,6 @@ def allow(key: str, limit: int, seconds: int) -> bool:
 			frappe.cache().expire(name, seconds)
 	except Exception:
 		frappe.logger("sketch").error(f"throttle {key} not counted", exc_info=True)
-		return True
+		return if_redis_fails
 
 	return count <= limit

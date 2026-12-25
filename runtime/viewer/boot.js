@@ -5,7 +5,7 @@
 // writes is the shell's (runtime/shell), on Sketch's own origin.
 import { createApp, h } from 'vue'
 import { createRouter, createWebHashHistory } from 'vue-router'
-import { FrappeUI, FrappeUIProvider, toast } from 'frappe-ui'
+import { FrappeUI, FrappeUIProvider, toast, useColorScheme } from 'frappe-ui'
 import { compileSFC, compileTS, toCJS } from 'sketch:compiler'
 import * as tailwind from 'sketch:tailwind'
 
@@ -1082,6 +1082,8 @@ async function run() {
       states: () => bare.get('sketch:variants')?.statesNow?.() ?? [],
       state: (id, value) => bare.get('sketch:variants')?.presetState?.(id, value),
       styles: tailwind.idle,
+      scheme: () => useColorScheme().colorScheme.value,
+      paint: (theme) => useColorScheme().setColorScheme(theme),
     }
     window.__sketchRecord = (options) => record(env, options)
     return report('ok')

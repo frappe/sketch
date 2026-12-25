@@ -78,7 +78,8 @@ export type Flow = {
   main: number
   forks: Fork[]
 }
-export type Snap = { html: string; scroll: [number, number, number][] }
+// `dark` is the same moment in the dark theme, for a page whose own script draws it another way there.
+export type Snap = { html: string; dark?: string; scroll: [number, number, number][] }
 export type Recording = {
   v: number
   size: { w: number; h: number }

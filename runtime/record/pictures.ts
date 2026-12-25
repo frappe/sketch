@@ -34,7 +34,10 @@ export async function pack(snaps: Record<string, Snap>, css: string): Promise<{ 
       if (!at.has(url)) at.set(url, at.size)
       return token(at.get(url)!)
     })
-  for (const s of Object.values(snaps)) s.html = swap(s.html)
+  for (const s of Object.values(snaps)) {
+    s.html = swap(s.html)
+    if (s.dark) s.dark = swap(s.dark)
+  }
   const small = swap(css)
   const pictures: string[] = []
   for (const url of at.keys()) pictures.push(await smaller(url.replaceAll('&amp;', '&')))

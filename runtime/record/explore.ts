@@ -6,8 +6,8 @@
 // What it finds is a first draft, and the map says so. A flow the agent wrote (src/flows) is always better: once a
 // prototype has one, nothing is looked for here.
 import { aim } from './aim'
-import { act, CONTROL, find, isOff, labelOf, layer, norm, StepError, textFields, visible, words } from './act'
-import { capture } from './capture'
+import { act, CONTROL, find, isOff, labelOf, layer, norm, openerNow, StepError, textFields, visible, words } from './act'
+import { still } from './capture'
 import { stepKey } from './flows'
 import type { Site } from './sitemap'
 import type { Do, Flow, Fork, Screen, Snap, Spot, Step } from './types'
@@ -112,6 +112,25 @@ function valueFor(f: HTMLInputElement) {
 const isSearch = (f: HTMLInputElement) => f.type === 'search' || /search|filter|find\b/i.test(`${labelOf(f)} ${f.placeholder}`) || f.getAttribute('role') === 'combobox'
 const blanks = (scope: ParentNode) => textFields(scope).filter((f) => !isSearch(f) && !(scope === document.body && f.closest(BAR)))
 
+// A select or a date that is required and still empty. A form that says so on submit does not turn its button off first.
+const mustPick = (scope: ParentNode) =>
+  [...scope.querySelectorAll<HTMLElement>('[role=combobox][aria-required=true],[aria-haspopup][aria-required=true],[aria-haspopup][data-required=true]')]
+    .filter((e) => visible(e) && !isOff(e) && (e.hasAttribute('data-placeholder') || (e instanceof HTMLInputElement && !e.value)))
+    .slice(0, 6)
+const unfilled = (scope: ParentNode) => blanks(scope).filter((f) => !f.value).length + mustPick(scope).length
+function specOfPicker(e: HTMLElement): Do | null {
+  const open = labelOf(e as HTMLInputElement).replace(/\s*\*$/, '')
+  if (!open) return null
+  for (let nth = 0; nth < 4; nth++) if (openerNow(open, nth) === e) return nth ? { open, nth } : { open }
+  return specOf(e)
+}
+// The first option of what is open, or a day next week.
+function choiceNow(): HTMLElement | undefined {
+  const all = [...document.querySelectorAll<HTMLElement>('[role=option],[role=gridcell]')].filter((e) => visible(e) && !isOff(e) && !e.hasAttribute('data-outside-view'))
+  const day = new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10)
+  return all.find((e) => e.getAttribute('role') === 'option' || (e.dataset.value ?? '') >= day) ?? all[all.length - 1]
+}
+
 // ---- Walking ---------------------------------------------------------------------------------
 type Seen = { name: string; do: Do[]; label: string; screen: string; path: string; overlay: boolean; snap: Snap; toast: string; at?: Spot; moved: boolean }
 type End = 'done' | 'stuck' | 'refused'
@@ -154,8 +173,9 @@ export class Walker {
     private time: () => boolean = () => true,
   ) {}
 
-  take(name: string, list: Do[], label: string) {
-    this.seen.push({ name, do: list, label, screen: this.site.at(this.world.route()), path: this.world.path(), overlay: !!layer(), snap: capture(), toast: toastNow(), at: this.aimed?.spot, moved: !!this.aimed?.moved })
+  async take(name: string, list: Do[], label: string) {
+    const snap = await still(this.env)
+    this.seen.push({ name, do: list, label, screen: this.site.at(this.world.route()), path: this.world.path(), overlay: !!layer(), snap, toast: toastNow(), at: this.aimed?.spot, moved: !!this.aimed?.moved })
     this.aimed = null
   }
   screenName() {
@@ -166,7 +186,7 @@ export class Walker {
     if (!this.aimed) {
       this.aimed = aim([a])
       const last = this.seen[this.seen.length - 1]
-      if (this.aimed.moved && last && !last.toast) last.snap = capture()
+      if (this.aimed.moved && last && !last.toast) last.snap = await still(this.env)
     }
     await act(a, this.world.router)
     await settled(this.env, 900)
@@ -189,11 +209,12 @@ export class Walker {
     const alert = alertNow()
     this.env.quiet()
     await this.do(spec)
-    this.alert = alertNow()
+    // What the next page has to say is no answer to this press.
+    this.alert = this.world.path() === was.path ? alertNow() : ''
     if (this.alert === alert) this.alert = ''
     if (sign() === before && !toastNow()) return false
     this.pressed.add(`${was.path}|${was.layer}|${norm(label)}`)
-    this.take(this.here(was, label), [spec], label)
+    await this.take(this.here(was, label), [spec], label)
     return true
   }
 
@@ -215,6 +236,18 @@ export class Walker {
         if (!(e instanceof StepError)) throw e
       }
       if (scopeNow() !== scope && !scope.isConnected) break
+    }
+    for (const c of mustPick(scopeNow())) {
+      const open = specOfPicker(c)
+      if (!open) continue
+      await this.do(open)
+      const o = choiceNow()
+      const pick = o && specOf(o)
+      if (pick) {
+        await this.do(pick)
+        list.push(open, pick)
+      }
+      if (c.getAttribute('aria-expanded') === 'true') await this.do({ press: 'Escape' })
     }
     const waits = () => {
       const b = commit()
@@ -292,10 +325,10 @@ export class Walker {
       // A toast, with nothing more open: that was the job.
       if (refused() || saysNo(this.alert)) return 'refused'
       if (last.toast && !inLayer && !there) return 'done'
-      const isForm = inLayer || blanks(document.body).some((f) => !f.value) || (!!on && /^(continue|next|proceed|finish|submit|place|pay|confirm|get started)\b/i.test(said(on)) && solid(on))
+      const isForm = inLayer || unfilled(document.body) > 0 || (!!on && /^(continue|next|proceed|finish|submit|place|pay|confirm|get started)\b/i.test(said(on)) && solid(on))
       if (!isForm && !rivals.length && !(there && on)) return this.seen.length > 2 || last.screen !== this.seen[0].screen ? 'done' : 'stuck'
       const filled = await this.fill(() => this.next().on)
-      if (filled.length) this.take(fillName(filled), filled, 'Fill in')
+      if (filled.length) await this.take(fillName(filled), filled, 'Fill in')
       ;({ on, rivals, question } = this.next())
       if (!on || isOff(on)) return 'stuck'
       const spec = specOf(on)
@@ -313,7 +346,7 @@ export class Walker {
         // A page that goes on to another form is a longer job; anything else is where it ends. One lone field is a
         // place to write a message, or to look something up.
         const more = this.next()
-        const on = more.on && (blanks(document.body).filter((f) => !f.value).length > 1 || /^(continue|next|proceed|finish)\b/i.test(said(more.on)))
+        const on = more.on && (unfilled(document.body) > 1 || /^(continue|next|proceed|finish)\b/i.test(said(more.on)))
         if (now.toast || !on || now.screen === this.seen[0].screen) return 'done'
       }
     }
@@ -448,7 +481,14 @@ export async function foundFlows(env: Env, site: Site, deadline: number, keep: (
       found.push({ flow: made.flow, score: made.score })
     }
   }
+  // "Send invite" is the end of "Invite a leader", which starts a screen earlier: the longer one says it all.
+  const trail = (f: Flow) => f.steps.slice(0, f.main).map((s) => `${s.screen}|${s.label}`)
+  const part = (f: Flow) => {
+    const own = trail(f).slice(1).join('\n')
+    return !f.forks.length && found.some((o) => o.flow !== f && o.flow.main > f.main && trail(o.flow).join('\n').endsWith(`\n${own}`))
+  }
   return found
+    .filter((f) => !part(f.flow))
     .sort((a, b) => b.score - a.score)
     .slice(0, MOST)
     .map((f) => f.flow)
@@ -466,7 +506,7 @@ async function one(env: Env, site: Site, screen: Screen, job: Job, time: () => b
     if (!world) return null
     const w = new Walker(env, site, world, time)
     try {
-      w.take(`Opens ${screen.name}`, [], '')
+      await w.take(`Opens ${screen.name}`, [], '')
       // What came before the way that is being tried, not kept.
       for (const a of first.slice(0, -1)) await w.do(a)
       w.aimed = null
@@ -478,9 +518,9 @@ async function one(env: Env, site: Site, screen: Screen, job: Job, time: () => b
         if (mine) w.splits.push({ at: 0, question, first: job.label, rivals: rivals.map((e) => ({ spec: specOf(e)!, label: said(e) })).filter((r) => r.spec) })
       }
       // A form's own button: the form comes before it.
-      if (!layer() && blanks(document.body).filter((f) => !f.value).length > 1 && ON.test(label)) {
+      if (!layer() && unfilled(document.body) > 1 && ON.test(label)) {
         const filled = await w.fill(() => find('click' in job.spec ? job.spec.click : '') ?? undefined)
-        if (filled.length) w.take(fillName(filled), filled, 'Fill in')
+        if (filled.length) await w.take(fillName(filled), filled, 'Fill in')
       }
       if (!(await w.press(first[first.length - 1], label))) return { seen: w.seen, end: 'stuck', splits: w.splits, ok: false }
       const end = await w.go(STEPS - start)

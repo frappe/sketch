@@ -22,6 +22,11 @@ export type Env = {
   // The demo states the page on show has, and one set before a page is drawn.
   states: () => { id: string; options: string[] }[]
   state: (id: string, value: string) => void
+  // The theme the page is in, as frappe-ui holds it, and a way to change it.
+  scheme: () => string
+  paint: (theme: string) => void
+  // Whether the prototype's script reads the theme; null for one that holds a theme of its own.
+  themed?: boolean | null
   // How to get past a first screen that stands before all others (gate.ts), done in every new world.
   pass?: Pass | null
   // Builds the classes on the page that have no style yet.
@@ -157,6 +162,8 @@ export async function open(env: Env, path: string): Promise<World> {
   localStorage.clear()
   sessionStorage.clear()
   env.forget()
+  // One flow may have switched the theme.
+  if (env.scheme() !== 'system') env.paint('system')
   const pass = env.pass
   if (pass && 'state' in pass) env.state(...pass.state)
   history.replaceState(null, '', '#' + (pass && 'enter' in pass ? pass.start : path))

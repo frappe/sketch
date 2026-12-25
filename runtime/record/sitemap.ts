@@ -3,8 +3,8 @@
 // that is no link (`router.push('/orders/' + id)`). A screen that takes an id is reached the way a person reaches it: by
 // a link, an address the source writes, or by pressing a row.
 import { act, CONTROL, find, isOff, layer, popups, press, visible, words } from './act'
-import { capture } from './capture'
-import { frames, open, settled, type Env, type World } from './worlds'
+import { readsTheme, still } from './capture'
+import { frames, open, settled, sleep, type Env, type World } from './worlds'
 import type { Screen, Snap } from './types'
 
 type Rec = { path: string; name?: any; meta: any; components?: any; redirect?: any; children: any[]; aliasOf?: any }
@@ -117,20 +117,22 @@ function linkWords(a: Element) {
 
 // The recorder's page is light, so dark is the prototype's own doing. One that is light and turns a switch to dark back
 // has no dark look; one that only starts light has, and the theme switch on its page shows it.
-async function ownTheme(): Promise<Site['theme']> {
+async function ownTheme(env: Env): Promise<Site['theme']> {
   const root = document.documentElement
   if (root.dataset.theme === 'dark') return 'dark'
-  root.dataset.theme = 'dark'
-  await new Promise((r) => setTimeout(r, 50))
+  const was = env.scheme()
+  env.paint('dark')
+  await sleep(50)
   const held = root.dataset.theme !== 'dark'
-  root.dataset.theme = 'light'
+  env.paint(was)
   return held ? 'light' : ''
 }
 
 export async function siteOf(env: Env, deadline: number, keep: (key: string, snap: Snap) => void, walk = true): Promise<Site> {
   const problems: string[] = []
   let world = await open(env, '/')
-  const theme = await ownTheme()
+  const theme = await ownTheme(env)
+  env.themed = theme ? null : readsTheme(env.files)
   const recs = records(world)
   const ids = new Map<Rec, string>()
   for (const r of recs) {
@@ -220,7 +222,7 @@ export async function siteOf(env: Env, deadline: number, keep: (key: string, sna
     page.path = page.problem ? to : world.path()
     page.heading = words(document.querySelector('main h1, h1') ?? document.createElement('i')).slice(0, 60)
     read(page)
-    keep(id, capture())
+    keep(id, await still(env))
     pages.set(id, page)
     if (page.problem) {
       // An app that threw may be left half drawn.

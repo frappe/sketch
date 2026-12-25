@@ -1,7 +1,7 @@
 // The page as it is now, as a still copy: its HTML with what lives outside the HTML (typed words, ticks, drawings, scroll)
 // written in. And one sheet for all copies: the rules any of them uses, as they apply at the size recorded.
 import type { Snap } from './types'
-import { scriptFonts } from './worlds'
+import { frames, scriptFonts, sleep, type Env } from './worlds'
 
 const SKIP = new Set(['SCRIPT', 'STYLE', 'LINK', 'NOSCRIPT', 'TEMPLATE'])
 export const SIZE = () => ({ w: window.innerWidth, h: window.innerHeight })
@@ -88,6 +88,26 @@ export function capture(): Snap {
   return { html, scroll }
 }
 
+// Most pages turn dark by their styles alone, and one copy does for both themes. A page whose script picks its colours, or
+// that has a chart, is turned dark for a moment and copied again.
+const THEMED = /useColorScheme|useResolvedColorScheme|data-theme|dataset\.theme/
+export const readsTheme = (files: Record<string, string>) => Object.entries(files).some(([file, text]) => /\.(vue|ts|js)$/.test(file) && THEMED.test(text))
+const CHART = 'canvas,[_echarts_instance_]'
+export async function still(env: Env): Promise<Snap> {
+  const snap = capture()
+  const chart = document.querySelector(CHART)
+  if (!env.themed && !(chart && env.themed !== null)) return snap
+  const turned = () => (chart ? frames(3) : sleep(0))
+  const was = env.scheme()
+  env.paint('dark')
+  await turned()
+  const dark = capture().html
+  env.paint(was)
+  await turned()
+  if (dark !== snap.html) snap.dark = dark
+  return snap
+}
+
 // ---- The sheet
 const LIVE = /:(hover|focus|focus-visible|focus-within|active|visited|target)\b/
 const PSEUDO = /::?(before|after|placeholder|marker|selection|first-line|first-letter|backdrop|file-selector-button|-webkit-[\w-]+|-moz-[\w-]+)(\([^)]*\))?/g
@@ -156,10 +176,10 @@ export async function sheet(snaps: Snap[]): Promise<{ css: string; fonts: string
   const doc = document.implementation.createHTMLDocument('')
   doc.documentElement.setAttribute('data-theme', 'dark')
   const seen = new Set<string>()
-  for (const s of snaps) {
-    if (!s.html || seen.has(s.html)) continue
-    seen.add(s.html)
-    const root = parse(s.html)
+  for (const html of snaps.flatMap((s) => [s.html, s.dark])) {
+    if (!html || seen.has(html)) continue
+    seen.add(html)
+    const root = parse(html)
     if (root) doc.body.append(doc.importNode(root, true))
   }
   const memo = new Map<string, boolean>()

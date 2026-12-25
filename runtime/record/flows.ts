@@ -3,7 +3,7 @@
 // main path up to the choice, so what it does is never on top of what the first way did.
 import { aim } from './aim'
 import { act, doList, labelFor, layer, StepError } from './act'
-import { capture } from './capture'
+import { still } from './capture'
 import { letter } from './nos'
 import { humanise, type Site } from './sitemap'
 import type { Choice, Do, Flow, FlowDef, FlowStep, Fork, Snap, Step } from './types'
@@ -120,7 +120,7 @@ async function play(env: Env, site: Site, start: string, turns: Turn[], end: num
         const { spot, moved } = aim(list)
         at = spot
         shifted = moved
-        if (moved) last?.keep?.({}, capture())
+        if (moved) last?.keep?.({}, await still(env))
         env.quiet()
         for (const a of list) {
           await act(a, world!.router)
@@ -130,12 +130,12 @@ async function play(env: Env, site: Site, start: string, turns: Turn[], end: num
         // Not only a StepError: a selector that is none, or a guard of the prototype's own that throws.
         broke = `Step ${no}, "${step.name}": ${e?.message ?? e}`
         problems.push(broke)
-        keep?.({ problem: broke }, capture())
+        keep?.({ problem: broke }, await still(env))
         continue
       }
       const wrong = world!.error()
       if (wrong && wrong !== before) problems.push(`Step ${no}, "${step.name}": the page has an error. ${wrong}`)
-      const snap = capture()
+      const snap = await still(env)
       if (list.length && snap.html === was && !list.every((a) => 'wait' in a || 'scroll' in a)) problems.push(`Step ${no}, "${step.name}": the page looks the same after it.`)
       was = snap.html
       keep?.({ screen: site.at(world!.route()), path: world!.path(), overlay: !!layer(), ...(at ? { at } : {}) }, snap, shifted)

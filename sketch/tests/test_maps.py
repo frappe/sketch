@@ -531,6 +531,28 @@ SCROLLED = {
 	+ "{ name: 'Back up', do: { scroll: 0 } }] }\n",
 }
 
+# A form that says what is missing only when it is sent, with a select and a date that frappe-ui marks as required.
+ASKING = {
+	**SCROLLED,
+	"src/router.ts": (
+		"import Home from './pages/Home.vue'\nimport Sent from './pages/Sent.vue'\n"
+		"export default [{ path: '/', component: Home }, { path: '/sent', component: Sent }]\n"
+	),
+	"src/pages/Sent.vue": "<template><h1>Sent</h1></template>\n",
+	"src/pages/Home.vue": (
+		"<script setup lang='ts'>\nimport { ref } from 'vue'\nimport { useRouter } from 'vue-router'\nimport { Button, FormControl } from 'frappe-ui'\n"
+		"const router = useRouter()\nconst form = ref({ name: '', team: '', join: '' })\nconst said = ref(false)\n"
+		"const wrong = (key: string) => (said.value && !form.value[key] ? `Pick a ${key}` : '')\n"
+		"function send() {\n  said.value = true\n  if (Object.values(form.value).every(Boolean)) router.push('/sent')\n}\n</script>\n"
+		"<template><h1>Invite</h1>"
+		"<FormControl v-model='form.name' label='Name' required :error=\"wrong('name')\" />"
+		"<FormControl v-model='form.team' type='select' label='Team' required :options=\"['Design', 'Sales']\" placeholder='Pick a team' :error=\"wrong('team')\" />"
+		"<FormControl v-model='form.join' type='date' label='Join date' required :error=\"wrong('join')\" />"
+		"<Button variant='solid' label='Send invite' @click='send' /></template>\n"
+	),
+}
+del ASKING["src/flows/ask.ts"]
+
 ODD = """export default [
   { name: 'Number', start: '/', steps: [{ name: 'Opens' }, { name: 'Types', do: { type: 500, into: 'Amount' } }] },
   { name: 'Words', start: '/', steps: [{ name: 'Opens' }, { name: 'Presses', do: '=Approve' }] },
@@ -613,6 +635,12 @@ class TestMapRecording(MapCase):
 		# The bar at the top and the dialog in the middle are there on both, and the mark on the page only when it is
 		# back at its top. The rest is white.
 		self.assertEqual(dark, [[True, True, False, False], [True, True, True, False]])
+
+	def test_a_found_flow_fills_the_select_and_the_date_a_form_asks_for(self):
+		(flow,) = self.recorded(ASKING)["flows"]
+
+		self.assertEqual([step["label"] for step in flow["steps"]], ["", "Fill in", "Send invite"])
+		self.assertEqual(flow["steps"][-1]["screen"], "sent")
 
 	def test_the_theme_a_prototype_starts_in_is_not_the_only_one_it_has(self):
 		def app(script: str) -> dict:

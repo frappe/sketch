@@ -87,7 +87,7 @@ async function draw(context, easel, keys, { snaps, css, fonts, pictures, box }, 
 	const files = {}
 	const same = new Map()
 	for (const key of keys) {
-		const look = snaps[key].html + JSON.stringify(snaps[key].scroll)
+		const look = snaps[key].html + (snaps[key].dark ?? '') + JSON.stringify(snaps[key].scroll)
 		same.set(look, [...(same.get(look) ?? []), key])
 	}
 	const queue = [...same.values()]
@@ -109,7 +109,8 @@ async function draw(context, easel, keys, { snaps, css, fonts, pictures, box }, 
 			await page.evaluate(setUp, { css, fonts, pictures, box, size: SIZE })
 			for (let group = queue.shift(); group && left() > 2500 && size < MAX_PICTURES; group = queue.shift()) {
 				try {
-					await page.evaluate((s) => window.__draw(s), snaps[group[0]])
+					const { html, dark, scroll } = snaps[group[0]]
+					await page.evaluate((s) => window.__draw(s), { html, scroll })
 					const ids = []
 					// A Prototype that sets its own theme looks the same whatever the reader's is.
 					for (const theme of own ? [own] : THEMES) {
@@ -117,6 +118,7 @@ async function draw(context, easel, keys, { snaps, css, fonts, pictures, box }, 
 							unfinished = true
 							break
 						}
+						if (theme === 'dark' && dark) await page.evaluate((s) => window.__draw(s), { html: dark, scroll })
 						await page.evaluate((t) => window.__theme(t), theme)
 						const small = await take(SMALL)
 						if (ids.length && files[`${ids[0]}-s`] === small) {

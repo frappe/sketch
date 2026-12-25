@@ -36,6 +36,7 @@ from sketch import (
 	badges,
 	build_state,
 	comments,
+	outside_requests,
 	prototype,
 	prototype_files,
 	prototype_theme,
@@ -235,9 +236,15 @@ class SketchViewerRenderer(BaseRenderer):
 		sandbox exists to stop. One rule for every caller is one rule to check.
 
 		The shell around it is Sketch's own code and takes SHELL_HEADERS instead.
+
+		The frame also asks the browser to report the outside hosts it reaches
+		(`sketch.outside_requests`), which blocks nothing. `check` does not: that
+		browser is Sketch's own and reaches nothing outside.
 		"""
 		headers = dict(HEADERS)
 		headers["Content-Security-Policy"] = f"{SANDBOX}; {HEADERS['Content-Security-Policy']}"
+		if self.mode == "frame":
+			headers.update(outside_requests.headers(self.doc.name))
 
 		return headers
 

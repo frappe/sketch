@@ -344,7 +344,7 @@ ignore_links_on_delete = ["Sketch Event"]
 # or token Authorization scheme (frappe/auth.py:649-651, 734-738). This hook
 # runs inside init_request (frappe/app.py:183-184), ahead of all three. It
 # returns at once on every path but /mcp.
-before_request = ["sketch.mcp.http.before_request"]
+before_request = ["sketch.mcp.http.before_request", "sketch.outside_requests.before_request"]
 
 # The one /mcp case that is decided before before_request itself. Core parses
 # the request body in make_form_dict (frappe/app.py:302-308) and throws its own
@@ -353,15 +353,20 @@ before_request = ["sketch.mcp.http.before_request"]
 # of application (frappe/app.py:132-134), holds the response object core is
 # about to return, and rewrites that page as the JSON-RPC parse error. It
 # returns at once on every path but /mcp.
-# Two entries, and the order does not matter: neither reads what the other did.
+# Three entries, and the order does not matter: none reads what another did.
+# The second gives its own path the same treatment (sketch/outside_requests.py).
 #
-# The second one writes the buffered product-analytics rows. It has to sit here
+# The last one writes the buffered product-analytics rows. It has to sit here
 # and not at the point each event is recorded, because this hook is in the
 # finally of application (frappe/app.py:132-134), below the rollback on the
 # exception path (frappe/app.py:121-123) and below sync_database on the good one
 # (frappe/app.py:127). A tool call that raised and rolled back to its savepoint
 # still leaves its row. See sketch/events.py.
-after_request = ["sketch.mcp.http.after_request", "sketch.events.flush_after_request"]
+after_request = [
+	"sketch.mcp.http.after_request",
+	"sketch.outside_requests.after_request",
+	"sketch.events.flush_after_request",
+]
 
 # Job Events
 # ----------

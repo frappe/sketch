@@ -91,6 +91,8 @@ HTML_NAMES = frozenset(
 )
 
 SETTING_NAME = re.compile(r"[A-Za-z][\w-]{0,39}")
+#: `[state="late"]`: the file's own styles or script look for it, so it works as a plain attribute.
+SELECTED = re.compile(r"\[([\w-]{1,40})(?:[~|^$*]?=|\])")
 FREE_NAME = re.compile(r"on|aria-|aria[A-Z]|data-")
 
 
@@ -174,7 +176,7 @@ def _written(name: str, paths: list[str]) -> Iterator[tuple[str, str]]:
 def check(path: str, source: str, known: dict) -> list[Finding]:
 	"""Every ignored or missing setting in one file, by the line it is first on."""
 	file = VueFile(source)
-	styles = source[source.find("<style") :] if "<style" in source else ""
+	selected = set(SELECTED.findall(source))
 	components = {
 		tag: (exported, known[module][exported])
 		for local, (module, exported) in file.imports.items()
@@ -188,8 +190,7 @@ def check(path: str, source: str, known: dict) -> list[Finding]:
 		if takes.get("open") or any(re.search("[\"'<]", name) for name, _ in tag.attributes):
 			continue
 		for setting, missing in _faults(tag, component, takes, line_of):
-			# The file's own `[state="late"]` rule: it works as a plain attribute.
-			if f"[{setting.written}" in styles:
+			if setting.written in selected:
 				continue
 			key = (component, setting.name, setting.is_model, setting.is_replaced, missing)
 			found.setdefault(key, Finding(path, component, setting, missing)).lines.append(setting.line)

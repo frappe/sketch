@@ -183,8 +183,12 @@ class TestCheck(UnitTestCase):
 
 		late = '<Dropdown state="late" />'
 		self.assertEqual(self.found(late), [("Dropdown.state", [1])])
-		styled = f"{late}</template><style scoped>[state=\"late\"] {{ color: red }}</style><template>"
-		self.assertEqual(self.found(styled), [])
+		for user in (
+			'</template><style scoped>[state="late"] { color: red }</style><template>',
+			'<p class="[&_[state=late]]:text-ink-red-4" />',
+		):
+			with self.subTest(user):
+				self.assertEqual(self.found(late + user), [])
 
 	def test_an_open_component_is_never_flagged(self):
 		self.known = {"frappe-ui": {"Dropdown": {"props": [], "required": ["options"], "open": True}}}

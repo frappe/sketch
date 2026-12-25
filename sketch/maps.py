@@ -55,6 +55,9 @@ ONE_AT_A_TIME = 1200
 #: How long a recording that failed is not tried again by itself. It may have been the server and not the Prototype.
 FAILED_FOR = 24 * 3600
 
+#: How long a map that lacks pictures, because the server was too busy to take them all, counts as up to date.
+UNFINISHED_FOR = 3600
+
 #: How long after somebody opened a map it is kept up to date by every commit.
 KEPT_FRESH = 30 * 24 * 3600
 
@@ -86,6 +89,7 @@ def meta(name: str) -> dict:
 	`stamp` names the folder of the current map and `rev` the tree it shows.
 	`failed` is the tree the last recording failed on, with `error` for the
 	reader, and `failed_by` and `failed_at` say which recorder and when.
+	`unfinished` is when a map that lacks pictures was made, 0 for a whole one.
 	"""
 	try:
 		with open(os.path.join(map_dir(name), META), encoding="utf-8") as handle:
@@ -355,7 +359,8 @@ def store(name: str, answer: dict, rev: str) -> str:
 		raise
 
 	before = meta(name).get("stamp")
-	_save_meta(name, stamp=stamp, rev=rev, recorder=RECORDER, failed="", error="")
+	unfinished = int(time.time()) if answer["map"].get("unfinished") is True else 0
+	_save_meta(name, stamp=stamp, rev=rev, recorder=RECORDER, unfinished=unfinished, failed="", error="")
 	for entry in os.listdir(map_dir(name)):
 		if STAMP.fullmatch(entry) and entry not in (stamp, before):
 			shutil.rmtree(os.path.join(map_dir(name), entry), ignore_errors=True)
@@ -413,7 +418,9 @@ def state(name: str) -> dict:
 	stamp = stored.get("stamp") or ""
 	if not (stamp and os.path.isfile(os.path.join(map_dir(name), stamp, MAP))):
 		stamp = ""
-	if stamp and stored.get("rev") == current and stored.get("recorder") == RECORDER:
+	since = stored.get("unfinished") or 0
+	whole = not since or time.time() - since < UNFINISHED_FOR
+	if stamp and whole and stored.get("rev") == current and stored.get("recorder") == RECORDER:
 		status = "fresh"
 	elif current and _still_failed(stored, current):
 		status = "failed"

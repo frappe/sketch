@@ -59,11 +59,11 @@ export async function runRecord(browser, { url, only = 'all', timeoutMs = RECORD
 		await page.close()
 
 		const keys = Object.keys(snaps ?? {}).filter((k) => /^[\w:.-]{1,200}$/.test(k)).slice(0, MAX_STILLS)
-		const drawn = only === 'flows' ? { pics: {}, files: {} } : await draw(context, new URL(EASEL, url).toString(), keys, { snaps, css, fonts, pictures, box }, left, map.theme)
+		const drawn = only === 'flows' ? { pics: {}, files: {}, unfinished: false } : await draw(context, new URL(EASEL, url).toString(), keys, { snaps, css, fonts, pictures, box }, left, map.theme)
 		return {
 			status: 'ok',
 			errors: [],
-			map: { ...map, pics: drawn.pics, ms: { ...map.ms, boot: booted - start, pictures: Date.now() - recorded, all: Date.now() - start } },
+			map: { ...map, pics: drawn.pics, unfinished: drawn.unfinished, ms: { ...map.ms, boot: booted - start, pictures: Date.now() - recorded, all: Date.now() - start } },
 			files: drawn.files,
 			blocked: refused.origins,
 		}
@@ -80,7 +80,8 @@ function within(promise, ms) {
 
 // The pictures, taken in a few pages at once. `pics` says which picture is a key's, per theme: { key: [light, dark] },
 // and `files` holds them, `<n>-s` small and `<n>-l` large. Two keys that look the same (a flow starts on a screen) share
-// one. A still that will not draw has no picture, and the map says so on its tile.
+// one. A still that will not draw has no picture, and the map says so on its tile. On a server too busy to take them all
+// in time, a still goes without its dark picture before another goes without any; `unfinished` says that happened.
 async function draw(context, easel, keys, { snaps, css, fonts, pictures, box }, left, own) {
 	const pics = {}
 	const files = {}
@@ -91,8 +92,12 @@ async function draw(context, easel, keys, { snaps, css, fonts, pictures, box }, 
 	}
 	const queue = [...same.values()]
 	const large = largeFor(queue.length)
+	const [count, begun] = [queue.length, Date.now()]
 	let next = 0
 	let size = 0
+	let done = 0
+	let unfinished = false
+	const late = () => done > 2 && ((Date.now() - begun) / done) * (count - done) > left()
 	await context.route(easel, (route) => route.fulfill({ contentType: 'text/html', headers: { 'content-security-policy': EASEL_CSP }, body: EASEL_HTML }))
 	await Promise.all(
 		Array.from({ length: Math.min(DRAWERS, queue.length) }, async () => {
@@ -108,6 +113,10 @@ async function draw(context, easel, keys, { snaps, css, fonts, pictures, box }, 
 					const ids = []
 					// A Prototype that sets its own theme looks the same whatever the reader's is.
 					for (const theme of own ? [own] : THEMES) {
+						if (ids.length && late()) {
+							unfinished = true
+							break
+						}
 						await page.evaluate((t) => window.__theme(t), theme)
 						const small = await take(SMALL)
 						if (ids.length && files[`${ids[0]}-s`] === small) {
@@ -125,10 +134,11 @@ async function draw(context, easel, keys, { snaps, css, fonts, pictures, box }, 
 					}
 					for (const key of group) pics[key] = [ids[0], ids[1] ?? ids[0]]
 				} catch {}
+				done++
 			}
 		}),
 	)
-	return { pics, files }
+	return { pics, files, unfinished: unfinished || (done < count && size < MAX_PICTURES) }
 }
 
 // Runs in the easel: a shadow root with a box that stands for the page's <html> and <body>, so the still's rules reach

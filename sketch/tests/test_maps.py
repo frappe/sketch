@@ -278,6 +278,15 @@ class TestMapState(MapCase):
 		maps._save_meta(self.doc.name, failed_at=int(time.time()) - maps.FAILED_FOR - 1)
 		self.assertEqual(self.state(), "missing")
 
+	def test_a_map_without_all_its_pictures_is_made_again_later(self):
+		self.record(recorded(unfinished=True))
+		self.assertEqual(self.state(), "fresh")
+
+		maps._save_meta(self.doc.name, unfinished=int(time.time()) - maps.UNFINISHED_FOR - 1)
+		self.assertEqual(self.state(), "stale")
+		self.record(recorded())
+		self.assertEqual(maps.meta(self.doc.name)["unfinished"], 0)
+
 	def test_a_map_that_cannot_be_saved_says_so_and_leaves_nothing(self):
 		with patch.object(json, "dump", side_effect=OSError("disk full")), patch.object(maps, "_save_meta") as save:
 			with patch.object(checkd, "record", return_value=recorded()):

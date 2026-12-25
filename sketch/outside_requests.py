@@ -38,7 +38,8 @@ Prototype has none, and is refused before anything is read. Somebody who may can
 still report a made-up host for it: the page's own code could ask for that host
 and get the same row, so read a row as "this page said so". The limits below
 bound how many rows that makes. A page can use its rows up on made-up hosts to
-hide a real one, so the day it runs out leaves a row that says so (`FULL`).
+hide a real one, so a day on which a limit refused one has a row that says so
+(`FULL`).
 
 The answer is an empty 204 whatever came in, so it says nothing about which
 Prototypes exist.
@@ -117,9 +118,10 @@ REPORTS_PER_VISITOR = 60
 #: How many rows one Prototype may get a day.
 ROWS_PER_PROTOTYPE = 20
 
-#: The one row more that says a Prototype reached further hosts that day, in the
-#: same "kind host" shape. No host has brackets.
-FULL = "any (more-hosts-not-kept)"
+#: The one row more a Prototype gets on a day a limit refused a host, in the same
+#: "kind host" shape. No host has brackets. "Maybe", because a refused host can be
+#: one that somebody else's report already has a row for.
+FULL = "any (maybe-more-hosts)"
 
 
 def is_on() -> bool:
@@ -226,14 +228,14 @@ def within_limits(prototype: str, detail: str, visitor: str) -> str | None:
 	def first(key: str, limit: int, seconds: int) -> bool:
 		return throttle.allow(f"outside|{key}", limit, seconds, if_redis_fails=False)
 
-	is_new = (
-		first(f"{visitor}|{prototype}|{detail}", 1, HOUR)
-		and first(visitor, REPORTS_PER_VISITOR, HOUR)
-		and frappe.db.exists("Sketch Prototype", prototype)
-		and first(f"{prototype}|{detail}", 1, DAY)
-	)
-	if not is_new:
+	if not first(f"{visitor}|{prototype}|{detail}", 1, HOUR):
 		return None
-	if first(prototype, ROWS_PER_PROTOTYPE, DAY):
-		return detail
+	is_within = first(visitor, REPORTS_PER_VISITOR, HOUR)
+	if not frappe.db.exists("Sketch Prototype", prototype):
+		return None
+	if is_within:
+		if not first(f"{prototype}|{detail}", 1, DAY):
+			return None
+		if first(prototype, ROWS_PER_PROTOTYPE, DAY):
+			return detail
 	return FULL if first(f"{prototype}|{FULL}", 1, DAY) else None

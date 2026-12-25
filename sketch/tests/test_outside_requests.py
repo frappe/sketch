@@ -150,10 +150,15 @@ class TestLimits(IntegrationTestCase):
 		self.assertTrue(self.earns("api.example"))
 
 	def test_a_visitor_over_the_limit_cannot_hide_a_host(self):
-		"""Their report must not claim the day's row, or nobody else could record it."""
+		"""Their report must not claim the day's row, or nobody else could record it,
+		and the refusal itself is said once."""
 		for n in range(outside_requests.REPORTS_PER_VISITOR):
 			self.earns(f"h{n}.example", prototype="no-such-prototype")
-		self.assertFalse(self.earns("real.example"))
+		refused = [
+			outside_requests.within_limits(self.doc.name, f"connect {host}", "203.0.113.1")
+			for host in ("real.example", "other.example")
+		]
+		self.assertEqual(refused, [outside_requests.FULL, None])
 		self.assertTrue(self.earns("real.example", visitor="203.0.113.2"))
 
 	def test_a_prototype_that_does_not_exist_earns_nothing(self):

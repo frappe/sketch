@@ -10,7 +10,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { finishOpening, frameSetKey, inDialog, rootPanels } from './dialogs'
 import { extraOf, failed, mergeOptions } from './extras'
 import { firstCopy } from './lift'
-import { choices, currentOf, defaultOf, fromQuery, hookRouter, humanise, mirrorSets, pageKeyOf, sandboxKey, setId, sets, slugOf, type VSet } from './state'
+import { choices, currentOf, defaultOf, forced, fromQuery, hookRouter, humanise, mirrorSets, pageKeyOf, rowOf, sandboxKey, setId, sets, slugOf, type VSet } from './state'
 
 type Forward = { attrs: Record<string, unknown>; slots: Record<string, (...a: any[]) => VNodeChild> }
 
@@ -145,6 +145,7 @@ export default defineComponent({
     // A link that names an option wins over what was picked earlier.
     const opt = fromQuery(route, 'v', key)
     if (opt && options().some((o) => o.value === opt)) choices[id] = opt
+    if (forced[rowOf(set)]) choices[id] = forced[rowOf(set)]
     sets.push(set)
     watch(() => currentOf(set), () => mirrorSets(router), { flush: 'post' })
     mirrorSets(router)

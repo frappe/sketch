@@ -77,7 +77,7 @@ const buttons = (scope: ParentNode) =>
   [...scope.querySelectorAll<HTMLElement>('button,[role=button],[role=menuitem],a[href],input[type=submit]')].filter((e) => visible(e) && !e.closest('[aria-hidden=true]') && !leaves(e) && (scope !== document.body || !e.closest(BAR)) && !!said(e))
 
 // The words that find this very control again, in a new run.
-function specOf(e: HTMLElement): Do | null {
+export function specOf(e: HTMLElement): Do | null {
   const w = words(e)
   if (!w) return null
   const short = w.length > 60 ? w.slice(0, 40).replace(/\s\S*$/, '') : `=${w}`
@@ -156,7 +156,7 @@ type Rival = { spec: Do; label: string }
 type Walk = { seen: Seen[]; end: End; splits: { at: number; question: string; first: string; rivals: Rival[] }[] }
 
 const scopeNow = (): HTMLElement => layer() ?? document.body
-const titleOf = (l: HTMLElement) => {
+export const titleOf = (l: HTMLElement) => {
   const by = l.getAttribute('aria-labelledby')
   const t = (by && document.getElementById(by)?.innerText) || l.querySelector<HTMLElement>('h1,h2,h3,[data-dialog-title]')?.innerText || ''
   return (t.split('\n').find((l) => l.trim()) ?? '').replace(/\s+/g, ' ').trim().slice(0, 48)
@@ -219,7 +219,7 @@ export class Walker {
       const last = this.seen[this.seen.length - 1]
       if (this.aimed.moved && last && !last.toast) last.snap = await still(this.env)
     }
-    await act(a, this.world.router)
+    await act(a, this.world)
     await settled(this.env, 900)
   }
 

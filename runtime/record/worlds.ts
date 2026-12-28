@@ -6,6 +6,8 @@
 // left alone: the toast that hides after five seconds still does.
 import { nextTick, type App } from 'vue'
 import type { Router } from 'vue-router'
+import type { recorder } from '../variants/recorder'
+import type { Do } from './types'
 
 export type Env = {
   // A fresh app and router, not mounted yet, at the address already in the URL.
@@ -19,9 +21,11 @@ export type Env = {
   forget: () => void
   // Takes away the toasts on show.
   quiet: () => void
-  // The demo states the page on show has, and one set before a page is drawn.
-  states: () => { id: string; options: string[] }[]
-  state: (id: string, value: string) => void
+  // The sets and demo states of the prototype; null for one that has none.
+  variants: typeof recorder | null
+  // The world on show, and what is done each time a still of it is taken (moments.ts).
+  world?: World | null
+  saw?: (world: World) => void
   // The theme the page is in, as frappe-ui holds it, and a way to change it.
   scheme: () => string
   paint: (theme: string) => void
@@ -33,8 +37,9 @@ export type Env = {
   styles: () => Promise<unknown>
 }
 // Seen as another person, or by going through the first screens as a new one does.
-export type Pass = { state: [string, string] } | { start: string; enter: (world: World) => Promise<void> }
-export type World = { router: Router; route: () => any; path: () => string; error: () => string; end: () => void }
+export type Pass = { state: [string, string] } | { start: string; enter: (world: World) => Promise<void>; did: Do[] }
+// `start` and `did`: the address it was opened at and what was done since, which leads to the same page in another world.
+export type World = { start: string; did: Do[]; router: Router; route: () => any; path: () => string; error: () => string; end: () => void }
 
 const QUICK = 3000
 const SPEED = 0.1
@@ -154,7 +159,8 @@ function putBack(el: Element, was: (readonly [string, string])[]) {
 
 let base: { html: (readonly [string, string])[]; body: (readonly [string, string])[]; kids: Set<Element> } | null = null
 
-export async function open(env: Env, path: string): Promise<World> {
+// `before` is called on the empty page, to choose what is drawn on it.
+export async function open(env: Env, path: string, before?: () => void): Promise<World> {
   base ??= { html: attrs(document.documentElement), body: attrs(document.body), kids: new Set(document.body.children) }
   const from = base
   now = { timers: new Set(), loops: new Set(), fetching: 0, listeners: [] }
@@ -165,7 +171,8 @@ export async function open(env: Env, path: string): Promise<World> {
   // One flow may have switched the theme.
   if (env.scheme() !== 'system') env.paint('system')
   const pass = env.pass
-  if (pass && 'state' in pass) env.state(...pass.state)
+  if (pass && 'state' in pass) env.variants?.set(...pass.state)
+  before?.()
   history.replaceState(null, '', '#' + (pass && 'enter' in pass ? pass.start : path))
   const { app, router, error } = env.fresh()
   const end = () => {
@@ -182,8 +189,10 @@ export async function open(env: Env, path: string): Promise<World> {
     putBack(document.body, from.body)
     window.scrollTo(0, 0)
     if (now === mine) now = null
+    if (env.world === world) env.world = null
   }
-  const world: World = { router, error, end, route: () => router.currentRoute.value, path: () => router.currentRoute.value.fullPath }
+  const world: World = { start: path, did: [], router, error, end, route: () => router.currentRoute.value, path: () => router.currentRoute.value.fullPath }
+  env.world = world
   try {
     await Promise.race([router.isReady(), sleep(4000)])
     app.mount('#app')
@@ -193,6 +202,7 @@ export async function open(env: Env, path: string): Promise<World> {
       env.quiet()
       await router.push(path)
       await settled(env)
+      world.did = []
     }
   } catch (e) {
     end()

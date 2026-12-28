@@ -1043,7 +1043,7 @@ async function run() {
   }
 
   if (recording(data)) {
-    const { record } = await import('sketch:record')
+    const { record, views } = await import('sketch:record')
     const imports = Object.fromEntries(
       Object.entries(owned).map(([file, code]) => [
         file,
@@ -1079,13 +1079,13 @@ async function run() {
         toast.dismiss()
       },
       quiet: () => toast.dismiss(),
-      states: () => bare.get('sketch:variants')?.statesNow?.() ?? [],
-      state: (id, value) => bare.get('sketch:variants')?.presetState?.(id, value),
+      variants: bare.get('sketch:variants')?.recorder ?? null,
       styles: tailwind.idle,
       scheme: () => useColorScheme().colorScheme.value,
       paint: (theme) => useColorScheme().setColorScheme(theme),
     }
     window.__sketchRecord = (options) => record(env, options)
+    window.__sketchViews = (options) => views(env, options)
     return report('ok')
   }
 

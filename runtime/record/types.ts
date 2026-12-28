@@ -84,6 +84,14 @@ export type Snap = { html: string; dark?: string; scroll: [number, number, numbe
 // and what lies over them and stays (sketch/maps.py `_tall`).
 export type Rect4 = [number, number, number, number]
 export type Tall = { over: Rect4[]; parts: { at: Rect4; top: number; full: number; pics: [number, number] }[] }
+// One option of a <Variants> set. `pic` is its key in `pics`; no picture under that key means it could not be drawn, and `why` says so in words.
+export type SetOption = { value: string; label: string; author: string; isDefault: boolean; from: string; pic: string; path: string; why?: string }
+// `screen`: the screen it is drawn on ('' when none). `under`: what had to be chosen or done first, in words ("Seen as Manager", "In New lead").
+// `part`: where the set is on the picture (the box all its options need, in the recorded page's pixels), or null when it is the page.
+export type OptionSet = { id: string; key: string; name: string; file: string; page: string; screen: string; under: string; part: Rect4 | null; options: SetOption[] }
+// One other look of a screen. `kind`: a condition of the page, or a person it is seen as. `app`: declared for the whole app.
+// `set` and `of` when the state belongs to one option of a set (useDemoState's `of`).
+export type StateLook = { screen: string; kind: 'state' | 'role'; name: string; key: string; option: string; app: boolean; pic: string; path: string; why?: string; set?: string; of?: string }
 export type Recording = {
   v: number
   size: { w: number; h: number }
@@ -95,6 +103,10 @@ export type Recording = {
   areas: { name: string; ids: string[] }[]
   links: [string, string][]
   flows: Flow[]
+  // Every option and every declared state is listed, with or without a picture. `pending`: they are still being drawn.
+  sets: OptionSet[]
+  states: StateLook[]
+  pending?: boolean
   problems: string[]
   // The time was up before every screen was opened and every flow played.
   unfinished: boolean

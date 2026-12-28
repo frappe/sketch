@@ -3,10 +3,10 @@
 // Prototype's code can import this module, so every write (Make default, Keep only this, Delete variant, seen marks)
 // is the Viewer shell's, over the session.
 // A state called outside any RouterView (App.vue) is app-wide; inside one it belongs to that page.
-import { computed, defineComponent, h, inject, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, defineComponent, h, inject, onBeforeUnmount, onMounted, ref, type Ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Variants from './Variants.vue'
-import { applyStateLink, hookRouter, humanise, idOf, kindOf, mirrorStates, pageKeyOf, readOptions, sandboxKey, stateKeyOf, stateValues, states } from './state'
+import { applyStateLink, hookRouter, humanise, idOf, kindOf, mirrorStates, ofStates, pageKeyOf, readOptions, sandboxKey, stateKeyOf, stateValues, states } from './state'
 
 export { Variants }
 export { default as Chrome } from './Chrome.vue'
@@ -14,7 +14,8 @@ export { registerExtras, registerSeen } from './extras'
 export { registerCatalog } from './hosts'
 export { badges } from './badges'
 export { bridge, canvasReport, findTile, landed } from './bridge'
-export { closeCanvas, forget, openCanvas, presetState, statesNow, titleOfRoute } from './state'
+export { recorder } from './recorder'
+export { closeCanvas, forget, openCanvas, titleOfRoute } from './state'
 export { applyPicks, currentPicks, demoEntries } from './picks'
 export { demoModel, measureDemo, setDemo } from './model'
 
@@ -52,7 +53,10 @@ export function useDemoState<T extends string>(name: string, input: readonly T[]
   }
 
   if (of) {
-    const own = ref<T>(options[0])
+    // Only the recorder gives one a value from outside.
+    const own = ref(stateValues[id] ?? options[0]) as Ref<T>
+    ofStates[id] = { key, label: name, path, options: [...options], count: 1, groups, of, kind }
+    onBeforeUnmount(() => delete ofStates[id])
     return computed<T>({
       get: () => (options.includes(own.value) ? own.value : options[0]),
       set: (v) => {

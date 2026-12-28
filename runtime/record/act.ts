@@ -1,6 +1,6 @@
 // The recorder's hands: it finds a control the way a person does, by the words on it, and presses, types and picks as
 // they would. A step that cannot be done says why in words the prototype's agent can act on.
-import { frames, sleep } from './worlds'
+import { frames, sleep, type World } from './worlds'
 import type { Do } from './types'
 
 export class StepError extends Error {}
@@ -231,7 +231,7 @@ function noClick(spec: string, nth: number) {
   return `"${want}" is there, but it is not something to click.${why}${whole || (why ? '' : choices())}`
 }
 
-export async function act(a: Do, router: any) {
+export async function act(a: Do, { router, did }: World) {
   const nth = ('nth' in a && a.nth) || 0
   if ('go' in a) {
     if (!router.resolve(a.go).matched.length) throw new StepError(`no page has the address ${a.go}`)
@@ -265,6 +265,7 @@ export async function act(a: Do, router: any) {
     if (box) box.scrollTop = a.scroll
     else window.scrollTo(0, a.scroll)
   }
+  did.push(a)
   await sleep(0)
 }
 

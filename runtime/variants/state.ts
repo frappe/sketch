@@ -104,6 +104,11 @@ export const currentOf = (s: VSet) => {
 // Demo states, listed while a caller is mounted. Values are kept per page for the session.
 export const states = reactive<Record<string, DState>>({})
 export const stateValues = reactive<Record<string, string>>({})
+// The states of an option (`of`) on the page now: no list of the live page has them, only the recorder's (recorder.ts).
+export const ofStates: Record<string, DState> = {}
+// The option the recorder wants of a set, by its row, before the page that has it is drawn. It stays out of the address: a
+// page may close what is open when that changes.
+export const forced: Record<string, string> = {}
 export const stateOf = (s: DState) => {
   const v = stateValues[idOf(s.path, s.key)]
   return s.options.includes(v) ? v : s.options[0]
@@ -112,12 +117,8 @@ export const stateOf = (s: DState) => {
 // Every pick and value put back to its default, for a new run of the prototype in the same page (runtime/record).
 export function forget() {
   sets.splice(0)
-  for (const all of [choices, states, stateValues]) for (const k of Object.keys(all)) delete all[k]
+  for (const all of [choices, states, stateValues, ofStates, forced]) for (const k of Object.keys(all)) delete all[k]
 }
-
-// The states on the page now, and one given its value before the page that has it is drawn (runtime/record).
-export const statesNow = () => Object.values(states).map((s) => ({ id: idOf(s.path, s.key), options: [...s.options] }))
-export const presetState = (id: string, value: string) => void (stateValues[id] = value)
 
 const fromQueryRaw = (route: any, param: string) => String([route.query[param]].flat()[0] ?? '')
 // The option a link names for this key, as in #/inbox?v=leave-card.timeline.
@@ -155,7 +156,7 @@ export function mirrorSets(router: any) {
   // A set behind a closed dialog is mirrored too, so a link opens the dialog on the option picked for it.
   const mine = setsOn(router.currentRoute.value)
   mine.forEach((s) => knownV.add(s.key))
-  const chosen = mine.filter((s) => currentOf(s) !== defaultOf(s.options())).map((s) => `${s.key}.${currentOf(s)}`)
+  const chosen = mine.filter((s) => currentOf(s) !== defaultOf(s.options()) && !(rowOf(s) in forced)).map((s) => `${s.key}.${currentOf(s)}`)
   // One set mounted twice (on the page and in a dialog over it) is one pick: once in the link.
   mirrorParam(router, 'v', knownV, [...new Set(chosen)])
 }

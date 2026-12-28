@@ -28,6 +28,8 @@ export type Site = {
   // The screen a route is on, '' for none.
   at: (route: any) => string
   problems: string[]
+  // The file each screen is written in, by its id.
+  files: Record<string, string>
   // Addresses that all send people to one screen: something there has to be done first (gate.ts).
   hidden: { path: string; id: string }[]
   theme: '' | 'light' | 'dark'
@@ -58,7 +60,7 @@ function refsOf(src: string) {
 }
 
 // ---- The router --------------------------------------------------------------------------
-const recOf = (route: any): Rec | null => {
+export const recOf = (route: any): Rec | null => {
   const r = route?.matched?.[route.matched.length - 1]
   return r ? (r.aliasOf ?? r) : null
 }
@@ -75,6 +77,21 @@ function records(world: World): Rec[] {
     if (!out.some((o) => o.path === r.path)) out.push(r)
   }
   return out
+}
+
+// The screens of the router, each with an id made of its address, and which one a route is on. A new world has records of
+// its own: the same path is the same screen.
+export function locate(world: World) {
+  const recs = records(world)
+  const ids = new Map<Rec, string>()
+  for (const r of recs) {
+    const base = slug(r.path) || 'home'
+    let id = base
+    for (let n = 2; [...ids.values()].includes(id); n++) id = `${base}-${n}`
+    ids.set(r, id)
+  }
+  const byPath = new Map(recs.map((r) => [r.path, ids.get(r)!]))
+  return { recs, ids, byPath, at: (route: any) => byPath.get(recOf(route)?.path ?? '') ?? '' }
 }
 
 // ---- Names -------------------------------------------------------------------------------
@@ -122,7 +139,7 @@ const mainText = () => {
 }
 
 // ---- The walk ----------------------------------------------------------------------------
-const NAV = 'nav,aside,[role=navigation],[data-sidebar],[class*=sidebar i]'
+export const NAV = 'nav,aside,[role=navigation],[data-sidebar],[class*=sidebar i]'
 const clean = (s: string) => s.replace(/,\s*\d[\d,.]*\s+\w+$/, '').replace(/\s*[\d,.]+\+?$/, '').replace(/\s+[⌘⇧⌥⌃].*$/, '').trim()
 function linkWords(a: Element) {
   const leaf = [...a.querySelectorAll<HTMLElement>('*')].filter((e) => !e.children.length && /\p{L}{2}/u.test(e.innerText ?? ''))[0]
@@ -147,22 +164,12 @@ export async function siteOf(env: Env, deadline: number, keep: (key: string, sna
   let world = await open(env, '/')
   const theme = await ownTheme(env)
   env.themed = theme ? null : readsTheme(env.files)
-  const recs = records(world)
-  const ids = new Map<Rec, string>()
-  for (const r of recs) {
-    const base = slug(r.path) || 'home'
-    let id = base
-    for (let n = 2; [...ids.values()].includes(id); n++) id = `${base}-${n}`
-    ids.set(r, id)
-  }
-  // A new world has records of its own: the same path is the same screen.
-  const byPath = new Map(recs.map((r) => [r.path, ids.get(r)!]))
-  const at = (route: any) => byPath.get(recOf(route)?.path ?? '') ?? ''
+  const { recs, ids, byPath, at } = locate(world)
 
   if (!walk) {
     const home = at(world.route())
     world.end()
-    return { screens: [], areas: [], links: [], home, at, problems, hidden: [], theme }
+    return { screens: [], areas: [], links: [], home, at, problems, files: {}, hidden: [], theme }
   }
 
   // The first address known for a screen, best first: a link on a page beats one the source writes.
@@ -239,6 +246,8 @@ export async function siteOf(env: Env, deadline: number, keep: (key: string, sna
     // What a page before this one had to say.
     env.quiet()
     if (document.querySelector('[data-sonner-toast]')) await frames(2)
+    // It is where its address leads, whatever was visited on the way here.
+    ;[world.start, world.did] = [page.path, []]
     keep(id, await still(env))
     pages.set(id, page)
     if (page.problem) {
@@ -415,7 +424,8 @@ export async function siteOf(env: Env, deadline: number, keep: (key: string, sna
   const areas = areasOf(screens, home, navs)
   const most = sent.map((s) => s.to).sort((a, b) => sent.filter((s) => s.to === b).length - sent.filter((s) => s.to === a).length)[0]
   const hidden = sent.filter((s, i) => s.to === most && !pages.has(s.id) && sent.findIndex((o) => o.id === s.id) === i)
-  return { screens, areas, links, home, at, problems, hidden: hidden.length > 1 ? hidden : [], theme }
+  const files = Object.fromEntries(all.map((p) => [p.id, p.file]))
+  return { screens, areas, links, home, at, problems, files, hidden: hidden.length > 1 ? hidden : [], theme }
 }
 
 // Two screens of one name are told apart by the part of their address that differs.
@@ -544,10 +554,11 @@ function sectionOf(a: Element) {
 }
 
 // ---- Pressing ----------------------------------------------------------------------------
-// The rows, cards and buttons of the page that could open something, the likely ones first: one of each kind.
-export function pressable(scope: ParentNode, limit: number): HTMLElement[] {
+// The rows, cards and buttons of the page that could open something, the likely ones first: `per` of each kind.
+// `nav`: those of the bars too, last.
+export function pressable(scope: ParentNode, limit: number, per = 2, nav = false): HTMLElement[] {
   const all = [...scope.querySelectorAll<HTMLElement>(`${CONTROL},tr,li,[role=row],[role=listitem],article,div,section`)].filter((e) => {
-    if (!visible(e) || isOff(e) || e.closest(NAV) || e.matches('input,textarea,label')) return false
+    if (!visible(e) || isOff(e) || (!nav && e.closest(NAV)) || e.matches('input,textarea,label')) return false
     return e.matches('tr,button,a,[role=row],[role=button],[role=link]') ? true : getComputedStyle(e).cursor === 'pointer' && getComputedStyle(e.parentElement!).cursor !== 'pointer'
   })
   // One of a list stands for the list: the same shape and the same parent.
@@ -558,7 +569,8 @@ export function pressable(scope: ParentNode, limit: number): HTMLElement[] {
   }
   return [...kinds.values()]
     .sort((a, b) => b.length - a.length)
-    .flatMap((l) => l.slice(0, 2))
+    .flatMap((l) => l.slice(0, per))
+    .sort((a, b) => Number(!!a.closest(NAV)) - Number(!!b.closest(NAV)))
     .slice(0, limit)
 }
 

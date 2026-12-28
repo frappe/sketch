@@ -99,19 +99,34 @@ function tame(root: () => HTMLElement | null, which: OpenDialogs) {
   return () => root() ?? undefined
 }
 
+// The Dialogs in `tree` that are closed, for the recorder (recorder.ts), and one of them held open.
+export function closedDialogs(tree: VNode | null | undefined, out: ComponentInternalInstance[] = []): ComponentInternalInstance[] {
+  walkDialogs(tree, (d, open) => void (open || out.push(d)))
+  return out
+}
+export function holdOpen(dialog: ComponentInternalInstance) {
+  const apply = () => void ((dialog.props as Record<string, unknown>).open = true)
+  onBeforeUpdate(apply, dialog)
+  apply()
+}
+
 // Whether each frappe-ui Dialog in `tree` is open. A closed one has not mounted its content, so the sets inside it have
 // not either. Walks components, fragments and arrays; never into a closed Dialog, which has nothing below it.
-export function dialogsIn(tree: VNode | null | undefined, out: boolean[] = []): boolean[] {
-  if (!tree) return out
+export function dialogsIn(tree: VNode | null | undefined): boolean[] {
+  const out: boolean[] = []
+  walkDialogs(tree, (_, open) => void out.push(open))
+  return out
+}
+function walkDialogs(tree: VNode | null | undefined, seen: (d: ComponentInternalInstance, open: boolean) => void) {
+  if (!tree) return
   const c = tree.component
   if (c) {
     if (c.type === Dialog) {
       const p = c.props as Record<string, unknown>
-      out.push(!!(p.open ?? p.modelValue))
+      seen(c, !!(p.open ?? p.modelValue))
     }
-    return dialogsIn(c.subTree, out)
+    return walkDialogs(c.subTree, seen)
   }
-  if (tree.suspense) return dialogsIn(tree.suspense.activeBranch, out)
-  if (Array.isArray(tree.children)) for (const x of tree.children) dialogsIn(x as VNode, out)
-  return out
+  if (tree.suspense) return walkDialogs(tree.suspense.activeBranch, seen)
+  if (Array.isArray(tree.children)) for (const x of tree.children) walkDialogs(x as VNode, seen)
 }

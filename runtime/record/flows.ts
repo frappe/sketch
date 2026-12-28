@@ -123,7 +123,7 @@ async function play(env: Env, site: Site, start: string, turns: Turn[], end: num
         if (moved) last?.keep?.({}, await still(env))
         env.quiet()
         for (const a of list) {
-          await act(a, world!.router)
+          await act(a, world!)
           await settled(env)
         }
       } catch (e: any) {

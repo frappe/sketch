@@ -94,6 +94,7 @@ const THEMED = /useColorScheme|useResolvedColorScheme|data-theme|dataset\.theme/
 export const readsTheme = (files: Record<string, string>) => Object.entries(files).some(([file, text]) => /\.(vue|ts|js)$/.test(file) && THEMED.test(text))
 const CHART = 'canvas,[_echarts_instance_]'
 export async function still(env: Env): Promise<Snap> {
+  if (env.world) env.saw?.(env.world)
   const snap = capture()
   const chart = document.querySelector(CHART)
   if (!env.themed && !(chart && env.themed !== null)) return snap

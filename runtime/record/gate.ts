@@ -9,6 +9,18 @@ import { open, settled, type Env, type Pass } from './worlds'
 
 const TRIES = 8
 
+// The way in that is found by doing: what is done, from which page.
+export const through = (env: Env, start: string, did: Do[]): Pass => ({
+  start,
+  did,
+  enter: async (w) => {
+    for (const a of did) {
+      await act(a, w)
+      await settled(env, 900)
+    }
+  },
+})
+
 export async function passFor(env: Env, site: Site): Promise<Pass | null> {
   const wanted = site.hidden.slice(0, 3)
   // How many of the hidden screens can be opened this way.
@@ -31,7 +43,7 @@ export async function passFor(env: Env, site: Site): Promise<Pass | null> {
   }
 
   const first = await open(env, '/')
-  const states = env.states()
+  const states = env.variants?.states().filter((s) => !s.of) ?? []
   first.end()
   let best: { pass: Pass; n: number } | null = null
   const options = states.flatMap((s) => s.options.slice(1).map((o): [string, string] => [s.id, o])).slice(0, TRIES)
@@ -55,14 +67,6 @@ export async function passFor(env: Env, site: Site): Promise<Pass | null> {
     world.end()
   }
   if (!list.length) return null
-  const pass: Pass = {
-    start,
-    enter: async (w) => {
-      for (const a of list) {
-        await act(a, w.router)
-        await settled(env, 900)
-      }
-    },
-  }
+  const pass = through(env, start, list)
   return (await opens(pass)) ? pass : null
 }

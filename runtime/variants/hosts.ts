@@ -44,6 +44,8 @@ export function registerCatalog(c: { tags: Tag[]; imports: Record<string, string
   names.clear()
 }
 
+export const tagsNow = () => catalog.tags
+
 // A set as a render drew it, listed on the page whose picks it takes (`scope`, the render's own page key by default).
 export function drawnSet(s: RegInfo['sets'][number], snap: Snap, scope = s.path): PageSet {
   const meta = snap.sets.find((m) => m.id === setId(s)) ?? null
@@ -301,7 +303,7 @@ const written = (file: string) => {
 const drawsUnnamed = (tag: Tag, drawn: RegInfo['sets']) => drawn.some((s) => s.file === tag.file && !written(tag.file).has(s.name))
 
 // The files a component can draw: its own and every file it imports.
-function reach(file: string) {
+export function reach(file: string) {
   const out = new Set<string>()
   const todo = [file]
   while (todo.length) {

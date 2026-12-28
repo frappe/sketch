@@ -21,7 +21,7 @@ import frappe
 from frappe import _
 from frappe.utils.password import delete_all_passwords_for
 
-from sketch import email_invites, likes, organisation
+from sketch import likes, organisation
 
 USERNAME_MIN_LENGTH = 3
 USERNAME_MAX_LENGTH = 30
@@ -240,6 +240,9 @@ def on_trash(doc, method=None) -> None:
 	Sketch Event rows stay: they are the site's log, trimmed on their own
 	(`ignore_links_on_delete` in hooks.py).
 	"""
+	# It imports `sketch.welcome`, which imports this module.
+	from sketch import email_invites
+
 	for token in frappe.get_all("Sketch Token", filters={"user": doc.name}, pluck="name"):
 		delete_all_passwords_for("Sketch Token", token)
 		frappe.db.delete("Sketch Token", {"name": token})

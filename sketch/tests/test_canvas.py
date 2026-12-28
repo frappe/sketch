@@ -389,6 +389,17 @@ class TestCanvas(IntegrationTestCase):
 			self.say(),
 		)
 
+	def test_the_rail_opens_a_collapsed_panel_and_leaves_the_canvas_where_it_was(self):
+		"""With the panel open, the same button goes up to all of them."""
+		self.assertEqual(
+			self.answer["reopened"],
+			{
+				"variants": {"pick": "var:spend-summary-xof4", "shown": True, "again": None},
+				"states": {"pick": "leads", "shown": True, "again": None},
+			},
+			self.say(),
+		)
+
 	def test_a_tweak_is_listed_and_opens_on_its_page(self):
 		self.assertIn("compact here", self.answer["tweaks"]["list"], self.say())
 		self.assertEqual(self.answer["tweaks"]["opened"], "#/two", self.say())

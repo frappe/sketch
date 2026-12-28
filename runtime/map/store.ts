@@ -130,11 +130,12 @@ function switchTo(view: View) {
 	state.second = state.hovered = state.focused = null
 	state.picking = false
 }
-// A rail button: the selected one brings back a collapsed panel, another one switches to its view too. The overview of
-// Variants and of States is behind its own button again.
+// A rail button: the selected one brings back a collapsed panel and leaves the canvas as it is, another one switches to its
+// view too. With the panel open, the button of Variants or of States goes up to all of them.
 export function openView(view: View) {
+	const wasOpen = state.panelOpen
 	setPanel(true)
-	if (state.view === view && !state.talk) {
+	if (wasOpen && state.view === view && !state.talk) {
 		if (view === 'variants') pickSet('')
 		if (view === 'states') pickStates('')
 	}

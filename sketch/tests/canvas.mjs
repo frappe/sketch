@@ -244,6 +244,19 @@ try {
 	await sleep(SETTLE_MS)
 	answer.unused.picked = await oldTiles.count()
 
+	// ---- The panel is collapsed, and its button on the rail opens it again
+	answer.reopened = {}
+	for (const [view, label, pick] of [['variants', 'Variants', 'var:spend-summary-xof4'], ['states', 'States', 'leads']]) {
+		await canvas(owner, `&view=${view}&pick=${pick}`)
+		const button = owner.locator('[data-slot=sidebar-rail]').getByRole('button', { name: label })
+		await owner.getByRole('button', { name: 'Collapse panel' }).click()
+		await button.click()
+		const reopened = (await place(owner))[1]
+		const shown = await owner.getByRole('button', { name: 'Collapse panel' }).isVisible()
+		await button.click()
+		answer.reopened[view] = { pick: reopened, shown, again: (await place(owner))[1] }
+	}
+
 	// ---- What the owner can do with an option
 	await canvas(owner, SPEND)
 	answer.menus.owner = await menu(owner, 'bars')

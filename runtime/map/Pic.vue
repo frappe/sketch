@@ -42,7 +42,7 @@ const place = computed(() => {
 </script>
 
 <template>
-	<div class="absolute inset-0 overflow-hidden" style="background: var(--canvas-2)">
+	<div class="absolute inset-0" style="background: var(--canvas-2)">
 		<template v-if="small">
 			<img :src="small" alt="" draggable="false" decoding="async" :class="picture" :style="place" />
 			<img v-if="large && ready === large" :src="large" alt="" draggable="false" :class="picture" />

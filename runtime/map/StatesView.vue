@@ -3,10 +3,10 @@
 import { computed } from 'vue'
 import { Button, Dropdown } from 'frappe-ui'
 import { askFor, askableOn } from './ask'
-import { bringTile, vSized, view } from './camera'
+import { bringTile, near, vSized, view } from './camera'
 import { FOOT } from './grid'
 import { tileRadius, type Layout } from './layout'
-import { stateAt, stateLines, statesCount } from './model'
+import { stateAreas, stateAt, stateLines, statesCount, type StateLine } from './model'
 import { pickedStates, state } from './store'
 import { useOverview } from './overview'
 import DashedEdge from './DashedEdge.vue'
@@ -21,6 +21,13 @@ const props = defineProps<{ layout: Layout }>()
 const wrap = computed(() => props.layout.wrap!)
 const byId = computed(() => new Map(stateLines.value.map((l) => [l.id, l])))
 const lines = computed(() => wrap.value.rows.flatMap((row) => (byId.value.get(row.id) ? [{ row, line: byId.value.get(row.id)! }] : [])))
+// A name comes and goes with the tiles under it (camera.ts `near`).
+const isNear = (line: StateLine) => line.tiles.some((t) => near.has(t.key))
+const named = computed(() => lines.value.filter(({ line }) => isNear(line)))
+const areaHeads = computed(() => {
+	const areas = new Set(stateAreas.value.filter((a) => a.screens.some((s) => s.lines.some(isNear))).map((a) => a.name))
+	return wrap.value.heads.filter((h) => areas.has(h.id))
+})
 // The line the pointer is over, for its "+".
 const over = computed(() => stateAt(state.hovered)?.line.id)
 const slot = computed(() => wrap.value.slot)
@@ -34,11 +41,11 @@ useOverview('states', () => (state.screen ? `st:${state.screen}` : undefined), b
 <template>
 	<template v-if="wrap.overview">
 		<!-- An area's name: a click zooms to it (MapCanvas.vue), as on the map. -->
-		<SectionHead v-for="h in wrap.heads" :key="h.id" :at="h" :open-k="wrap.openK" :foot="h.own && view.names ? FOOT.own : FOOT.area" :least="view.names ? 24 : 0">
+		<SectionHead v-for="h in areaHeads" :key="h.id" :at="h" :open-k="wrap.openK" :foot="h.own && view.names ? FOOT.own : FOOT.area" :least="view.names ? 24 : 0">
 			<h3 v-if="!h.own || !view.names" :data-section="h.id" class="min-w-0 cursor-pointer text-base font-semibold leading-[1.35] text-ink-gray-9"><TruncText :text="h.id" /></h3>
 		</SectionHead>
 		<template v-if="view.names">
-			<StateHead v-for="{ row, line } in lines" :key="line.id" :line="line" :at="row" :open-k="wrap.openK" :over="over === line.id" />
+			<StateHead v-for="{ row, line } in named" :key="line.id" :line="line" :at="row" :open-k="wrap.openK" :over="over === line.id" />
 		</template>
 	</template>
 	<template v-else-if="pickedStates && wrap.title">

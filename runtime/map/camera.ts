@@ -1,7 +1,7 @@
 // Where the canvas is: plain numbers applied straight to the page, so a pan or a zoom never draws a tile again. Each view
 // and each flow keeps the place it was left at, and nothing moves unless the person moves it: when the window or the panel
 // changes, the zoom and the middle of the free canvas stay.
-import { computed, nextTick, reactive, shallowRef, watch, type ObjectDirective } from 'vue'
+import { computed, nextTick, reactive, shallowReactive, shallowRef, watch, type ObjectDirective } from 'vue'
 import { PATHS_FROM, TILE_W, TYPE, U_FLOW, U_MAP, namesFit, worldFont, type Layout, type Placed, type Rect } from './layout'
 import { flowBounds, flowLevel, flowRoom } from './flow'
 import { inset, leaveSheet, pickedFlow, pickedSet, pickedStates, selectTile, setView, state } from './store'
@@ -60,7 +60,7 @@ export const vSized: ObjectDirective<Styled, Sized> = {
 	beforeUnmount: (el) => void sized.delete(el),
 }
 // All of them take longer than a frame on a slow machine. While it is zoomed each step does a share, in turn, so a size is a
-// step or two behind (three at most), and all are right when it stops. `turn` is gone in between: a half read list keeps
+// step or two behind (six at most, of hundreds), and all are right when it stops. `turn` is gone in between: a half read list keeps
 // every element that was in it.
 const SHARE = 60
 let turn: ReturnType<typeof sized.entries> | null = null
@@ -75,7 +75,7 @@ function sizeAll() {
 function sizeSome() {
 	behind = true
 	turn ??= sized.entries()
-	for (let left = Math.max(SHARE, sized.size / 4); left > 0; left--) {
+	for (let left = Math.max(SHARE, sized.size / 7); left > 0; left--) {
 		const next = turn.next()
 		if (next.done) return void (turn = null)
 		const [el, value] = next.value
@@ -164,7 +164,8 @@ function apply(animate: boolean, zooming = false) {
 	worldEl.style.transition = glide ? `transform ${GLIDE_MS}ms ${EASE}` : 'none'
 	worldEl.style.transform = `translate(${v.x}px, ${v.y}px) scale(${v.k})`
 
-	// Whether there is room for the names of the map.
+	// Whether there is room for the names of the map. They fade, but not hundreds at once: each would be a layer of its own.
+	setVar('--fade', (layout.value?.tiles.size ?? 0) > 80 ? '0ms' : '120ms')
 	setVar('--names', namesFit(layout.value?.cellW ?? 0, v.k) ? 1 : 0)
 	view.paths = v.k / U >= PATHS_FROM
 	// In a flow: 1px on screen (--inv), the words, and the room they take above and under a tile and from one row to the next.
@@ -200,6 +201,7 @@ function apply(animate: boolean, zooming = false) {
 	else if (behind || v.k !== sizedAt) sizeAll()
 	for (const f of followers) f(v.k)
 	for (const f of movers) f()
+	lookAround()
 	if (current) places.set(current, { ...worldAt(middle()), k: v.k })
 	view.zoom = Math.round((v.k / U) * 100)
 }
@@ -290,6 +292,7 @@ export async function fitAll() {
 
 // The layout to show. The first time it is fitted; after that it is where it was left.
 export function enterLayout(l: Layout) {
+	if (layout.value !== l) lookedFrom = null
 	layout.value = l
 	U = l.kind === 'map' ? U_MAP : U_FLOW
 	if (l.kind === 'empty') {
@@ -446,6 +449,43 @@ export function nextTile(from: string | null, dx: number, dy: number): string | 
 	}
 	return best
 }
+
+// The tiles that are drawn, of the views with hundreds of them: the ones in the window and half a window around it. A browser
+// sorts all there is to paint at every step, so what is far away costs as much as what is seen. It is worked out again only
+// when the canvas has moved a good part of a window. The first ones are there at once and the others come a few a frame,
+// those in the window first; what is left far behind goes when the canvas rests. A tile that is not drawn is still there for
+// the keyboard and for a click.
+export const near = shallowReactive(new Set<string>())
+let lookedFrom: { x: number; y: number; k: number } | null = null
+let coming: string[] = []
+let pumping = 0
+// How far a tile is from the window, in windows: 0 when it shows.
+function awayFrom(key: string) {
+	const b = placed(key)!.body
+	const [x, y] = [b.x * v.k + v.x, b.y * v.k + v.y]
+	return Math.max(0, (-x - b.w * v.k) / v.w, (x - v.w) / v.w, (-y - b.h * v.k) / v.h, (y - v.h) / v.h)
+}
+function lookAround() {
+	const l = layout.value
+	if (!l || l.kind === 'flow') return
+	const from = lookedFrom
+	if (from && Math.abs(from.x - v.x) < v.w * 0.15 && Math.abs(from.y - v.y) < v.h * 0.15 && Math.abs(Math.log(v.k / from.k)) < 0.15) return
+	lookedFrom = { x: v.x, y: v.y, k: v.k }
+	const away = [...l.tiles.keys()].filter((key) => !near.has(key)).map((key) => [key, awayFrom(key)] as const)
+	coming = away.filter(([, by]) => by < 0.5).sort((a, b) => a[1] - b[1]).map(([key]) => key)
+	if (!from) for (const [key, by] of away) if (!by) near.add(key)
+	if (coming.length && !pumping) pumping = requestAnimationFrame(bringSome)
+}
+function bringSome() {
+	for (const key of coming.splice(0, view.moving ? 8 : 24)) near.add(key)
+	pumping = coming.length ? requestAnimationFrame(bringSome) : 0
+}
+watch(
+	() => view.moving,
+	(moving) => {
+		if (!moving && layout.value) for (const key of near) if (!layout.value.tiles.has(key) || awayFrom(key) > 1) near.delete(key)
+	},
+)
 
 // The tiles that show their large picture: in the window, and wider than the small picture is sharp for. One that is far out
 // of the window, or small again, lets go of it. Worked out when the canvas has come to rest.

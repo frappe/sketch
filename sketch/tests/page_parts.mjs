@@ -67,6 +67,8 @@ const parts = (page) =>
 			stepTop: document.querySelector('#six ol').getBoundingClientRect().top,
 			sixLefts: lefts('six'),
 			twelveLefts: lefts('twelve'),
+			cellRoom: Math.min(...[...document.querySelectorAll('[role=cell]')].map((c) => c.closest('[role=row]').getBoundingClientRect().height - c.getBoundingClientRect().height)),
+			marks: document.querySelector('#marks').innerHTML.replace(/ class="[^"]*"|<!--.*?-->/g, ''),
 			zeroBars: document.querySelectorAll('#zero [aria-hidden]').length,
 			bars: [...document.querySelectorAll('#bars [aria-hidden]')].map((e) => share(e, 'width')),
 			spans: [...document.querySelectorAll('#spans [role=img] > span')].map((e) => `${share(e, 'left')}/${share(e, 'width')}`),

@@ -78,7 +78,8 @@ const twelve = Array.from({ length: 12 }, (_, i) => i)
       <Cards :cards="[{ title: 'Alone' }]" />
       <Fold :summary="long"><p id="folded"><Rich :text="`Inside ${word}`" /></p></Fold>
       <p><HandMark>{{ long }}</HandMark></p>
-      <PageTable :columns="[{ label: 'Name', width: '2fr' }, { label: 'n', width: '1fr', number: true }]" :rows="[[long, 0], [long, 0]]" />
+      <PageTable :columns="[{ label: 'Name', width: '2fr' }, { label: 'n', width: '1fr', number: true }]" :rows="[[long + long, 0], [long, 0]]" />
+      <p id="marks"><Rich text="**Stops at `Stopped`** and `**` stays" /></p>
     </section>
   </PageLayout>
 </template>
@@ -211,6 +212,16 @@ class TestPageParts(IntegrationTestCase):
 		for full in self.on_every_runtime("full"):
 			self.assertEqual(full["1280"]["zeroBars"], 0)
 
+	def test_a_table_row_grows_with_its_words(self):
+		for full in self.on_every_runtime("full"):
+			for width, state in full.items():
+				with self.subTest(width=width):
+					self.assertGreaterEqual(state["cellRoom"], 0)
+
+	def test_code_inside_strong_is_code(self):
+		for full in self.on_every_runtime("full"):
+			self.assertEqual(full["1280"]["marks"], "<strong>Stops at <code>Stopped</code></strong> and <code>**</code> stays")
+
 	def test_an_hour_before_the_start_stops_at_the_edge(self):
 		"""22:00 to 06:00 is eight hours: 21:00 to 23:00 draws the first, and 23:30 to 00:30 crosses midnight."""
 		for full in self.on_every_runtime("full"):
@@ -256,7 +267,7 @@ class TestPageParts(IntegrationTestCase):
 
 	def test_the_legend_is_there_only_when_the_page_says_what_red_is(self):
 		for chart in self.on_every_runtime("chart"):
-			self.assertEqual(chart["legends"], {"week": "NormalStand broken", "small": "", "fortnight": "", "month": "NormalSale"})
+			self.assertEqual(chart["legends"], {"week": "OtherStand broken", "small": "", "fortnight": "", "month": "OtherSale"})
 
 	def test_the_numbers_can_be_read_without_the_picture(self):
 		for chart in self.on_every_runtime("chart"):

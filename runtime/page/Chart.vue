@@ -41,7 +41,7 @@ const series = computed(() => {
   const line = kind.value === 'line'
   const both = { type: kind.value, format: print, echartOptions: line ? point.value : inside.value ? undefined : above }
   return {
-    blue: { ...both, label: props.marked ? 'Normal' : props.unit || 'Value', color: 'var(--chart-categorical-1)', showDataLabels: !line },
+    blue: { ...both, label: props.marked ? 'Other' : props.unit || 'Value', color: 'var(--chart-categorical-1)', showDataLabels: !line },
     red: { ...both, label: props.marked ?? 'Marked', color: 'var(--chart-categorical-9)', showDataLabels: true, showDataPoints: true },
   }
 })

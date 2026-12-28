@@ -8,7 +8,7 @@
  */
 import { computed, ref, watch } from 'vue'
 import { call, toast, useCall } from 'frappe-ui'
-import { worthRemembering } from './afterLogin'
+import { isFeed, worthRemembering } from './afterLogin'
 import { agentRows } from './agentClients'
 import type {
   AgentToken,
@@ -220,11 +220,14 @@ function clearCookie(name: string): void {
   document.cookie = `${name}=; path=/; max-age=0`
 }
 
-/** Remember where to come back to after login. Stores nothing unsafe, and no public page (`afterLogin.ts`). */
-export function rememberAfterLogin(path: string): void {
+/**
+ * Remember where to come back to after login. Stores nothing unsafe, and no public page (`afterLogin.ts`), except the
+ * feed when `backToFeed` asks for it.
+ */
+export function rememberAfterLogin(path: string, backToFeed = false): void {
   // Not worth remembering also clears an older cookie, which lives half an hour: someone who backed out of /settings
-  // and signs in from the feed must land on My prototypes.
-  if (!isSafePath(path) || !worthRemembering(path)) {
+  // and signs in from the feed's top bar must land on My prototypes.
+  if (!isSafePath(path) || !(worthRemembering(path) || (backToFeed && isFeed(path)))) {
     clearCookie(AFTER_LOGIN_COOKIE)
     return
   }
@@ -252,7 +255,7 @@ export function takeAfterLogin(): string {
     return ''
   }
 
-  return isSafePath(path) && worthRemembering(path) ? path : ''
+  return isSafePath(path) && (worthRemembering(path) || isFeed(path)) ? path : ''
 }
 
 /**
@@ -298,19 +301,13 @@ export type SignInPlace = 'feed_hero' | 'top_bar' | 'signed_out'
 
 /**
  * Sign a visitor in at /login and bring them back to where they were: every Sign in button, and a private page opened
- * signed out. A press that could not be counted is not an error to show.
+ * signed out. From the feed, only the big button comes back to it. A press that could not be counted is not an error to
+ * show.
  */
 export async function goToLogin(place?: SignInPlace): Promise<void> {
-  rememberAfterLogin(window.location.pathname + window.location.search)
+  rememberAfterLogin(window.location.pathname + window.location.search, place === 'feed_hero')
   if (typeof place === 'string') await call('sketch.api.sign_in_pressed', { place }).catch(() => null)
   window.location.href = '/login'
-}
-
-/** The feed's "Continue with GitHub": straight to GitHub, as its label says. The server counts the press on the way. */
-export function continueWithGithub(): void {
-  rememberAfterLogin(window.location.pathname + window.location.search)
-  const place: SignInPlace = 'feed_hero'
-  window.location.href = `/api/method/sketch.api.continue_sign_in?provider=github&place=${place}`
 }
 
 /**

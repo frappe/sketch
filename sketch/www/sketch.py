@@ -72,7 +72,8 @@ PAGE_KINDS = {
 
 
 #: The public pages: the paths PAGE_KINDS files, with the root as "/". Signing
-#: in from one lands on My prototypes at "/", so none is remembered. A prototype
+#: in from one lands on My prototypes at "/", so none is remembered, except by the
+#: feed's big Sign in button, which the browser remembers itself. A prototype
 #: (`/u/...`) and an app route a Guest was turned away from (`/settings`) are.
 #: `frontend/src/afterLogin.ts` keeps the same list.
 PUBLIC_PAGES = tuple(p or "/" for p in PAGE_KINDS)

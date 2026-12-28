@@ -171,13 +171,24 @@ class TestEmailCode(SignInCase):
 			"Try again in an hour", frappe.RateLimitExceededError, lambda: sign_in.send_code(email)
 		)
 
-	def test_an_ip_gets_twenty_codes_an_hour(self):
-		for n in range(sign_in.SENDS_PER_IP_HOUR):
+	def test_an_ip_gets_a_hundred_codes_an_hour(self):
+		for n in range(100):
 			sign_in.send_code(self.new_address(f"ip{n}"))
 		email = self.new_address("ip-over")
 
 		self.assert_refused(
 			"Too many codes asked for", frappe.RateLimitExceededError, lambda: sign_in.send_code(email)
+		)
+
+	def test_an_ip_gets_three_hundred_tries_an_hour(self):
+		email = self.new_address("tries")
+		for _ in range(300):
+			self.assert_refused("That code didn't work", call=lambda: sign_in.verify_code(email, "000000"))
+
+		self.assert_refused(
+			"Too many tries. Wait a while",
+			frappe.RateLimitExceededError,
+			lambda: sign_in.verify_code(email, "000000"),
 		)
 
 	def test_a_bad_address_is_refused(self):

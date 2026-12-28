@@ -36,8 +36,9 @@ MAX_TRIES = 5
 #: /login locks Resend for as long.
 RESEND_SECONDS = 30
 SENDS_PER_EMAIL_HOUR = 5
-SENDS_PER_IP_HOUR = 20
-VERIFIES_PER_IP_HOUR = 60
+#: An office shares one IP, so these stay far above what one person needs.
+SENDS_PER_IP_HOUR = 100
+VERIFIES_PER_IP_HOUR = 300
 
 HOUR = 60 * 60
 

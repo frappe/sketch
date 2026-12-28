@@ -11,7 +11,8 @@ Two ways out, same files:
   host's digest check always passes.
 - `get_skill`, for clients without the extension: every skill concatenated in
   `GUIDE_ORDER`, with the references that hold what the one-file guide used to
-  hold. Any other file is one `get_skill` call away by its path.
+  hold. Any other file is one `get_skill` call away by its path, and so is a
+  skill in `ALONE`, which the guide only names.
 
 A skill folder holds `SKILL.md` and an optional `references/` folder. The
 folder name is the skill's `name`, and SEP-2640 requires the two to match, so
@@ -30,6 +31,10 @@ EXTENSION = "io.modelcontextprotocol/skills"
 #: The order `get_skill` concatenates the skills in: what to settle before
 #: building, how to build, how it should look, then the narrower jobs.
 GUIDE_ORDER = ("brief", "prototype", "ui-basics", "design", "variants", "review", "contribute")
+
+#: Skills that are all their job needs. The guide names them and leaves their text
+#: out: a page would cost 25,000 tokens to learn, and a prototype would get its rules.
+ALONE = ("page",)
 
 #: References `get_skill` inlines after their skill: the content the one-file
 #: guide carried. Every other reference is listed at the end of the guide.
@@ -173,12 +178,15 @@ def resource_list() -> list[dict]:
 def guide() -> str:
 	"""The whole guide in one text, for `get_skill` with no arguments."""
 	names = [name for name in GUIDE_ORDER if name in skill_names()]
-	names += [name for name in skill_names() if name not in names]
+	names += [name for name in skill_names() if name not in (*names, *ALONE)]
 	parts = [
 		"# Sketch skills\n\n"
-		"This is every Sketch skill in one text. A client with the MCP Skills "
+		"This is every Sketch skill for a prototype in one text. A client with the MCP Skills "
 		f"extension loads each one on its own instead: `{uri('<name>')}`.\n\n"
 		+ "\n".join(f"- `{name}`: {skill_description(name)}" for name in names)
+		+ "\n\nNot in this text, because each is all its job needs. Read it with `get_skill` and "
+		'`{"file": "<skill>/SKILL.md"}`, and skip the rest:\n\n'
+		+ "\n".join(f"- `{name}`: {skill_description(name)}" for name in ALONE)
 	]
 	inlined = set()
 	for name in names:

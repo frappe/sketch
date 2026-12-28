@@ -17,8 +17,8 @@ Read the request, the conversation so far and any attached file. Lines like
 `Build:`, `For:` and `Job:`, a named role, and a task verb ("approve", "chase",
 "find", "compare") all count. If all three are covered, ask nothing.
 
-**Skip this skill entirely** when the person is changing an existing prototype,
-says "just build it" or "don't ask", or nobody can answer (you run unattended
+**Skip this skill entirely** when the person wants something to read, such as a
+report or a plan (use the `page` skill), is changing an existing prototype, says "just build it" or "don't ask", or nobody can answer (you run unattended
 or as a subagent). Build with defaults and state them.
 
 **Never ask** what was already said, or what you can find out: an existing

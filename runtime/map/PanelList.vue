@@ -5,8 +5,8 @@ import { SidebarItem, Tooltip } from 'frappe-ui'
 import { state } from './store'
 import TruncText from './TruncText.vue'
 
-// `count`: a number beside the row, and `tip`: what it counts, in words.
-export type Row = { key: string; label: string; count?: number; tip?: string; active: boolean }
+// `count`: a number beside the row, and `tip`: what it counts, in words. `dot`: something in it is new to this person, in words.
+export type Row = { key: string; label: string; count?: number; tip?: string; dot?: string; active: boolean }
 export type Section = { key: string; label?: string; rows: Row[] }
 
 const props = defineProps<{ sections: Section[]; none: boolean; noMatch: string; query: string }>()
@@ -21,12 +21,21 @@ function onFocus(e: FocusEvent, on: boolean) {
 	if (on && !button.matches(':focus-visible')) return
 	row.querySelector('[data-count]')?.dispatchEvent(new FocusEvent(on ? 'focus' : 'blur'))
 }
+// The up and down arrows go from row to row, and from the first one up to the search.
+function onArrow(e: KeyboardEvent, by: 1 | -1) {
+	const rows = [...(e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>('.map-row button, button.map-row')].filter((b) => b.offsetParent)
+	const at = rows.indexOf((e.target as HTMLElement).closest('button')!)
+	if (at < 0) return
+	e.preventDefault()
+	if (at + by < 0) document.querySelector<HTMLElement>('[data-search] input, input[data-search]')?.focus()
+	else rows[at + by]?.focus()
+}
 </script>
 
 <template>
 	<!-- With nothing to list, the canvas says so. -->
 	<p v-if="!none && !sections.length" class="px-2 py-8 text-center text-sm text-ink-gray-5">{{ noMatch }}</p>
-	<div v-else-if="!none" class="pt-2">
+	<div v-else-if="!none" class="pt-2" @keydown.down="onArrow($event, 1)" @keydown.up="onArrow($event, -1)">
 		<template v-for="(s, i) in sections" :key="s.key">
 			<div v-if="i" role="separator" class="mx-2 my-3 border-t border-outline-gray-1" />
 			<button
@@ -51,7 +60,7 @@ function onFocus(e: FocusEvent, on: boolean) {
 					:active="r.active"
 					class="map-row"
 					:class="r.active ? '!bg-surface-gray-3 !shadow-none' : ''"
-					:aria-label="r.tip ? `${r.label}, ${r.tip}` : r.label"
+					:aria-label="[r.label, r.tip, r.dot].filter(Boolean).join(', ')"
 					:data-active="r.active || undefined"
 					@click="$emit('pick', r.key)"
 					@focusin="onFocus($event, true)"
@@ -59,6 +68,7 @@ function onFocus(e: FocusEvent, on: boolean) {
 				>
 					<TruncText :text="r.label" side="right" class="-ml-2 min-w-0 flex-1 pr-2 text-sm leading-5 text-ink-gray-8" />
 					<template v-if="r.count !== undefined" #suffix>
+						<span v-if="r.dot" class="mr-1.5 size-1.5 shrink-0 rounded-full bg-surface-blue-6" :title="r.dot" aria-hidden="true" />
 						<Tooltip :text="r.tip" side="right">
 							<span data-count class="mr-2 text-sm tabular-nums text-ink-gray-4">{{ r.count }}</span>
 						</Tooltip>

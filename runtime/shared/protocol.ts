@@ -104,9 +104,10 @@ export type Choice = (typeof CHOICES)[number]
 export const MODES = ['note', 'tweak', 'comment'] as const
 export type Mode = (typeof MODES)[number]
 
-// Which canvas tile a pin sits on: runtime/variants/bridge.ts TileRef, in plain data.
+// Which canvas tile a pin sits on.
 export type TileRef = {
-	kind: 'set' | 'state' | 'default'
+	// `step`: a step of a user flow, `groupKey` the flow's id and `option` the step's name.
+	kind: 'set' | 'state' | 'default' | 'step'
 	view: string
 	page: string
 	group: string
@@ -114,37 +115,11 @@ export type TileRef = {
 	option: string
 	optionLabel: string
 }
-export const tileRef = (v: unknown): TileRef | null =>
-	isObj(v)
-		? all<TileRef>({
-				kind: oneOf(v.kind, ['set', 'state', 'default'] as const),
-				view: str(v.view, CAPS.route),
-				page: str(v.page),
-				group: str(v.group),
-				groupKey: str(v.groupKey),
-				option: str(v.option),
-				optionLabel: str(v.optionLabel),
-			})
-		: null
-
 export type TileSpot = { route: string; tile: TileRef }
-const tileSpot = (v: unknown): TileSpot | null => (isObj(v) ? all<TileSpot>({ route: str(v.route, CAPS.route), tile: tileRef(v.tile) }) : null)
-// The element a tile click landed on: a selector inside the tile's drawing, and the click as a fraction of the element.
+// The element a pin made on the old canvas sat on: a selector inside its tile's drawing, and the click as a fraction of it.
 // Its tag, its words and its aria-label find it again once the selector misses: a sibling added or removed above it
 // shifts the selector's places. Those three are '' on a target saved before they were kept.
 export type TileTarget = { selector: string; x: number; y: number; tag: string; text: string; label: string }
-const tileTarget = (v: unknown): TileTarget | null =>
-	isObj(v)
-		? all<TileTarget>({
-				selector: str(v.selector, CAPS.selector),
-				x: num(v.x),
-				y: num(v.y),
-				tag: str(v.tag ?? '', 40),
-				text: str(v.text ?? ''),
-				label: str(v.label ?? ''),
-			})
-		: null
-
 // `layer`: the element sat in a floating layer (a dialog, popover, menu or sheet) when it was picked.
 export type ElInfo = { selector: string; component: string; element: string; text: string; state: string; layer?: boolean }
 const elInfo = (v: unknown): ElInfo | null => {
@@ -308,14 +283,6 @@ const demoEntry = (v: unknown): DemoEntry | null =>
 			})
 		: null
 
-// A canvas pill's box and its corner radius.
-export type Pill = Rect & { r: number }
-const pill = (v: unknown): Pill | null => {
-	const b = rect(v)
-	const r = isObj(v) ? num(v.r) : null
-	return b && r !== null ? { ...b, r: Math.max(0, r) } : null
-}
-
 export type Redline = Rect & { label: string; lx: number; ly: number }
 const redline = (v: unknown): Redline | null => {
 	const r = rect(v)
@@ -338,8 +305,8 @@ export type FromFrame = {
 	// what the page draws above it (the dialog's panel, a menu from it): the shell's Demo pill sits under both, as it
 	// did in the page.
 	layout: { vw: number; vh: number; navBottom: number; pageLayerOpen: boolean; dialogOpen: boolean; backdrop: string; layers: Rect[] }
-	// The Demo pill's rows on this page, in page order, and whether the card's foot offers "Open canvas".
-	model: { sets: ModelSet[]; states: ModelState[]; canOpen: boolean }
+	// The Demo pill's rows on this page, in page order.
+	model: { sets: ModelSet[]; states: ModelState[] }
 	// The element under the pointer while a tool picks, its label, and with Alt held the distances to the selection.
 	hover: { rect: Rect | null; label: string; lines: Redline[]; alt: boolean; shift: boolean }
 	pick: Pick
@@ -358,44 +325,9 @@ export type FromFrame = {
 	// moves or changes. The shell saves how each landed on its note, for the agent to read back: the one message besides
 	// `theme:choose` that leads to a write, and it only ever says where an area is, about findings the shell asked after.
 	'review:boxes': { boxes: ReviewBox[] }
-	// The canvas as it is drawn: what it shows (`view`), the pan and zoom, how wide the zoom pill in the bottom-right
-	// corner is, and the boxes of the title and zoom pills (`pills`, with their corner radius), which the pins go under. `tiles` (in the canvas's own coordinates, before pan and zoom), `pages` and `items` (the Show list's rows)
-	// come only when they changed: the pan and zoom alone come once per frame while they move.
-	canvas: {
-		open: boolean
-		phone: boolean
-		view: string
-		zoom: number
-		pan: { x: number; y: number }
-		corner: number
-		pills: Pill[]
-		// The live (ringed) tile's id, '' for none: Delete on the keyboard acts on it.
-		live: string
-		tiles?: CanvasTile[]
-		pages?: CanvasPage[]
-		items?: PickItem[]
-		// One option's states with none built: the option's own tile of its set (where its note goes), and its words.
-		empty?: EmptyView | null
-	}
-	'tile:menu': { tileId: string; rect: Rect }
-	// Delete or Backspace on the live tile: the shell asks whether to delete its option. It writes nothing itself.
-	'tile:delete': { tileId: string }
-	// The zoom pill's %: open its menu at the button's box. `keyboard`: a key pressed it, not a pointer.
-	'zoom:menu': { rect: Rect; keyboard: boolean }
-	// The phone's title pill: open the Show list under its name, at the name's box, or close it.
-	'canvas:show': { rect: Rect; open: boolean }
-	// `target`: the element under the click, when the tile's drawing has one there.
-	'tile:pick': { spot: TileSpot; fx: number; fy: number; x: number; y: number; target?: TileTarget }
-	// The answer to `tile:track` `req`, now and whenever the tiles move: each element's box in its tile, in the canvas's
-	// own px from the tile's top left, in the order asked; null when its tile does not draw it.
-	'tile:rects': { req: number; list: (Rect | null)[] }
-	// A click on the canvas off every tile while a tool is in hand: the shell's comment box closes, as a click outside does.
-	'canvas:click': Obj
 	// A press in the page while no tool picks (a press while one does comes as a pick): a click outside the shell's
 	// notes list and its box, which close.
 	down: Obj
-	// The answer to `canvas:reveal`: where the spot is on the screen now, or null when the canvas has no such tile.
-	'canvas:revealed': { req: string; point: { x: number; y: number } | null }
 	// `layer` says whether the page had a layer open when the key went down (a dialog, a menu, a popover, a list).
 	// That layer takes Escape itself, before the shell hears of it.
 	key: { key: string; mods: string[]; layer: boolean }
@@ -475,35 +407,11 @@ export type ModelSet = {
 }
 // `groups` is there only when the state was declared in groups ({ Data: ['Default', 'Loading'], Access: [...] }).
 export type ModelState = { id: string; label: string; kind?: 'role' | 'state'; path: string; value: string; options: string[]; groups?: { title: string; options: string[] }[] }
-// `rect` is in the canvas's own coordinates: the screen point is pan + rect * zoom.
-// A set's tile also says which `<Variants>` it is (its name and file) and how many options the set has: what Make default
-// and Keep only this ask the server for. A lying frame can only name another option for the owner's real click.
-export type CanvasTile = {
-	id: string
-	route: string
-	rect: Rect
-	tile: TileRef
-	label: string
-	isDefault: boolean
-	author: string
-	setName: string
-	setFile: string
-	setCount: number
-	// How many options of the set are drawn as this one's branches.
-	branches: number
-}
 // What the canvas found on a page, enough to tell whether a pinned tile still exists (sets by key with their option
 // values, states by key with their options, and the set options a component state can name, as slugs). A set's `also`:
-// the other routes that draw it but do not list it. `main`: the path of its component's main page, on a route that
-// lists only the states it adds to it (runtime/variants/picker.ts foldRoutes and oncePerSet).
-export type CanvasPage = { path: string; title: string; sets: { key: string; options: string[]; also?: string[] }[]; states: { key: string; options: string[] }[]; ofs: string[]; main?: string }
-// An option's States view that has nothing to show (runtime/variants/Canvas.vue): the shell says so and offers Ask
-// agent, a note on `spot` that opens with the set, the option and its file.
-export type EmptyView = { spot: TileSpot; set: string; option: string; file: string }
-const emptyView = (v: unknown): EmptyView | null =>
-	isObj(v) ? all<EmptyView>({ spot: tileSpot(v.spot), set: str(v.set), option: str(v.option), file: str(v.file ?? '', CAPS.route) }) : null
-// One row of the Show list (runtime/variants/picker.ts PickItem).
-export type PickItem = { value: string; label: string; sub: string; short: string; group: 'sets' | 'pages'; options: string[] }
+// the other routes that draw it but do not list it.
+// `steps`: the user flows, on the first page of the list (runtime/map/spots.ts pagesOf).
+export type CanvasPage = { path: string; title: string; sets: { key: string; options: string[]; also?: string[] }[]; states: { key: string; options: string[] }[]; ofs: string[]; steps?: { key: string; options: string[] }[] }
 export type ComponentInfo = { component: string; chain: string[]; file: string }
 // One element picked in the page. `ref` names it for later messages (selection, step, track), so the frame
 // can find the same element again while it lives; `selector` is the fallback once it is gone.
@@ -559,51 +467,6 @@ const modelState = (v: unknown): ModelState | null => {
 	const base = all<Omit<ModelState, 'groups'>>({ id: str(v.id), label: str(v.label), path: str(v.path, CAPS.route), value: str(v.value), options: strings(v.options, CAPS.options) })
 	return base && some<ModelState>({ ...base, kind: v.kind === undefined ? null : oneOf(v.kind, ['role', 'state'] as const), groups: v.groups === undefined ? null : list(v.groups, CAPS.options, stateGroup) })
 }
-const canvasTile = (v: unknown): CanvasTile | null =>
-	isObj(v)
-		? all<CanvasTile>({
-				id: str(v.id),
-				route: str(v.route, CAPS.route),
-				rect: rect(v.rect),
-				tile: tileRef(v.tile),
-				label: str(v.label),
-				isDefault: bool(v.isDefault ?? false),
-				author: str(v.author ?? ''),
-				setName: str(v.setName ?? ''),
-				setFile: str(v.setFile ?? '', CAPS.route),
-				setCount: num(v.setCount ?? 0),
-				branches: num(v.branches ?? 0),
-			})
-		: null
-const keyed = (v: unknown) => (isObj(v) ? all<{ key: string; options: string[] }>({ key: str(v.key), options: strings(v.options, CAPS.options) }) : null)
-const pageSet = (v: unknown) => {
-	const k = keyed(v)
-	return k && isObj(v) ? some<CanvasPage['sets'][number]>({ ...k, also: v.also === undefined ? undefined : strings(v.also, CAPS.tiles, CAPS.route) }) : null
-}
-const canvasPage = (v: unknown): CanvasPage | null => {
-	if (!isObj(v)) return null
-	const base = all<Omit<CanvasPage, 'main'>>({
-		path: str(v.path, CAPS.route),
-		title: str(v.title),
-		sets: list(v.sets, CAPS.sets, pageSet),
-		states: list(v.states, CAPS.sets, keyed),
-		ofs: strings(v.ofs ?? [], CAPS.tiles),
-	})
-	return base && some<CanvasPage>({ ...base, main: str(v.main, CAPS.route) })
-}
-const pickItem = (v: unknown): PickItem | null =>
-	isObj(v)
-		? all<PickItem>({
-				value: str(v.value, CAPS.route),
-				label: str(v.label),
-				sub: str(v.sub ?? ''),
-				short: str(v.short, 40),
-				group: oneOf(v.group, ['sets', 'pages'] as const),
-				options: strings(v.options ?? [], CAPS.options),
-			})
-		: null
-// A list that may be left out: absent stays absent, present must read.
-const maybe = <T>(v: unknown, read: (v: unknown) => T | null): T | null | undefined => (v === undefined ? undefined : read(v))
 const page = (v: unknown): Page | null => (isObj(v) ? all<Page>({ path: str(v.path, CAPS.route), title: str(v.title) }) : null)
 const componentInfo = (v: unknown): ComponentInfo | null =>
 	isObj(v) ? all<ComponentInfo>({ component: str(v.component), chain: strings(v.chain, 10), file: str(v.file ?? '', CAPS.route) }) : null
@@ -680,7 +543,7 @@ export const fromFrame: { [K in keyof FromFrame]: (d: Obj) => FromFrame[K] | nul
 			backdrop: color(d.backdrop ?? '') ?? '',
 			layers: list(d.layers ?? [], CAPS.list, rect) ?? [],
 		}),
-	model: (d) => all({ sets: list(d.sets, CAPS.sets, modelSet), states: list(d.states, CAPS.sets, modelState), canOpen: bool(d.canOpen ?? false) }),
+	model: (d) => all({ sets: list(d.sets, CAPS.sets, modelSet), states: list(d.states, CAPS.sets, modelState) }),
 	hover: (d) => {
 		const keys = all({ alt: bool(d.alt ?? false), shift: bool(d.shift ?? false) })
 		if (!keys) return null
@@ -710,48 +573,7 @@ export const fromFrame: { [K in keyof FromFrame]: (d: Obj) => FromFrame[K] | nul
 	track: (d) => all({ map: rectMap(d.map), labels: record(d.labels ?? {}, CAPS.tracked, (x) => str(x)), near: record(d.near ?? {}, CAPS.tracked, rect), behind: strings(d.behind ?? [], CAPS.tracked) }),
 	opener: (d) => all({ layer: str(d.layer, 40), ok: bool(d.ok) }),
 	'review:boxes': (d) => all({ boxes: list(d.boxes, MAX_REVIEW, reviewBox) }),
-	canvas: (d) => {
-		const base = all({
-			open: bool(d.open),
-			phone: bool(d.phone),
-			view: str(d.view, CAPS.route),
-			// A zoom of zero or less cannot be drawn (the pins divide by it).
-			zoom: typeof d.zoom === 'number' && d.zoom > 0 ? num(Math.max(d.zoom, 0.01)) : null,
-			pan: point(d.pan),
-			corner: num(d.corner ?? 0),
-			pills: list(d.pills ?? [], 4, pill),
-			live: str(d.live ?? ''),
-		})
-		if (!base) return null
-		// Unreadable, it is no empty view: the canvas still draws.
-		const empty = d.empty == null ? null : emptyView(d.empty)
-		const parts = {
-			tiles: maybe(d.tiles, (v) => list(v, CAPS.tiles, canvasTile)),
-			pages: maybe(d.pages, (v) => list(v, CAPS.list, canvasPage)),
-			items: maybe(d.items, (v) => list(v, CAPS.tiles, pickItem)),
-		}
-		if (Object.values(parts).some((x) => x === null)) return null
-		return { ...some<typeof base & typeof parts>({ ...base, ...parts }), empty }
-	},
-	'tile:menu': (d) => all({ tileId: str(d.tileId), rect: rect(d.rect) }),
-	'tile:delete': (d) => all({ tileId: str(d.tileId) }),
-	'zoom:menu': (d) => all({ rect: rect(d.rect), keyboard: bool(d.keyboard ?? false) }),
-	'canvas:show': (d) => all({ rect: rect(d.rect), open: bool(d.open) }),
-	'tile:pick': (d) => {
-		const target = d.target === undefined ? undefined : tileTarget(d.target)
-		const hit = all({ spot: tileSpot(d.spot), fx: num(d.fx), fy: num(d.fy), x: num(d.x), y: num(d.y) })
-		return hit && (target ? { ...hit, target } : hit)
-	},
-	'tile:rects': (d) => all({ req: num(d.req), list: Array.isArray(d.list) ? d.list.slice(0, CAPS.rects).map(rectOrNull) : null }),
-	'canvas:click': () => ({}),
 	down: () => ({}),
-	'canvas:revealed': (d) => {
-		const req = str(d.req, 40)
-		if (req === null) return null
-		if (d.point === null) return { req, point: null }
-		const p = point(d.point)
-		return p && { req, point: p }
-	},
 	// Escape and the tool shortcuts only: the frame has the focus while a person works in the page.
 	key: (d) =>
 		all({
@@ -799,9 +621,6 @@ export type PickRef = { kind: 'set' | 'state'; path: string; key: string; option
 const pickRef = (v: unknown): PickRef | null =>
 	isObj(v) ? all<PickRef>({ kind: oneOf(v.kind, ['set', 'state'] as const), path: str(v.path, CAPS.route), key: str(v.key), option: str(v.option) }) : null
 
-export type TileTracked = { tile: string; fx: number; fy: number; target: TileTarget }
-const NO_TILE: TileTracked = { tile: '', fx: 0, fy: 0, target: { selector: '', x: 0, y: 0, tag: '', text: '', label: '' } }
-
 export type ToFrame = {
 	// `active` is the tool picking in the page now: the frame catches the pointer only then.
 	tool: { mode: Mode; active: boolean }
@@ -825,41 +644,8 @@ export type ToFrame = {
 	'theme:set': { theme: Theme }
 	'state:set': { id: string; value: string }
 	'picks:apply': { picks: PickRef[] }
-	// Open the canvas on a view, or show another view in it when it is open.
-	'canvas:open': { view?: string }
-	'canvas:close': Obj
-	// Bring a tile into view, `fx, fy` being the spot on it as a fraction, or on `target` when its tile draws it. The frame
-	// answers with `canvas:revealed`.
-	'canvas:reveal': { req: string; spot: TileSpot; fx: number; fy: number; target?: TileTarget }
-	// The elements pins sit on inside tiles: each tile's id, the pin's element and its fraction of the tile (where to look
-	// first among elements alike). The frame answers with `tile:rects`, in the same order.
-	'tile:track': { req: number; list: TileTracked[] }
-	// The zoom menu's pick, or a zoom key the shell heard: fit the tiles, a zoom, a step in or out, or fit the live tile.
-	'canvas:zoom': { to: ZoomTo }
-	// The keys the shell hears while it has the focus: Space pans and Z zooms with the pointer over the frame, Alt turns Z
-	// to zoom out. The frame hears its own keys itself.
-	'canvas:held': { space: boolean; z: boolean; alt: boolean }
-	// The tool picking tiles, '' while browsing: a click on a tile is then a `tile:pick`, not opening it live.
-	'canvas:tool': { tool: '' | 'comment' | 'note' }
-	// Where the shell's chrome sits, for the page's own chrome to keep clear of it. Any field may be left out.
-	// `busyTile` is the tile whose action the shell is saving and `menuTile` the one whose menu is open ('' for none);
-	// `landed` the option a write has just put in place, which the canvas rings once it is drawn; `showOpen` whether the
-	// phone's Show list is open, `zoomMenu` whether the zoom menu is.
-	display: {
-		newOptions?: string[]
-		reserve?: number
-		corner?: string
-		busyTile?: string
-		menuTile?: string
-		landed?: { set: string; option: string }
-		showOpen?: boolean
-		zoomMenu?: boolean
-	}
 	// Sort and measure the Demo's rows again (the card opened, a row is hovered): the frame answers with `model`.
 	'model:measure': Obj
-	// The tile menu's Open page, and States (the option's component states).
-	'tile:open': { tileId: string }
-	'tile:states': { tileId: string }
 	// The two facts the frame's status screen (empty, building, needs a fix) words itself by: sent with that screen up,
 	// and again whenever the agent starts or stops building.
 	copy: { owner: boolean; building: boolean }
@@ -888,8 +674,6 @@ export type ToFrame = {
 	// and the elements each new one was made on (`bind`: tweak id -> ref).
 	'tweak:reapply': { tweaks: TweakSync[]; bind: Record<string, string> }
 }
-export const ZOOM_TO = ['fit', '0.5', '1', '2', 'in', 'out', 'selection'] as const
-export type ZoomTo = (typeof ZOOM_TO)[number]
 export const TWEAK_OPS = ['clear', 'all', 'parent', 'child', 'find', 'select', 'highlight', 'refresh', 'keys'] as const
 export type TweakOp = (typeof TWEAK_OPS)[number]
 export type ClassEdit = { ref: string; classes: string[] }
@@ -957,38 +741,7 @@ export const toFrame: { [K in keyof ToFrame]: (d: Obj) => ToFrame[K] | null } = 
 	'theme:set': (d) => all({ theme: oneOf(d.theme, THEMES) }),
 	'state:set': (d) => all({ id: str(d.id), value: str(d.value) }),
 	'picks:apply': (d) => all({ picks: list(d.picks, CAPS.sets, pickRef) }),
-	'canvas:open': (d) => some({ view: str(d.view, CAPS.route) }),
-	'canvas:close': () => ({}),
-	'canvas:reveal': (d) => {
-		const target = d.target === undefined ? undefined : tileTarget(d.target)
-		const at = all({ req: str(d.req, 40), spot: tileSpot(d.spot), fx: num(d.fx), fy: num(d.fy) })
-		return at && (target ? { ...at, target } : at)
-	},
-	// An unreadable entry stays as one that finds nothing, so the answer keeps the order.
-	'tile:track': (d) =>
-		all({
-			req: num(d.req),
-			list: Array.isArray(d.list)
-				? d.list.slice(0, CAPS.rects).map((x) => (isObj(x) && all<TileTracked>({ tile: str(x.tile), fx: num(x.fx), fy: num(x.fy), target: tileTarget(x.target) })) || NO_TILE)
-				: null,
-		}),
-	'canvas:zoom': (d) => all({ to: oneOf(d.to, ZOOM_TO) }),
-	'canvas:held': (d) => all({ space: bool(d.space), z: bool(d.z), alt: bool(d.alt) }),
-	'canvas:tool': (d) => all({ tool: oneOf(d.tool, ['', 'comment', 'note'] as const) }),
-	display: (d) =>
-		some({
-			newOptions: strings(d.newOptions, CAPS.options),
-			reserve: num(d.reserve),
-			corner: str(d.corner, 40),
-			busyTile: str(d.busyTile),
-			menuTile: str(d.menuTile),
-			landed: isObj(d.landed) ? all({ set: str(d.landed.set), option: str(d.landed.option) }) : null,
-			showOpen: d.showOpen === undefined ? null : bool(d.showOpen),
-			zoomMenu: d.zoomMenu === undefined ? null : bool(d.zoomMenu),
-		}),
 	'model:measure': () => ({}),
-	'tile:open': (d) => all({ tileId: str(d.tileId) }),
-	'tile:states': (d) => all({ tileId: str(d.tileId) }),
 	copy: (d) => all({ owner: bool(d.owner), building: bool(d.building) }),
 	scrollTo: (d) => {
 		const base = all({ selector: str(d.selector, CAPS.selector), smooth: bool(d.smooth ?? false) })

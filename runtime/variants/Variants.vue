@@ -4,12 +4,12 @@
 // Options show in the order they first appeared (extras.ts mergeOptions), so making one the default never moves it.
 // Variants a teammate added for this set (extras.ts) join the options after the owner's own and render in an error
 // boundary, so a mistake in one never reaches the page.
-import { Fragment, defineComponent, getCurrentInstance, h, inject, onBeforeUnmount, onErrorCaptured, provide, ref, watch } from 'vue'
+import { Fragment, defineComponent, getCurrentInstance, h, inject, onBeforeUnmount, onErrorCaptured, ref, watch } from 'vue'
 import type { PropType, VNodeChild } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { finishOpening, frameSetKey, inDialog, rootPanels } from './dialogs'
+import { finishOpening, inDialog, rootPanels } from './dialogs'
 import { extraOf, failed, mergeOptions } from './extras'
-import { firstCopy } from './lift'
+import { firstCopy } from './firstCopy'
 import { choices, currentOf, defaultOf, forced, fromQuery, hookRouter, humanise, mirrorSets, pageKeyOf, rowOf, sandboxKey, setId, sets, slugOf, type VSet } from './state'
 
 type Forward = { attrs: Record<string, unknown>; slots: Record<string, (...a: any[]) => VNodeChild> }
@@ -59,7 +59,7 @@ export default defineComponent({
     name: { type: String, required: true },
     // The slot shown when nothing is picked. Sketch writes it when the owner picks Make default.
     default: { type: String, default: '' },
-    // Which option each option is a take on, "child: parent, …": the canvas draws them as branches. The agent writes it;
+    // Which option each option is a take on, "child: parent, …": the canvas names it under them. The agent writes it;
     // Sketch keeps it tidy when an option is deleted or adopted (sketch/variant_branches.py).
     branches: { type: String, default: '' },
     // A set Sketch wraps around a component that has no `<Variants>` of its own: `file` is that component, and
@@ -122,8 +122,7 @@ export default defineComponent({
     // two options that render the same component would otherwise be patched in place, not swapped.
     if (sb) {
       if (!shared) sb.reg.sets.push(set)
-      if (sb.reg.inDialogs && inDialog(inst) && !sb.reg.inDialogs.includes(set)) sb.reg.inDialogs.push(set)
-      provide(frameSetKey, { id, inst })
+      if (inDialog(inst) && !sb.reg.inDialogs.includes(set)) sb.reg.inDialogs.push(set)
       return () => {
         const v = sb.variants[id]
         const o = options()

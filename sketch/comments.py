@@ -86,8 +86,8 @@ MAX_PICKS = 24
 REVEAL_KINDS = ("expanded", "tab", "details", "press")
 MAX_REVEAL = 6
 
-#: What a canvas tile is: a variant option, a page state, or a page's default.
-TILE_KINDS = ("set", "state", "default")
+#: What a canvas tile is: a variant option, a page state, a page's default, or a step of a user flow.
+TILE_KINDS = ("set", "state", "default", "step")
 #: Strings that name a tile in plain words, and how long each may be.
 TILE_TEXT = {
 	"view": 200,
@@ -842,6 +842,8 @@ def where_of(anchor: dict) -> str:
 	elif kind == "state":
 		group = say("group")
 		parts = [page, *([group] if group and group.lower() != "state" else []), f"state {option}"]
+	elif kind == "step":
+		parts = [page, say("group") or say("groupKey"), f"step {option}"]
 	else:
 		parts = [page, "default"]
 

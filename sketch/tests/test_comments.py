@@ -511,6 +511,32 @@ def tile_anchor(**tile) -> dict:
 	}
 
 
+class TestTileTargetIsChecked(IntegrationTestCase):
+	"""The server keeps a tile's element only when it is whole, and the fraction of the tile always."""
+
+	def anchor(self, target) -> dict:
+		return {"route": "/", "tile": TILE, "offset": {"x": 0.4, "y": 0.6}, "target": target}
+
+	def test_a_target_is_kept_with_its_fractions_held_to_the_element(self):
+		out = comments.clean_anchor(self.anchor({"selector": "div > button", "x": 1.5, "y": -1, "extra": "x"}))
+		self.assertEqual(
+			out["target"], {"selector": "div > button", "x": 1.0, "y": 0.0, "tag": "", "text": "", "label": ""}
+		)
+		self.assertEqual(out["offset"], {"x": 0.4, "y": 0.6})
+		self.assertEqual(out["selector"], "", "the page's own selector stays empty on a tile")
+
+	def test_the_traits_are_kept_and_bounded(self):
+		target = {"selector": "div > button", "x": 0.5, "y": 0.5, "tag": "button", "text": "N" * 900, "label": 7}
+		out = comments.clean_anchor(self.anchor(target))["target"]
+		self.assertEqual((out["tag"], len(out["text"]), out["label"]), ("button", 300, ""))
+
+	def test_a_bad_or_cut_short_target_is_dropped(self):
+		for bad in (None, "div", {"x": 0.5}, {"selector": ""}, {"selector": 3}, {"selector": "a" * 5000}):
+			out = comments.clean_anchor(self.anchor(bad))
+			self.assertNotIn("target", out, bad)
+			self.assertEqual(out["offset"], {"x": 0.4, "y": 0.6})
+
+
 class TestTiles(CommentCase):
 	"""A comment or a note on a canvas tile: where it sits, who may write it, and what the agent reads."""
 
@@ -555,6 +581,11 @@ class TestTiles(CommentCase):
 	def test_a_page_default_needs_only_its_page(self):
 		thread = self.start(self.reader_name, anchor=tile_anchor(kind="default", groupKey="", option=""))
 		self.assertEqual(thread["anchor"]["tile"]["kind"], "default")
+
+	def test_a_step_of_a_user_flow_keeps_its_flow_and_its_place(self):
+		step = {"kind": "step", "view": "step-3", "group": "Take on a client", "groupKey": "take-on", "option": "Save", "optionLabel": "Save"}
+		thread = self.start(self.reader_name, anchor=tile_anchor(**step))
+		self.assertEqual({key: thread["anchor"]["tile"][key] for key in step}, step)
 
 	def test_a_tile_anchor_is_small_and_plain(self):
 		thread = self.start(self.reader_name, anchor={**tile_anchor(option="x" * 5000), "evil": "x", "author": "someone-else"})
@@ -628,6 +659,8 @@ class TestTiles(CommentCase):
 		self.assertEqual(comments.where_of(named), "Canvas · Overview › Role › state Admin")
 		default = tile_anchor(kind="default", groupKey="", option="", group="", optionLabel="Default")
 		self.assertEqual(comments.where_of(default), "Canvas · Overview › default")
+		step = tile_anchor(kind="step", group="Take on a client", groupKey="take-on", option="Save", optionLabel="Save")
+		self.assertEqual(comments.where_of(step), "Canvas · Overview › Take on a client › step Save")
 		self.assertEqual(comments.where_of({"selector": "#kpi"}), "", "a note on the page has no tile")
 
 	def test_where_is_one_line_whatever_the_page_called_its_option(self):

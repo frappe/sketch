@@ -13,18 +13,15 @@ import { host, type Role } from './host'
 import type { ShellBoot } from './boot'
 import { applyTheme, chooseTheme, initTheme, preferenceNow, resolveTheme, urlTheme } from './theme'
 import { startLiveReload, type LiveReload } from './liveReload'
-import { initActions, placeToasts } from './actions'
+import { placeToasts } from './actions'
 import { initApi } from './api'
 import { reportAutomated } from '../shared/automated'
-import { freshOptions, initBadges } from './badges'
+import { initBadges } from './badges'
 import { frameGone, page, post, receive, retrack, setFrameWindow } from './frame'
 import { refreshNotes, restoreNotes, startSaving } from './notes'
-import CanvasLayer from './CanvasLayer.vue'
-import ConfirmVariantDialog from './ConfirmVariantDialog.vue'
+import { leaveFor, oldCanvasLink } from './canvasPage'
 import DemoPill from './DemoPill.vue'
 import MovedNotice from './MovedNotice.vue'
-import TileMenu from './TileMenu.vue'
-import ZoomMenu from './ZoomMenu.vue'
 import Toolbar from './Toolbar.vue'
 import PhoneStage from './PhoneStage.vue'
 import { phone, toShell, view } from './view'
@@ -88,7 +85,7 @@ watch(
 const generation = ref(0)
 const src = ref(frameUrl())
 
-// The iframe boots on the shell's own hash, so a deep link and ?canvas= land where they point. It paints the
+// The iframe boots on the shell's own hash, so a deep link lands where it points. It paints the
 // prototype theme itself (theme.ts): a theme the link fixes, else the reader's preference.
 function frameUrl() {
 	const url = new URL(props.boot.frame_src, location.origin)
@@ -108,9 +105,6 @@ function reloadFrame() {
 // ---- Frame -> shell -------------------------------------------------------------------------
 const handlers: { [K in keyof FromFrame]?: (d: FromFrame[K]) => void } = {
 	ready: ({ status }) => {
-		// The options new to this reader, for the "New" badge on their tiles: option values, nothing about anyone.
-		const fresh = freshOptions()
-		if (fresh.length) post('display', { newOptions: fresh })
 		frameStatus = status
 		if (WORDED.includes(status)) sendCopy()
 	},
@@ -125,10 +119,8 @@ const handlers: { [K in keyof FromFrame]?: (d: FromFrame[K]) => void } = {
 		applyTheme(next)
 	},
 	'theme:choose': ({ theme: next }) => chooseTheme(next),
-	// layout, demo, hover, pick, drag, rects, track, key, canvas, tile:pick, canvas:click and canvas:revealed go to
-	// frame.ts (`receive`), for the toolbar and the canvas layer; model to demo.ts (the Demo pill), tile:menu to
-	// TileMenu.vue, zoom:menu to ZoomMenu.vue, tile:rects to canvas.ts, tweak:info and tweak:rects to tweaks.ts and
-	// TweakLayer.vue.
+	// layout, demo, hover, pick, drag, rects, track and key go to frame.ts (`receive`), for the toolbar; model to demo.ts
+	// (the Demo pill), tweak:info and tweak:rects to tweaks.ts and TweakLayer.vue.
 }
 
 function onMessage(e: MessageEvent) {
@@ -143,8 +135,10 @@ function onMessage(e: MessageEvent) {
 }
 
 // ---- Shell -> frame -------------------------------------------------------------------------
-// A hash typed into the address bar moves the page in the frame.
+// A hash typed into the address bar moves the page in the frame. One that names something on the canvas opens it there.
 function onHashChange() {
+	const canvas = oldCanvasLink()
+	if (canvas) return void leaveFor(canvas)
 	const path = location.hash.replace(/^#/, '') || '/'
 	post('nav', { path })
 }
@@ -168,15 +162,6 @@ function onRevision() {
 }
 
 let live: LiveReload | null = null
-// The variant writes (Make default, Keep only this, Delete variant) reload the frame and hold the live reload meanwhile.
-initActions({
-	name: boot.name,
-	slug: boot.slug,
-	role: boot.role,
-	me: boot.me?.username ?? '',
-	reload: reloadFrame,
-	hold: async () => (live ? live.hold() : async () => {}),
-})
 // The owner's toasts stand clear of the pill and the toolbar's trigger from the start.
 if (boot.role === 'owner') placeToasts()
 // Where the frame's screen is on the shell, and how much it is scaled: what maps its rects onto ours (view.ts). It moves
@@ -238,11 +223,7 @@ onBeforeUnmount(() => {
 		</PhoneStage>
 		<!-- Sketch's chrome over the frame. It takes no pointer events itself; each widget opts back in. -->
 		<div data-sketch-ui="shell" class="pointer-events-none fixed inset-0">
-			<CanvasLayer />
 			<DemoPill v-if="pillShown" :annotate="toolbar && !guest" :noter="noter" />
-			<TileMenu />
-			<ConfirmVariantDialog />
-			<ZoomMenu />
 			<Toolbar v-if="shown" :noter="noter" />
 		</div>
 	</FrappeUIProvider>

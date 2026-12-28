@@ -1,16 +1,22 @@
 // The enlarged tile, over the map: one page looked at in full without leaving the canvas. It steps through the tiles of the
-// view it was opened from: the screens in the panel's order, and a flow along the path that is on show.
+// view it was opened from: the screens in the panel's order, a flow along the path that is on show, and options and states in
+// the order they are on the canvas.
 import { computed, ref } from 'vue'
 import type { Spot } from '../record/types'
+import { layout as canvasLayout, showTile } from './camera'
 import { stepName } from './flow'
 import { along, waysOn } from './shape'
-import { model, pickedFlow, screenPic, selectTile, state, stepPic } from './store'
-import { showTile } from './camera'
+import { model, pickedFlow, screenPic, selectTile, state, stepPic, tileInfo } from './store'
+import type { Rect } from './layout'
+import { openPrototype } from './menu'
+import { onPage, optionAt, pending, stateAt } from './model'
+import { picUrl } from './recording'
 
 // `next`: the steps a step of a flow goes on to, more than one at a decision. `at`: where on this page that is pressed;
 // a step the flow goes back to has none, for its own place is on another page.
 export type NextStep = { key: string; name: string; at?: Spot }
-export type PeekItem = { key: string; name: string; pic: string; problem: string; next: NextStep[] }
+// `part`: the part of the page the tile was about.
+export type PeekItem = { key: string; name: string; pic: string; problem: string; next: NextStep[]; part?: Rect }
 
 export const peek = ref<string | null>(null)
 
@@ -20,6 +26,14 @@ export const peekItems = computed<PeekItem[]>(() => {
 			.flatMap((a) => a.ids)
 			.map((id) => model.value.screens.get(id)!)
 			.map((s) => ({ key: s.id, name: s.name, pic: screenPic(s.id), problem: s.problem ?? '', next: [] }))
+	// The tiles of Variants and States that have a picture, in the order the canvas has them.
+	if (state.view === 'variants' || state.view === 'states')
+		return [...(canvasLayout.value?.tiles.keys() ?? [])].flatMap((key) => {
+			const info = tileInfo(key)
+			const at = state.view === 'variants' ? optionAt(key) : undefined
+			const part = at?.option.part ?? at?.set.part
+			return info && picUrl(info.pic, 's') ? [{ key, name: info.where, pic: info.pic, problem: '', next: [], part: part ? onPage(part) : undefined }] : []
+		})
 	const flow = pickedFlow.value
 	if (!flow) return []
 	const { shape, steps } = flow
@@ -39,6 +53,11 @@ export function openPeek(key: string | null) {
 	selectTile(key)
 	peek.value = key
 }
+// Enter or a double click: the page in full, or the prototype itself when there is no picture of it.
+export function enlarge(key: string | null) {
+	if (!key || peekItems.value.some((i) => i.key === key)) return openPeek(key)
+	if (!pending.value && !stateAt(key)?.tile.note && tileInfo(key)?.path) openPrototype(key)
+}
 // The canvas goes along when the tile it will shrink back into is out of sight.
 export function peekTo(key: string) {
 	peek.value = key
@@ -48,7 +67,7 @@ export function peekTo(key: string) {
 // The tile after or before this one; none past either end.
 const beside = (by: 1 | -1) => {
 	if (!peek.value) return null
-	if (state.view === 'screens') return peekItems.value[peekIndex.value + by]?.key ?? null
+	if (state.view !== 'flows') return peekItems.value[peekIndex.value + by]?.key ?? null
 	const to = pickedFlow.value && along(pickedFlow.value.shape, Number(peek.value.slice('step-'.length)), by)
 	return typeof to === 'number' ? `step-${to}` : null
 }

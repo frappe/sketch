@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The comments: one flat list, newest first, one row per thread. Nothing depends on the page or view in view, so a click
 // never moves the list. Resolved ones show when asked for (ResolvedMenu.vue). A thread whose option or state has gone counts as
-// resolved (comments.ts isGone). The live page's floating panel, the canvas panel's Comments tab and the phone sheet all draw this.
+// resolved (comments.ts isGone). The live page's floating panel, the Canvas's comments and the phone sheet all draw this.
 import { computed, nextTick, ref, watch } from 'vue'
 import { Button, ScrollArea, Skeleton } from 'frappe-ui'
 import { canvas } from './canvas'

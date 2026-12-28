@@ -12,10 +12,8 @@ export { Variants }
 export { default as Chrome } from './Chrome.vue'
 export { registerExtras, registerSeen } from './extras'
 export { registerCatalog } from './hosts'
-export { badges } from './badges'
-export { bridge, canvasReport, findTile, landed } from './bridge'
 export { recorder } from './recorder'
-export { closeCanvas, forget, openCanvas, titleOfRoute } from './state'
+export { forget, titleOfRoute } from './state'
 export { applyPicks, currentPicks, demoEntries } from './picks'
 export { demoModel, measureDemo, setDemo } from './model'
 
@@ -24,7 +22,7 @@ const appWide = new Map<string, string>()
 
 // A demo value (a persona, a workflow phase). The first option is the default. Options are a list, or an object of
 // groups ({ Data: ['Default', 'Loading'], Access: ['Read-only'] }). `of` ("Supplier card/Compact", a set's label and
-// an option's label) makes it a component state: drawn on the canvas, never in the Demo pill or the URL. `kind` sets the
+// an option's label) makes it a component state: shown on the canvas, never in the Demo pill or the URL. `kind` sets the
 // Demo pill's icon: 'role' for a persona, 'state' for anything else; left out, a person's name ("Role", "View as") is a role.
 export function useDemoState<T extends string>(name: string, input: readonly T[] | Record<string, readonly T[]>, config: { of?: string; kind?: 'role' | 'state' } = {}) {
   const { options, groups } = readOptions(input)
@@ -41,7 +39,7 @@ export function useDemoState<T extends string>(name: string, input: readonly T[]
   const router = useRouter()
   const sb = inject(sandboxKey, null)
 
-  // In a frame (a canvas tile): forced values only. Nothing reaches the live registry or the URL.
+  // In the look behind closed dialogs (Discover.vue): forced values only. Nothing reaches the live registry or the URL.
   if (sb) {
     sb.reg.states.push({ key, label: name, path, options: [...options], count: 1, groups, of, kind })
     return computed<T>({

@@ -30,6 +30,11 @@ const box = computed(() => {
 	return { w, h, x: (width.value - w) / 2, y: side.value + (height.value - side.value - PILL_ROOM - h) / 2 }
 })
 
+const outline = computed(() => {
+	const p = peekItem.value?.part
+	const px = (n: number) => `${n * scale.value}px`
+	return p && { left: px(p.x), top: px(p.y), width: px(p.w), height: px(p.h) }
+})
 // Two ways on that start at the same control are one spot, and it takes the first.
 const same = (a: Spot, b: Spot) => a.x === b.x && a.y === b.y && a.w === b.w
 const glows = computed(() => (peekItem.value?.next ?? []).filter((n, i, all) => n.at && all.findIndex((m) => m.at && same(m.at, n.at!)) === i))
@@ -136,6 +141,8 @@ const ROUND =
 					<Pic :key="peekItem.key" :pic="peekItem.pic" :name="peekItem.name" :problem="peekItem.problem" sharp />
 				</div>
 				<Scrolls :key="peekItem.key" ref="scrolls" :pic="peekItem.pic" :scale="scale" :glows="glows" :beat="beat" @page="onPage" @next="(key: string) => go(() => peekTo(key))" />
+				<!-- The part the tile was about, for a moment: from there the eye takes in the rest of the page. -->
+				<div v-if="outline" :key="`${peekItem.key} part`" class="peek-part pointer-events-none absolute rounded-[8px] border-2 border-outline-blue-6" :style="outline" aria-hidden="true" />
 			</template>
 		</div>
 
@@ -164,7 +171,7 @@ const ROUND =
 			<ProblemMark v-if="peekItem.problem" :problem="peekItem.problem" />
 			<span class="min-w-0 max-w-[22rem] truncate text-base-medium text-ink-gray-8" :title="peekItem.name">{{ peekItem.name }}</span>
 			<!-- The name of a step has its number. -->
-			<span v-if="state.view === 'screens'" class="shrink-0 whitespace-nowrap text-base tabular-nums text-ink-gray-5">{{ peekIndex + 1 }} / {{ peekItems.length }}</span>
+			<span v-if="state.view !== 'flows'" class="shrink-0 whitespace-nowrap text-base tabular-nums text-ink-gray-5">{{ peekIndex + 1 }} / {{ peekItems.length }}</span>
 			<Button class="shrink-0" variant="subtle" label="Open" @click="openPrototype(peekItem.key)" />
 			<Tooltip text="Close">
 				<Button class="shrink-0" variant="ghost" icon="lucide-x" aria-label="Close" @click="close" />
@@ -172,3 +179,21 @@ const ROUND =
 		</div>
 	</div>
 </template>
+
+<style scoped>
+.peek-part {
+	animation: peek-part 1600ms ease-out 200ms both;
+}
+@keyframes peek-part {
+	from {
+		opacity: 0;
+	}
+	12%,
+	65% {
+		opacity: 1;
+	}
+	to {
+		opacity: 0;
+	}
+}
+</style>

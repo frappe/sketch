@@ -2,12 +2,15 @@
 // The picture of a page. The small one is there at once, and stays until the one of a newer recording or of the other theme
 // is decoded; the large one is put over it once it is decoded, and only while the
 // tile is big enough for it (`sharp`), so the swap shows no flash. A page with no picture is an empty frame with its name.
+// `part`: only this part of the page, which has one picture at twice its size, or else is cut out of the page's.
 import { computed, ref, watch } from 'vue'
+import { PAGE, type Rect } from './layout'
 import { picUrl } from './recording'
 
-const props = defineProps<{ pic: string; name: string; problem?: string; sharp?: boolean }>()
+const props = defineProps<{ pic: string; name: string; problem?: string; sharp?: boolean; part?: Rect }>()
 
-const wanted = computed(() => picUrl(props.pic, 's'))
+const cutOut = computed(() => (props.part ? picUrl(props.pic, 'p') : ''))
+const wanted = computed(() => cutOut.value || picUrl(props.pic, props.part ? 'l' : 's'))
 const small = ref(wanted.value)
 watch([wanted, () => props.pic], async ([url, pic], [, was]) => {
 	if (url && small.value && pic === was) {
@@ -17,7 +20,7 @@ watch([wanted, () => props.pic], async ([url, pic], [, was]) => {
 	}
 	if (url === wanted.value) small.value = url
 })
-const large = computed(() => (props.sharp ? picUrl(props.pic, 'l') : ''))
+const large = computed(() => (props.sharp && !props.part ? picUrl(props.pic, 'l') : ''))
 const ready = ref('')
 watch(
 	large,
@@ -30,13 +33,18 @@ watch(
 	},
 	{ immediate: true },
 )
-const picture = 'pointer-events-none absolute inset-0 h-full w-full select-none'
+const picture = 'pointer-events-none absolute inset-0 h-full w-full max-w-none select-none'
+const percent = (n: number, of: number) => `${(n / of) * 100}%`
+const place = computed(() => {
+	const p = props.part
+	return p && !cutOut.value ? { width: percent(PAGE.w, p.w), height: percent(PAGE.h, p.h), left: percent(-p.x, p.w), top: percent(-p.y, p.h) } : undefined
+})
 </script>
 
 <template>
-	<div class="absolute inset-0 overflow-hidden" style="background: var(--canvas-2)">
+	<div class="absolute inset-0" style="background: var(--canvas-2)">
 		<template v-if="small">
-			<img :src="small" alt="" draggable="false" :class="picture" />
+			<img :src="small" alt="" draggable="false" decoding="async" :class="picture" :style="place" />
 			<img v-if="large && ready === large" :src="large" alt="" draggable="false" :class="picture" />
 		</template>
 		<!-- Its words are sized by the frame, so they fit a tile and the enlarged page alike. -->

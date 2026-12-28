@@ -1,7 +1,7 @@
 // Unread threads for this person (sketch/badges.py): the server's snapshot from the boot JSON, kept for the
-// visit, and what the person reads reported back with the session (sketch.viewer_api.seen_mark). The canvas panel's rows carry the dot for options new to this person; the
-// frame is told which options are new (option values only) for the tiles' "New" badge. Opening a set from the shell
-// (its panel, the Demo pill) is looking at its options; nothing the frame says marks anything seen. Saving "seen" is quiet: a failure is kept and goes with the next read.
+// visit, and what the person reads reported back with the session (sketch.viewer_api.seen_mark). The Canvas's rows carry the dot for options new
+// to this person, and its tiles the "New" badge. Opening a set (in the Canvas, or in the Demo pill) is looking at its
+// options; nothing the frame says marks anything seen. Saving "seen" is quiet: a failure is kept and goes with the next read.
 import { reactive } from 'vue'
 import { call } from './api'
 
@@ -21,8 +21,7 @@ export const badges = reactive({
 	threads: {} as Record<string, { route: string; mention: boolean }>,
 	// Pages (by path) whose Demo card was opened this visit.
 	opened: {} as Record<string, true>,
-	// Options whose tile the person clicked on the canvas this visit (canvas.ts). For the frame's New badge only: a
-	// reloaded frame is not told they are new again. Never reported: this marks nothing seen on the server.
+	// Options whose tile the person clicked on the canvas this visit: their New badge goes. Never reported: this marks nothing seen on the server.
 	clicked: {} as Record<string, true>,
 })
 
@@ -46,8 +45,6 @@ export function initBadges(snapshot: unknown, signedIn: boolean) {
 // New and not yet looked at: the dots.
 const isFresh = (option: string) => !!badges.fresh[option] && !badges.looked[option]
 export const freshIn = (options: readonly string[]) => options.filter(isFresh).length
-// The options the frame shows New on: the ones new this visit, less those whose tile was clicked since.
-export const freshOptions = () => Object.keys(badges.fresh).filter((o) => !badges.clicked[o])
 
 // The person has opened a set (or its row in the Demo card), by its key: every option of it counts as seen. Only options
 // the server named new to this person and put in that set are marked, whatever the frame reported the set holds.
@@ -76,7 +73,7 @@ export function setUnread(list: { id: string; route: string; unread: number; men
 }
 
 // The Demo pill's dot: this page has an option nobody here has looked at. Unread threads are not counted: the pill leads
-// to options, and a thread's dot sits on the Comment tool (runtime/variants/badges.ts pageHasNew).
+// to options, and a thread's dot sits on the Comment tool.
 export const pageHasNew = (path: string, optionsOnPage: readonly string[]) => !badges.opened[path] && freshIn(optionsOnPage) > 0
 
 // A thread on this page (or on any page, with no path) has something this person has not read.

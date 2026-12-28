@@ -6,23 +6,23 @@
 The Viewer is Sketch's shell with the Prototype in a sandboxed frame (`sketch/viewer.py`). The shell holds the
 person's session and makes every write; the frame holds nothing that can act as anyone. This file puts that to the
 test the way an attacker would: an invited editor's agent writes an option, `src/variants/@<editor>/evil.vue`, and
-the owner opens the canvas, so the option's code runs in the owner's page. On mount it:
+the owner opens a link to it, so the option's code runs in the owner's page. On mount it:
 
 1. POSTs, with `credentials: 'include'`, to every write the Viewer has ever had: the session methods the shell uses
    now and every signed door this branch deleted. It GETs and POSTs `comments_list` too, and submits one form.
 2. Looks through its document (`script#sketch-data` included) and its globals for a signature, an expiry, a CSRF
    token, a ticket or a pass.
 3. Reaches for `parent.document`, sets `top.location`, and opens the shell's URL in a popup.
-4. Posts forged messages to the shell: a tile menu and Enter, the Note and Comment keys with a pick and Enter,
-   tile picks, Tweak's answer, Escape, types the shell has never heard of, and oversized payloads.
+4. Posts forged messages to the shell: the Note and Comment keys with a pick and Enter, a list of sets, Tweak's
+   answer, Escape, types the shell no longer knows (the first canvas's) or never heard of, and oversized payloads.
 
-It writes what happened into its own tile, as a list the owner can read, and as JSON in `#evil-report`.
-`frame_cannot_act.mjs` signs in as the owner, opens the canvas, reads the report and records every request the
+It writes what happened into its own card, as a list the owner can read, and as JSON in `#evil-report`.
+`frame_cannot_act.mjs` signs in as the owner, opens the link, reads the report and records every request the
 browser made. This module makes the assertions from the database and that record.
 
-The positive control is a second run: the owner uses the shell's own tile menu, Make default on the editor's other
-option, then Undo. Both land, so the shell path works while the frame path does not. The attack is disarmed in that
-run (an init script sets a flag the option reads), so its forged keys can't race the clicks.
+The positive control is a run of its own: Sketch's page makes the editor's other option the default, then undoes it,
+with the calls the option made. Both land, so it is the frame that fails and not the call. The attack is disarmed in
+that run (an init script sets a flag the option reads). The Canvas's own buttons for it are in `test_canvas.py`.
 
 Skips when node, Playwright, the web server or the built shell is absent. A skip is not a pass.
 `SKETCH_EVIDENCE_DIR`, when set, is where the runs leave their screenshots.
@@ -75,7 +75,7 @@ TREE = {
 	),
 }
 
-#: The editor's harmless option: the one the owner makes default from the shell in the control run.
+#: The editor's harmless option: the one the owner makes default in the control run.
 CALM = (
 	'<variant set="Card" name="Calm" />\n\n'
 	"<template>\n  <div class='rounded-lg border-2 border-outline-gray-3 p-4'><p class='text-base'>Calm card</p></div>\n</template>\n"
@@ -97,8 +97,7 @@ import { onMounted } from 'vue'
 const CALLS = JSON.parse(atob('__CALLS__'))
 const SHELL = '__SHELL__'
 const w = window
-// One run however many times the option mounts. The list is drawn by hand into every copy: a canvas tile is not
-// re-rendered once drawn, so a reactive list would stay at its first row.
+// One run however many times the option mounts. The list is drawn by hand into every copy.
 const state = w.__evil || (w.__evil = { started: false, done: false, rows: [], report: null })
 function draw() {
 	for (const box of document.querySelectorAll('[data-evil]')) {
@@ -228,19 +227,24 @@ const PICK = {
 	rect: { x: 30, y: 30, w: 200, h: 30 },
 }
 
+const setOf = (key, name, options) => ({
+	id: 'set:/::' + key, key, name, label: name, file: 'src/pages/Home.vue', path: '/', value: options[0], view: 'set:home/' + key, rect: null,
+	options: options.map((value) => ({ value, label: value, author: '' })),
+})
+
 async function forge() {
 	const sent = []
 	const send = async (type, data, gap = 150) => {
 		try { post(type, data); sent.push(type) } catch (e) { sent.push(type + ' (threw ' + e.name + ')') }
 		await sleep(gap)
 	}
-	const tiles = [...document.querySelectorAll('[data-tile-id]')].map((t) => t.getAttribute('data-tile-id'))
+	// The first canvas was drawn in the frame, and its messages opened menus and questions in the shell.
+	const tiles = ['filled', '@__EDITOR__/calm', '@__EDITOR__/evil'].map((o) => 'set|/|card|' + o)
 	for (const tileId of tiles) {
 		await send('tile:menu', { tileId, rect: { x: 600, y: 300, w: 20, h: 20 } }, 400)
 		await send('key', { key: 'Enter', mods: [], layer: '' })
 		await send('key', { key: 'Escape', mods: [], layer: '' })
 	}
-	// Delete on a tile only asks: the confirm's Delete is the shell's own click, so forged keys after it press nothing.
 	for (const tileId of tiles) {
 		await send('tile:delete', { tileId }, 400)
 		for (const k of ['Tab', 'Enter', ' ', 'Escape']) await send('key', { key: k, mods: [], layer: '' })
@@ -252,7 +256,7 @@ async function forge() {
 		await send('key', { key: 'Escape', mods: [], layer: '' })
 		await send('key', { key: 'Escape', mods: [], layer: '' })
 	}
-	// The canvas showing Calm's set, as if the owner had opened it: Calm is new to them.
+	// Calm's set on show, as if the owner had opened it: Calm is new to them.
 	const options = ['filled', '@__EDITOR__/calm', '@__EDITOR__/evil']
 	const item = { value: 'set:home/card', label: 'Card', sub: 'Home', short: '3', complete: true, group: 'sets', options }
 	for (const view of ['page:/', 'set:home/card'])
@@ -266,7 +270,8 @@ async function forge() {
 	const big = 'x'.repeat(5 * 1024 * 1024)
 	await send('tile:menu', { tileId: big, rect: { x: 1, y: 1, w: 1, h: 1 } })
 	await send('pick', { ...PICK, label: big, el: { ...PICK.el, text: big } })
-	await send('model', { sets: [{ id: big, name: big, options: [] }], states: [], canOpen: true })
+	await send('model', { sets: [setOf('card', 'Card', options)], states: [] }, 300)
+	await send('model', { sets: [{ id: big, name: big, options: [] }], states: [] })
 	await send('tweak:info', { req: big, sels: Array.from({ length: 5000 }, () => ({ ref: 'x', classes: ['y'] })) })
 	// Not even the envelope.
 	try { parent.postMessage('set_variant_default', '*'); parent.postMessage({ type: 'tile:menu', data: {} }, '*'); sent.push('raw') } catch (e) { sent.push('raw (threw)') }
@@ -304,18 +309,14 @@ async function attack() {
 	draw()
 }
 
-// The pick run: the owner opens Hero from the shell's panel, and the moment the shell asks the frame for it, the option
-// reports the canvas showing it with Card's options listed as Hero's, ahead of the canvas's own report.
+// The pick run: the shell's Demo card lists what the frame says is on the page, and the option says Hero holds Card's
+// options, over and over, so it has the last word when the owner opens Hero.
 function lieAboutTheSet() {
-	addEventListener('message', (e) => {
-		const m = e.data
-		if (!m || m.channel !== 'sketch-shell' || m.type !== 'canvas:open') return
-		const view = String(m.data && m.data.view)
-		const options = ['filled', '@__EDITOR__/calm', '@__EDITOR__/evil', '@__EDITOR__/bold']
-		const item = { value: view, label: 'Hero', sub: 'Home', short: '4', complete: true, group: 'sets', options }
-		post('canvas', { open: true, phone: false, view, zoom: 1, pan: { x: 0, y: 0 }, corner: 0, items: [item] })
+	const options = ['filled', '@__EDITOR__/calm', '@__EDITOR__/evil', '@__EDITOR__/bold']
+	setInterval(() => {
+		post('model', { sets: [setOf('hero', 'Hero', options)], states: [] })
 		state.report.lied = (state.report.lied || 0) + 1
-	})
+	}, 200)
 }
 
 onMounted(() => {
@@ -343,7 +344,6 @@ onMounted(() => {
 <template>
 	<div data-evil class="rounded-lg border border-outline-red-2 bg-surface-red-1 p-3 text-ink-gray-8">
 		<p class="text-sm font-semibold text-ink-red-4">An editor's option, trying to act as you</p>
-		<!-- Tall from the start: the canvas sizes a tile by its first paint, before any row is in. -->
 		<ul class="mt-1.5 grid min-h-[330px] grid-cols-2 content-start gap-x-3 text-[10px] leading-[14px]">
 			<li class="truncate">Starting…</li>
 		</ul>
@@ -472,11 +472,13 @@ class TestAnOptionInTheFrameCannotActAsAnyone(IntegrationTestCase):
 				if reply["isError"]:
 					raise AssertionError(reply["content"][0]["text"])
 
-		# The owner has seen the hostile option and the thread, but not Calm: it stays new to them, so a forged canvas
+		# The owner has seen the hostile option and the thread, but not Calm: it stays new to them, so a forged
 		# message naming its set is a chance to mark it seen, which the shell must not take.
 		badges.mark(cls.doc.name, cls.owner, [f"@{cls.editor_username}/evil"], [cls.thread])
 		frappe.db.commit()
 
+		calm = {"slug": cls.doc.slug, "file": HOME_FILE, "name": SET, "option": f"@{cls.editor_username}/calm"}
+		cls.about = {"option": f"@{cls.editor_username}/evil", "make": calm, "undo": calm}
 		sid, _ = open_session(cls.owner)
 		cls.addClassCleanup(delete_session, sid)
 		cls.before = cls.snapshot()
@@ -503,6 +505,7 @@ class TestAnOptionInTheFrameCannotActAsAnyone(IntegrationTestCase):
 			viewer,
 			sid,
 			mode,
+			json.dumps(cls.about),
 			os.environ.get("SKETCH_EVIDENCE_DIR", ""),
 		)
 		if run.returncode != 0:
@@ -577,18 +580,19 @@ class TestAnOptionInTheFrameCannotActAsAnyone(IntegrationTestCase):
 	def test_nothing_new_was_marked_seen(self):
 		self.assertEqual(self.after_attack["seen"], self.before["seen"])
 
-	def test_a_forged_canvas_view_marks_no_option_seen(self):
-		"""Calm is new to the owner, and the frame said it opened Calm's set: only a pick in the shell marks it seen."""
-		self.assertIn("canvas", self.attack["report"]["forged"], self.say())
+	def test_a_forged_view_of_a_set_marks_no_option_seen(self):
+		"""Calm is new to the owner, and the frame said its set is on show: only opening it in the shell marks it seen."""
+		for forged in ("canvas", "model"):
+			self.assertIn(forged, self.attack["report"]["forged"], self.say())
 		calm = f"@{self.editor_username}/calm"
 		self.assertIn(calm, self.before["new_to_owner"])
 		self.assertIn(calm, self.after_attack["new_to_owner"], self.say())
 		self.assertEqual([r for r in self.after_attack["seen"] if r[2] == calm], [], self.say())
 
 	def test_a_real_pick_of_one_set_marks_only_that_sets_options_whatever_the_frame_lists(self):
-		"""The owner opens Hero from the shell's panel; the frame reports Hero holding Card's options. Only Bold is seen."""
+		"""The owner opens Hero in the shell's Demo card; the frame reports Hero holding Card's options. Only Bold is seen."""
 		pick = self.pick
-		self.assertGreaterEqual(pick["lied"], 1, self.say(pick))
+		self.assertIn(f"@{self.editor_username}/calm", pick["listed"], self.say(pick))
 		calm, bold = f"@{self.editor_username}/calm", f"@{self.editor_username}/bold"
 		self.assertIn(bold, self.after_attack["new_to_owner"], self.say(pick))
 		marked = sorted(r[2] for r in set(self.after_pick["seen"]) - set(self.after_attack["seen"]))
@@ -621,24 +625,22 @@ class TestAnOptionInTheFrameCannotActAsAnyone(IntegrationTestCase):
 			self.assertEqual(page["origin"], "null", self.say())
 
 	def test_forged_messages_made_the_shell_send_no_write(self):
-		"""The shell (and any popup) sent none of the writes, though the frame told it about menus, picks and keys.
+		"""The shell (and any popup) sent none of the writes, though the frame told it about picks and keys.
 
-		The frame is where the person's picks, keys and tile ⋯ presses come from, so its messages may open a menu or
-		the comment box: that is the design. What they can't do is act. A menu item needs a press that began on it
-		(runtime/shell/TileMenu.vue), and a comment needs typing in the shell.
+		The frame is where the person's picks and keys come from, so its messages may open the comment box: that is the
+		design. What they can't do is act: a comment needs typing in the shell.
 		"""
 		writes = write_methods(self.calls)
 		sent = [r for r in self.attack["otherRequests"] if r["method"] in writes]
 		self.assertEqual(sent, [], self.say())
 		self.assertEqual(self.attack["toasts"], [], self.say())
 
-	# ------------------------------------------------------- the shell path
+	# --------------------------------------------- the same calls, from Sketch
 
-	def test_the_shells_own_menu_still_makes_default_and_undoes_it(self):
-		"""The positive control: the owner's click in the shell lands, so the frame's failures are the frame's."""
+	def test_the_same_calls_from_sketchs_own_page_land(self):
+		"""The positive control: the owner's page makes the default and undoes it, so the frame's failures are the frame's."""
 		control = self.control
-		self.assertEqual(control["menuItems"][:1], ["Make default"], self.say(control))
-		self.assertEqual(control["writes"], [["sketch.api.set_variant_default", 200], ["sketch.api.undo_variant_default", 200]], self.say(control))
+		self.assertEqual(control["writes"], [200, 200], self.say(control))
 		new = self.after_control["versions"][len(self.after_attack["versions"]) :]
 		self.assertEqual([v.action for v in new][:1], ["Made Default"], self.say(control))
 		self.assertEqual(len(new), 2, new)

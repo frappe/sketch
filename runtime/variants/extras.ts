@@ -1,7 +1,7 @@
 // Variants a teammate's agent added (src/variants/@name/*.vue) and variants the owner adopted (src/variants/adopted/*.vue).
 // The Viewer finds them, compiles them in isolation and registers them here. A `<Variants>` set merges the ones that
 // target it into its options. They never touch the owner's slots: one that fails to load fails in its own option.
-import { reactive, shallowReactive } from 'vue'
+import { shallowReactive } from 'vue'
 import { slugOf, type Opt } from './state'
 
 export type Extra = {
@@ -20,22 +20,14 @@ export type Extra = {
   // Evaluates the module (once) and returns the Vue component. Throws when the file's own code fails.
   load: () => unknown
 }
-// `deleted`: the one entry every deleted person shares, "Deleted user" (sketch/sharing.py `deleted_person`).
-export type Person = { name: string; image: string; deleted?: boolean }
-
 export const extras = shallowReactive<Extra[]>([])
-export const people = reactive<Record<string, Person>>({})
 // The Viewer's report hook, so a variant that failed shows in `check` as a warning.
 export const failed = { report: (_e: Extra, _err: unknown) => {} }
 
-export function registerExtras(list: Extra[], who: Record<string, Person>, report?: (e: Extra, err: unknown) => void) {
+export function registerExtras(list: Extra[], report?: (e: Extra, err: unknown) => void) {
   extras.splice(0, extras.length, ...list)
-  for (const k of Object.keys(people)) delete people[k]
-  Object.assign(people, who)
   if (report) failed.report = report
 }
-
-export const personName = (username: string) => people[username]?.name || username
 
 // When each option first appeared, as a version number (sketch/variant_order.py). Absent for a page with no history.
 export type Seen = { slots?: Record<string, Record<string, Record<string, number>>>; extras?: Record<string, number>; files?: Record<string, number> }
@@ -85,8 +77,3 @@ export function parseBranches(text = '') {
 }
 
 export const extraOf = (value: string) => extras.find((e) => e.value === value)
-
-// "Arohi", from "Arohi Sharma": the label has little room, the full name rides in the tooltip.
-// A variant adopted from someone deleted since reads "Deleted user" whole (sketch/sharing.py `credited`).
-export const shortName = (username: string) =>
-  people[username]?.deleted ? personName(username) : personName(username).split(/\s+/)[0] || username

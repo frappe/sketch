@@ -490,6 +490,27 @@ class SketchViewerRenderer(BaseRenderer):
 			"building": self.mode != "check" and build_state.building(self.doc.name),
 		}
 
+	def talk_payload(self, role: str) -> dict:
+		"""What the shell and the canvas need for this reader's comments and notes.
+
+		`annotations` are the owner's own notes and tweaks, or an invited editor's own; nobody
+		else gets any (sketch/annotations.py). The two never mix (decision 29).
+		"""
+		name, user = self.doc.name, frappe.session.user
+		commenter = self.commenter()
+		notes, epoch = None, 0
+		if commenter and role == "editor":
+			notes, epoch = annotations.read(name, editor=user), annotations.epoch(name, user)
+		elif self.is_live():
+			notes, epoch = annotations.read(name), annotations.epoch(name)
+
+		return {
+			"comments_open": comments.open_count(name) if commenter else 0,
+			"badges": badges.page(name, user) if commenter else None,
+			"annotations": notes,
+			"annotations_epoch": epoch,
+		}
+
 	def map_payload(self) -> dict:
 		"""The map page's boot JSON: whose Prototype it is, where its files are, and whether a recording is on its way.
 
@@ -497,12 +518,16 @@ class SketchViewerRenderer(BaseRenderer):
 		open is then read the same way as the one that was there.
 		"""
 		signed_in = frappe.session.user != "Guest"
+		role = sharing.role_of(self.doc.name, frappe.session.user)
 		payload = {
 			"name": self.doc.name,
 			"title": self.doc.title,
 			"slug": self.doc.slug,
 			"owner_username": self.username,
-			"role": sharing.role_of(self.doc.name, frappe.session.user),
+			"role": role,
+			"me": sharing.person(frappe.session.user) if signed_in else None,
+			"sign_in": self.offers_sign_in(),
+			**self.talk_payload(role),
 			"base": map_file.base(self.username, self.doc.slug),
 			"map": maps.opened(self.doc.name, may_refresh=map_file.may_refresh(self.doc.name)),
 			"prototype_theme": prototype_theme.read(frappe.session.user) if signed_in else None,
@@ -522,15 +547,11 @@ class SketchViewerRenderer(BaseRenderer):
 		at the first poll: the first poll lands about two seconds after the page loads, a write
 		inside that window used to become the baseline, and that window is exactly when the agent
 		writes.
-
-		`annotations` are the owner's own notes and tweaks, or an invited editor's own; nobody
-		else gets any (sketch/annotations.py). The two never mix (decision 29).
 		"""
 		role = sharing.role_of(self.doc.name, frappe.session.user)
 		signed_in = frappe.session.user != "Guest"
-		commenter = self.commenter()
-		noting = bool(commenter) and role == "editor"
 		live = self.is_live()
+		talk = self.talk_payload(role)
 		csrf_token = frappe.sessions.get_csrf_token() if signed_in else ""
 		if signed_in:
 			# A GET is never committed, and a token that is not saved fails the first write.
@@ -545,18 +566,7 @@ class SketchViewerRenderer(BaseRenderer):
 			"me": sharing.person(frappe.session.user) if signed_in else None,
 			"is_public": bool(self.doc.is_public),
 			"sign_in": self.offers_sign_in(),
-			"comments_open": comments.open_count(self.doc.name) if commenter else 0,
-			"badges": badges.page(self.doc.name, frappe.session.user) if commenter else None,
-			"annotations": annotations.read(self.doc.name, editor=frappe.session.user)
-			if noting
-			else annotations.read(self.doc.name)
-			if live
-			else None,
-			"annotations_epoch": annotations.epoch(self.doc.name, frappe.session.user)
-			if noting
-			else annotations.epoch(self.doc.name)
-			if live
-			else 0,
+			**talk,
 			"rev": prototype_files.revision(self.doc.name) if live else "",
 			# The build state at load (sketch/build_state.py). The owner's poller keeps it current; a
 			# visitor keeps this one.

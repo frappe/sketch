@@ -1,22 +1,31 @@
 <script setup lang="ts">
-// The canvas: the map of the screens, or the flow that is picked. It moves and zooms as one element (camera.ts), and only
+// The canvas: the map of the screens, the flow that is picked, the sets of variants or the states. It moves and zooms as one element (camera.ts), and only
 // what was selected or hovered is ever drawn again. A selected screen stays at full strength with the screens it leads to and
 // the ones above it, and the rest of the map steps back.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import CanvasMenu from './CanvasMenu.vue'
 import FlowView from './FlowView.vue'
+import Pins from './Pins.vue'
 import ScreenTile from './ScreenTile.vue'
+import StatesView from './StatesView.vue'
 import TileDots from './TileDots.vue'
-import { enterLayout, mountCanvas, packBox, setViewport, showTile, vSized, zoomToArea } from './camera'
+import VariantsView from './VariantsView.vue'
+import { badges, lookAt } from '../shell/badges'
+import { askableOn } from './ask'
+import { enterLayout, mountCanvas, near, packBox, setViewport, showTile, vSized, zoomToArea } from './camera'
+import { clickToCompare } from './compare'
 import { layoutFlow } from './flow'
 import { hold, useGestures } from './gestures'
 import { tileEl, useKeys } from './keys'
+import { layoutScreen, layoutSet, layoutSets, layoutStates } from './grid'
 import { headScale, noLayout, union, type Group } from './layout'
 import { dark } from './look'
-import { openPeek } from './peek'
+import { optionAt, stateAreas } from './model'
+import { enlarge } from './peek'
 import { recording } from './recording'
 import { layoutSitemap } from './sitemap'
-import { arrivedAt, connectionsOf, model, pickedFlow, selectTile, state, tileInfo } from './store'
+import { arrivedAt, connectionsOf, model, narrow, pickedFlow, pickedSet, pickedStates, selectTile, shownSets, shownStates, state, tileInfo } from './store'
+import { clickOutside, placeOn } from './talk'
 
 const root = ref<HTMLElement>()
 const world = ref<HTMLElement>()
@@ -25,7 +34,12 @@ const dots = ref<HTMLElement>()
 const map = computed(() => layoutSitemap(model.value.screens, model.value.areas, model.value.home, packBox.value))
 const flow = computed(() => (pickedFlow.value ? layoutFlow(pickedFlow.value, pickedFlow.value.shape) : noLayout('flow-none')))
 const onMap = computed(() => state.view === 'screens')
-const layout = computed(() => (onMap.value ? map.value : flow.value))
+const variants = computed(() => (pickedSet.value ? layoutSet(pickedSet.value, packBox.value, narrow.value) : layoutSets(shownSets.value, packBox.value)))
+const states = computed(() => {
+	const one = pickedStates.value
+	return one ? layoutScreen(one.screen.id, one.lines, packBox.value, narrow.value, askableOn(one.screen.id).length > 0) : layoutStates(shownStates.value, packBox.value, narrow.value)
+})
+const layout = computed(() => ({ screens: map, flows: flow, variants, states })[state.view].value)
 
 // The selected screen, the ones it leads to, and the ones it hangs under up to the first: where it goes, and where it sits.
 const lit = computed(() => {
@@ -56,12 +70,33 @@ const inTileMenu = (target: EventTarget | null) => target instanceof Element && 
 
 function onClick(e: PointerEvent) {
 	const key = tileAt(e.target)
+	if (state.tool !== 'select') {
+		// A comment or a note goes on the page, at the place that was clicked.
+		const page = key && tileEl(key)?.querySelector('[data-page]')?.getBoundingClientRect()
+		if (!page) return void clickOutside()
+		const within = (n: number, size: number) => Math.min(1, Math.max(0, n / size))
+		return placeOn(key, within(e.clientX - page.left, page.width), within(e.clientY - page.top, page.height))
+	}
+	if (clickOutside() || clickToCompare(key, e.shiftKey || e.metaKey || e.ctrlKey)) return
+	const section = !key && e.target instanceof Element && e.target.closest<HTMLElement>('[data-section]')?.dataset.section
+	if (section) return zoomToSection(section)
 	const area = !key && e.target instanceof Element && e.target.closest<HTMLElement>('[data-area]')?.dataset.area
 	const group = area && map.value.groups[Number(area)]
 	if (!group) return selectTile(key)
 	// The title of an area zooms to it.
 	const b = union(group.ids.map((id) => map.value.tiles.get(id)!.cell), 24)
 	zoomToArea({ ...b, y: group.rect.y, h: b.y + b.h - 24 - group.rect.y })
+}
+// And so does the name of an area of States.
+function zoomToSection(name: string) {
+	const l = layout.value
+	const keys = (stateAreas.value.find((a) => a.name === name)?.screens ?? []).flatMap((s) => s.lines).flatMap((line) => line.tiles.map((t) => t.key))
+	const bodies = keys.flatMap((key) => l.tiles.get(key)?.body ?? [])
+	const head = l.wrap?.heads.find((h) => h.id === name)
+	if (!bodies.length || !head) return
+	const b = union(bodies, 0)
+	const over = 96 / l.wrap!.openK
+	zoomToArea({ x: b.x - 24, y: b.y - over, w: Math.max(b.w, head.w) + 48, h: b.h + over + 48 })
 }
 let pressedAt = -1e9
 function onPress(target: EventTarget | null, x: number, y: number) {
@@ -106,12 +141,20 @@ useKeys((key) => {
 })
 
 // ---- What it shows
+// An option that was looked at is not new any more.
+watch(
+	() => state.view === 'variants' && optionAt(state.selected)?.option.value,
+	(option) => option && badges.fresh[option] && (badges.clicked[option] = true),
+)
+// To open a set is to look at its options.
+watch(pickedSet, (set) => set && lookAt(set.key), { immediate: true })
 let was = ''
 function enter() {
 	if (!recording.value) return
 	const l = layout.value
 	// A newer recording may be without the tile that was selected.
 	if (state.selected && !l.tiles.has(state.selected)) selectTile(null)
+	if (state.second && !l.tiles.has(state.second)) state.second = null
 	if (state.hovered && !tileInfo(state.hovered)) state.hovered = null
 	enterLayout(l)
 	if (!was) {
@@ -141,13 +184,14 @@ onBeforeUnmount(() => resized.disconnect())
 		class="absolute inset-0 touch-none select-none"
 		style="overflow: clip; background: var(--canvas)"
 		:style="{ cursor }"
+		:data-tool="state.tool"
 		@pointerdown="onDown"
 		@pointerover="onOver"
 		@pointerleave="state.hovered = null"
 		@focusin="onFocus"
 		@focusout="onBlur"
 		@contextmenu.prevent="onContextmenu"
-		@dblclick="openPeek(tileAt($event.target))"
+		@dblclick="state.tool === 'select' && enlarge(tileAt($event.target))"
 		@wheel.prevent="onWheel"
 	>
 		<div
@@ -164,9 +208,10 @@ onBeforeUnmount(() => resized.disconnect())
 					:style="{ left: `${g.rect.x}px`, top: `${g.rect.y}px`, width: `${g.rect.w}px`, height: `${g.rect.h}px` }"
 				>
 					<div
-						v-if="g.area"
+						v-if="g.area && g.ids.some((id) => near.has(id))"
 						v-sized="heading(g)"
 						:data-area="n"
+						:data-head-of="g.ids[0]"
 						class="absolute left-0 origin-top-left cursor-pointer truncate text-[14px] font-medium leading-tight text-ink-gray-7 transition-opacity duration-150 hover:text-ink-gray-9"
 					>
 						{{ g.area }}
@@ -179,8 +224,11 @@ onBeforeUnmount(() => resized.disconnect())
 				</svg>
 				<ScreenTile v-for="[id, at] in map.tiles" :key="id" :screen="model.screens.get(id)!" :at="at" :opacity="opacityOf(id)" />
 			</template>
-			<FlowView v-else-if="flow.flow && pickedFlow" :key="pickedFlow.id" :flow="pickedFlow" :layout="flow" />
-			<TileDots />
+			<FlowView v-else-if="state.view === 'flows' && flow.flow && pickedFlow" :key="pickedFlow.id" :flow="pickedFlow" :layout="flow" />
+			<VariantsView v-else-if="state.view === 'variants' && layout.wrap" :layout="layout" />
+			<StatesView v-else-if="state.view === 'states' && layout.wrap" :layout="layout" />
+			<TileDots v-if="state.tool === 'select'" />
+			<Pins />
 		</div>
 		<CanvasMenu ref="menu" />
 	</div>
@@ -196,5 +244,9 @@ onBeforeUnmount(() => resized.disconnect())
 	--above: 0px;
 	--below: 0px;
 	--pitch: 0px;
+}
+[data-tool='comment'] [data-tile-id],
+[data-tool='note'] [data-tile-id] {
+	cursor: crosshair;
 }
 </style>

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { RED } from './colours'
 import HandMark from './HandMark.vue'
 import Rich from './Rich.vue'
 
@@ -27,7 +28,7 @@ const size = computed(() => (String(props.value).length > 7 ? 'text-9xl-semibold
     </div>
     <div v-if="squares">
       <div class="grid grid-cols-[repeat(auto-fill,minmax(18px,1fr))] gap-1" aria-hidden="true">
-        <span v-for="n in squares" :key="n" class="aspect-square rounded-1" :class="n <= red ? 'bg-surface-red-6' : 'border border-outline-gray-3'" />
+        <span v-for="n in squares" :key="n" class="aspect-square rounded-1" :class="n <= red ? RED : 'border border-outline-gray-3'" />
       </div>
       <p v-if="share" class="mt-2 text-p-sm text-ink-gray-6">One square is 1%.</p>
     </div>

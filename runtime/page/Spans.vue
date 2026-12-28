@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { BLUE, RED } from './colours'
 import HandNote from './HandNote.vue'
 import Rich from './Rich.vue'
 
 // What was going on when. Times are "09:12". A `red` span is the one the page is about, `gap` is time when nothing
 // happened that should have. `pen` points at the first red one.
-type Span = { from: string; to: string; tone?: 'gray' | 'red' | 'gap' }
+type Span = { from: string; to: string; tone?: 'blue' | 'red' | 'gap' }
 const props = defineProps<{ from: string; to: string; ticks?: string[]; rows: { label: string; text?: string; spans: Span[] }[]; pen?: string }>()
 
 const TIME = /^\d{1,2}:\d{2}$/
@@ -21,7 +22,7 @@ function at(t: string) {
   return Math.min(100, Math.max(0, ((time - start) / (end - start)) * 100))
 }
 const place = (s: Span) => ({ left: `${at(s.from)}%`, width: `max(3px, calc(${at(s.to) - at(s.from)}% - 2px))` })
-const tone = { gray: 'bg-surface-gray-5', red: 'bg-surface-red-6', gap: 'border border-dashed border-outline-gray-4' }
+const tone = { blue: BLUE, red: RED, gap: 'border border-dashed border-outline-gray-4' }
 
 const penned = computed(() => props.rows.findIndex((row) => row.spans.some((s) => s.tone === 'red')))
 const middle = computed(() => {
@@ -34,6 +35,8 @@ const beside = computed(() =>
 )
 // Every tick has a line of its own to read: about 7 fit on a phone, 14 on the page.
 const every = (fit: number) => Math.ceil((props.ticks?.length ?? 0) / fit)
+// The last one ends where the page does.
+const side = (t: string) => (at(t) > 97 ? '-translate-x-full' : '-translate-x-1/2 first:translate-x-0')
 const hidden = (i: number) => (i % every(14) ? 'hidden' : i % (every(14) * Math.ceil(every(7) / every(14))) ? 'max-sm:hidden' : '')
 
 // `check` reports these lines, so the agent learns why the picture is not what it asked for.
@@ -43,21 +46,21 @@ if (props.pen && penned.value < 0) console.error('<Spans> has `pen` and no span 
 </script>
 
 <template>
-  <div class="rounded-5 bg-surface-gray-1 p-5">
+  <div>
     <div v-for="(row, i) in rows" :key="i" class="mb-4">
       <div class="flex items-baseline justify-between gap-4">
         <p class="min-w-0 text-p-base-medium text-ink-gray-9"><Rich :text="row.label" /></p>
         <p v-if="row.text" class="min-w-0 text-right text-p-base tabular-nums text-ink-gray-6"><Rich :text="row.text" /></p>
       </div>
       <div class="relative mt-1.5 h-6" role="img" :aria-label="row.spans.map((s) => `${s.from} to ${s.to}`).join(', ')">
-        <span v-for="(s, n) in row.spans" :key="n" class="absolute inset-y-0 rounded-1" :class="tone[s.tone ?? 'gray']" :style="place(s)" />
+        <span v-for="(s, n) in row.spans" :key="n" class="absolute inset-y-0 rounded-[4px]" :class="tone[s.tone ?? 'blue']" :style="place(s)" />
       </div>
       <div v-if="pen && i === penned" class="mt-1 flex" :class="middle >= 50 && 'justify-end'" :style="beside">
         <HandNote points="up" :flip="middle < 50">{{ pen }}</HandNote>
       </div>
     </div>
     <div v-if="ticks?.length" class="relative h-6 border-t border-outline-gray-2" aria-hidden="true">
-      <span v-for="(t, i) in ticks" :key="i" class="absolute top-2 -translate-x-1/2 text-xs tabular-nums text-ink-gray-5 first:translate-x-0" :class="hidden(i)" :style="{ left: `${at(t)}%` }">{{ t }}</span>
+      <span v-for="(t, i) in ticks" :key="i" class="absolute top-2 text-xs tabular-nums text-ink-gray-5" :class="[side(t), hidden(i)]" :style="{ left: `${at(t)}%` }">{{ t }}</span>
     </div>
   </div>
 </template>

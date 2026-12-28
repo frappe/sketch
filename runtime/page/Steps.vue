@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { RED } from './colours'
 import HandNote from './HandNote.vue'
 import Rich from './Rich.vue'
 
@@ -28,7 +29,7 @@ if (props.pen && !props.steps[props.mark ?? -1]) console.error('<Steps> has `pen
         <span v-if="i < steps.length - 1" class="absolute left-[7px] top-4 h-full w-px bg-surface-gray-4" :class="across && 'sm:top-[7px] sm:h-px sm:w-full'" aria-hidden="true" />
         <span
           class="relative mt-1 block size-[15px] rounded-full border-2"
-          :class="[across && 'sm:mt-0', i === mark ? 'border-outline-red-3 bg-surface-red-6' : 'border-outline-gray-4 bg-surface-base']"
+          :class="[across && 'sm:mt-0', i === mark ? ['border-[var(--chart-categorical-9)]', RED] : 'border-outline-gray-4 bg-surface-base']"
           aria-hidden="true"
         />
         <div class="min-w-0" :class="across && 'sm:mt-3'">

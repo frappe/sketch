@@ -37,6 +37,12 @@ export const router = createRouter({
       name: 'Settings',
       component: PrototypesScreen,
     },
+    // What is shared with the reader's organisation. Its address names no organisation: the server knows theirs.
+    {
+      path: '/organisation',
+      name: 'Organisation',
+      component: () => import('./pages/OrganisationScreen.vue'),
+    },
     {
       path: '/feed',
       name: 'Feed',
@@ -73,3 +79,6 @@ export const router = createRouter({
     },
   ],
 })
+
+// It was the gallery's fourth tab once, so an old link lands on the screen it became.
+router.beforeEach((to) => (to.path === '/' && to.query.tab === 'organisation' ? { path: '/organisation' } : true))

@@ -1,5 +1,5 @@
 /**
- * Loading the next batch of a long grid as the reader nears its end: the feed, and the gallery's organisation tab.
+ * Loading the next batch of a long grid as the reader nears its end: the feed, and the organisation screen.
  *
  * Put `sentinel` on an empty element under the grid. It enters the observer's box 600px before it reaches the screen,
  * which is when the next batch is asked for. The observer only reports a change, so after each batch lands the sentinel

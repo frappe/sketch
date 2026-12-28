@@ -411,6 +411,7 @@ def get_session() -> dict:
 	# get_or_create mints a token, which rendering a screen must never do.
 	row = frappe.db.get_value("Sketch Token", {"user": user}, ["name", "last_used"], as_dict=True)
 	last_used = str(row.last_used) if row and row.last_used else None
+	mine = organisation.of(user)
 	return {
 		"user": user,
 		"username": username or "",
@@ -425,8 +426,10 @@ def get_session() -> dict:
 		"agents": agents.rows(user, last_used),
 		"mcp_endpoint": _public_base() + MCP_PATH,
 		"logout_url": "/api/method/logout",
-		# `{email, domain}`, or None. The gallery's organisation tab and the "Work email" row read it.
-		"organisation": organisation.of(user),
+		# `{email, domain}`, or None. The top bar, the organisation screen and the "Work email" row read it.
+		"organisation": mine,
+		# The top bar leads to the organisation screen once there is one to see.
+		"organisation_total": feed.organisation_count(mine["domain"]) if mine else 0,
 		# The account menu offers Reports to a System Manager only.
 		"is_system_manager": "System Manager" in frappe.get_roles(user),
 	}

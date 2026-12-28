@@ -66,6 +66,11 @@ class TestSpaAccess(IntegrationTestCase):
 		self.assertEqual(response.status_code, 302)
 		self.assertEqual(response.headers["Location"], "/login")
 
+	def test_the_organisation_screen_needs_a_sign_in(self):
+		response = utils.request("GET", "/organisation")
+
+		self.assertEqual((response.status_code, response.headers.get("Location")), (302, "/login"))
+
 	def test_desk_keeps_frappes_own_login(self):
 		"""Admins sign in to Desk the way Frappe does it. Sketch's guard is
 		for its own pages only."""

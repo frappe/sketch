@@ -1,20 +1,28 @@
 /**
- * What anyone shared with the reader's organisation, read in batches (`sketch.api.organisation_prototypes`): the
- * gallery's organisation tab.
+ * What anyone shared with the reader's organisation, read in batches (`sketch.api.organisation_prototypes`):
+ * `OrganisationScreen.vue`, and whether the top bar leads there.
  *
  * An organisation can share hundreds, and a full row costs a walk over its files, so this pages and searches on the
- * server, like the feed (`feed.ts`), and stays out of the gallery's 4-second poll. It is read when the page opens, when
- * the tab is chosen, and after the reader changes who can open something of their own.
+ * server, like the feed (`feed.ts`), and only that screen reads it. How many there are comes with the session too, so
+ * the top bar knows on every screen without reading a card.
  */
-import { ref } from 'vue'
-import { method } from './store'
+import { computed, ref, watch } from 'vue'
+import { method, session } from './store'
 import type { OrganisationPage, SharedPrototype } from './types'
 
 const BATCH = 24
 
+/** The domain the reader has a confirmed email at, or ''. */
+export const domain = computed(() => session.data?.organisation?.domain ?? '')
+
 export const organisationItems = ref<SharedPrototype[]>([])
-/** How many there are before any search. */
+/** How many there are before any search: the session's count, then each batch's. */
 export const organisationTotal = ref(0)
+watch(
+  () => session.data,
+  (data) => (organisationTotal.value = data?.organisation_total ?? 0),
+  { immediate: true },
+)
 /** The search `organisationItems` answers. */
 export const organisationSearch = ref('')
 /** True once a first batch answered, either way. It latches. */

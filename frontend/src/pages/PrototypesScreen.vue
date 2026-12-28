@@ -8,23 +8,20 @@
  * Tabs "All · Mine · Shared" show whenever there is at least one prototype, so
  * Shared is findable before anything is shared, and a search sits beside them
  * once the tab holds more than ten. The page opens on
- * Mine, unless the person has nothing of their own yet: then it opens on the
- * first tab that has something (`landingTab`).
+ * Mine, unless the person has nothing of their own yet: then it opens on All, so
+ * the shared ones show instead of an empty Mine (`landingTab`).
  *
- * A person with a confirmed work email gets a fourth tab, named after its domain:
- * everything anyone there shared with it (`organisation.ts`). It is read in
- * batches and searched on the server, because it can hold hundreds, and All
- * leaves it out: All is what is the person's own or meant for them. With it the
- * tabs always show, also in first use: most colleagues have nothing of their own.
+ * What anyone shared with the person's organisation has a screen of its own
+ * (`OrganisationScreen.vue`), and counts for nothing here: a person with nothing
+ * of their own and nothing shared with them gets first use, whatever is there.
  *
  * The screen also polls, because this is the screen a new user watches while
  * the agent writes its first Prototype. See the polling block below.
  *
  * First use takes the place of the grid (`FirstUseConnect.vue`): connect the
  * agent, wait for it, watch it build, then open what it built. See `firstUse`.
- * Where the tabs show as well, it is what Mine and All hold.
  */
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Button, Skeleton, TabButtons, TextInput, useCall } from 'frappe-ui'
 import FirstUseConnect from '../components/FirstUseConnect.vue'
@@ -32,32 +29,9 @@ import { useFirstUse } from '../firstUse'
 import { landingTab, type Tab } from '../galleryTabs'
 import NewPrototypeDialog from '../components/NewPrototypeDialog.vue'
 import PrototypeCard from '../components/PrototypeCard.vue'
-import FeedCardSkeleton from '../components/FeedCardSkeleton.vue'
 import SharedCard from '../components/SharedCard.vue'
-import { useNextBatch } from '../nextBatch'
-import {
-  loadMoreOrganisation,
-  organisationFailed,
-  organisationItems,
-  organisationLoadingMore,
-  organisationReady,
-  organisationSearch,
-  organisationSettled,
-  organisationTotal,
-  readOrganisation,
-  retryOrganisation,
-} from '../organisation'
 import { usePoll } from '../poll'
-import {
-  agentToken,
-  conversationPrototypes,
-  method,
-  prototypes,
-  removingShared,
-  session,
-  sessionSettled,
-  sharedPrototypes,
-} from '../store'
+import { agentToken, conversationPrototypes, method, prototypes, removingShared, session, sharedPrototypes } from '../store'
 import type { Prototype, SharedPrototype } from '../types'
 
 const showPicker = ref(false)
@@ -74,14 +48,8 @@ const shared = computed(() => {
   const invited = (sharedPrototypes.data ?? []).filter((row) => !gone.has(row.name))
   const named = new Set(invited.map((row) => row.name))
   const talked = (conversationPrototypes.data ?? []).filter((row) => !named.has(row.name) && !gone.has(row.name))
-  return [
-    ...invited.map((row) => ({ row, conversation: false })),
-    ...talked.map((row) => ({ row, conversation: true })),
-  ]
+  return [...invited, ...talked]
 })
-
-/** The domain the person has a confirmed email at. No domain, no organisation tab. */
-const domain = computed(() => session.data?.organisation?.domain ?? '')
 
 const route = useRoute()
 const router = useRouter()
@@ -92,13 +60,13 @@ const router = useRouter()
  */
 const requested = computed<Tab | null>(() => {
   const tab = route.query.tab
-  if (tab === 'organisation') return domain.value ? tab : null
   return tab === 'all' || tab === 'mine' || tab === 'shared' ? tab : null
 })
 
 /**
- * The tab with no parameter (`landingTab`). Picked once, when the first lists land (the tab row and the grid wait for
- * them, see `firstLoad`), so it never flips under the person, not even when their first own prototype arrives later.
+ * The tab with no parameter: Mine, or All for a person with nothing of their own but something shared. Picked once,
+ * when the first lists land (the tab row and the grid wait for them, see `firstLoad`), so it never flips under the
+ * person, not even when their first own prototype arrives later.
  */
 const landing = ref<Tab>('mine')
 
@@ -120,29 +88,25 @@ const tabModel = computed<Tab>({
 /** Nothing of the person's own and nothing shared: the gallery's first use. */
 const setup = computed(() => !items.value.length && !shared.value.length)
 
-/** An empty gallery has nothing to switch between, unless the person has an organisation: that tab is always there. */
-const showTabs = computed(() => !setup.value || Boolean(domain.value))
+/** At least one prototype, of their own or shared. An empty gallery has nothing to switch between. */
+const showTabs = computed(() => !setup.value)
 
 const counts = computed<Record<Tab, number>>(() => ({
   all: items.value.length + shared.value.length,
   mine: items.value.length,
   shared: shared.value.length,
-  organisation: organisationTotal.value,
 }))
 
-const tabs = computed<{ value: Tab; label: string }[]>(() => [
+const tabs: { value: Tab; label: string }[] = [
   { value: 'all', label: 'All' },
   { value: 'mine', label: 'Mine' },
   { value: 'shared', label: 'Shared' },
-  ...(domain.value ? [{ value: 'organisation' as const, label: domain.value }] : []),
-])
+]
 
 /** The cards of the tab, newest update first across both kinds. `modified` is the tree's own stamp. */
 const tabItems = computed(() => {
-  if (tab.value === 'organisation')
-    return organisationItems.value.map((row) => ({ row, shared: true, conversation: false }))
-  const mine = items.value.map((row) => ({ row, shared: false, conversation: false }))
-  const others = shared.value.map((one) => ({ row: one.row, shared: true, conversation: one.conversation }))
+  const mine = items.value.map((row) => ({ row, shared: false }))
+  const others = shared.value.map((row) => ({ row, shared: true }))
   const rows = tab.value === 'mine' ? mine : tab.value === 'shared' ? others : [...mine, ...others]
   return rows.sort((a, b) => (b.row.modified ?? '').localeCompare(a.row.modified ?? ''))
 })
@@ -150,49 +114,23 @@ const tabItems = computed(() => {
 /** The search appears once the tab holds more than ten, and filters by title. */
 const SEARCH_ABOVE = 10
 const query = ref('')
-const showSearch = computed(() => counts.value[tab.value] > SEARCH_ABOVE)
+const showSearch = computed(() => tabItems.value.length > SEARCH_ABOVE)
 const needle = computed(() => (showSearch.value ? query.value.trim() : ''))
 const visible = computed(() =>
-  needle.value && tab.value !== 'organisation'
+  needle.value
     ? tabItems.value.filter((one) => one.row.title.toLowerCase().includes(needle.value.toLowerCase()))
     : tabItems.value,
 )
-/** The words "nothing matches" quotes: the organisation tab's cards answer the last search sent, not the one typed. */
-const searched = computed(() => (tab.value === 'organisation' ? organisationSearch.value : needle.value))
 
-// ------------------------------------------------------- the organisation tab
-// Read once the session names a domain, again each time the tab is chosen, and after the person changes something of
-// their own, which may join or leave it. Typing waits for a pause before it asks the server.
-const TYPING_MS = 300
-let typing: number | undefined
 
-const { sentinel, fillViewport } = useNextBatch({ ready: organisationReady, load: loadMoreOrganisation })
-
-function rereadOrganisation(): void {
-  window.clearTimeout(typing)
-  if (domain.value) void readOrganisation(tab.value === 'organisation' ? needle.value : '').then(fillViewport)
-}
-watch([domain, () => tab.value === 'organisation'], rereadOrganisation, { immediate: true })
-watch(needle, () => {
-  window.clearTimeout(typing)
-  if (tab.value === 'organisation') typing = window.setTimeout(rereadOrganisation, TYPING_MS)
-})
-onUnmounted(() => window.clearTimeout(typing))
-
-const organisationError = computed(() => tab.value === 'organisation' && organisationFailed.value)
-
-async function tryOrganisationAgain(): Promise<void> {
-  await retryOrganisation()
-  await fillViewport()
-}
-
+/** A change to one of their own can be the first, or the last, shared with their organisation, which the top bar shows. */
 function changed(): void {
   void prototypes.reload()
-  rereadOrganisation()
+  if (session.data?.organisation) void session.reload()
 }
 
 /**
- * True once the first list lands. It latches, and it is not a computed over
+ * True until the first list lands. It latches, and it is not a computed over
  * `prototypes.loading`.
  *
  * `reload()` is `useFetch.execute`, which sets `isFetching` back to true and
@@ -202,6 +140,7 @@ function changed(): void {
  * every card action.
  */
 const settled = ref(false)
+const firstLoad = computed(() => !settled.value || !sharedSettled.value)
 
 /**
  * The first answer of all three lists, not only the owned one: the tabs and the grid's first row both depend on what
@@ -212,35 +151,6 @@ watch(
   () => [sharedPrototypes.isFinished, conversationPrototypes.isFinished],
   ([invited, talked]) => {
     if (invited && talked) sharedSettled.value = true
-  },
-  { immediate: true },
-)
-
-/**
- * Every list the first render needs has landed. It latches too: an organisation can appear later, when the person
- * confirms a work email in the Share dialog, and the grid, with that dialog in it, must stay while its list is read.
- */
-const firstLoad = ref(true)
-watch(
-  () =>
-    settled.value &&
-    sharedSettled.value &&
-    sessionSettled.value &&
-    (!domain.value || organisationSettled.value),
-  (landed) => {
-    if (landed) firstLoad.value = false
-  },
-  { immediate: true },
-)
-
-// `flush: 'pre'` (the default) runs this before the first render of the loaded page, so the tab row and the grid
-// never show the other tab first. `firstLoad` turns false once and never back, so this picks once. It stays above
-// first use: the connect card mints a token as soon as it shows, so the tab has to be known before.
-watch(
-  firstLoad,
-  (loading) => {
-    if (loading) return
-    landing.value = landingTab(counts.value)
   },
   { immediate: true },
 )
@@ -274,13 +184,11 @@ const waiting = ref(false)
  * is normal, not an error. Connected with nothing yet, it carries the one create action itself (`emptyHere`).
  */
 const emptyTitle = computed(() => {
-  if (tab.value === 'organisation') return `Nothing shared with ${domain.value} yet`
-  if (tab.value === 'shared') return 'No shared prototypes yet'
   if (setup.value && connected.value) return 'Create your first prototype'
+  if (tab.value === 'shared') return 'No shared prototypes yet'
   return tab.value === 'mine' && shared.value.length ? 'No prototypes of your own yet' : 'No prototypes yet'
 })
 const emptyBody = computed(() => {
-  if (tab.value === 'organisation') return `Prototypes shared with anyone at ${domain.value} show up here.`
   if (tab.value === 'shared') return 'Prototypes other people share with you show up here.'
   if (!connected.value) return 'Sketch has no editor. Connect an agent first, then ask it to build something.'
   return setup.value
@@ -289,16 +197,14 @@ const emptyBody = computed(() => {
 })
 
 /** The empty state carries its own New prototype button, so the toolbar's steps aside. */
-const emptyHere = computed(
-  () => connected.value && !tabItems.value.length && (tab.value === 'all' || tab.value === 'mine'),
-)
+const emptyHere = computed(() => connected.value && !tabItems.value.length && tab.value !== 'shared')
 
 // ------------------------------------------------------------------ first use
 // Until the first prototype is open, the gallery is a guided column instead of a grid. The steps are in `firstUse.ts`.
 const {
   step: firstUse,
   only,
-  cardShown: cardDue,
+  cardShown,
   open: openFirst,
   view: viewFirst,
 } = useFirstUse({
@@ -309,12 +215,6 @@ const {
   waiting,
   user: computed(() => session.data?.user ?? ''),
 })
-
-/** The column is the whole page, or with an organisation, what Mine and All hold: neither has a card to show yet. */
-const showFirstUse = computed(
-  () => Boolean(firstUse.value) && (!domain.value || tab.value === 'mine' || tab.value === 'all'),
-)
-const cardShown = computed(() => cardDue.value && showFirstUse.value)
 
 // The connect card needs the token for its prompt. Only while the card is on screen, so it is minted only there.
 watch(
@@ -422,6 +322,17 @@ watch(
   { immediate: true },
 )
 
+// `flush: 'pre'` (the default) runs this before the first render of the loaded page, so the tab row and the grid
+// never show the other tab first. `firstLoad` turns false once and never back, so this picks once.
+watch(
+  firstLoad,
+  (loading) => {
+    if (loading) return
+    landing.value = landingTab(counts.value)
+  },
+  { immediate: true },
+)
+
 // The gallery never retires its poll: a Prototype can arrive at any moment,
 // including long after the first one. `poll.ts` owns the timer, the backoff
 // and the visibility rule.
@@ -463,25 +374,15 @@ onMounted(() => {
   <div class="px-3 pb-10 pt-6 sm:px-5">
     <!--
       One toolbar: the tabs on the left; the search (once the tab holds more than ten) and "New prototype" on the right
-      edge. All 28px, so the row is one height whatever is in it. With no prototype and no organisation there are no tabs.
+      edge. All 28px, so the row is one height whatever is in it. With no prototype at all there are no tabs.
 
       "New prototype" is the one action on this screen (DESIGN.md principle 3), and there is always exactly one: here,
       or in the empty state below while a connected person has nothing in the tab (`emptyHere`). An empty gallery then
       has no toolbar at all. It waits for the first list only so the row does not offer an action over skeleton cards,
-      and first use has no toolbar: its column is the whole page. With an organisation, first use keeps the tabs and
-      still leaves "New prototype" out, because its column says the next step.
+      and first use has no toolbar: its column is the whole page.
     -->
-    <div v-if="!firstLoad && showTabs && (!firstUse || domain)" class="mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-      <!--
-        A domain can be long, so its label is cut short: TabButtons truncates a label once it has a widest size. When
-        the row is still wider than a phone, it scrolls sideways, out to the screen's edges.
-      -->
-      <TabButtons
-        v-model="tabModel"
-        class="-mx-3 -my-1 overflow-x-auto px-3 py-1 [scrollbar-width:none] sm:mx-0 sm:px-0 [&_.truncate]:max-w-24 sm:[&_.truncate]:max-w-60"
-        :options="tabs"
-        size="sm"
-      >
+    <div v-if="!firstLoad && !setup && !firstUse" class="mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+      <TabButtons v-if="showTabs" v-model="tabModel" :options="tabs" size="sm">
         <template #suffix="{ button }">
           <span class="ml-1 tabular-nums text-ink-gray-5">{{ counts[button.value as Tab] }}</span>
         </template>
@@ -497,7 +398,7 @@ onMounted(() => {
           <template #prefix><span class="lucide-search size-4 text-ink-gray-5" aria-hidden="true" /></template>
         </TextInput>
         <Button
-          v-if="!emptyHere && !firstUse"
+          v-if="!emptyHere"
           icon-left="lucide-plus"
           label="New prototype"
           theme="gray"
@@ -528,7 +429,7 @@ onMounted(() => {
     </div>
 
     <FirstUseConnect
-      v-else-if="firstUse && showFirstUse"
+      v-else-if="firstUse"
       :prototype="only"
       :step="firstUse"
       @copy="waiting = true"
@@ -541,7 +442,7 @@ onMounted(() => {
       Icon to title 12px, title to line 4px, line to the button 24px. The button is solid: it is the one action of a
       page that has nothing else on it.
     -->
-    <div v-else-if="!tabItems.length && !searched && !organisationError" class="flex flex-col items-center justify-center gap-3 py-16 text-center">
+    <div v-else-if="!tabItems.length" class="flex flex-col items-center justify-center gap-3 py-16 text-center">
       <span class="grid size-12 place-items-center rounded-full bg-surface-gray-2 text-ink-gray-5">
         <span class="lucide-panels-top-left size-6" aria-hidden="true" />
       </span>
@@ -561,10 +462,10 @@ onMounted(() => {
     </div>
 
     <div
-      v-else-if="!visible.length && !organisationError"
+      v-else-if="!visible.length"
       class="flex flex-col items-center justify-center gap-3 py-16 text-center"
     >
-      <p class="text-base-medium text-ink-gray-8">No prototypes match "{{ searched }}"</p>
+      <p class="text-base-medium text-ink-gray-8">No prototypes match "{{ needle }}"</p>
       <Button label="Clear search" variant="ghost" @click="query = ''" />
     </div>
 
@@ -577,12 +478,7 @@ onMounted(() => {
     -->
     <div v-else class="grid gap-6 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
       <template v-for="one in visible" :key="one.row.name">
-        <SharedCard
-          v-if="one.shared"
-          :prototype="one.row as SharedPrototype"
-          :conversation="one.conversation"
-          :organisation="tab === 'organisation'"
-        />
+        <SharedCard v-if="one.shared" :prototype="one.row as SharedPrototype" />
         <PrototypeCard
           v-else
           :prototype="one.row"
@@ -590,20 +486,7 @@ onMounted(() => {
           @removed="changed"
         />
       </template>
-      <!-- The next batch on its way, in whole rows at one, two, three and four columns, as the feed draws it. -->
-      <template v-if="tab === 'organisation' && organisationLoadingMore">
-        <FeedCardSkeleton v-for="n in 12" :key="`more-${n}`" />
-      </template>
     </div>
-
-    <template v-if="!firstLoad && tab === 'organisation'">
-      <div v-if="organisationError" class="flex items-center justify-center gap-3 py-8" role="status">
-        <p class="text-p-sm text-ink-gray-5">{{ visible.length ? "Couldn't load more" : "Couldn't load these prototypes" }}</p>
-        <Button label="Try again" theme="gray" variant="subtle" @click="tryOrganisationAgain" />
-      </div>
-      <!-- What asks for the next batch as it nears the screen (`nextBatch.ts`). -->
-      <div ref="sentinel" aria-hidden="true" />
-    </template>
   </div>
 
   <NewPrototypeDialog v-model:open="showPicker" />

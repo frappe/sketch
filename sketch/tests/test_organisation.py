@@ -184,6 +184,28 @@ class TestDomain(OrganisationCase):
 			self.assert_refused("Unknown access level", call=lambda: api.set_access(doc.slug, "everyone"))
 		self.assertEqual(frappe.db.get_value("Sketch Prototype", doc.name, "access"), access.PUBLIC)
 
+	def test_the_session_counts_what_is_shared_with_the_organisation(self):
+		"""The top bar leads to the organisation screen by this number, the person's own included."""
+		utils.require_runtime()
+		owner, colleague, outside = (self.existing_user(who) for who in ("shares", "reads", "outside"))
+		organisation.confirm(owner, self.work_address("owner"), organisation.CODE)
+		organisation.confirm(colleague, self.work_address("colleague"), organisation.CODE)
+
+		def totals() -> list[int]:
+			found = []
+			for user in (owner, colleague, outside):
+				with set_user(user):
+					found.append(api.get_session()["organisation_total"])
+			return found
+
+		private = utils.make_prototype(owner, "d2t-org-private")
+		self.addCleanup(utils.drop_prototype, private.name)
+		self.assertEqual(totals(), [0, 0, 0])
+
+		shared = utils.make_prototype(owner, "d2t-org-shared", access=access.DOMAIN)
+		self.addCleanup(utils.drop_prototype, shared.name)
+		self.assertEqual(totals(), [1, 1, 0])
+
 	def test_deleting_the_account_frees_its_addresses(self):
 		user = self.existing_user("gone")
 		organisation.confirm(user, self.work_address(), organisation.CODE)

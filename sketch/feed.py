@@ -2,7 +2,7 @@
 # For license information, please see license.txt
 
 """The public feed's queries: one batch of public Prototypes, most liked first or newest first.
-The gallery's organisation tab pages the same way, over what is shared with one domain.
+The organisation screen pages the same way, over what is shared with one domain.
 
 Keyset paging, not offset. The sort key is (`tree_modified`, `creation`,
 `name`), all descending, and the cursor is the last row's key. A Prototype

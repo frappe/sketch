@@ -25,6 +25,8 @@ export interface SketchSession {
   logout_url: string
   /** The work email they confirmed and its domain, or null (`sketch/organisation.py`). */
   organisation?: Organisation | null
+  /** How many prototypes are shared with it. Optional because the server field is new. */
+  organisation_total?: number
   /** The account menu offers Reports to a System Manager only. */
   is_system_manager?: boolean
 }
@@ -141,7 +143,7 @@ export interface SharedPrototype extends Prototype {
   owner: SharePerson
 }
 
-/** One batch of the organisation tab (`sketch.api.organisation_prototypes`). `total` is before any search. */
+/** One batch of the organisation screen (`sketch.api.organisation_prototypes`). `total` is before any search. */
 export interface OrganisationPage {
   items: SharedPrototype[]
   next: string | null

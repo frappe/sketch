@@ -1,5 +1,5 @@
 /**
- * Copy a prototype somebody else shared into the reader's own gallery: the feed card and the organisation tab's card.
+ * Copy a prototype somebody else shared into the reader's own gallery: the feed card and the organisation screen's card.
  *
  * The gallery is reloaded on success, so the copy is already there when the user follows the toast to it. The toast is
  * the only report: the list the card is on does not move, because the fork is private and belongs on Mine.

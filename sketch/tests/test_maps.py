@@ -620,6 +620,45 @@ class TestMapState(MapCase):
 		self.assertEqual(enqueue.call_count, maps.RECORDINGS_PER_ACCOUNT)
 		self.assertEqual(answers[-3:], [False] * 3)
 
+	def test_visitors_share_one_line_and_leave_the_owner_theirs(self):
+		other = utils.make_prototype(self.user, "d2t-map-second", files=TREE)
+		self.addCleanup(utils.drop_prototype, other.name)
+		visitors = maps._owner_key(maps.VISITORS)
+		self.addCleanup(frappe.cache().delete_value, visitors)
+		self.addCleanup(frappe.cache().delete_value, maps._owner_key(self.doc.owner))
+		with patch.object(maps, "recording", return_value=False), patch.object(frappe, "enqueue") as enqueue:
+			self.assertTrue(maps.opened(self.doc.name, may_refresh=False)["recording"])
+			self.assertEqual(frappe.cache().get_value(visitors), self.doc.name)
+
+			with patch.object(maps, "recording", side_effect=lambda name: name == self.doc.name):
+				self.assertTrue(maps.opened(other.name, may_refresh=False)["recording"])
+				self.assertEqual(enqueue.call_count, 1)
+				maps.opened(other.name, may_refresh=True)
+				self.assertEqual(enqueue.call_count, 2)
+
+			for _ in range(maps.RECORDINGS_PER_ACCOUNT + 3):
+				maps.request_refresh(self.doc.name, visitor=True)
+			self.assertFalse(maps.request_refresh(self.doc.name, visitor=True))
+			self.assertTrue(maps.request_refresh(self.doc.name))
+
+		with patch.object(checkd, "record", return_value=recorded()):
+			maps.record(self.doc.name)
+		self.assertFalse(frappe.cache().get_value(visitors))
+
+	def test_a_reader_never_sees_the_address_the_browser_opened(self):
+		def said(message, kind="checkd", file=None):
+			return maps.failure({"errors": [{"kind": kind, "file": file, "message": message}]})
+
+		stack = "page.evaluate: TypeError: routes is not iterable\n    at f (http://127.0.0.1:8000/x.js:1:2)"
+		self.assertEqual(said(stack), "TypeError: routes is not iterable")
+		self.assertEqual(
+			said("page.goto: net::ERR_CONNECTION_REFUSED at http://127.0.0.1:8000/u/a/b?exp=1&sig=abc"),
+			"No screen of this prototype could be opened.",
+		)
+		self.assertEqual(
+			said("no export named X", "compile", "src/App.vue"), "src/App.vue: no export named X"
+		)
+
 	def test_a_commit_records_again_only_a_map_somebody_uses(self):
 		with patch.object(maps, "request_refresh") as ask:
 			maps.changed(self.doc.name)

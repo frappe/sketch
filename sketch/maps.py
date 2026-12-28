@@ -56,6 +56,10 @@ RECORDER = 6
 RECORDINGS_PER_ACCOUNT = 12
 RECORDING_WINDOW = 600
 
+#: Everybody who only looks counts as one account, whoever owns the Prototypes. Else a guest who walks the feed and opens
+#: every map would fill checkd's one lane, and use up the owners' share.
+VISITORS = "visitors"
+
 #: The longest an account's own recording keeps its next one waiting, in seconds: what one job takes at most.
 ONE_AT_A_TIME = 1200
 
@@ -701,7 +705,9 @@ def record(name: str) -> str:
 			# Committed while the browser was still on the tree before. Once: the next commit asks for itself.
 			stamp = _record(doc) or stamp
 	finally:
-		cache.delete_value(_owner_key(doc.owner))
+		for account in (doc.owner, VISITORS):
+			if cache.get_value(_owner_key(account)) == name:
+				cache.delete_value(_owner_key(account))
 	return stamp
 
 
@@ -738,8 +744,12 @@ def _record(doc) -> str:
 
 
 def failure(answer: dict) -> str:
-	"""Why there is no map, for the person reading. The Prototype's own error when it has one."""
+	"""Why there is no map, for the person reading, who may be a guest. The Prototype's own error when it has one."""
 	first = next((e for e in _dicts(answer.get("errors"), 5) if e.get("message")), None)
+	if first and first.get("kind") == "checkd":
+		# Playwright's words: "page.goto: … at http://127.0.0.1:8000/…?sig=…", then its call log or a stack.
+		said = re.sub(r"^\w+\.\w+: ", "", str(first["message"]).split("\n")[0])
+		first = None if "://" in said else {"message": said}
 	if not first:
 		return frappe._("No screen of this prototype could be opened.")
 
@@ -747,7 +757,7 @@ def failure(answer: dict) -> str:
 	return f"{place}: {_text(first['message'], 300)}" if place else _text(first["message"], 300)
 
 
-def request_refresh(name: str, *, after_commit: bool = True) -> bool:
+def request_refresh(name: str, *, after_commit: bool = True, visitor: bool = False) -> bool:
 	"""Ask for a recording in the background, at most one per Prototype at a time. Never raises.
 
 	True when one is on its way, False when the account has used up its share
@@ -756,6 +766,7 @@ def request_refresh(name: str, *, after_commit: bool = True) -> bool:
 	and the page that waits asks again.
 
 	`after_commit=False` is for a page load, which Frappe never commits.
+	`visitor` is somebody who may only look: the account it counts for is `VISITORS`.
 	"""
 	from sketch import map_views, throttle
 
@@ -765,12 +776,12 @@ def request_refresh(name: str, *, after_commit: bool = True) -> bool:
 		if map_views.due(name):
 			return map_views.queue(name)
 
-		owner = frappe.db.get_value("Sketch Prototype", name, "owner")
-		other = frappe.cache().get_value(_owner_key(owner))
+		account = VISITORS if visitor else frappe.db.get_value("Sketch Prototype", name, "owner")
+		other = frappe.cache().get_value(_owner_key(account))
 		if other and other != name and recording(other):
 			return True
 
-		if not throttle.allow(f"maps|{owner}", RECORDINGS_PER_ACCOUNT, RECORDING_WINDOW):
+		if not throttle.allow(f"maps|{account}", RECORDINGS_PER_ACCOUNT, RECORDING_WINDOW):
 			return False
 
 		frappe.enqueue(
@@ -782,7 +793,7 @@ def request_refresh(name: str, *, after_commit: bool = True) -> bool:
 			deduplicate=True,
 			enqueue_after_commit=after_commit,
 		)
-		frappe.cache().set_value(_owner_key(owner), name, expires_in_sec=ONE_AT_A_TIME)
+		frappe.cache().set_value(_owner_key(account), name, expires_in_sec=ONE_AT_A_TIME)
 		return True
 	except Exception:
 		frappe.logger("sketch").error(f"map recording not queued for {name}", exc_info=True)
@@ -793,15 +804,16 @@ def opened(name: str, *, may_refresh: bool) -> dict:
 	"""Somebody opened the map. Asks for a recording when one is due, and returns `state`.
 
 	The owner and invited editors get a new recording whenever the tree has
-	changed. Anyone else only gets the first one: a stranger must not be able
-	to buy a browser run by reading (the rule `api` has for thumbnails).
+	changed. Anyone else only gets the first one, and all of them together one
+	at a time: a stranger must not be able to buy browser runs by reading (the
+	rule `api` has for thumbnails).
 	"""
 	if time.time() - last_opened(name) > 24 * 3600:
 		_note_opened(name)
 
 	now = state(name)
 	if now["state"] == "missing" or (now["state"] == "stale" and may_refresh):
-		now["recording"] = request_refresh(name, after_commit=False)
+		now["recording"] = request_refresh(name, after_commit=False, visitor=not may_refresh)
 	return now
 
 

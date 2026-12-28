@@ -82,7 +82,7 @@ defineExpose({ scrollBy, page: () => (els.value[0]?.clientHeight ?? 0) * 0.85 })
 		>
 			<div class="relative w-full" :style="{ height: px(part.full) }">
 				<img :src="part.url" alt="" draggable="false" class="pointer-events-none absolute inset-0 h-full w-full select-none" />
-				<NextGlow v-for="n in glowsIn(i)" :key="`${n.key} ${beat}`" :at="inside(n.at!, i)" :scale="scale" :name="n.name" @click.stop="emit('next', n.key)" />
+				<NextGlow v-for="n in glowsIn(i)" :key="`${n.key} ${beat}`" :at="inside(n.at!, i)" :scale="scale" :name="n.name" @click="emit('next', n.key)" />
 			</div>
 		</div>
 		<div v-for="(o, i) in shown.over" :key="`${shown.pic} over ${i}`" class="pointer-events-none absolute overflow-hidden" :style="place(o)">

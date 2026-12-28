@@ -16,7 +16,7 @@ const OUT = 3
 		:style="{ left: `${at.x * scale - OUT}px`, top: `${at.y * scale - OUT}px`, width: `${at.w * scale + OUT * 2}px`, height: `${at.h * scale + OUT * 2}px` }"
 	>
 		<Tooltip :text="`Next: ${name}`">
-			<button type="button" class="next-glow block h-full w-full outline-none" :style="{ borderRadius: `${at.r * scale + OUT}px` }" :aria-label="`Next: ${name}`" @click="$emit('click')" />
+			<button type="button" class="next-glow block h-full w-full outline-none" :style="{ borderRadius: `${at.r * scale + OUT}px` }" :aria-label="`Next: ${name}`" @click.stop="$emit('click')" />
 		</Tooltip>
 	</div>
 </template>

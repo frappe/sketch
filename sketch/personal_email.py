@@ -5,7 +5,7 @@
 
 "Anyone at gmail.com" would be a large part of the internet, so none of these is ever an
 organisation. The list holds the large free providers, the internet providers that hand
-out mailboxes, and the addresses that only forward mail.
+out mailboxes, and the addresses that only forward mail or that anybody can read.
 """
 
 import re
@@ -21,9 +21,11 @@ _DOMAINS = frozenset(
 	icloud.com me.com mac.com privaterelay.appleid.com
 	proton.me protonmail.com protonmail.ch pm.me tutanota.com tutanota.de tuta.com tuta.io tutamail.com keemail.me
 	fastmail.com fastmail.fm hey.com hushmail.com mailfence.com posteo.de posteo.net mailbox.org disroot.org
-	riseup.net startmail.com runbox.com duck.com mozmail.com simplelogin.com passmail.net
+	riseup.net startmail.com runbox.com duck.com mozmail.com simplelogin.com simplelogin.co slmail.me
+	anonaddy.me passmail.net mailinator.com yopmail.com
 	zoho.com zoho.in zoho.eu zohomail.com zohomail.in zohomail.eu
 	mail.com email.com usa.com post.com europe.com asia.com engineer.com consultant.com inbox.com
+	dr.com techie.com accountant.com myself.com iname.com
 	aim.com wow.com netscape.net love.com ya.ru narod.ru mail.ru inbox.ru list.ru bk.ru internet.ru rambler.ru
 	ukr.net i.ua meta.ua bigmir.net abv.bg seznam.cz email.cz centrum.cz atlas.cz azet.sk zoznam.sk
 	wp.pl o2.pl interia.pl onet.pl op.pl poczta.onet.pl freemail.hu citromail.hu

@@ -144,6 +144,16 @@ class TestDomain(OrganisationCase):
 			"gmx.de",
 			"zoho.com",
 			"users.noreply.github.com",
+			"dr.com",
+			"techie.com",
+			"accountant.com",
+			"myself.com",
+			"iname.com",
+			"simplelogin.co",
+			"slmail.me",
+			"anonaddy.me",
+			"mailinator.com",
+			"yopmail.com",
 		):
 			with self.subTest(domain=domain):
 				self.assertTrue(personal_email.is_personal(f"a@{domain}"))

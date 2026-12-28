@@ -84,16 +84,34 @@ const twelve = Array.from({ length: 12 }, (_, i) => i)
 </template>
 """
 
+CHART = """<script setup lang="ts">
+import { Chart, PageLayout } from 'sketch:page'
+const names = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+const points = (count: number) => Array.from({ length: count }, (_, i) => ({ label: names[i % 7], value: i === 5 ? null : 10 + i, mark: i === 2 }))
+</script>
+
+<template>
+  <PageLayout>
+    <Chart id="week" :points="points(7)" marked="Stand broken" unit="repairs" />
+    <Chart id="small" :points="[{ label: 'Mon', value: 1000 }, { label: 'Tue', value: 3 }]" />
+    <Chart id="fortnight" :points="points(14)" />
+    <Chart id="month" :points="points(30)" marked="Sale" />
+  </PageLayout>
+</template>
+"""
+
 TREE = {
 	"src/App.vue": pages.SETUP["src/App.vue"],
 	"src/router.ts": (
-		"import Long from './pages/Long.vue'\nimport Missing from './pages/Missing.vue'\nimport Full from './pages/Full.vue'\n\n"
+		"import Long from './pages/Long.vue'\nimport Missing from './pages/Missing.vue'\nimport Full from './pages/Full.vue'\n"
+		"import Chart from './pages/Chart.vue'\n\n"
 		"export default [\n  { path: '/', component: Long },\n  { path: '/report/:year', component: Long },\n"
-		"  { path: '/missing', component: Missing },\n  { path: '/full', component: Full },\n]\n"
+		"  { path: '/missing', component: Missing },\n  { path: '/full', component: Full },\n  { path: '/chart', component: Chart },\n]\n"
 	),
 	"src/pages/Long.vue": LONG,
 	"src/pages/Missing.vue": MISSING,
 	"src/pages/Full.vue": FULL,
+	"src/pages/Chart.vue": CHART,
 }
 
 
@@ -185,10 +203,13 @@ class TestPageParts(IntegrationTestCase):
 		for full in self.on_every_runtime("full"):
 			self.assertEqual((full["1280"]["sixLefts"], full["1280"]["twelveLefts"]), (6, 1))
 
+	def test_the_longest_bar_leaves_room_for_its_words(self):
+		for full in self.on_every_runtime("full"):
+			self.assertEqual(full["1280"]["bars"], [50, 25])
+
 	def test_nothing_draws_no_bar(self):
 		for full in self.on_every_runtime("full"):
 			self.assertEqual(full["1280"]["zeroBars"], 0)
-			self.assertEqual(full["1280"]["bars"], [100, 50])
 
 	def test_an_hour_before_the_start_stops_at_the_edge(self):
 		"""22:00 to 06:00 is eight hours: 21:00 to 23:00 draws the first, and 23:30 to 00:30 crosses midnight."""
@@ -198,6 +219,49 @@ class TestPageParts(IntegrationTestCase):
 	def test_a_link_into_a_fold_opens_it(self):
 		for opened in self.on_every_runtime("foldOpened"):
 			self.assertTrue(opened)
+
+	# --------------------------------------------------------------- the chart
+
+	def test_the_colours_are_frappe_uis_own_and_need_no_chart(self):
+		"""The names come from frappe-ui's stylesheet. One that drops or renames a colour leaves the bars unpainted."""
+		for colours in self.on_every_runtime("colours"):
+			for theme, seen in colours.items():
+				with self.subTest(theme=theme):
+					self.assertEqual(seen["blue"], [seen["slot1"]], seen)
+					self.assertEqual(seen["red"], [seen["slot9"]], seen)
+			self.assertEqual(len({c for seen in colours.values() for c in (seen["slot1"], seen["slot9"])}), 4)
+
+	def test_only_a_page_with_a_chart_loads_the_charts(self):
+		for requests in self.on_every_runtime("chartRequests"):
+			self.assertEqual(requests, {"long": 0, "full": 0, "chart": 1})
+
+	def test_a_check_waits_until_the_chart_is_drawn(self):
+		"""The page answers `check` before the charts have arrived. The step before its picture waits for them."""
+		for chart in self.on_every_runtime("chart"):
+			self.assertEqual(chart["before"], 0)
+			self.assertEqual(chart["bars"]["week"], 6, "a day with no number has no bar")
+
+	def test_the_names_under_a_chart_are_whole_without_a_chinese_font(self):
+		for chart in self.on_every_runtime("chart"):
+			self.assertEqual(chart["names"]["week"], ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"])
+			self.assertLessEqual(chart["cut"], 0.5)
+
+	def test_two_weeks_with_the_same_names_are_two_weeks(self):
+		for chart in self.on_every_runtime("chart"):
+			self.assertEqual(chart["bars"]["fortnight"], 13)
+
+	def test_a_number_with_no_room_in_its_bar_goes_above_it(self):
+		for chart in self.on_every_runtime("chart"):
+			self.assertEqual((chart["above"]["week"], chart["above"]["small"]), (False, True))
+
+	def test_the_legend_is_there_only_when_the_page_says_what_red_is(self):
+		for chart in self.on_every_runtime("chart"):
+			self.assertEqual(chart["legends"], {"week": "NormalStand broken", "small": "", "fortnight": "", "month": "NormalSale"})
+
+	def test_the_numbers_can_be_read_without_the_picture(self):
+		for chart in self.on_every_runtime("chart"):
+			self.assertEqual(chart["text"][2], "Wed: 12 repairs (Stand broken)")
+			self.assertEqual(chart["text"][5], "Sat: no number")
 
 	# --------------------------------------------------------------- the fonts
 

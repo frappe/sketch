@@ -23,6 +23,8 @@ const MAX_PICTURE = 2_000_000
 const MAX_PICTURES = 80_000_000
 // The rest of a page that scrolls, for the enlarged tile: this tall at most, in the page's pixels.
 const MAX_TALL = 4000
+// The elements a picture is known by, for the pins on it.
+const MAX_ELEMENTS = 500
 // A part of a page, at two pixels to one, with a little of the page around it.
 const PART = { scale: 2, quality: 78 }
 const AROUND = 24
@@ -154,6 +156,8 @@ function within(promise, ms) {
 //
 // `parts` is one more pair for a still that shows a part of the page (`crops`, where on it): that part alone (`<n>-p`).
 //
+// `<n>-e` is what is on the picture: the elements a person sees, with their boxes, so a comment or a note is on one of them.
+//
 // All of it goes into `drawn`, which counts the pictures of every lot of one recording.
 class Drawn {
 	pics = {}
@@ -256,6 +260,7 @@ class Drawer {
 				const { html, dark, scroll } = snaps[group[0]]
 				const crop = areSides(crops[group[0]]?.at, 4) ? crops[group[0]] : null
 				await page.evaluate((s) => window.__draw(s), { html, scroll })
+				const on = await page.evaluate((most) => window.__elements(most), MAX_ELEMENTS)
 				const [ids, parts] = [[], []]
 				for (const theme of this.themes) {
 					if (ids.length && late()) {
@@ -273,7 +278,8 @@ class Drawer {
 					if (big.length > MAX_PICTURE) big = await take({ scale: 1, quality: 60 })
 					if (big.length > MAX_PICTURE || small.length > MAX_PICTURE) throw new Error('the picture is too large')
 					const part = crop && (await this.takePart(page, take, crop))
-					const n = drawn.add({ s: small, l: big, ...(part && part.length <= MAX_PICTURE ? { p: part } : {}) })
+					const seen = ids.length ? {} : { e: Buffer.from(JSON.stringify(on)).toString('base64') }
+					const n = drawn.add({ s: small, l: big, ...seen, ...(part && part.length <= MAX_PICTURE ? { p: part } : {}) })
 					ids.push(n)
 					if (files[`${n}-p`]) parts.push(n)
 				}
@@ -386,6 +392,41 @@ function setUp({ css, fonts, pictures, box: names, size }) {
 		}
 		await document.fonts.ready
 		await Promise.all([...box.querySelectorAll('img')].map((i) => i.decode().catch(() => {})))
+	}
+
+	// ---- What a pin can be on
+	// Each element a person sees in the page, by its place in the tree, with its box, its tag, its words and its label: what
+	// a click on the picture is on, and what finds it again on a later one (runtime/map/elements.ts). What is inside a control
+	// is the control, a box that only wraps another is that one, and one as good as the whole page is no element.
+	const CONTROL = 'button,a[href],input,select,textarea,summary,[role=button],[role=link],[role=tab],[role=checkbox],[role=radio],[role=switch],[role=menuitem],[role=option]'
+	const same = (a, b) => ['left', 'top', 'right', 'bottom'].every((side) => Math.abs(a[side] - b[side]) < 1.5)
+	const line = (words) => (words ?? '').replace(/\s+/g, ' ').trim().slice(0, 80)
+	window.__elements = (most) => {
+		const found = []
+		const walk = (e, path, clip) => {
+			const css = getComputedStyle(e)
+			if (css.display === 'none') return
+			const r = e.getBoundingClientRect()
+			const edge = css.position === 'fixed' ? { left: 0, top: 0, right: size.width, bottom: size.height } : clip
+			const at = { left: Math.max(r.left, edge.left), top: Math.max(r.top, edge.top), right: Math.min(r.right, edge.right), bottom: Math.min(r.bottom, edge.bottom) }
+			const [w, h] = [at.right - at.left, at.bottom - at.top]
+			const control = e.matches(CONTROL)
+			const wraps = !control && [...e.children].some((kid) => same(kid.getBoundingClientRect(), r))
+			if (w > 3 && h > 3 && w * h < size.width * size.height * 0.7 && !wraps && css.visibility === 'visible') {
+				const seen = [[0.5, 0.5], [0.2, 0.2], [0.8, 0.2], [0.2, 0.8], [0.8, 0.8]].some(([x, y]) => {
+					const o = root.elementFromPoint(at.left + w * x, at.top + h * y)
+					// A disabled control lets the pointer through.
+					return o && (e.contains(o) || (control && css.pointerEvents === 'none' && o.contains(e)))
+				})
+				if (seen) found.push([path.join('.'), Math.round(at.left), Math.round(at.top), Math.round(w), Math.round(h), e.tagName.toLowerCase(), line((e.innerText ?? e.textContent) || e.getAttribute('placeholder')), line(e.getAttribute('aria-label'))])
+			}
+			if (control || e.tagName.toLowerCase() === 'svg') return
+			const inner = css.overflowX === 'visible' && css.overflowY === 'visible' ? edge : at
+			;[...e.children].forEach((kid, i) => walk(kid, [...path, i], inner))
+		}
+		;[...box.children].forEach((kid, i) => walk(kid, [i], { left: 0, top: 0, right: size.width, bottom: size.height }))
+		// The largest go first when there are too many: a click is on the smallest.
+		return found.length <= most ? found : found.sort((a, b) => a[3] * a[4] - b[3] * b[4]).slice(0, most)
 	}
 
 	// ---- One option of a set, without what is around it

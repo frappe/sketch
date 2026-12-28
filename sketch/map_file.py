@@ -5,6 +5,7 @@
 
     state.json               what `maps.state` says now, never cached. A page that waits for a recording reads it
     <stamp>/map.json         the screens, flows, options and states of one recording
+    <stamp>/<n>-e.json       what is on a picture: its elements and their boxes, for the pins
     <stamp>/<n>-<x>.webp     one picture of it: small (s), large (l), all of what scrolls (t), or an option's part (p)
 
 The one door to `sketch/maps.py`'s private files, with the thumbnail's access

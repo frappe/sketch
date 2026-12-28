@@ -11,7 +11,8 @@ for a whole Prototype: private files, one background job at a time, and a
 reader never waits for a browser.
 
 Where it lives. `private/files/sketch-maps/<name>/<stamp>/`: `map.json` and the
-pictures. `meta.json` beside the folders names the current one. A recording is
+pictures, each with a list of the elements on it, so a comment or a note can be
+on one. `meta.json` beside the folders names the current one. A recording is
 written to a folder of its own and `meta.json` is moved into place last, so a
 reader sees the whole old map or the whole new one. The map before it stays
 until the next, because a page that is open still asks for its pictures.
@@ -49,7 +50,7 @@ PLAN = "plan.json"
 OPENED = "opened"
 
 #: Counted up when the recorder learns to do better, so maps made before are made again when they are next opened.
-RECORDER = 4
+RECORDER = 5
 
 #: The most recordings one account may queue in a window. One takes checkd's recording lane for a minute or more.
 RECORDINGS_PER_ACCOUNT = 12
@@ -77,9 +78,12 @@ MAX_SETS = 200
 MAX_OPTIONS = 100
 MAX_STATES = 1000
 MAX_PLAN = 3_000_000
+MAX_ELEMENTS = 500
 
 ID = re.compile(r"[a-z0-9][a-z0-9-]{0,159}")
 PICTURE = re.compile(r"\d{1,4}-[sltp]")
+ELEMENTS = re.compile(r"\d{1,4}-e")
+PLACE = re.compile(r"\d{1,4}(?:\.\d{1,4}){0,59}")
 SET_ID = re.compile(r"var:[a-z0-9-]{1,80}")
 VIEW = re.compile(r"(?:var|st):[a-z0-9:-]{1,390}")
 STAMP = re.compile(r"\d{10,20}")
@@ -142,7 +146,11 @@ def _note_opened(name: str) -> None:
 def file_path(name: str, stamp: str, filename: str) -> str | None:
 	"""Absolute path of one file of one recording, or None when it is not a name this module writes."""
 	stem, dot, kind = filename.partition(".")
-	known = filename == MAP or (dot and kind == "webp" and PICTURE.fullmatch(stem))
+	known = (
+		filename == MAP
+		or (dot and kind == "webp" and PICTURE.fullmatch(stem))
+		or (dot and kind == "json" and ELEMENTS.fullmatch(stem))
+	)
 	if not known or not STAMP.fullmatch(stamp):
 		return None
 
@@ -455,10 +463,16 @@ def clean(raw: dict, files: dict) -> dict:
 
 
 def pictures(raw) -> dict[str, bytes]:
-	"""The recording's pictures, decoded. One that is not a WebP, or too large, is left out."""
+	"""The recording's pictures, decoded, and what is on each. One that is not a WebP, or too large, is left out."""
 	kept = {}
 	total = 0
 	for key, data in raw.items() if isinstance(raw, dict) else ():
+		if isinstance(key, str) and ELEMENTS.fullmatch(key):
+			listed = _elements(data)
+			total += len(listed)
+			if listed and total <= MAX_PICTURES:
+				kept[key] = listed
+			continue
 		if not isinstance(key, str) or not PICTURE.fullmatch(key) or not isinstance(data, str):
 			continue
 		try:
@@ -475,6 +489,29 @@ def pictures(raw) -> dict[str, bytes]:
 			continue
 		kept[key] = picture
 	return kept
+
+
+def _elements(data) -> bytes:
+	"""What is on a picture (checkd/record-lib.mjs `__elements`): each element's place in the page, its box, its tag, its
+	words and its label. A pin on the picture is on one of them."""
+	try:
+		rows = json.loads(base64.b64decode(data, validate=True)) if isinstance(data, str) else None
+	except ValueError:
+		return b""
+
+	kept = []
+	for row in rows[:MAX_ELEMENTS] if isinstance(rows, list) else ():
+		if not isinstance(row, list) or len(row) != 8 or not isinstance(row[0], str):
+			continue
+		box = [_whole(side, 4000) for side in row[1:5]]
+		if PLACE.fullmatch(row[0]) and None not in box:
+			kept.append([row[0], *box, _text(row[5], 40), _text(row[6], 80), _text(row[7], 80)])
+	return json.dumps(kept, ensure_ascii=False, separators=(",", ":")).encode() if kept else b""
+
+
+def file_name(key: str) -> str:
+	"""`12-s.webp`, or `12-e.json` for what is on that picture."""
+	return f"{key}.json" if ELEMENTS.fullmatch(key) else f"{key}.webp"
 
 
 def store(name: str, answer: dict, rev: str, had: dict[str, str] | None = None) -> str:
@@ -502,8 +539,8 @@ def store(name: str, answer: dict, rev: str, had: dict[str, str] | None = None) 
 	folder = os.path.join(map_dir(name), stamp)
 	os.makedirs(folder)
 	try:
-		for picture in _used(recording):
-			_keep(files[picture], os.path.join(folder, f"{picture}.webp"))
+		for key in _used(recording) & files.keys():
+			_keep(files[key], os.path.join(folder, file_name(key)))
 		with open(os.path.join(folder, MAP), "w", encoding="utf-8") as handle:
 			json.dump(recording, handle, ensure_ascii=False, separators=(",", ":"))
 		if plan:
@@ -537,7 +574,10 @@ def store(name: str, answer: dict, rev: str, had: dict[str, str] | None = None) 
 
 def _used(recording: dict) -> set[str]:
 	used = {
-		f"{number}-{size}" for pair in recording["pics"].values() for number in pair for size in ("s", "l")
+		f"{number}-{size}"
+		for pair in recording["pics"].values()
+		for number in pair
+		for size in ("s", "l", "e")
 	}
 	used |= {f"{number}-p" for pair in recording["parts"].values() for number in pair}
 	return used | {

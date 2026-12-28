@@ -3,6 +3,7 @@
 // what was selected or hovered is ever drawn again. A selected screen stays at full strength with the screens it leads to and
 // the ones above it, and the rest of the map steps back.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import AimBox from './AimBox.vue'
 import CanvasMenu from './CanvasMenu.vue'
 import FlowView from './FlowView.vue'
 import Pins from './Pins.vue'
@@ -16,7 +17,7 @@ import { enterLayout, mountCanvas, near, packBox, setViewport, showTile, vSized,
 import { clickToCompare } from './compare'
 import { layoutFlow } from './flow'
 import { hold, useGestures } from './gestures'
-import { tileEl, useKeys } from './keys'
+import { pageOf, tileEl, useKeys } from './keys'
 import { layoutScreen, layoutSet, layoutSets, layoutStates } from './grid'
 import { headScale, noLayout, union, type Group } from './layout'
 import { dark } from './look'
@@ -25,7 +26,7 @@ import { enlarge } from './peek'
 import { recording } from './recording'
 import { layoutSitemap } from './sitemap'
 import { arrivedAt, leadsTo, model, narrow, pickedFlow, pickedSet, pickedStates, selectTile, shownSets, shownStates, state, tileInfo } from './store'
-import { clickOutside, placeOn } from './talk'
+import { clickOutside, placeOn, takeAim } from './talk'
 
 const root = ref<HTMLElement>()
 const world = ref<HTMLElement>()
@@ -68,14 +69,21 @@ const heading = (g: Group) => (k: number) => ({
 const tileAt = (target: EventTarget | null) => (target instanceof Element ? (target.closest<HTMLElement>('[data-tile-id]')?.dataset.tileId ?? null) : null)
 const inTileMenu = (target: EventTarget | null) => target instanceof Element && !!target.closest('[data-tile-menu]')
 
+// Where on its page a tile is pointed at.
+function spotAt(e: PointerEvent): [string, number, number] | null {
+	const key = tileAt(e.target)
+	const page = key && pageOf(key)?.getBoundingClientRect()
+	if (!page) return null
+	const within = (n: number, size: number) => Math.min(1, Math.max(0, n / size))
+	return [key, within(e.clientX - page.left, page.width), within(e.clientY - page.top, page.height)]
+}
+
 function onClick(e: PointerEvent) {
 	const key = tileAt(e.target)
 	if (state.tool !== 'select') {
-		// A comment or a note goes on the page, at the place that was clicked.
-		const page = key && tileEl(key)?.querySelector('[data-page]')?.getBoundingClientRect()
-		if (!page) return void clickOutside()
-		const within = (n: number, size: number) => Math.min(1, Math.max(0, n / size))
-		return placeOn(key, within(e.clientX - page.left, page.width), within(e.clientY - page.top, page.height))
+		// A comment or a note goes on the page, on what was clicked.
+		const spot = spotAt(e)
+		return void (spot ? placeOn(...spot) : clickOutside())
 	}
 	if (clickOutside() || clickToCompare(key, e.shiftKey || e.metaKey || e.ctrlKey)) return
 	const section = !key && e.target instanceof Element && e.target.closest<HTMLElement>('[data-section]')?.dataset.section
@@ -108,6 +116,16 @@ const cursor = computed(() => (panning.value ? 'grabbing' : hold.space ? 'grab' 
 
 function onOver(e: PointerEvent) {
 	if (!panning.value && !inTileMenu(e.target)) state.hovered = tileAt(e.target)
+}
+function onPointer(e: PointerEvent) {
+	if (state.tool === 'select' || e.pointerType === 'touch') return
+	const spot = panning.value ? null : spotAt(e)
+	if (spot) takeAim(...spot)
+	else takeAim(null)
+}
+function onLeave() {
+	state.hovered = null
+	takeAim(null)
 }
 // The keyboard brought a tile into focus: the canvas moves to it.
 function onFocus(e: FocusEvent) {
@@ -187,7 +205,8 @@ onBeforeUnmount(() => resized.disconnect())
 		:data-tool="state.tool"
 		@pointerdown="onDown"
 		@pointerover="onOver"
-		@pointerleave="state.hovered = null"
+		@pointermove="onPointer"
+		@pointerleave="onLeave"
 		@focusin="onFocus"
 		@focusout="onBlur"
 		@contextmenu.prevent="onContextmenu"
@@ -230,6 +249,7 @@ onBeforeUnmount(() => resized.disconnect())
 			<TileDots v-if="state.tool === 'select'" />
 			<Pins />
 		</div>
+		<AimBox />
 		<CanvasMenu ref="menu" />
 	</div>
 </template>

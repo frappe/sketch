@@ -12,7 +12,8 @@ import { routeOfRow } from '../shell/tweaks'
 import { tileLabel, type TileSpot } from '../shared/tiles'
 import { askKey, asks } from './asks'
 import { boot, canComment, canNote, prototypeUrl } from './boot'
-import { layout, showTile } from './camera'
+import { layout, showTile, view } from './camera'
+import { aimAt, placeOf, ready, targetAt, type Aim } from './elements'
 import { pending } from './model'
 import { onReturn, recording } from './recording'
 import { spotOf, tilesOf } from './spots'
@@ -87,6 +88,7 @@ export function close() {
 	if (b?.kind === 'comment' && b.anchor && words.value.trim()) heldDrafts.value = [...heldDrafts.value, { id: `draft-${Date.now()}`, anchor: b.anchor, text: words.value, state: null }]
 	box.value = null
 	words.value = ''
+	aim.value = null
 }
 const unsaved = (b: Box) => b.kind === 'note' && (b.note ? words.value !== notes.value.find((n) => n.id === b.note)?.note : !!words.value.trim())
 // The first click outside a box only closes it; a note with words that are not saved stays open. True when the click was that.
@@ -105,15 +107,45 @@ watch(
 // The thread that is open was deleted, here or by somebody else.
 watch(boxThread, (now, was) => was && !now && box.value?.thread === was.id && close())
 
-// A click on a tile with a tool in hand.
+// ---- What is under the pointer while a tool is in hand: the element a click would be on
+export const aim = shallowRef<Aim | null>(null)
+let pointed: string | null = null
+export function takeAim(key: string | null, fx = 0, fy = 0) {
+	pointed = key && [key, fx, fy].join()
+	if (box.value) return
+	const next = key && state.tool !== 'select' ? aimAt(key, fx, fy) : null
+	if (next?.key !== aim.value?.key || next?.el !== aim.value?.el) aim.value = next
+	// The first time over a tile, what is on it is still to come.
+	const now = pointed
+	if (key && !next) void ready(key).then((all) => all.length && pointed === now && !aim.value && !box.value && state.tool !== 'select' && (aim.value = aimAt(key, fx, fy)))
+}
+watch(
+	() => [state.tool, state.view, view.moving],
+	() => (aim.value = null),
+)
+
+// A click on a tile with a tool in hand. It is on the element there, which stays outlined while the box is open.
 export function placeOn(key: string, fx: number, fy: number) {
 	if (clickOutside() || state.tool === 'select') return
-	const spot = spotOf(key)
-	if (spot) show({ kind: state.tool, key, fx, fy, place: tileLabel(spot.tile), anchor: tileAnchor(spot, { fx, fy }) })
+	const anchor = openNew(key, fx, fy)
+	if (anchor)
+		void targetAt(key, fx, fy).then((target) => {
+			if (!target || box.value?.anchor !== anchor) return
+			anchor.target = target
+			aim.value = aimAt(key, fx, fy)
+		})
 }
+function openNew(key: string, fx: number, fy: number) {
+	const spot = spotOf(key)
+	if (!spot || state.tool === 'select') return null
+	const anchor = tileAnchor(spot, { fx, fy })
+	show({ kind: state.tool, key, fx, fy, place: tileLabel(spot.tile), anchor })
+	return anchor
+}
+// From the menu or a key: about the tile, not about one element of it.
 export function leaveOn(tool: 'comment' | 'note', key: string) {
 	pickTool(tool)
-	placeOn(key, 0.5, 0.4)
+	if (!clickOutside()) openNew(key, 0.5, 0.4)
 }
 export function saveNote() {
 	const b = box.value
@@ -123,6 +155,7 @@ export function saveNote() {
 	else addNote({ ...b.anchor!, note })
 	box.value = null
 	words.value = ''
+	aim.value = null
 }
 export function deleteNote() {
 	if (box.value?.note) removeNote(box.value.note)
@@ -152,15 +185,15 @@ export function tileHere(spot: TileSpot, note?: string): string | null {
 	return tilesOf(spot).find((at) => at.view === state.view && (at.view !== 'flows' || at.pick === pickedFlow.value?.id) && tiles.has(at.key))?.key ?? null
 }
 export function openThreadAt(t: Thread, key: string) {
-	show({ kind: 'comment', key, fx: t.anchor.offset.x, fy: t.anchor.offset.y, place: '', thread: t.id })
+	show({ kind: 'comment', key, ...placeOf(key, t.anchor), place: '', thread: t.id })
 }
 export function openNoteAt(n: Note, key: string) {
-	show({ kind: 'note', key, fx: n.offset.x, fy: n.offset.y, place: n.tile ? tileLabel(n.tile) : '', note: n.id }, n.note)
+	show({ kind: 'note', key, ...placeOf(key, n), place: n.tile ? tileLabel(n.tile) : '', note: n.id }, n.note)
 }
 export function openDraft(id: string, key: string) {
 	const d = heldDrafts.value.find((h) => h.id === id)
 	if (!d) return
-	show({ kind: 'comment', key, fx: d.anchor.offset.x, fy: d.anchor.offset.y, place: '', anchor: d.anchor }, d.text)
+	show({ kind: 'comment', key, ...placeOf(key, d.anchor), place: '', anchor: d.anchor }, d.text)
 	heldDrafts.value = heldDrafts.value.filter((h) => h.id !== id)
 }
 
@@ -176,7 +209,10 @@ async function reach(spot: TileSpot, note?: string) {
 		await nextTick()
 		key = tileHere(spot, note)
 	}
-	if (key) showTile(key)
+	if (key) {
+		showTile(key)
+		await ready(key)
+	}
 	return key
 }
 const beside = (row?: HTMLElement) => {

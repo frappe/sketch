@@ -137,12 +137,43 @@ try {
 	// ---- A note on an option
 	await canvas(owner, '&view=variants&pick=var:layout-ijc3')
 	await owner.getByRole('button', { name: 'Note', exact: true }).click()
-	await owner.locator('[data-tile-id="var:layout-ijc3:roomy"]').click()
+	const roomy = '[data-tile-id="var:layout-ijc3:roomy"]'
+	const inPage = (page, of) =>
+		page.evaluate(
+			([tile, of]) => {
+				const [r, on] = [document.querySelector(`${tile} [data-page]`).getBoundingClientRect(), document.querySelector(of)?.getBoundingClientRect()]
+				return on ? { x: (on.left - r.left) / r.width, y: (on.top - r.top) / r.height, w: on.width / r.width, h: on.height / r.height } : null
+			},
+			[roomy, of],
+		)
+	await owner.locator(`${roomy} [data-page]`).hover()
+	await owner.locator('[data-aim]').waitFor({ timeout: 5000 }).catch(() => {})
+	answer.aim = await inPage(owner, '[data-aim]')
+	await owner.locator(`${roomy} [data-page]`).click()
 	await sleep(400)
+	await owner.screenshot({ path: `${shots}/note.png` })
 	await owner.keyboard.type('Shorter rows please')
 	await owner.keyboard.press('Meta+Enter')
 	await sleep(2000)
-	answer.notes = (await call(owner, 'load_annotations')).annotations.notes
+	const left = (await call(owner, 'load_annotations')).annotations
+	answer.notes = left.notes
+	answer.notePrompt = left.prompt
+
+	// A pin is on its element, wherever a later recording has it.
+	const pinned = async () => {
+		await canvas(owner, '&view=variants&pick=var:layout-ijc3')
+		await owner.getByRole('button', { name: 'Note', exact: true }).click()
+		await owner.locator('[data-annotate-pin]').waitFor({ timeout: 10000 })
+		await sleep(SETTLE_MS)
+		return owner.evaluate((tile) => {
+			const [r, on] = [document.querySelector(`${tile} [data-page]`).getBoundingClientRect(), document.querySelector('[data-annotate-pin]').parentElement.getBoundingClientRect()]
+			return { x: (on.left - r.left) / r.width, y: (on.top - r.top) / r.height }
+		}, roomy)
+	}
+	answer.pin = { before: await pinned() }
+	await owner.route('**/*-e.json', (route) => route.fulfill({ json: [['0.3', 80, 40, 160, 80, 'button', 'Save', ''], ['0.0.1', 560, 360, 160, 80, 'button', 'Cancel', '']] }))
+	answer.pin.after = await pinned()
+	await owner.unroute('**/*-e.json')
 
 	// ---- A tweak for the agent: listed on the canvas, and opened on the live page it was made on
 	const saved = (await call(owner, 'load_annotations'))

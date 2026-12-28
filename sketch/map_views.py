@@ -193,7 +193,7 @@ def _pictures(name: str, stamp: str) -> dict[tuple[str, str], str]:
 	return {
 		tuple(entry[:-5].split("-")): os.path.join(folder, entry)
 		for entry in os.listdir(folder)
-		if entry.endswith(".webp")
+		if entry.endswith((".webp", "-e.json"))
 	}
 
 

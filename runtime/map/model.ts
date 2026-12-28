@@ -34,7 +34,7 @@ const rankOf = (id: string) => rank.value.get(id) ?? Infinity
 // `frame`: what its tiles show, in the page's own pixels: the part the set is with 24px round it, as the recorder draws it,
 // or the whole page.
 export type MapSet = OptionSet & { where: string; frame: Rect; isPart: boolean }
-const PART_EDGE = 24
+export const PART_EDGE = 24
 function frameOf({ part, options }: OptionSet): Rect {
 	if (!part) return { x: 0, y: 0, ...PAGE }
 	const [x, y, w, h] = part

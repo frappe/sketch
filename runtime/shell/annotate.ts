@@ -187,7 +187,8 @@ export function buildPrompt(list: Note[]): string {
       out.push('', `## ${w}${group[0].viewport ? ` (${group[0].viewport.replace('x', '×')})` : ''}`, '')
       group.forEach((n) => {
         const i = Math.max(0, all.findIndex((x) => x.id === n.id))
-        out.push(`${i + 1}. Pinned ${Math.round(n.offset.x * 100)}% across, ${Math.round(n.offset.y * 100)}% down the tile`)
+        const on = n.target?.tag ? `On ${elementLine(n.target.tag, n.target.text || n.target.label)}, ` : 'Pinned '
+        out.push(`${i + 1}. ${on}${Math.round(n.offset.x * 100)}% across, ${Math.round(n.offset.y * 100)}% down the tile`)
         out.push(`   Note: ${n.note.trim().replace(/\n/g, '\n         ')}`)
       })
     }

@@ -31,6 +31,11 @@ FILES = {f"{number}-{size}": PICTURE for number in range(3) for size in ("s", "l
 TREE = {"src/App.vue": "<template><h1>hello</h1></template>\n"}
 
 
+def listed(rows) -> str:
+	"""What is on a picture, as checkd sends it."""
+	return base64.b64encode(json.dumps(rows).encode()).decode()
+
+
 def screen(key: str, **more) -> dict:
 	return {
 		"id": key,
@@ -359,6 +364,21 @@ class TestMapClean(IntegrationTestCase):
 		self.assertEqual(maps.pictures(given), {"0-s": WEBP})
 		self.assertEqual(maps.pictures([1]), {})
 
+	def test_what_is_on_a_picture_is_built_again_from_what_it_should_be(self):
+		good = ["0.1", 8, 16, 64, 24, "button", "Save", ""]
+		rows = [
+			good,
+			["0.1<b>", *good[1:]],
+			["0.2", -1, *good[2:]],
+			good[:5],
+			"no",
+			[*good[:6], "x" * 200, 5],
+		]
+		kept = maps.pictures({"0-e": listed(rows), "1-e": listed({}), "2-e": "not base64!", "3-e": 7})
+
+		self.assertEqual(kept.keys(), {"0-e"})
+		self.assertEqual(json.loads(kept["0-e"]), [good, [*good[:6], "x" * 80, ""]])
+
 
 class MapCase(IntegrationTestCase):
 	"""One account with one Prototype per test."""
@@ -397,6 +417,20 @@ class TestMapStore(MapCase):
 		with open(maps.file_path(self.doc.name, stamp, "1-l.webp"), "rb") as handle:
 			self.assertEqual(handle.read(), WEBP)
 
+	def test_what_is_on_a_picture_is_beside_it_for_as_long_as_it_is(self):
+		row = ["0.1", 8, 16, 64, 24, "button", "Save", ""]
+		stamp = maps.store(
+			self.doc.name,
+			{**recorded(), "files": {**FILES, "0-e": listed([row]), "9-e": listed([row])}},
+			"rev",
+		)
+
+		with open(maps.file_path(self.doc.name, stamp, "0-e.json"), encoding="utf-8") as handle:
+			self.assertEqual(json.load(handle), [row])
+		self.assertFalse(os.path.exists(maps.file_path(self.doc.name, stamp, "9-e.json")))
+		again = map_views.store(self.doc.name, stamp, {"status": "error"})
+		self.assertTrue(os.path.isfile(maps.file_path(self.doc.name, again, "0-e.json")))
+
 	def test_the_map_before_stays_for_the_pages_that_show_it_and_older_ones_go(self):
 		first, second, third = self.store(), self.store(), self.store()
 
@@ -418,6 +452,8 @@ class TestMapStore(MapCase):
 			("1" * 19, "plan.json"),
 			("1" * 19, "1-x.webp"),
 			("1" * 19, "1-s.png"),
+			("1" * 19, "1-s.json"),
+			("1" * 19, "1-e.webp"),
 		):
 			self.assertIsNone(maps.file_path(self.doc.name, stamp, name))
 
@@ -1089,6 +1125,15 @@ class TestMapRecording(MapCase):
 		ways = {flow["forks"][0]["first"], *(p["label"] for p in flow["forks"][0]["paths"])}
 		self.assertEqual(ways, {"Approve", "Reject"})
 		self.assertTrue(all(s["id"] in found["pics"] for s in found["screens"]))
+		on = self.elements(found, found["screens"][1]["id"])
+		self.assertEqual([row[6] for row in on if row[5] == "button"], ["Reject", "Approve"])
+
+	def elements(self, found: dict, key: str) -> list:
+		path = maps.file_path(
+			self.doc.name, maps.meta(self.doc.name)["stamp"], f"{found['pics'][key][0]}-e.json"
+		)
+		with open(path, encoding="utf-8") as handle:
+			return json.load(handle)
 
 	def test_a_written_flow_is_shown_as_it_is_written(self):
 		found = self.recorded({**LIVE, "src/flows/answer.ts": FLOW})
@@ -1149,6 +1194,10 @@ class TestMapRecording(MapCase):
 			) as opened:
 				grey = opened.convert("L")
 				dark.append([grey.getpixel(at) < 60 for at in ((20, 10), (320, 200), (20, 75), (20, 200))])
+		# The dialog is on the picture where it is, and the button far below is on none.
+		on = self.elements(found, f"flow:{flow['id']}:1")
+		self.assertIn([440, 250, 400, 300, "div", "Sure?"], [row[1:7] for row in on])
+		self.assertNotIn("button", [row[5] for row in self.elements(found, found["home"])])
 		# The bar at the top and the dialog in the middle are there on both, and the mark on the page only when it is
 		# back at its top. The rest is white.
 		self.assertEqual(dark, [[True, True, False, False], [True, True, True, False]])

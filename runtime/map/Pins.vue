@@ -9,10 +9,11 @@ import { heldDrafts, matching, plain, spotOfThread, type Thread } from '../shell
 import { host } from '../shell/host'
 import PinShape from '../shell/PinShape.vue'
 import { bodyAt, layout, vSized } from './camera'
+import { placeOf } from './elements'
 import { box, openDraft, openNoteAt, openThreadAt, pinsOf, tileHere } from './talk'
 
 type Pin = { id: string; kind: 'comment' | 'note'; key: string; fx: number; fy: number; thread?: Thread; note?: Note; draft?: boolean; held?: boolean }
-const onTile = (key: string | null, pin: Omit<Pin, 'key'>): Pin[] => (key ? [{ ...pin, key }] : [])
+const onTile = (key: string | null, anchor: Parameters<typeof placeOf>[1], pin: Omit<Pin, 'key' | 'fx' | 'fy'>): Pin[] => (key ? [{ ...pin, key, ...placeOf(key, anchor) }] : [])
 const pins = computed<Pin[]>(() => {
 	const kind = pinsOf.value
 	const b = box.value
@@ -21,13 +22,13 @@ const pins = computed<Pin[]>(() => {
 		return [
 			...matching.value.flatMap((t) => {
 				const spot = spotOfThread(t)
-				return spot ? onTile(tileHere(spot), { id: t.id, kind, fx: t.anchor.offset.x, fy: t.anchor.offset.y, thread: t }) : []
+				return spot ? onTile(tileHere(spot), t.anchor, { id: t.id, kind, thread: t }) : []
 			}),
-			...heldDrafts.value.flatMap(({ id, anchor: a }) => (a.tile ? onTile(tileHere({ route: a.route, tile: a.tile }), { id, kind, fx: a.offset.x, fy: a.offset.y, held: true }) : [])),
+			...heldDrafts.value.flatMap(({ id, anchor: a }) => (a.tile ? onTile(tileHere({ route: a.route, tile: a.tile }), a, { id, kind, held: true }) : [])),
 			...draft,
 		]
 	if (kind === 'note')
-		return [...notes.value.flatMap((n) => (n.tile ? onTile(tileHere({ route: n.route, tile: n.tile }, n.id), { id: n.id, kind, fx: n.offset.x, fy: n.offset.y, note: n }) : [])), ...draft]
+		return [...notes.value.flatMap((n) => (n.tile ? onTile(tileHere({ route: n.route, tile: n.tile }, n.id), n, { id: n.id, kind, note: n }) : [])), ...draft]
 	return []
 })
 const draftNumber = computed(() => notes.value.filter((n) => n.tile).length + 1)

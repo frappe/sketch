@@ -9,6 +9,8 @@ import { box, close, leaveOn, pickTool } from './talk'
 
 const TILE = '[data-tile-id]'
 export const tileEl = (key: string) => document.querySelector<HTMLElement>(`[data-tile-id="${CSS.escape(key)}"]`)
+// The page on a tile, without the words beside it.
+export const pageOf = (key: string) => tileEl(key)?.querySelector<HTMLElement>('[data-page]')
 // The tile a key is about: the one with the focus, or else the selected one.
 const tileOf = (el: Element | null) => (el?.matches(TILE) ? (el as HTMLElement).dataset.tileId! : state.selected)
 const menuOpen = () => !!document.querySelector('[role=menu], [role=listbox], [role=dialog][data-state=open]')

@@ -24,7 +24,7 @@ from frappe.tests import IntegrationTestCase, set_user
 
 from sketch import api, maps, versions
 from sketch.tests import utils
-from sketch.tests.test_maps import PICTURE, screen, step
+from sketch.tests.test_maps import PICTURE, listed, screen, step
 from sketch.tests.test_viewer_api import open_session
 from sketch.viewer import MAP_HTML
 
@@ -150,7 +150,16 @@ FLOW = {
 	],
 	"forks": [],
 }
-TALL = {"flow:go:0": {"over": [], "parts": [{"at": [200, 60, 1000, 700], "top": 0, "full": 1800, "pics": [0, 0]}]}}
+TALL = {
+	"flow:go:0": {"over": [], "parts": [{"at": [200, 60, 1000, 700], "top": 0, "full": 1800, "pics": [0, 0]}]}
+}
+
+
+#: What is on every picture: a panel, and a button in it, in the middle of the page.
+ON_THE_PAGE = [
+	["0.0", 320, 200, 640, 400, "section", "Rows Save", ""],
+	["0.0.1", 560, 360, 160, 80, "button", "Save", ""],
+]
 
 
 def record(name: str) -> None:
@@ -158,7 +167,7 @@ def record(name: str) -> None:
 	screens = [screen("home", route="/", path="/"), screen("two"), screen("leads")]
 	pics = {s["id"]: [0, 0] for s in screens} | {f"flow:go:{i}": [0, 0] for i in range(3)}
 	answer = {
-		"files": {"0-s": PICTURE, "0-l": PICTURE, "0-t": PICTURE},
+		"files": {"0-s": PICTURE, "0-l": PICTURE, "0-t": PICTURE, "0-e": listed(ON_THE_PAGE)},
 		"map": {
 			"v": 1,
 			"size": {"w": 1280, "h": 800},
@@ -177,7 +186,8 @@ def record(name: str) -> None:
 		kept = json.load(handle)
 	kept.update(sets=SETS, states=STATES)
 	kept["pics"].update(
-		{o["pic"]: [0, 0] for s in SETS for o in s["options"] if "why" not in o} | {s["pic"]: [0, 0] for s in STATES}
+		{o["pic"]: [0, 0] for s in SETS for o in s["options"] if "why" not in o}
+		| {s["pic"]: [0, 0] for s in STATES}
 	)
 	with open(path, "w", encoding="utf-8") as handle:
 		json.dump(kept, handle)
@@ -325,6 +335,20 @@ class TestCanvas(IntegrationTestCase):
 		self.assertEqual([n["note"] for n in notes], ["Shorter rows please"], self.say())
 		self.assertEqual(notes[0]["tile"]["option"], "roomy", self.say())
 
+	def test_a_note_is_on_the_element_that_was_clicked_and_goes_where_it_goes(self):
+		(note,) = self.answer["notes"]
+		on = note["target"]
+		self.assertEqual((on["tag"], on["text"]), ("button", "Save"), self.say())
+		aim = self.answer["aim"]
+		for side, want in {"x": 560 / 1280, "y": 360 / 800, "w": 160 / 1280, "h": 80 / 800}.items():
+			self.assertAlmostEqual(aim[side], want, delta=0.02, msg=self.say())
+		self.assertIn('On button "Save"', self.answer["notePrompt"], self.say())
+		# The page is laid out anew: the button is in another place of the tree, at the top left.
+		before, after = self.answer["pin"]["before"], self.answer["pin"]["after"]
+		self.assertAlmostEqual(before["x"], 0.5, delta=0.02, msg=self.say())
+		self.assertAlmostEqual(after["x"], 160 / 1280, delta=0.02, msg=self.say())
+		self.assertAlmostEqual(after["y"], 80 / 800, delta=0.02, msg=self.say())
+
 	def test_the_control_that_glows_goes_to_the_next_step(self):
 		self.assertEqual(
 			self.answer["glow"],
@@ -333,7 +357,9 @@ class TestCanvas(IntegrationTestCase):
 		)
 
 	def test_an_enlarged_option_is_the_page_itself(self):
-		self.assertEqual(self.answer["live"]["bars"], {"is": True, "words": "bars here", "frames": 1}, self.say())
+		self.assertEqual(
+			self.answer["live"]["bars"], {"is": True, "words": "bars here", "frames": 1}, self.say()
+		)
 
 	def test_an_option_behind_a_click_stays_a_picture(self):
 		self.assertEqual(self.answer["live"]["table"], {"is": False, "words": "", "frames": 0}, self.say())

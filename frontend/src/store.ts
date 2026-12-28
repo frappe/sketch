@@ -8,6 +8,7 @@
  */
 import { computed, ref, watch } from 'vue'
 import { call, toast, useCall } from 'frappe-ui'
+import { worthRemembering } from './afterLogin'
 import { agentRows } from './agentClients'
 import type {
   AgentToken,
@@ -25,6 +26,12 @@ export const UNDO_TOAST_MS = 8000
 /** A whitelisted method in `sketch/api.py`. */
 export function method(name: string): string {
   return `/api/v2/method/sketch.api.${name}`
+}
+
+/** The token `sketch/www/sketch.py` puts on `window`, the one frappe-ui's own calls send. */
+export function csrfToken(): string {
+  const token = (window as { csrf_token?: string }).csrf_token
+  return token && token !== '{{ csrf_token }}' ? token : ''
 }
 
 export const session = useCall<SketchSession>({
@@ -208,9 +215,19 @@ function readCookie(name: string): string | undefined {
   return entry?.slice(prefix.length)
 }
 
-/** Remember where to come back to after login. Stores nothing unsafe. */
+/** Remove a cookie written by `writeCookie`. */
+function clearCookie(name: string): void {
+  document.cookie = `${name}=; path=/; max-age=0`
+}
+
+/** Remember where to come back to after login. Stores nothing unsafe, and no public page (`afterLogin.ts`). */
 export function rememberAfterLogin(path: string): void {
-  if (!isSafePath(path)) return
+  // Not worth remembering also clears an older cookie, which lives ten minutes: someone who backed out of /settings
+  // and signs in from the feed must land on My prototypes.
+  if (!isSafePath(path) || !worthRemembering(path)) {
+    clearCookie(AFTER_LOGIN_COOKIE)
+    return
+  }
 
   writeCookie(AFTER_LOGIN_COOKIE, encodeURIComponent(path), AFTER_LOGIN_MAX_AGE)
 }
@@ -224,7 +241,7 @@ export function rememberAfterLogin(path: string): void {
  */
 export function takeAfterLogin(): string {
   const raw = readCookie(AFTER_LOGIN_COOKIE)
-  document.cookie = `${AFTER_LOGIN_COOKIE}=; path=/; max-age=0`
+  clearCookie(AFTER_LOGIN_COOKIE)
   if (raw === undefined) return ''
 
   let path = ''
@@ -235,7 +252,7 @@ export function takeAfterLogin(): string {
     return ''
   }
 
-  return isSafePath(path) ? path : ''
+  return isSafePath(path) && worthRemembering(path) ? path : ''
 }
 
 /**

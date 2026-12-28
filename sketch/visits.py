@@ -11,14 +11,21 @@ has Pulse on, sends the same event to Frappe's telemetry.
 ## What is collected
 
 - **page**: which kind of page (`home`, `feed`, `viewer`, ...), never the URL.
-- **visitor**: a random id in a first-party cookie (`sketch_vid`, one year).
-  Not derived from anything: no IP, no email, no fingerprint. Clearing cookies
-  makes a new visitor.
+- **visitor**: an id for the day, the way Plausible counts: a hash of the day's
+  salt, the site, the visitor's IP address and their browser's User-Agent
+  (`visitor_id`). The IP address and the User-Agent are used to make the hash
+  and never stored, logged or sent anywhere. The salt is random and deleted the
+  next day (`sketch.salts`), so an old id cannot be tied back to anyone. No
+  cookie: a tool that keeps none is still one visitor, not one per page load.
+  The same person on another day, or in another browser, is another visitor;
+  people behind one address with the same browser are one.
 - **source**: where this visitor first came from (first touch), kept in a
-  second cookie (`sketch_src`, one year) and copied onto the account at signup
+  cookie (`sketch_src`, one year) and copied onto the account at signup
   (`User.sketch_source`). `utm_source` wins over the referrer. A referrer that
   is one of Sketch's own addresses (`OWN_HOSTS`, the site's own names, any
-  `*.frappe.cloud` host) is a move inside Sketch, not a source.
+  `*.frappe.cloud` host) is a move inside Sketch, not a source. A Frappe Cloud
+  admin page (`admin-*.frappe.cloud`, where the owner logs in as a user) is
+  direct: the owner typing their own address, not a place people come from.
 - **referrer**: the host this load came from, normalised (`lnkd.in` and
   `linkedin.com` are both `linkedin`), never the path or query.
 - **medium**, **campaign**: `utm_medium` and `utm_campaign`, when the first
@@ -27,23 +34,22 @@ has Pulse on, sends the same event to Frappe's telemetry.
   stored.
 
 Crawlers and link-preview fetchers (LinkedInBot, Slackbot, headless browsers,
-...) are skipped, and so is test traffic: a visitor who came with
+...) are skipped, and so is a browser that says it is driven by automation
+(`navigator.webdriver`, `forget_automated`), and test traffic: a visitor who came with
 `utm_source=test` (`TEST_SOURCES`). One visitor counts once per page kind per 30 minutes, so a
 reload does not inflate the count.
 
 Nothing here may break a page: every entry point swallows and logs.
 """
 
+import hashlib
+import hmac
 import re
-import secrets
 from urllib.parse import unquote, urlsplit
 
 import frappe
 
-from sketch import events
-
-#: The anonymous visitor id. Random, first-party, one year.
-VISITOR_COOKIE = "sketch_vid"
+from sketch import events, salts
 
 #: The visitor's first source, `source|medium|campaign`. Set once, never moved.
 SOURCE_COOKIE = "sketch_src"
@@ -59,7 +65,7 @@ SOURCE_FIELD = "sketch_source"
 DIRECT = "direct"
 UNKNOWN = "unknown"
 
-#: Set on `frappe.local` once a visitor id is read or minted for this request.
+#: Set on `frappe.local` once the visitor id is made for this request.
 LOCAL_VISITOR = "sketch_visitor"
 
 #: Crawlers, link-preview fetchers, uptime checks, scripts and headless
@@ -98,10 +104,17 @@ SOURCES = {
 	"duckduckgo.com": "duckduckgo",
 	"frappe.io": "frappe.io",
 	"producthunt.com": "producthunt",
+	# Microsoft Teams. A link clicked inside the Teams app arrives from its CDN.
+	"teams.public.onecdn.static.microsoft": "teams",
+	"teams.microsoft.com": "teams",
+	"teams.live.com": "teams",
+	"teams.cloud.microsoft": "teams",
 }
 
 #: Other spellings of a source name, as a `utm_source` or a stored row carries
-#: them. Read at report time too (`analytics.source_sql`), so old rows merge.
+#: them. Read at report time too (`analytics.source_sql`), so old rows merge,
+#: and so are the `SOURCES` hosts: a host stored raw before its rule landed
+#: counts under its name.
 ALIASES = {
 	"product-hunt": "producthunt",
 	"product_hunt": "producthunt",
@@ -121,6 +134,10 @@ OWN_HOSTS = ("sketch.frappe.io",)
 #: The hosting's raw addresses (a VM's or a site's own name on Frappe Cloud).
 OWN_SUFFIXES = ("frappe.cloud",)
 
+#: Frappe Cloud's admin pages ("login as"), e.g. `admin-vm-1z141zu.bom.frappe.cloud`.
+#: Only `admin-*` hosts: other people's sites live under frappe.cloud too.
+ADMIN_HOST = re.compile(r"^admin-[a-z0-9-]*\.([a-z0-9-]+\.)*frappe\.cloud$")
+
 #: `utm_source` values that mark a person testing a link. Never counted.
 TEST_SOURCES = ("test", "testing")
 
@@ -133,7 +150,7 @@ def track(page: str, prototype: str | None = None) -> None:
 			return
 
 		found = context()
-		if is_test(request, found):
+		if not found["visitor"] or is_test(request, found) or is_automated():
 			return
 		# SET NX: the first load inside the window wins, and two loads at once
 		# cannot both count.
@@ -165,7 +182,7 @@ def sign_in_clicked(place: str | None) -> None:
 			return
 		place = place if place in SIGN_IN_PLACES else "other"
 		found = context()
-		if is_test(request, found):
+		if not found["visitor"] or is_test(request, found) or is_automated():
 			return
 		events.record(events.SIGN_IN_CLICKED, user="", detail=place, **found)
 	except Exception:
@@ -192,15 +209,88 @@ def context() -> dict:
 	}
 
 
-def visitor_id(request) -> str:
-	"""The visitor's cookie id, minted and set on the first visit."""
-	found = getattr(frappe.local, LOCAL_VISITOR, None) or request.cookies.get(VISITOR_COOKIE) or ""
-	if not re.fullmatch(r"[a-f0-9]{16,32}", found):
-		found = secrets.token_hex(8)
-		_set_cookie(VISITOR_COOKIE, found)
+def visitor_id(request) -> str | None:
+	"""This request's visitor for the day: `daily_id` of its IP and User-Agent,
+	or None when there is no salt today (`salts.today`): count nothing then.
 
-	setattr(frappe.local, LOCAL_VISITOR, found)
+	Signed in or not: a signed-in person is also counted by account wherever a
+	report does (`user`), and this id keeps the guest they were before signing
+	in and the account they became that day as one visitor."""
+	found = getattr(frappe.local, LOCAL_VISITOR, None)
+	if not found:
+		found = daily_id(client_ip(request), request.headers.get("User-Agent") or "")
+		setattr(frappe.local, LOCAL_VISITOR, found)
 	return found
+
+
+def daily_id(ip: str, user_agent: str) -> str | None:
+	"""hash(day's salt + site + IP + User-Agent), 32 hex characters. The same
+	address and browser give the same id all day, and a new one the next."""
+	salt = salts.today()
+	if not salt:
+		return None
+	message = "|".join((frappe.local.site or "", ip or "", user_agent or ""))
+	return hmac.new(salt.encode(), message.encode(), hashlib.sha256).hexdigest()[:32]
+
+
+def client_ip(request) -> str:
+	"""The client's address as Frappe reads it behind its proxy
+	(`frappe.auth.HTTPRequest.set_request_ip`: the first X-Forwarded-For entry,
+	else the socket's). Held in memory for the hash only."""
+	return getattr(frappe.local, "request_ip", None) or request.remote_addr or ""
+
+
+#: Marks a visitor id whose browser said it is automated, for the rest of the day.
+AUTOMATED_KEY = "sketch-automated|{}"
+
+
+def forget_automated() -> None:
+	"""This browser reports `navigator.webdriver`: it is driven by a script, not
+	a person. Delete what it was counted for today as a visitor and a source, and
+	count nothing from it for the rest of the day. It is told from this request's
+	own IP and User-Agent, so a caller can only ever drop the visitor it is.
+
+	Only guest counts go: a signed-in person's Viewer opens (the owner's feed
+	Came back, `analytics.active_days`) stay, and later ones still count."""
+	from frappe.utils import get_datetime, nowdate
+
+	try:
+		request = getattr(frappe.local, "request", None)
+		visitor = visitor_id(request) if request is not None else None
+		if not visitor:
+			return
+		cache = frappe.cache()
+		cache.set(cache.make_key(AUTOMATED_KEY.format(visitor)), 1, ex=24 * 3600)
+		since = get_datetime(nowdate())
+		frappe.db.delete(
+			"Sketch Event",
+			{
+				"visitor": visitor,
+				"event": ("in", (events.VISIT, events.SIGN_IN_CLICKED)),
+				"creation": (">=", since),
+			},
+		)
+		frappe.db.delete(
+			"Sketch Event",
+			{
+				"visitor": visitor,
+				"event": events.VIEWER_OPEN,
+				"user": ("is", "not set"),
+				"creation": (">=", since),
+			},
+		)
+	except Exception:
+		frappe.logger("sketch.events").error("could not drop an automated visitor", exc_info=True)
+
+
+def is_automated() -> bool:
+	"""True when this request's browser reported automation earlier today."""
+	request = getattr(frappe.local, "request", None)
+	visitor = visitor_id(request) if request is not None else None
+	if not visitor:
+		return False
+	cache = frappe.cache()
+	return bool(cache.get(cache.make_key(AUTOMATED_KEY.format(visitor))))
 
 
 def arrival(request) -> tuple | None:
@@ -214,6 +304,8 @@ def arrival(request) -> tuple | None:
 	internal = bool(host) and is_own(host, (request.host or "").split(":")[0].lower())
 	if utm:
 		return normalise(utm), medium, campaign, False
+	if host and ADMIN_HOST.match(host):
+		return DIRECT, medium, campaign, False
 	if internal:
 		return None, None, None, True
 	return (normalise(host) if host else DIRECT), medium, campaign, False

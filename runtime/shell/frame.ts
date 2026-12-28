@@ -111,7 +111,7 @@ export function pinAt(id: string, offset: { x: number; y: number }): { x: number
 }
 watch(() => JSON.stringify(collect()), () => post('track', collect()), { flush: 'post' })
 // A fresh frame knows nothing of what was tracked: tell it again.
-const retrack = () => post('track', collect())
+export const retrack = () => post('track', collect())
 
 // ---- Asks with an answer ---------------------------------------------------------------------
 let req = 0

@@ -48,7 +48,7 @@ MAX_PROMPT_BYTES = 64 * 1024
 #: `source` of a note an agent's review pinned (add_review). A note without one is the person's own.
 REVIEW = "review"
 
-ANCHORS = ("top-left", "top-center", "top-right", "bottom-left", "bottom-center", "bottom-right")
+ANCHORS = ("top-left", "top-center", "top-right", "bottom-left", "bottom-center", "bottom-right", "pill-side", "pill-above")
 
 
 class AnnotationsTooLarge(frappe.ValidationError):

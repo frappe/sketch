@@ -5,7 +5,7 @@ import { Dialog, FrappeUIProvider, useColorScheme } from 'frappe-ui'
 import AppSettings from './components/AppSettings.vue'
 import AppTopBar from './components/AppTopBar.vue'
 import { showFlash } from './flash'
-import { toSpaPath } from './router'
+import { toSpaPath } from './afterLogin'
 import {
   goToLogin,
   prototypes,

@@ -26,12 +26,12 @@ export const SETUP_PROMPT = `Add the Sketch MCP server to this client, at user s
 
 Use this client's own way to add an MCP server: its CLI command if it has one, otherwise its MCP config file. Merge the entry into that file, do not overwrite it, or I lose my other MCP servers. The top-level key differs per client: \`servers\` in VS Code, \`mcp\` in OpenCode, \`mcp_servers\` in Codex, \`mcpServers\` in the rest. Sketch authenticates with the static header above, so do not set up OAuth. Restart the client if it reads its config only at start, then call the Sketch tool that lists my prototypes and tell me what it returned.
 
-When that works, onboard me. Call \`get_skill\` to read how Sketch works. Then tell me in a few lines what a prototype is, how I ask you to build or change one, and where I open it. Offer to build a small one now.`
+When that works, onboard me. Read Sketch's skills to learn how it works: use this client's MCP skills support if it has it, otherwise call \`get_skill\`. Then tell me in a few lines what a prototype is, how I ask you to build or change one, and where I open it. Offer to build a small one now.`
 /**
- * The first-use card's sentence. The card copies the same setup prompt Settings does: it sets up and onboards, and
- * the person starts their first prototype from the empty gallery.
+ * The setup sentence, in the gallery's first use card and in Settings > Agents. The card copies the setup prompt: it sets up
+ * and onboards, and the person starts their first prototype from the empty gallery.
  */
-export const FIRST_USE_SENTENCE = "Set up Sketch's MCP server with my token."
+export const SETUP_SENTENCE = 'Paste this prompt into your agent.'
 
 /** Put the live endpoint and token into a prompt. A missing value leaves its placeholder. */
 export function fillPrompt(text: string, endpoint: string, token: string): string {

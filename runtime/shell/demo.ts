@@ -10,10 +10,6 @@ export const demo = reactive({
 	states: [] as ModelState[],
 	canOpen: false,
 	// ---- The shell's own
-	// On a phone, how far from the bottom the open toolbar's top edge (plus a gap) is, and where it ends sideways: the
-	// pill rides above it only when the two would meet (Toolbar.vue sets these).
-	toolbarLift: 0,
-	toolbarRight: 0,
 	// The pill stack's height plus the bar it rides on, 0 with no pill: the toolbar's trigger and the toasts stand above it.
 	stackH: 0,
 	// The pill's own width: it sits at the right edge, 12px in, so the notes list can tell whether it would cover it.

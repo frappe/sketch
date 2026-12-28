@@ -17,7 +17,9 @@ and an invited editor's commit leave it alone.
 
 The time lives in the cache, keyed by the Prototype's name, never in a row:
 it is written on every tool call, and a lost cache only means one quiet
-period reads as settled.
+period reads as settled. It is kept for `KEPT_SECONDS`, longer than
+`QUIET_SECONDS`, so the gallery can ask "touched in the last five minutes"
+(`last_touch`) while `building()` keeps its 90 seconds.
 """
 
 import time
@@ -27,6 +29,10 @@ import frappe
 #: How long after the agent's last touch the Viewer stops calling it building.
 QUIET_SECONDS = 90
 
+#: How long the touch time is kept. The gallery's first-use step calls a Prototype paused after five minutes
+#: without a touch or a file write (`sketch.api.BUILDING_FOR`), so this must outlast that.
+KEPT_SECONDS = 600
+
 
 def _key(name: str) -> str:
 	return f"sketch:touched:{name}"
@@ -35,7 +41,7 @@ def _key(name: str) -> str:
 def touch(name: str, at: float | None = None) -> None:
 	"""Record that the agent touched `name` now (or at `at`, a Unix time, for tests)."""
 	when = time.time() if at is None else at
-	ttl = max(1, int(when + QUIET_SECONDS - time.time()) + 1)
+	ttl = max(1, int(when + KEPT_SECONDS - time.time()) + 1)
 	frappe.cache.set_value(_key(name), when, expires_in_sec=ttl)
 
 
@@ -44,10 +50,16 @@ def settle(name: str) -> None:
 	frappe.cache.delete_value(_key(name))
 
 
-def building(name: str) -> bool:
-	"""True while the last touch is younger than QUIET_SECONDS."""
+def last_touch(name: str) -> float | None:
+	"""The Unix time of the agent's last touch, or None when there is none in the last `KEPT_SECONDS`."""
 	at = frappe.cache.get_value(_key(name))
 	try:
-		return time.time() - float(at) < QUIET_SECONDS
+		return float(at)
 	except (TypeError, ValueError):
-		return False
+		return None
+
+
+def building(name: str) -> bool:
+	"""True while the last touch is younger than QUIET_SECONDS."""
+	at = last_touch(name)
+	return at is not None and time.time() - at < QUIET_SECONDS

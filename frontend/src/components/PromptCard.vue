@@ -13,7 +13,7 @@
  */
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { Button } from 'frappe-ui'
-import { FIRST_USE_SENTENCE, fillPrompt, SETUP_PROMPT } from '../setupPrompt'
+import { SETUP_SENTENCE, fillPrompt, SETUP_PROMPT } from '../setupPrompt'
 import { agentToken, copyText } from '../store'
 
 const emit = defineEmits<{ copy: [] }>()
@@ -56,7 +56,7 @@ onBeforeUnmount(() => window.clearTimeout(timer))
     class="grid items-center gap-x-1 rounded-6 border border-outline-gray-1 p-4"
     :style="{ gridTemplateColumns: 'minmax(0, 1fr) auto', gridTemplateAreas: areas }"
   >
-    <p class="text-p-base text-ink-gray-8" style="grid-area: sentence">{{ FIRST_USE_SENTENCE }}</p>
+    <p class="text-p-base text-ink-gray-8" style="grid-area: sentence">{{ SETUP_SENTENCE }}</p>
 
     <Button
       :aria-expanded="open"
@@ -82,7 +82,7 @@ onBeforeUnmount(() => window.clearTimeout(timer))
       :label="copied ? 'Copied' : 'Copy prompt'"
       style="grid-area: copy"
       theme="gray"
-      variant="subtle"
+      variant="solid"
       @click="copy"
     />
     <span aria-live="polite" class="sr-only">{{ copied ? 'Prompt copied' : '' }}</span>

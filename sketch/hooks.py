@@ -278,7 +278,7 @@ after_install = "sketch.install.after_install"
 # One job: drop Sketch Event rows past their retention. The table holds one row
 # per MCP tool call, so it is the one table on this site that grows with use.
 scheduler_events = {
-	"daily": ["sketch.events.trim"],
+	"daily": ["sketch.events.trim", "sketch.salts.clean"],
 }
 
 # scheduler_events = {
@@ -417,3 +417,4 @@ require_type_annotated_api_methods = True
 # ------------
 # List of apps whose translatable strings should be excluded from this app's translations.
 # ignore_translatable_strings_from = []
+

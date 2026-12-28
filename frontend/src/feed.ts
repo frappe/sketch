@@ -20,7 +20,7 @@
  * every request, because it wraps `window.fetch` itself.
  */
 import { ref } from 'vue'
-import { method } from './store'
+import { csrfToken, method } from './store'
 import type { PublicFeedPage, PublicOwner, PublicPrototype } from './types'
 import type { LikeState } from '../../runtime/shared/likes'
 import type { FeedSort } from './feedSort'
@@ -187,12 +187,6 @@ export async function sendLike(name: string, like: boolean): Promise<LikeState> 
   })
   if (!response.ok) throw new Error(`The server answered ${response.status}.`)
   return (await response.json()).data as LikeState
-}
-
-/** The token `sketch/www/sketch.py` puts on `window`, the one frappe-ui's own calls send. */
-function csrfToken(): string {
-  const token = (window as { csrf_token?: string }).csrf_token
-  return token && token !== '{{ csrf_token }}' ? token : ''
 }
 
 async function read<T>(name: string, query: URLSearchParams): Promise<T> {

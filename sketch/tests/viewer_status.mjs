@@ -202,6 +202,8 @@ try {
 	// Each screen, at each width.
 	await runCase('first-use-owner', 'owner', config.paths.empty, { screen: 'first-use', reader: 'owner' })
 	await runCase('first-use-visitor', 'guest', config.paths.empty, { screen: 'first-use', reader: 'visitor' })
+	await runCase('empty-building-owner', 'owner', config.paths.emptybuilding, { screen: 'building', reader: 'owner' })
+	await runCase('empty-building-visitor', 'guest', config.paths.emptybuilding, { screen: 'building', reader: 'visitor' })
 	await runCase('building-owner', 'owner', config.paths.building, { screen: 'building', reader: 'owner' })
 	await runCase('building-visitor', 'guest', config.paths.building, { screen: 'building', reader: 'visitor' })
 	for (const n of ['1', '3', '8', '200', 'long', 'vue'])

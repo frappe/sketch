@@ -1,22 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 
-/**
- * The SPA route for a request path.
- *
- * The SPA lives at "/" (spec 3), but `get_home_page()` still answers
- * "sketch", so core's login redirect lands on /sketch, and
- * `website_route_rules` serves /sketch/<path> as well. Both forms reach the
- * same routes, so drop the prefix before the router reads the path.
- *
- * `App.vue` calls this too, on the path it takes out of the after-login
- * cookie. That path is a request path and can carry the same prefix.
- */
-export function toSpaPath(path: string): string {
-  if (path === '/sketch' || path.startsWith('/sketch/')) {
-    return path.slice('/sketch'.length) || '/'
-  }
-  return path
-}
+import { toSpaPath } from './afterLogin'
 
 // The rewrite runs before createWebHistory reads the location, and the user
 // never sees the old path.

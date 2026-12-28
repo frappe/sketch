@@ -24,7 +24,7 @@ async function look(name, { width, height, colorScheme }) {
   page.on('pageerror', (e) => answer.errors.push(String(e).slice(0, 300)))
   page.on('console', (m) => m.type() === 'error' && answer.errors.push(m.text().slice(0, 300)))
   await page.goto(`${ORIGIN}${viewerPath}#/`, { waitUntil: 'load', timeout: BOOT_MS })
-  const pill = page.locator('[data-pill="demo"] button').first()
+  const pill = page.locator('[data-pill="device"] button[aria-controls="sketch-demo-card"]').first()
   const card = page.locator('#sketch-demo-card')
   await pill.waitFor({ timeout: BOOT_MS })
   await sleep(1200)

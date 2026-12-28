@@ -150,6 +150,46 @@ class TestAfterLoginCookie(BounceCase):
 		self.assertFalse(self.cookie()["httponly"])
 		self.assertEqual(self.cookie()["samesite"], "Lax")
 
+	# ---------------------------------------------------- public pages
+
+	def test_a_public_page_is_not_remembered(self):
+		"""Signing in from the feed lands on My prototypes, not back on the feed."""
+		for path in ("/feed?", "/feed?tab=popular", "/about?", "/features?", "/changelog?", "/?", "/sketch/feed?"):
+			with self.subTest(path=path):
+				self.cookies.cookies.clear()
+				self.bounce(path)
+
+				self.assertIsNone(self.cookie())
+
+	def test_a_public_page_clears_an_older_cookie(self):
+		"""A guest who backed out of /settings and signs in from /feed must not land on /settings."""
+		for path in ("/feed?", "/?", "/about?"):
+			with self.subTest(path=path):
+				self.cookies.to_delete.clear()
+				self.bounce(path, cookies={sketch_page.AFTER_LOGIN_COOKIE: "/settings"})
+
+				self.assertIn(sketch_page.AFTER_LOGIN_COOKIE, self.cookies.to_delete)
+
+	def test_a_remembered_path_does_not_clear_its_own_cookie(self):
+		self.bounce("/settings?")
+
+		self.assertEqual(self.cookies.to_delete, [])
+		self.assertEqual(self.cookie()["value"], "/settings")
+
+	def test_a_prototype_and_an_app_route_are_remembered(self):
+		for path in ("/u/ana/dashboard", "/settings", "/reports"):
+			with self.subTest(path=path):
+				self.cookies.cookies.clear()
+				self.bounce(path + "?")
+
+				self.assertEqual(self.cookie()["value"], path)
+
+	def test_is_worth_remembering(self):
+		for path in ("/", "/feed", "/feed?tab=all", "/about", "/features", "/changelog", "/sketch/feed"):
+			self.assertFalse(sketch_page.is_worth_remembering(path), path)
+		for path in ("/u/ana/x", "/settings", "/reports", "/sketch/settings"):
+			self.assertTrue(sketch_page.is_worth_remembering(path), path)
+
 	# --------------------------------------------------------- the refusal
 
 	def test_an_unsafe_path_stores_nothing(self):

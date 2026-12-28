@@ -141,7 +141,7 @@ onBeforeUnmount(() => {
 			</div>
 			<div
 				data-compare-page
-				class="absolute overflow-hidden rounded-[10px] border border-outline-gray-2 bg-surface-base shadow-2xl"
+				class="absolute overflow-hidden rounded-[10px] bg-surface-base shadow-2xl ring-1 ring-outline-gray-2"
 				:style="{ left: `${p.x}px`, top: `${p.y}px`, width: `${size.w}px`, height: `${size.h}px` }"
 				@pointerdown.capture="side = p.side"
 			>

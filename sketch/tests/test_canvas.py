@@ -356,6 +356,14 @@ class TestCanvas(IntegrationTestCase):
 			self.say(),
 		)
 
+	def test_the_glow_is_even_round_its_control(self):
+		on = self.answer["round"]
+		for gap in on["gaps"]:
+			self.assertAlmostEqual(gap, 3, delta=0.1, msg=self.say())
+		# On whole pixels, so the browser does not move the picture under it.
+		for side in on["page"]:
+			self.assertAlmostEqual(side, round(side), delta=0.01, msg=self.say())
+
 	def test_an_enlarged_option_is_the_page_itself(self):
 		self.assertEqual(
 			self.answer["live"]["bars"], {"is": True, "words": "bars here", "frames": 1}, self.say()

@@ -22,14 +22,19 @@ const root = ref<HTMLElement>()
 const frame = ref<HTMLElement>()
 const shade = ref<HTMLElement>()
 
-// As large as fits with room for the pill under the page, and never past the page's own size.
+// As large as fits with room for the pill under the page, and never past the page's own size. It stands on whole pixels, or the
+// browser moves the picture to one and what is placed on it is off by a part of one.
 const { width, height } = useWindowSize()
 const side = computed(() => (narrow.value ? 16 : 64))
 const PILL_ROOM = 64
-const scale = computed(() => Math.min(1, (width.value - side.value * 2) / PAGE.w, (height.value - side.value - PILL_ROOM) / PAGE.h))
+const STEP = 8 // of its width: its height is whole then too
+const scale = computed(() => {
+	const fits = Math.min(1, (width.value - side.value * 2) / PAGE.w, (height.value - side.value - PILL_ROOM) / PAGE.h)
+	return (Math.floor((fits * PAGE.w) / STEP) * STEP) / PAGE.w
+})
 const box = computed(() => {
 	const [w, h] = [PAGE.w * scale.value, PAGE.h * scale.value]
-	return { w, h, x: (width.value - w) / 2, y: side.value + (height.value - side.value - PILL_ROOM - h) / 2 }
+	return { w, h, x: Math.round((width.value - w) / 2), y: Math.round(side.value + (height.value - side.value - PILL_ROOM - h) / 2) }
 })
 
 const outline = computed(() => {
@@ -136,9 +141,10 @@ const ROUND =
 	>
 		<div ref="shade" class="absolute inset-0 bg-black/40 backdrop-blur-[6px]" @click="close" />
 
+		<!-- Its edge is a ring: a border would take its width from the picture, and what is placed on that would be off. -->
 		<div
 			ref="frame"
-			class="absolute origin-top-left overflow-hidden rounded-[10px] border border-outline-gray-2 bg-surface-base shadow-2xl"
+			class="absolute origin-top-left overflow-hidden rounded-[10px] bg-surface-base shadow-2xl ring-1 ring-outline-gray-2"
 			:style="{ left: `${box.x}px`, top: `${box.y}px`, width: `${box.w}px`, height: `${box.h}px` }"
 		>
 			<template v-if="peekItem">

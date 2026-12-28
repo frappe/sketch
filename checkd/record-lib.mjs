@@ -401,6 +401,11 @@ function setUp({ css, fonts, pictures, box: names, size }) {
 	const CONTROL = 'button,a[href],input,select,textarea,summary,[role=button],[role=link],[role=tab],[role=checkbox],[role=radio],[role=switch],[role=menuitem],[role=option]'
 	const same = (a, b) => ['left', 'top', 'right', 'bottom'].every((side) => Math.abs(a[side] - b[side]) < 1.5)
 	const line = (words) => (words ?? '').replace(/\s+/g, ' ').trim().slice(0, 80)
+	// Each edge on the pixel it is painted on.
+	const painted = (r) => {
+		const [x, y] = [Math.round(r.left), Math.round(r.top)]
+		return [x, y, Math.round(r.right) - x, Math.round(r.bottom) - y]
+	}
 	window.__elements = (most) => {
 		const found = []
 		const walk = (e, path, clip) => {
@@ -418,7 +423,7 @@ function setUp({ css, fonts, pictures, box: names, size }) {
 					// A disabled control lets the pointer through.
 					return o && (e.contains(o) || (control && css.pointerEvents === 'none' && o.contains(e)))
 				})
-				if (seen) found.push([path.join('.'), Math.round(at.left), Math.round(at.top), Math.round(w), Math.round(h), e.tagName.toLowerCase(), line((e.innerText ?? e.textContent) || e.getAttribute('placeholder')), line(e.getAttribute('aria-label'))])
+				if (seen) found.push([path.join('.'), ...painted(at), e.tagName.toLowerCase(), line((e.innerText ?? e.textContent) || e.getAttribute('placeholder')), line(e.getAttribute('aria-label'))])
 			}
 			if (control || e.tagName.toLowerCase() === 'svg') return
 			const inner = css.overflowX === 'visible' && css.overflowY === 'visible' ? edge : at

@@ -197,6 +197,14 @@ try {
 	for (let i = 0; i < 3; i++) {
 		await sleep(700)
 		answer.glow.push(await owner.getByRole('dialog').getAttribute('aria-label'))
+		// Step 2 is a page that does not scroll: its glow is placed on the picture itself.
+		if (i === 1)
+			answer.round = await owner.evaluate(() => {
+				const box = (e) => e.getBoundingClientRect()
+				const [page, glow] = [box(document.querySelector('[role=dialog] img')), box(document.querySelector('.next-glow'))]
+				const k = page.width / 1280
+				return { gaps: [page.left + 40 * k - glow.left, page.top + 40 * k - glow.top, glow.right - page.left - 160 * k, glow.bottom - page.top - 72 * k], page: [page.left, page.top, page.width, page.height] }
+			})
 		if (i < 2) await owner.getByRole('button', { name: /^Next: / }).click()
 	}
 	await owner.keyboard.press('Escape')

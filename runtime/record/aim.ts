@@ -38,6 +38,8 @@ export function aim(list: Do[]): { spot?: Spot; moved: boolean } {
     at = shown(e)
   }
   if (at.w < 4 || at.h < 4) return { moved }
-  const [x, y, w, h] = [at.x, at.y, at.w, at.h].map(Math.round)
+  // Each edge to the pixel it is painted on. A width rounded by itself can end one further.
+  const [x, y] = [Math.round(at.x), Math.round(at.y)]
+  const [w, h] = [Math.round(at.x + at.w) - x, Math.round(at.y + at.h) - y]
   return { spot: { x, y, w, h, r: Math.round(Math.min(parseFloat(getComputedStyle(e).borderTopLeftRadius) || 4, h / 2)) }, moved }
 }

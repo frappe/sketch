@@ -2,7 +2,8 @@
 // The picture of a page. The small one is there at once, and stays until the one of a newer recording or of the other theme
 // is decoded; the large one is put over it once it is decoded, and only while the
 // tile is big enough for it (`sharp`), so the swap shows no flash. A page with no picture is an empty frame with its name.
-// `part`: only this part of the page, which has one picture at twice its size, or else is cut out of the page's.
+// `part`: only this part of the page, which has one picture at twice its size, or else is cut out of the page's. The tile
+// of a flat one is higher than it is (grid.ts), and it stays in its own proportions there.
 import { computed, ref, watch } from 'vue'
 import { PAGE, type Rect } from './layout'
 import { picUrl } from './recording'
@@ -44,7 +45,7 @@ const place = computed(() => {
 <template>
 	<div class="absolute inset-0" style="background: var(--canvas-2)">
 		<template v-if="small">
-			<img :src="small" alt="" draggable="false" decoding="async" :class="picture" :style="place" />
+			<img :src="small" alt="" draggable="false" decoding="async" :class="[picture, cutOut && 'object-contain']" :style="place" />
 			<img v-if="large && ready === large" :src="large" alt="" draggable="false" :class="picture" />
 		</template>
 		<!-- Its words are sized by the frame, so they fit a tile and the enlarged page alike. -->

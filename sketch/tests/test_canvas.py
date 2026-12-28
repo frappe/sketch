@@ -41,7 +41,7 @@ def page(name: str, slots: list[str], more: str = "") -> str:
 
 SPEND = ["totals", "bars", "timeline", "table"]
 LAYOUT = ["compact", "roomy"]
-HOME = page("Spend summary", SPEND, " branches='bars > timeline'")
+HOME = page("Spend summary", SPEND, " branches='timeline: bars'")
 TWO = page("Layout", LAYOUT)
 LEADS = (
 	"<script setup>\nimport { useDemoState } from 'sketch:variants'\n"
@@ -68,11 +68,21 @@ TREE = {
 
 
 def option_set(
-	key: str, name: str, at: str, file: str, route: str, options: list[str], takes: dict | None = None
+	key: str,
+	mark: str,
+	name: str,
+	at: str,
+	file: str,
+	route: str,
+	options: list[str],
+	takes: dict | None = None,
 ) -> dict:
-	"""A set as the recorder writes it (runtime/record/types.ts OptionSet)."""
+	"""A set as the recorder writes it (runtime/record/types.ts OptionSet), `mark` being its own for the file.
+
+	Where a worker runs, checkd records the prototype again after a change, and its tiles have to be the same ones.
+	"""
 	return {
-		"id": f"var:{key}",
+		"id": f"var:{key}-{mark}",
 		"key": key,
 		"name": name,
 		"file": file,
@@ -87,7 +97,7 @@ def option_set(
 				"author": "",
 				"isDefault": i == 0,
 				"from": (takes or {}).get(o, ""),
-				"pic": f"var:{key}:{o}",
+				"pic": f"var:{key}-{mark}:{o}",
 				"path": route if i == 0 else f"{route}?v={key}.{o}",
 			}
 			for i, o in enumerate(options)
@@ -97,9 +107,16 @@ def option_set(
 
 SETS = [
 	option_set(
-		"spend-summary", "Spend summary", "home", "src/pages/Home.vue", "/", SPEND, {"timeline": "bars"}
+		"spend-summary",
+		"xof4",
+		"Spend summary",
+		"home",
+		"src/pages/Home.vue",
+		"/",
+		SPEND,
+		{"timeline": "bars"},
 	),
-	option_set("layout", "Layout", "two", "src/pages/Two.vue", "/two", LAYOUT),
+	option_set("layout", "ijc3", "Layout", "two", "src/pages/Two.vue", "/two", LAYOUT),
 ]
 STATES = [
 	{
@@ -197,11 +214,11 @@ class TestCanvas(IntegrationTestCase):
 	def test_every_way_in_lands_on_the_thing_it_names(self):
 		"""view, pick and tile of the canvas's address after each link."""
 		for link, expected in {
-			"set": ["variants", "var:layout", None],
-			"option": ["variants", "var:spend-summary", "var:spend-summary:bars"],
+			"set": ["variants", "var:layout-ijc3", None],
+			"option": ["variants", "var:spend-summary-xof4", "var:spend-summary-xof4:bars"],
 			"page": ["states", "leads", None],
-			"typed": ["variants", "var:layout", None],
-			"demo": ["variants", "var:spend-summary", None],
+			"typed": ["variants", "var:layout-ijc3", None],
+			"demo": ["variants", "var:spend-summary-xof4", None],
 			"demoStates": ["states", "leads", None],
 			# The button shows every screen, with none picked: it goes to the page the person was on, and back to it.
 			"pill": [None, None, None],
@@ -277,7 +294,7 @@ class TestCanvas(IntegrationTestCase):
 			self.say(),
 		)
 		self.assertEqual(
-			self.answer["commentLink"]["place"], ["variants", "var:spend-summary", None], self.say()
+			self.answer["commentLink"]["place"], ["variants", "var:spend-summary-xof4", None], self.say()
 		)
 		self.assertIn("Too busy for a summary", self.answer["commentLink"]["box"], self.say())
 

@@ -12,8 +12,8 @@ const ORIGIN = `http://${host}:${port}`
 const BOOT_MS = 60000
 const SETTLE_MS = 600
 const HOME = 'src/pages/Home.vue'
-const SPEND = '&view=variants&pick=var:spend-summary'
-const tileOf = (option) => `[data-tile-id="var:spend-summary:${option}"]`
+const SPEND = '&view=variants&pick=var:spend-summary-xof4'
+const tileOf = (option) => `[data-tile-id="var:spend-summary-xof4:${option}"]`
 
 const answer = { errors: [], links: {}, menus: {}, tools: {} }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -45,8 +45,8 @@ async function place(page) {
 	return ['view', 'pick', 'at'].map((key) => q.get(key))
 }
 const back = (page) => page.getByRole('link', { name: 'Back to prototype' }).first().getAttribute('href')
-const tiles = (page) => page.locator('[data-tile-id^="var:spend-summary:"]').evaluateAll((all) => all.map((t) => t.getAttribute('data-tile-id').split(':')[2]).map((w) => w[0].toUpperCase() + w.slice(1)))
-const isDefault = (page) => page.locator('[data-tile-id^="var:spend-summary:"]:has-text("Default")').evaluateAll((all) => all.map((t) => t.getAttribute('data-tile-id').split(':')[2]).map((w) => w[0].toUpperCase() + w.slice(1)))
+const tiles = (page) => page.locator('[data-tile-id^="var:spend-summary-xof4:"]').evaluateAll((all) => all.map((t) => t.getAttribute('data-tile-id').split(':')[2]).map((w) => w[0].toUpperCase() + w.slice(1)))
+const isDefault = (page) => page.locator('[data-tile-id^="var:spend-summary-xof4:"]:has-text("Default")').evaluateAll((all) => all.map((t) => t.getAttribute('data-tile-id').split(':')[2]).map((w) => w[0].toUpperCase() + w.slice(1)))
 async function source(page) {
 	const r = await page.request.get(`${ORIGIN}/api/method/sketch.api.read_prototype_file?slug=${slug}&path=${encodeURIComponent(HOME)}`)
 	return (await r.json()).message?.content ?? ''
@@ -135,9 +135,9 @@ try {
 	await owner.screenshot({ path: `${shots}/comment-link.png` })
 
 	// ---- A note on an option
-	await canvas(owner, '&view=variants&pick=var:layout')
+	await canvas(owner, '&view=variants&pick=var:layout-ijc3')
 	await owner.getByRole('button', { name: 'Note', exact: true }).click()
-	await owner.locator('[data-tile-id="var:layout:roomy"]').click()
+	await owner.locator('[data-tile-id="var:layout-ijc3:roomy"]').click()
 	await sleep(400)
 	await owner.keyboard.type('Shorter rows please')
 	await owner.keyboard.press('Meta+Enter')

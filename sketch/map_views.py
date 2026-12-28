@@ -109,11 +109,87 @@ def _read(name: str, stamp: str, filename: str) -> dict:
 		return json.load(handle)
 
 
+def carried(name: str, new: dict, files: dict) -> dict[str, str]:
+	"""Until the second part is there, options and states look as they did in the map before, so its tiles stay as they were.
+
+	Adds them to the first part (`new`), under numbers its own `files` do not
+	have, and returns their pictures by path, as `maps.store` takes them.
+	"""
+	stamp = maps.meta(name).get("stamp")
+	if not stamp:
+		return {}
+
+	try:
+		old = _read(name, stamp, maps.MAP)
+	except (OSError, ValueError):
+		return {}
+
+	sets = {one["id"]: one for one in old.get("sets", [])}
+	new["sets"] = [_as_before(one, sets[one["id"]]) if one["id"] in sets else one for one in new["sets"]]
+	# In the order they had. Which screens a role changes is only known once the second part has looked.
+	states = {one["pic"]: one for one in old.get("states", [])}
+	for one in new["states"]:
+		states[one["pic"]] = {**states.get(one["pic"], {}), **one}
+	new["states"] = list(states.values())
+
+	start = 1 + max((int(key.split("-")[0]) for key in files), default=-1)
+	views = _looks(old, lambda key: maps.VIEW.fullmatch(key))
+	numbers: dict[int, int] = {}
+
+	def number(was: int) -> int:
+		return numbers.setdefault(was, start + len(numbers))
+
+	for part in ("pics", "parts"):
+		new[part] = {**{key: [*map(number, pair)] for key, pair in views[part].items()}, **new[part]}
+	for tall in views["tall"].values():
+		for part in tall["parts"]:
+			part["pics"] = [*map(number, part["pics"])]
+	new["tall"] = {**views["tall"], **new["tall"]}
+	return {
+		f"{numbers[int(was)]}-{size}": path
+		for (was, size), path in _pictures(name, stamp).items()
+		if int(was) in numbers
+	}
+
+
+def _as_before(new: dict, old: dict) -> dict:
+	"""A set as it is now, where and with the part of the page it had."""
+	options = {option["value"]: option for option in old["options"]}
+	return {
+		**new,
+		**{key: old[key] for key in ("page", "screen", "under", "part")},
+		"options": [{**options.get(option["value"], {}), **option} for option in new["options"]],
+	}
+
+
+def _looks(recording: dict, wanted) -> dict:
+	return {
+		part: {key: value for key, value in recording.get(part, {}).items() if wanted(key)}
+		for part in ("pics", "parts", "tall")
+	}
+
+
+def _pictures(name: str, stamp: str) -> dict[tuple[str, str], str]:
+	folder = os.path.join(maps.map_dir(name), stamp)
+	return {
+		tuple(entry[:-5].split("-")): os.path.join(folder, entry)
+		for entry in os.listdir(folder)
+		if entry.endswith(".webp")
+	}
+
+
 def store(name: str, stamp: str, answer: dict) -> str:
 	"""The map as it is with what the second part brought. One that failed leaves what there was, and is made again later."""
 	first = _read(name, stamp, maps.MAP)
-	folder = os.path.join(maps.map_dir(name), stamp)
-	had = {entry[:-5]: os.path.join(folder, entry) for entry in os.listdir(folder) if entry.endswith(".webp")}
+	if answer.get("status") == "ok":
+		# Without the looks it had from the map before (`carried`), whose numbers are used again.
+		first |= _looks(first, lambda key: not maps.VIEW.fullmatch(key))
+	used = maps._used(first)
+	had = {
+		f"{number}-{size}": path
+		for (number, size), path in _pictures(name, stamp).items()
+		if f"{number}-{size}" in used
+	}
 	more = (
 		answer.get("map")
 		if answer.get("status") == "ok" and isinstance(answer.get("map"), dict)

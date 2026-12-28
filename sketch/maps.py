@@ -483,11 +483,16 @@ def store(name: str, answer: dict, rev: str, had: dict[str, str] | None = None) 
 	file written meanwhile leaves the map stale (as in `thumbnails.store`).
 	`had` is the pictures of an earlier recording this one still shows, by path.
 	"""
+	from sketch import map_views
+
 	files = {**pictures(answer.get("files")), **(had or {})}
 	recording = clean(answer.get("map") if isinstance(answer.get("map"), dict) else {}, files)
 	if not recording["screens"]:
 		return ""
 
+	if recording.get("pending"):
+		files |= map_views.carried(name, recording, files)
+		recording = clean(recording, files)
 	plan = json.dumps(answer.get("plan")) if recording.get("pending") else ""
 	if len(plan) > MAX_PLAN:
 		recording, plan = clean({**recording, "pending": False}, files), ""

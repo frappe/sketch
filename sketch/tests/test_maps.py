@@ -715,6 +715,37 @@ class TestMapSecondPart(MapCase):
 		maps._save_meta(self.doc.name, unfinished=int(time.time()) - maps.UNFINISHED_FOR - 1)
 		self.assertEqual(self.seen(), ("stale", False))
 
+	def test_a_change_keeps_the_options_as_they_were_until_they_are_drawn_again(self):
+		self.first()
+		self.second(self.drawn(states=[look("empty"), look("late", why="Looks the same as the default")]))
+		self.touch()
+		answer = recorded(
+			sets=[{**variants(options=[option("line"), option("new")]), "part": None}],
+			states=[look("empty")],
+			pending=True,
+		)
+		with patch.object(checkd, "record", return_value={**answer, "plan": {"next": 3}}):
+			stamp = maps.record(self.doc.name)
+
+		kept = self.map()
+		(row,) = kept["sets"]
+		self.assertTrue(kept["pending"])
+		self.assertEqual(
+			(row["part"], [o["value"] for o in row["options"]]), ([244, 159, 636, 167], ["line", "new"])
+		)
+		self.assertEqual([s["pic"] for s in kept["states"]], ["st:home:data:empty", "st:home:data:late"])
+		# Its number is not one of the pictures that are new.
+		(number, _dark) = kept["pics"]["var:row-a1b2:line"]
+		self.assertGreater(number, 2)
+		self.assertTrue(os.path.isfile(maps.file_path(self.doc.name, stamp, f"{number}-l.webp")))
+		self.assertNotIn("var:row-a1b2:card", kept["pics"])
+		self.assertNotIn("var:row-a1b2:new", kept["pics"])
+
+		self.second(self.drawn(pics={"var:row-a1b2:card": [3, 3]}))
+		pics = self.map()["pics"]
+		self.assertEqual({key for key in pics if key.startswith("var:")}, {"var:row-a1b2:card"})
+		self.assertEqual((pics["home"], pics["var:row-a1b2:card"]), ([0, 1], [3, 3]))
+
 	def test_a_busy_service_is_asked_again_for_the_second_part_only(self):
 		stamp = self.first()
 		self.assertEqual(self.second({"status": "busy", "errors": []}), "")
@@ -833,10 +864,17 @@ class TestMapAccess(IntegrationTestCase):
 
 	def test_the_map_page_knows_who_may_comment_and_note(self):
 		guest = utils.shell_slot(self.get("/u/d2tmapdoor/d2t-map-public?map=1").text)
-		self.assertEqual((guest["me"], guest["sign_in"], guest["comments_open"], guest["badges"], guest["annotations"]), (None, True, 0, None, None))
+		self.assertEqual(
+			(guest["me"], guest["sign_in"], guest["comments_open"], guest["badges"], guest["annotations"]),
+			(None, True, 0, None, None),
+		)
 
-		owner = utils.shell_slot(self.get("/u/d2tmapdoor/d2t-map-public?map=1", headers=utils.api_auth_header(self.user)).text)
-		self.assertEqual((owner["role"], owner["me"]["username"], owner["sign_in"]), ("owner", "d2tmapdoor", False))
+		owner = utils.shell_slot(
+			self.get("/u/d2tmapdoor/d2t-map-public?map=1", headers=utils.api_auth_header(self.user)).text
+		)
+		self.assertEqual(
+			(owner["role"], owner["me"]["username"], owner["sign_in"]), ("owner", "d2tmapdoor", False)
+		)
 		self.assertIsInstance(owner["annotations"], dict)
 		self.assertIsInstance(owner["annotations_epoch"], int)
 		self.assertNotIn("rev", owner, "the canvas never reloads as the agent writes")

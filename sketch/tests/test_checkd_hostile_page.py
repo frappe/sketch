@@ -54,5 +54,5 @@ class TestCheckdHostilePage(IntegrationTestCase):
 		self.assertEqual(self.answers["recordAfter"]["status"], "boot-failed")
 
 	def test_a_still_is_drawn_and_runs_nothing(self):
-		self.assertEqual(sorted(self.answers["still"]["files"]), ["0-l", "0-s"])
+		self.assertEqual(sorted(self.answers["still"]["files"]), ["0-e", "0-l", "0-s"])
 		self.assertEqual(self.answers["reached"], ["/picture"])

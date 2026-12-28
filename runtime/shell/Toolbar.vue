@@ -765,7 +765,6 @@ let flashTimer = 0
 let unmounted = false
 onBeforeUnmount(() => {
 	clearTimeout(flashTimer)
-	clearTimeout(snapTimer)
 	clearTimeout(scrollTimer)
 	clearTimeout(confirmTimer)
 	clearTimeout(peekTimer)

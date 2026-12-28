@@ -58,19 +58,17 @@ class TestSignInClicked(IntegrationTestCase):
 
 	def test_a_press_is_recorded_with_the_visitors_source(self):
 		fake_request()
-		api.sign_in_url(place="feed_hero")
+		api.sign_in_pressed(place="top_bar")
 		rows = self.pressed()
 		self.assertEqual(len(rows), 1)
 		self.assertEqual(
 			(rows[0]["detail"], rows[0]["source"], rows[0]["visitor"], rows[0]["user"]),
-			("feed_hero", SOURCE, visits.daily_id(visits.client_ip(frappe.local.request), agent_of()), None),
+			("top_bar", SOURCE, visits.daily_id(visits.client_ip(frappe.local.request), agent_of()), None),
 		)
 
-	def test_the_servers_own_call_and_a_bot_are_not_presses(self):
-		fake_request()
-		api.sign_in_url()
+	def test_a_bot_is_not_a_press(self):
 		fake_request(agent="LinkedInBot/1.0")
-		api.sign_in_url(place="top_bar")
+		api.sign_in_pressed(place="top_bar")
 		self.assertEqual(self.pressed(), [])
 
 	def test_an_unknown_place_is_filed_as_other(self):
@@ -78,12 +76,13 @@ class TestSignInClicked(IntegrationTestCase):
 		visits.sign_in_clicked("<script>")
 		self.assertEqual(self.pressed()[0]["detail"], "other")
 
-	def test_the_login_button_and_sign_in_to_comment_count_too(self):
+	def test_the_provider_buttons_and_sign_in_to_comment_count_too(self):
 		fake_request()
 		api.continue_sign_in(provider="not-a-provider")
 		self.assertEqual(frappe.local.response["location"], "/login")
+		api.continue_sign_in(provider="github", place="feed_hero")
 		api.sign_in_to_comment(back="/feed")
-		self.assertEqual([row["detail"] for row in self.pressed()], ["login", "comment"])
+		self.assertEqual([row["detail"] for row in self.pressed()], ["login", "feed_hero", "comment"])
 
 	def test_a_press_goes_to_pulse(self):
 		from unittest.mock import patch

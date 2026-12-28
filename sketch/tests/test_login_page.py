@@ -181,58 +181,44 @@ class TestLoginPage(IntegrationTestCase):
 		self.assertNotIn(PROVIDER_BUTTON, body)
 		self.assertNotIn('role="separator"', body)
 
-	# ------------------------------------------- skipped when it can be
+	def test_google_shows_only_once_its_key_is_set_up(self):
+		"""The site ships no Google key. With only GitHub there is one button and no gap."""
+		self.lend_github_credentials()
+		if "google" in sketch_api._social_logins():
+			self.skipTest("this site has a Google key set up")
 
-	def test_a_guest_on_a_private_page_goes_straight_to_the_provider(self):
-		"""With one provider, /login would only hold its button, so a Guest on
-		/settings is sent to GitHub's authorize URL, and back to /settings
-		after (the `sketch_after_login` cookie). /login stays the fallback."""
+		body = self.get_login()
+
+		self.assertNotIn("Continue with Google", body)
+		self.assertEqual(body.count(PROVIDER_BUTTON), 1)
+		self.assertEqual(body.count('role="separator"'), 1)
+
+	# ---------------------------------------------- every way in comes here
+
+	def test_a_guest_on_a_private_page_comes_to_login(self):
+		"""GitHub is never the only way in, so a site with just that key still
+		stops here, where the email field is."""
 		self.lend_github_credentials()
 
 		response = utils.request("GET", "/settings")
 
 		self.assertEqual(response.status_code, 302)
-		location = urlparse(response.headers["Location"])
-		self.assertEqual((location.netloc, location.path), ("github.com", "/login/oauth/authorize"))
-		self.assertIn("state=", location.query)
+		self.assertEqual(response.headers["Location"], "/login")
 		self.assertEqual(response.cookies.get("sketch_after_login"), "/settings")
-		self.assertEqual(response.cookies.get("sketch_sign_in_tried"), "1")
 
-	def test_sign_in_to_comment_goes_straight_to_the_provider(self):
-		"""The Viewer's "Sign in to comment" skips /login like every other Sign
-		in, and still remembers the Prototype to come back to."""
-		self.lend_github_credentials()
-		back = "/u/someone/a-prototype?commenting=1"
-
-		response = utils.request("GET", "/api/method/sketch.api.sign_in_to_comment", params={"back": back})
-
-		self.assertIn(response.status_code, (301, 302, 303, 307))
-		location = urlparse(response.headers["Location"])
-		self.assertEqual((location.netloc, location.path), ("github.com", "/login/oauth/authorize"))
-		self.assertIn("sketch_after_login=", response.headers["Set-Cookie"])
-		self.assertEqual(response.cookies.get("sketch_sign_in_tried"), "1")
-
-	def test_sign_in_to_comment_after_a_failed_trip_lands_on_login(self):
+	def test_sign_in_to_comment_comes_to_login(self):
+		"""And remembers the Prototype to come back to."""
 		self.lend_github_credentials()
 
 		response = utils.request(
 			"GET",
 			"/api/method/sketch.api.sign_in_to_comment",
-			params={"back": "/u/someone/a-prototype"},
-			headers={"Cookie": "sketch_sign_in_tried=1"},
+			params={"back": "/u/someone/a-prototype?commenting=1"},
 		)
 
+		self.assertIn(response.status_code, (301, 302, 303, 307))
 		self.assertEqual(response.headers["Location"], "/login")
-
-	def test_back_from_the_provider_still_signed_out_lands_on_login(self):
-		"""No loop. GitHub approves an app it knows without a click, so a
-		visitor whose session did not stick would bounce for ever."""
-		self.lend_github_credentials()
-
-		response = utils.request("GET", "/settings", headers={"Cookie": "sketch_sign_in_tried=1"})
-
-		self.assertEqual(response.status_code, 302)
-		self.assertEqual(response.headers["Location"], "/login")
+		self.assertIn("sketch_after_login=", response.headers["Set-Cookie"])
 
 	# ------------------------------------------- why you are here
 

@@ -7,16 +7,14 @@
  * the same picture and the same facts, minus the editors' stack: who it is
  * shared with is the owner's to know. The menu holds reads only: the invited
  * person adds variants through their own agent, and the owner decides
- * everything else. An editor's menu also has "Copy prompt", the words to hand
- * their agent. A prototype the user only talked on (`conversation`) is not
- * theirs to edit, so it has no prompt. Last is "Remove from Shared", on every
- * card here: it takes the card off this person's list until something new is
- * for them (`sketch/shared_list.py`), and changes nothing for anybody else.
+ * everything else. Last is "Remove from Shared", on every card here: it takes
+ * the card off this person's list until something new is for them
+ * (`sketch/shared_list.py`), and changes nothing for anybody else.
  *
- * The organisation tab uses the same card (`organisation`). Everyone there is let
+ * The organisation screen uses the same card (`organisation`). Everyone there is let
  * in by their work email, not by an invitation, so the menu has Fork instead of
- * the prompt and the removal, row two leads with whose it is, and no Badge
- * repeats the domain the tab is named after.
+ * the removal, row two leads with whose it is, and no Badge
+ * repeats the domain the top bar names the screen by.
  *
  * Row one is the name, a gray Badge naming who can open it when that is not
  * everyone (`AccessBadge.vue`), and ⋯; the
@@ -35,7 +33,7 @@ import { copyText, downloadPrototypeZip, removeFromShared, session } from '../st
 import { useFork } from '../useFork'
 import type { SharedPrototype } from '../types'
 
-const props = defineProps<{ prototype: SharedPrototype; conversation?: boolean; organisation?: boolean }>()
+const props = defineProps<{ prototype: SharedPrototype; organisation?: boolean }>()
 
 const filesOpen = ref(false)
 const exporting = ref(false)
@@ -48,32 +46,6 @@ async function copyLink(): Promise<void> {
     return
   }
   toast.success('Link copied')
-}
-
-/** What an editor hands their agent: where to work, and the one folder it may write in. */
-function promptFor(): string {
-  const { owner, slug } = props.prototype
-  const address = `${owner.username}/${slug}`
-  return [
-    `In Sketch, add a variant to ${address}.`,
-    '',
-    `- Use the prototype "${address}". I'm an invited editor there, not the owner.`,
-    `- Write only in src/variants/@${session.data?.username ?? 'your-username'}/. Sketch refuses any other path, and the owner's files stay as they are.`,
-    '- Start the file with a <variant set="…" name="…" /> tag. Call get_skill first for the format.',
-    "- Read the owner's file for that part first, and match its look.",
-    '- Commit when you are done.',
-    '',
-    'What to add: ',
-  ].join('\n')
-}
-
-async function copyPrompt(): Promise<void> {
-  try {
-    await copyText(promptFor())
-  } catch {
-    return
-  }
-  toast.success('Prompt copied')
 }
 
 async function exportZip(): Promise<void> {
@@ -93,9 +65,6 @@ function forkIt(): void {
 }
 
 const menuOptions = computed(() => [
-  ...(props.organisation || props.conversation
-    ? []
-    : [{ label: 'Copy prompt', icon: 'lucide-message-square-text', onClick: copyPrompt }]),
   ...(props.organisation && !own.value
     ? [{ label: 'Fork this prototype', icon: 'lucide-git-fork', disabled: fork.loading, onClick: forkIt }]
     : []),
@@ -138,7 +107,7 @@ const menuOptions = computed(() => [
     </div>
 
     <div class="flex h-5 items-center text-xs text-ink-gray-5">
-      <!-- The organisation tab crosses people, so its cards say whose each one is, the way the feed's do. -->
+      <!-- The organisation screen crosses people, so its cards say whose each one is, the way the feed's do. -->
       <Avatar
         v-if="organisation"
         class="mr-2"

@@ -15,7 +15,6 @@ import { optionSpot, pagesOf } from './spots'
 import { state } from './store'
 
 const tileOf = (set: MapSet, o: SetOption): ShellTile => ({
-	...{ x: 0, y: 0, w: 0, h: 0 },
 	id: o.pic,
 	spot: optionSpot(set, o),
 	label: o.label,
@@ -41,8 +40,7 @@ export const deleteVariant = askDelete
 export async function setDefault(key: string) {
 	const at = optionAt(key)
 	if (!at) return
-	const was = at.set.options.find((o) => o.isDefault)
-	await makeDefault({ name: at.set.name, file: at.set.file, was }, at.option.value, key).catch((e: Error) => toast.error(makeFailure(e)))
+	await makeDefault({ name: at.set.name, file: at.set.file }, at.option.value, key).catch((e: Error) => toast.error(makeFailure(e)))
 }
 
 // ---- After a write
@@ -65,7 +63,10 @@ function changed(c?: Change) {
 		keep: () => set.options.filter((o) => o.value === c.was).map((o) => ({ ...o, value: c.option, label: c.label, author: '', from: '', isDefault: true })),
 		delete: () => set.options.filter((o) => o.value !== c.was),
 	}[c.did]()
-	if (state.selected && !options.some((o) => o.pic === state.selected) && set.options.some((o) => o.pic === state.selected)) state.selected = null
+	// A selected option that has gone hands the selection to the one after it, else the one before: the keyboard goes on
+	// from there.
+	const at = set.options.findIndex((o) => o.pic === state.selected)
+	if (at >= 0 && !options.some((o) => o.pic === state.selected)) state.selected = (options[at] ?? options[options.length - 1])?.pic ?? null
 	showSet({ ...plain, options })
 }
 

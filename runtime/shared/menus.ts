@@ -1,6 +1,5 @@
 // One dropdown open at a time: every dropdown binds itself with `menuBind('its-own-key')`, and opening one closes
-// whichever other was open. The shell (its toolbar, comment box, panel and Demo pill) and the frame's canvas each hold
-// their own, being two documents.
+// whichever other was open.
 import { ref } from 'vue'
 
 const current = ref<string | null>(null)

@@ -6,14 +6,11 @@
 // The page and its elements live in the frame, so picking does too (runtime/agent/pick.ts): while a tool
 // picks, the frame swallows the pointer and reports hovers and picks; the shell draws the outlines, pins and
 // boxes from the rects it reports (frame.ts). Words and people never go to the frame, and nothing the frame
-// says can save anything: notes and comments are written from the shell's own buttons and keys (here, and
-// the canvas's Ask agent in CanvasLayer.vue).
+// says can save anything: notes and comments are written from the shell's own buttons and keys.
 //
 // Tweak draws here too (TweakLayer.vue): the frame picks and writes, the shell holds the tweaks, their list and the prompt.
-// Over the frame's canvas this is the canvas's toolbar, as in the frame: its tiles take the pins (CanvasLayer.vue draws
-// them), a click on a tile comes from the frame as a `tile:pick`, and the panel's Comments and Notes tabs are drawn
-// from here.
-import { computed, defineComponent, h, markRaw, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+// What is pinned to a tile lives on the Canvas, a page of its own (runtime/map): a row of it here leads there.
+import { computed, h, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useElementSize, useEventListener, useWindowSize } from '@vueuse/core'
 import { Badge, BottomSheet, Button, Divider, TabButtons, Tooltip, providePortalTarget, toast } from 'frappe-ui'
 import {
@@ -43,20 +40,16 @@ import { KEYS, createKeyTips } from './keyTips'
 import Keycap from './Keycap.vue'
 import { shown as themeShown } from './theme'
 import type { Mode } from '../shared/protocol'
-import { heldDrafts, load, openCount, openThread, read, spotOfThread, startListening, status, stopListening, threadById, type Anchor as PinAnchor, type Thread } from './comments'
-import { host, isGuest, pageNameOf } from './host'
+import { heldDrafts, openCount, openThread, read, spotOfThread, startListening, stopListening, threadById, type Anchor as PinAnchor, type Thread } from './comments'
+import { isGuest, pageNameOf } from './host'
 import CountButton from './CountButton.vue'
 import { CORNERS, localAnchor, useCorner, type Corner } from './corner'
 import { DIVIDER, TOOLBAR } from './floating'
 import { chrome, phone, screenClip, toShellRect, toFrameRect, view } from './view'
-import CanvasComments from './CanvasComments.vue'
-import CanvasNotes from './CanvasNotes.vue'
 import CommentPopover from './CommentPopover.vue'
 import CommentsPanel from './CommentsPanel.vue'
 import NotePopover from './NotePopover.vue'
-import TilePins from './TilePins.vue'
-import { canvasUi, handlers, tileAnchor } from './tiles'
-import { tileExists, tileLabel, whereOf, type TileHit, type TileSpot } from '../shared/tiles'
+import { whereOf } from '../shared/tiles'
 import type { BoxInfo, ComponentInfo, ElInfo, Pick, Rect, Redline, RevealStep } from '../shared/protocol'
 import type { DemoPick } from '../shared/picks'
 import CommentPins from './CommentPins.vue'
@@ -69,7 +62,7 @@ import { choose, demo } from './demo'
 import { clearHover, pinHover } from './pinHover'
 import { canGo, isHere, isReview, markShown, offChoices, reviewBoxes, reviewFocus, reviewWhere, startReview, unseen } from './review'
 import { saveState } from './notes'
-import { applyPicks, canvas, picksShown, pointOf, type TileAt } from './canvas'
+import { applyPicks, picksShown } from './canvas'
 import { canvasUrl, leaveFor } from './canvasPage'
 import { hasUnreadThreads } from './badges'
 
@@ -86,34 +79,21 @@ if (!noter) mode.value = 'comment'
 if (guest) setEnabled(true)
 // Phone only: the comments list as a bottom sheet.
 const sheetOpen = ref(false)
-// The canvas is open over the page: its tiles take the pins, and its panel (or on a phone the sheet) takes the list.
-const canvasOpen = computed(() => canvas.open)
-const sheetMode = computed(() => (canvasOpen.value ? canvas.phone : vw.value < 640))
+const sheetMode = computed(() => vw.value < 640)
 // Our tooltips and sheet open in a plain host inside ours, so they keep their own z-index.
 const menuHost = ref<HTMLElement | null>(null)
 const portalHost = ref<HTMLElement | null>(null)
 providePortalTarget(() => portalHost.value ?? undefined)
 
 // Picking (hover, box, measuring) runs in the frame for the two tools that pin things to the page.
-// A phone's comments sheet covers the page, so nothing is picked while it is open. Over the canvas a click picks a
-// tile instead of an element (the frame's canvas reports it), so the page behind is never picked.
+// A phone's comments sheet covers the page, so nothing is picked while it is open.
 const pins = computed(() => mode.value === 'note' || mode.value === 'comment')
-const picking = computed(() => enabled.value && active.value && pins.value && !guest && !sheetOpen.value && !canvasOpen.value)
-const tilePicking = computed(() => enabled.value && active.value && pins.value && !guest && canvasOpen.value && !sheetOpen.value)
-// Tweak picks in the frame too, on the live page only (tweakPick.ts).
-const tweakLive = computed(() => noter && enabled.value && active.value && mode.value === 'tweak' && !canvasOpen.value)
+const picking = computed(() => enabled.value && active.value && pins.value && !guest && !sheetOpen.value)
+// Tweak picks in the frame too (tweakPick.ts).
+const tweakLive = computed(() => noter && enabled.value && active.value && mode.value === 'tweak')
 // A tool is on, as the frame is told (it holds Escape back from the page meanwhile).
-const toolOn = computed(() => picking.value || tweakLive.value || tilePicking.value)
-watch([picking, tweakLive, mode, () => page.ready], () => post('tool', { mode: mode.value, active: picking.value || tweakLive.value }), { immediate: true })
-watch(
-	[tilePicking, mode, () => page.ready],
-	() => {
-		canvas.tool = tilePicking.value ? (mode.value === 'note' ? 'note' : 'comment') : ''
-		post('canvas:tool', { tool: canvas.tool })
-	},
-	{ immediate: true },
-)
-
+const toolOn = computed(() => picking.value || tweakLive.value)
+watch([picking, tweakLive, mode, () => page.ready], () => post('tool', { mode: mode.value, active: toolOn.value }), { immediate: true })
 // ---- Popover ---------------------------------------------------------------------------
 // One element of the box: its ref while the frame knows it, its selector after; what it was when picked.
 type El = { sel: string; ref?: string; info?: ElInfo }
@@ -132,8 +112,6 @@ type Draft = {
 	anchor?: PinAnchor
 	// The note or thread the box is open on; none for a new one.
 	editing?: Editing
-	// A click on a canvas tile: which tile, and where on it.
-	tile?: TileHit
 	component: string
 	extra: number
 }
@@ -142,10 +120,9 @@ const draft = shallowRef<Draft | null>(null)
 const draftKey = ref(0)
 const text = ref('')
 
-// The elements the frame keeps measuring for the box: its selection (outlines), and the element its pin rides on. On the
-// canvas the pin rides on a tile (`spot`), whose place the shell works out from the canvas's pan and zoom.
+// The elements the frame keeps measuring for the box: its selection (outlines), and the element its pin rides on.
 type Point = { x: number; y: number }
-type Follow = Target & TileAt & { spot?: TileSpot }
+type Follow = Target & { fx: number; fy: number }
 const follow = shallowRef<Follow | null>(null)
 let nudge: Point | null = null
 let pendingAt: Point | null = null
@@ -153,7 +130,7 @@ onBeforeUnmount(
 	track(() => {
 		const out: Record<string, Target> = {}
 		draft.value?.els.forEach((e, i) => (out[`sel-${i}`] = { sel: e.sel, ref: e.ref, seek: e.info && seekOf(e.info) }))
-		if (follow.value && !follow.value.spot) out.box = { sel: follow.value.sel, ref: follow.value.ref, seek: follow.value.seek }
+		if (follow.value) out.box = { sel: follow.value.sel, ref: follow.value.ref, seek: follow.value.seek }
 		if (flash.value) out.flash = flash.value
 		return out
 	}),
@@ -170,8 +147,8 @@ watch(draft, (d, was) => {
 const at = computed<Point | null>(() => {
 	const f = follow.value
 	if (!f || !draft.value) return null
-	const r = f.spot ? null : rects.box
-	const p = f.spot ? pointOf(f.spot, f) : r && { x: r.x + f.fx * r.w, y: r.y + f.fy * r.h }
+	const r = rects.box
+	const p = r && { x: r.x + f.fx * r.w, y: r.y + f.fy * r.h }
 	if (!p) return null
 	if (pendingAt) {
 		nudge = { x: pendingAt.x - p.x, y: pendingAt.y - p.y }
@@ -186,9 +163,7 @@ function followPin(f: Follow | null, x: number, y: number) {
 	pendingAt = f ? { x, y } : null
 }
 watch(draft, (d) => !d && (follow.value = null))
-// What a pin rides on: its tile on the canvas, else its element.
-const followOf = (a: PinAnchor): Follow =>
-	a.tile ? { sel: '', spot: { route: a.route, tile: a.tile }, fx: a.offset.x, fy: a.offset.y, target: a.target } : { sel: a.selector, seek: seekOf(a), fx: a.offset.x, fy: a.offset.y }
+const followOf = (a: PinAnchor): Follow => ({ sel: a.selector, seek: seekOf(a), fx: a.offset.x, fy: a.offset.y })
 
 // Closing a new comment that has words keeps it as a Draft pin on the page (`heldDrafts`), whatever closed it: a click
 // outside, Escape, another tool. An empty one just goes. `as` is the tool the box was opened in, for a tool change.
@@ -294,8 +269,7 @@ function save() {
 	} else if (d.anchor) {
 		const { picks, ...where } = d.anchor
 		addNote({ ...where, note: t })
-	} else if (d.tile) addNote({ ...tileAnchor(d.tile, d.tile), note: t })
-	else {
+	} else {
 		addNote({ ...anchorOf(d, true), note: t })
 		// The pins of a note made this visit follow the very elements it was made on, as long as they live.
 		const n = notes.value[notes.value.length - 1]
@@ -380,8 +354,8 @@ function clickOutside(): boolean {
 	if (!noteHasWords(d)) close()
 	return true
 }
-// A press in the page while no tool picks. While one does, the pick (or tile pick) that follows is that click.
-onBeforeUnmount(onFrame('down', () => !picking.value && !tilePicking.value && clickOutside()))
+// A press in the page while no tool picks. While one does, the pick that follows is that click.
+onBeforeUnmount(onFrame('down', () => !picking.value && clickOutside()))
 
 // ---- Picks from the frame ---------------------------------------------------------------
 onBeforeUnmount(
@@ -416,25 +390,6 @@ onBeforeUnmount(
 	}),
 )
 
-// A click on a canvas tile opens the same box a click on an element does, with the tile as its anchor.
-function onTilePick(hit: TileHit) {
-	// A list or box open: the first click outside it only closes it.
-	if (clickOutside()) return
-	draft.value = { x: hit.x, y: hit.y, els: [], tile: hit, component: tileLabel(hit.tile), extra: 0 }
-	text.value = ''
-	draftKey.value++
-	followPin({ sel: '', spot: { route: hit.route, tile: hit.tile }, fx: hit.fx, fy: hit.fy, target: hit.target }, hit.x, hit.y)
-}
-onBeforeUnmount(
-	onFrame('tile:pick', (p) => {
-		if (!tilePicking.value) return
-		const clamp01 = (n: number) => clamp(n, 0, 1)
-		onTilePick({ ...p.spot, fx: clamp01(p.fx), fy: clamp01(p.fy), x: p.x, y: p.y, target: p.target && { ...p.target, x: clamp01(p.target.x), y: clamp01(p.target.y) } })
-	}),
-)
-// A click on the canvas off every tile: a click outside the list and the box, which close.
-onBeforeUnmount(onFrame('canvas:click', () => void clickOutside()))
-
 // ---- Comments: the thread open beside its pin ---------------------------------------------
 const thread = computed(() => {
 	const e = draft.value?.editing
@@ -443,7 +398,6 @@ const thread = computed(() => {
 const newAnchor = computed(() => {
 	const d = draft.value
 	if (!d || d.editing) return undefined
-	if (d.tile) return tileAnchor(d.tile, d.tile)
 	if (!d.comp) return undefined
 	// On the live page the thread also keeps what the Demo showed, so it can be put back that way.
 	return d.picks?.length ? { ...anchorOf(d), picks: d.picks } : anchorOf(d)
@@ -579,9 +533,9 @@ async function onNoteDraft(d: { note: string; anchor: PinAnchor }) {
 	// Changing tool closes the open box; the new one opens once that has happened.
 	await nextTick()
 	text.value = d.note
-	// The box's header names the thread's place, as every other note's does: its tile on the canvas, else its element.
+	// The box's header names the thread's element, as every other note's does.
 	const a = d.anchor
-	const place = a.tile ? tileLabel(a.tile) : a.component || a.element.split(/[.\s]/)[0]
+	const place = a.component || a.element.split(/[.\s]/)[0]
 	draft.value = { ...was, editing: undefined, anchor: a, component: place || was.component }
 	draftKey.value++
 }
@@ -589,15 +543,6 @@ async function onNoteDraft(d: { note: string; anchor: PinAnchor }) {
 watch(thread, (t, was) => {
 	if (was && !t && draft.value?.editing?.kind === 'thread' && draft.value.editing.id === was.id) close()
 })
-// A new comment or note on a tile has no pin yet: the canvas layer draws a draft one where the tile was clicked.
-watch(
-	draft,
-	(d) => {
-		const t = d && !d.editing ? d.tile : undefined
-		canvasUi.draft = t ? { spot: { route: t.route, tile: t.tile }, fx: t.fx, fy: t.fy, target: t.target } : null
-	},
-	{ immediate: true },
-)
 watch(
 	() => {
 		const e = draft.value?.editing
@@ -605,7 +550,6 @@ watch(
 	},
 	() => {
 		const e = draft.value?.editing
-		canvasUi.noteId = e?.kind === 'note' ? e.id : ''
 		openThread.value = e?.kind === 'thread' ? e.id : null
 		// Opening a thread (a click, a tap, Enter) is reading it; a box hover peeked open is not.
 		if (e?.kind === 'thread' && !peeking.value) read(e.id)
@@ -623,15 +567,6 @@ async function goTo(route: string) {
 	post('nav', { path: route })
 	await until(() => key.value === route, 2000)
 }
-// ---- The canvas: reaching a tile's thread or note from a list, from the live page or the canvas
-// A thread or note opened from the canvas's list lives on the live page, so the toolbar stays open for it.
-let stayOpen = false
-async function leaveCanvas() {
-	if (!canvasOpen.value) return
-	stayOpen = true
-	post('canvas:close', {})
-	await until(() => !canvas.open)
-}
 // What is pinned to a tile is on the canvas's own page, which opens at it.
 const openOnCanvas = (at: { comment?: string; note?: string }) => void leaveFor(canvasUrl(page.fullPath, at))
 // Reaching a thread from the list: its page first, then the pin, then the thread. On a tile: the canvas.
@@ -639,7 +574,6 @@ async function openFromList(t: Thread) {
 	sheetOpen.value = false
 	const a = t.anchor
 	if (spotOfThread(t)) return openOnCanvas({ comment: t.id })
-	await leaveCanvas()
 	// A page just arrived at has nowhere to glide from: its element is brought in at once, as a note's is (reveal).
 	const arrived = key.value !== a.route
 	await goTo(a.route)
@@ -683,34 +617,6 @@ function openCommenting() {
 	use('comment')
 }
 onMounted(openCommenting)
-
-// The canvas layer draws the pins and the panel's extra tabs from components registered here. The pins call back into
-// `handlers`; the tabs are the lists with this toolbar's actions wired in.
-const commentsTab = markRaw(defineComponent({ setup: () => () => h(CanvasComments, { onChoose: openFromList }) }))
-const notesTab = markRaw(defineComponent({ setup: () => () => h(CanvasNotes, { selected: canvasUi.noteId, onChoose: openNoteFromList }) }))
-canvas.canComment = !guest
-canvas.canNote = noter
-canvas.Pins = markRaw(TilePins)
-canvas.tabs = guest ? {} : { comments: commentsTab, ...(noter ? { notes: notesTab } : {}) }
-handlers.thread = openThreadAt
-handlers.note = openEdit
-handlers.draft = reopenDraft
-onBeforeUnmount(() => {
-	Object.assign(canvas, { canComment: false, canNote: false, tool: '', Pins: null, tabs: {}, tab: 'browse' })
-	handlers.thread = handlers.note = handlers.draft = null
-})
-// The canvas reads the threads as it opens, and its tab shows no count until it knows both the threads and the tiles:
-// the server's number cannot know which tiles have gone, and a count that changes when the tab opens is wrong at first.
-watch(canvasOpen, (open) => open && !guest && void load(true), { immediate: true })
-const tabCount = computed(() => (canvasOpen.value && (status.value !== 'ready' || !canvas.model) ? 0 : openCount.value))
-watch([tabCount, () => notes.value.length], ([c, n]) => (canvas.counts = { comments: c, notes: n }), { immediate: true })
-
-// A note from a list: on a tile, the canvas opens at it.
-async function openNoteFromList(n: Note) {
-	if (n.tile) return openOnCanvas({ note: n.id })
-	await leaveCanvas()
-	await edit(n)
-}
 
 function remove() {
 	const e = draft.value?.editing
@@ -841,53 +747,6 @@ watch(mode, (_m, was) => {
 	listOpen.value = false
 	close(was)
 })
-// The panel's tab and the tool follow each other. Comment mode is the Comments tab, Note mode the Notes tab, and
-// anything else the Variants tab; picking a tab picks the tool, and Escape or the Variants tab puts the tool down (a
-// last Escape then closes the toolbar).
-watch(
-	[canvasOpen, enabled, active, mode],
-	() => {
-		if (!canvasOpen.value) return
-		const tab = enabled.value && active.value && !guest ? (mode.value === 'note' ? 'notes' : mode.value === 'comment' ? 'comments' : 'browse') : 'browse'
-		if (canvas.tab !== tab) canvas.tab = tab
-	},
-	{ immediate: true },
-)
-watch(
-	() => canvas.tab,
-	(tab) => {
-		if (!canvasOpen.value || guest) return
-		if (tab === 'browse') {
-			if (active.value && pins.value) active.value = false
-		} else if (tab === 'comments' || (tab === 'notes' && noter)) {
-			const m: Mode = tab === 'notes' ? 'note' : 'comment'
-			if (!(enabled.value && active.value && mode.value === m)) {
-				setEnabled(true)
-				use(m)
-			}
-		}
-	},
-)
-// The canvas has its own toolbar: this one, placed beside the panel. It is open while the canvas is (so nothing
-// floats over it twice), and the page's faint trigger and close button are hidden. Leaving puts it back as it was.
-// Tweaks are for the live page: the canvas has none.
-let openBefore = enabled.value
-watch(
-	canvasOpen,
-	(open) => {
-		close()
-		if (open) {
-			openBefore = enabled.value
-			setEnabled(true)
-		} else if (!guest) setEnabled(stayOpen || openBefore)
-		if (!open) stayOpen = false
-		if (open && mode.value === 'tweak') {
-			active.value = false
-			mode.value = 'note'
-		}
-	},
-	{ immediate: true },
-)
 // Comment mode is the only time comments are read and kept fresh.
 watch(
 	() => !guest && enabled.value && mode.value === 'comment',
@@ -982,15 +841,15 @@ function onKey(k: Key, prevent: () => void) {
 			listOpen.value = false
 		}
 		// The last Escape closes the toolbar, as its close button does. That button is only there on the page for a
-		// signed-in person: a Guest's bar and the canvas's toolbar have no closed state, so Escape leaves them be.
-		else if (!guest && !canvasOpen.value) setEnabled(false)
+		// signed-in person: a Guest's bar has no closed state, so Escape leaves it be.
+		else if (!guest) setEnabled(false)
 		else return
 		prevent()
 		return
 	}
 	if (k.meta || k.ctrl || k.alt) return
 	const key = k.key.toLowerCase()
-	const tool: Mode | null = guest ? null : key === 'c' ? 'comment' : noter && key === 'n' ? 'note' : noter && key === 't' && !canvasOpen.value ? 'tweak' : null
+	const tool: Mode | null = guest ? null : key === 'c' ? 'comment' : noter && key === 'n' ? 'note' : noter && key === 't' ? 'tweak' : null
 	if (tool && !k.repeat) {
 		keyTips.usedKey(tool)
 		if (!enabled.value) {
@@ -1060,8 +919,6 @@ const LIVE_INSET = 12
 // In a narrow window everything at the bottom edge rides above the Prototype's own bottom bar. In Phone view that bar is
 // inside the phone's screen, not at the window's edge.
 const navH = computed(() => (phone.value ? 0 : page.navBottom))
-// The canvas's panel covers the right edge: the toolbar sits in the room left of it.
-const reserve = computed(() => (canvasOpen.value ? canvas.reserve : 0))
 const bar = ref<HTMLElement | null>(null)
 // The toolbar drags by its background and snaps to the nearest anchor (corner.ts); its anchor is saved with the notes.
 const {
@@ -1086,8 +943,7 @@ const { width: gw } = useElementSize(ghost, { width: 0, height: 0 }, { box: 'bor
 watch([bw, gw], ([w, g]) => (widest.value = Math.max(widest.value, w, g)))
 const narrow = computed(() => vw.value < 640)
 watch(narrow, () => (widest.value = bw.value))
-// On the canvas the bar is as wide as its own widest mode (the twin below, without Close and the count), never the live page's.
-const slotW = computed(() => (canvasOpen.value ? Math.max(bw.value, gw.value) : Math.max(bw.value, widest.value)))
+const slotW = computed(() => Math.max(bw.value, widest.value))
 // Beside or above the Demo pill, which never moves: the pill's corner, from the pill itself or, with no pill, from where it
 // would rest. Beside is on the side away from the window's edge; above is flush with the pill's outer edge, and a pill at the
 // top has the bar below it.
@@ -1111,7 +967,7 @@ function nearPill(a: 'pill-side' | 'pill-above') {
 // Whatever anchor was saved, the bar never lands on the pill: where it would, it sits above (below, for a pill at the top).
 function clearOfPill(pos: { left: number; top: number }) {
 	const p = chrome.pill
-	if (!p || canvasOpen.value) return pos
+	if (!p) return pos
 	const meet = pos.left < p.right + LIVE_INSET && pos.left + bw.value > p.left - LIVE_INSET && pos.top < p.bottom + LIVE_INSET && pos.top + bh.value > p.top - LIVE_INSET
 	if (!meet) return pos
 	return { left: pos.left, top: p.corner.startsWith('bottom') ? p.top - LIVE_INSET - bh.value : p.bottom + LIVE_INSET }
@@ -1124,37 +980,27 @@ const edge = computed(() => {
 	return a === 'pill-side' && pillSide.value ? `${c.split('-')[0]}-center` : c
 })
 function place(a: Anchor, avoid = true) {
-	// On the canvas the toolbar keeps the panel's 12px from the edges.
-	const INSET = canvasOpen.value ? 12 : LIVE_INSET
 	if (a === 'pill-side' || a === 'pill-above') {
-		if (!canvasOpen.value) {
-			const q = nearPill(a)
-			return { left: clamp(q.left, 0, Math.max(0, vw.value - bw.value)), top: clamp(q.top, 0, Math.max(0, vh.value - bh.value)) }
-		}
-		a = 'bottom-right'
+		const q = nearPill(a)
+		return { left: clamp(q.left, 0, Math.max(0, vw.value - bw.value)), top: clamp(q.top, 0, Math.max(0, vh.value - bh.value)) }
 	}
 	const [v, h] = a.split('-')
-	const room = vw.value - reserve.value
-	// On the canvas the zoom pill holds the bottom-right corner; parked there, the toolbar stands left of it.
-	const corner = canvasOpen.value && v === 'bottom' && h === 'right' ? canvas.corner : 0
-	const left = h === 'left' ? INSET : h === 'right' ? room - slotW.value - INSET - corner : (room - slotW.value) / 2
-	const top = v === 'top' ? INSET : vh.value - bh.value - INSET - navH.value
+	const left = h === 'left' ? LIVE_INSET : h === 'right' ? vw.value - slotW.value - LIVE_INSET : (vw.value - slotW.value) / 2
+	const top = v === 'top' ? LIVE_INSET : vh.value - bh.value - LIVE_INSET - navH.value
 	const q = { left: clamp(left, 0, Math.max(0, vw.value - bw.value)), top: clamp(top, 0, Math.max(0, vh.value - bh.value)) }
 	return avoid ? clearOfPill(q) : q
 }
 const barBox = computed(() => ({ left: pos.value.left, top: pos.value.top, right: pos.value.left + bw.value, bottom: pos.value.top + bh.value }))
 // The pill never moves for the bar; when the pill's place changes, the bar slides to follow.
 watch(() => chrome.pill && `${chrome.pill.left},${chrome.pill.top}`, () => ready.value && !barDragging.value && slide())
-// The panel opening or closing slides the toolbar to its new place.
-watch(reserve, slide)
 watch(barDragging, (d) => d && (listOpen.value = false), { flush: 'sync' })
 // A press on the toolbar keeps the focus where it was (in the page, say), so a page menu or popover that is open stays
 // open and the tool keys still reach the frame. Typing into the toolbar is never needed.
 const keepFocus = (e: MouseEvent) => e.preventDefault()
 
-// Unread threads on this page (any page, on the canvas): the dot on the Comment tool and on the closed launcher, the doors
+// Unread threads on this page: the dot on the Comment tool and on the closed launcher, the doors
 // to them. While Comment is the tool in use the rows carry their own dots.
-const unread = computed(() => hasUnreadThreads(canvasOpen.value ? undefined : page.path))
+const unread = computed(() => hasUnreadThreads(page.path))
 const unreadDot = computed(() => unread.value && !(active.value && mode.value === 'comment'))
 
 // ---- Toolbar actions: the count and copy belong to the tool in use ---------------------
@@ -1183,16 +1029,11 @@ function clicked(m: Mode, e: MouseEvent) {
 const tab = (name: string, value: Mode, icon: string) => ({ label: name, value, icon, onClick: (e: MouseEvent) => clicked(value, e) })
 // With a count beside it the Comment icon is no longer a square: it sizes to its content, the tab's own padding around both,
 // and its name moves to screen-reader text beside the count.
-// On the canvas the panel's Comments tab carries the number, so the toolbar does not say it twice.
-const shownOpen = computed(() => (canvasOpen.value ? 0 : openCount.value))
 const commentTab = () =>
-	shownOpen.value
-		? { label: '', name: `Comment, ${shownOpen.value} open`, value: 'comment' as Mode, iconLeft: 'lucide-message-circle', onClick: (e: MouseEvent) => clicked('comment', e) }
+	openCount.value
+		? { label: '', name: `Comment, ${openCount.value} open`, value: 'comment' as Mode, iconLeft: 'lucide-message-circle', onClick: (e: MouseEvent) => clicked('comment', e) }
 		: tab('Comment', 'comment', 'lucide-message-circle')
-// The canvas has no Tweak: tokens change on the live page.
-const tabOptions = computed(() =>
-	(noter ? [tab('Note', 'note', 'lucide-sticky-note'), tab('Tweak', 'tweak', 'lucide-paintbrush'), commentTab()] : [commentTab()]).filter((o) => !(canvasOpen.value && o.value === 'tweak')),
-)
+const tabOptions = computed(() => (noter ? [tab('Note', 'note', 'lucide-sticky-note'), tab('Tweak', 'tweak', 'lucide-paintbrush'), commentTab()] : [commentTab()]))
 const tabHover = ref<Mode>('note')
 function onTabHover(e: PointerEvent) {
 	const v = (e.target as Element).closest('[data-value]')?.getAttribute('data-value')
@@ -1207,7 +1048,7 @@ const tabTip = computed(() => ({ name: noter ? TIPS[tabHover.value] : active.val
 // The comments panel: a floating card on the right, collapsed from its own button; on a phone a bottom sheet.
 const panelOpen = ref(true)
 const showPanel = computed(() => enabled.value && active.value && mode.value === 'comment' && !guest)
-const showCommentsToggle = computed(() => mode.value === 'comment' && !guest && (!canvasOpen.value || canvas.phone))
+const showCommentsToggle = computed(() => mode.value === 'comment' && !guest)
 const togglePanel = () => (sheetMode.value ? (sheetOpen.value = !sheetOpen.value) : (panelOpen.value = !panelOpen.value))
 const panelShown = computed(() => (sheetMode.value ? sheetOpen.value : panelOpen.value))
 // The card starts below a typical page header (its action buttons sit top right), so it never covers them and the page never moves.
@@ -1225,15 +1066,10 @@ const panelBox = computed(() => {
 // Where the card really is, so a comment box can keep off it.
 const panelEl = ref<HTMLElement | null>(null)
 const { width: panelW, height: panelH } = useElementSize(panelEl, { width: 288, height: 0 }, { box: 'border-box' })
-// On the canvas the card is the canvas's own panel, which takes `reserve` from the right edge.
 const panelRect = computed(() =>
-	canvasOpen.value
-		? reserve.value && !sheetMode.value
-			? { left: vw.value - reserve.value, right: vw.value, top: 0, bottom: vh.value }
-			: null
-		: showPanel.value && !narrow.value && panelOpen.value && panelH.value
-			? { left: vw.value - 12 - panelW.value, right: vw.value - 12, top: panelTop.value, bottom: panelTop.value + panelH.value }
-			: null,
+	showPanel.value && !narrow.value && panelOpen.value && panelH.value
+		? { left: vw.value - 12 - panelW.value, right: vw.value - 12, top: panelTop.value, bottom: panelTop.value + panelH.value }
+		: null,
 )
 
 // Notes: copies what hasn't gone out yet, or everything when it all has; then marks it sent.
@@ -1307,7 +1143,7 @@ function leaveRow() {
 // A review's findings open the notes list on their own the first time the page shows them, in their order: the list
 // reads them all at once, where pins may be spread over the page.
 watch(
-	() => noter && page.ready && !canvasOpen.value && unseen().length > 0,
+	() => noter && page.ready && unseen().length > 0,
 	(arrived) => {
 		if (!arrived) return
 		setEnabled(true)
@@ -1370,7 +1206,6 @@ useEventListener(
 
 // A note on another page needs its route first, then a moment for the page to render. Its element's box, or null.
 async function reveal(n: Note, smooth: boolean): Promise<Rect | null> {
-	await leaveCanvas()
 	await goTo(n.route)
 	if (!(await bringOut(n)) || unmounted) return null
 	post('scrollTo', { selector: n.selector, seek: seekOf(n), smooth })
@@ -1379,7 +1214,7 @@ async function reveal(n: Note, smooth: boolean): Promise<Rect | null> {
 }
 
 async function jump(n: Note) {
-	if (n.tile) return openNoteFromList(n)
+	if (n.tile) return openOnCanvas({ note: n.id })
 	if (isReview(n)) return showReview(n)
 	if (!(await reveal(n, true))) return
 	flash.value = { sel: n.selector, ref: noteRefs.get(n.id)?.[0], seek: seekOf(n) }
@@ -1390,7 +1225,6 @@ async function jump(n: Note) {
 // A review's finding: its page, its Demo state or option, then what shows it pressed (a dialog's button, a tab), until
 // the box is on the area itself; then it comes into view and pulses once. Where a step fails, the box stays where it got.
 async function showReview(n: Note) {
-	await leaveCanvas()
 	if (!isHere(n, key.value)) await goTo(n.route)
 	for (const c of offChoices(n)) choose(c.id, c.value)
 	const box = () => reviewBoxes.get(n.id)
@@ -1416,7 +1250,7 @@ function openReview(n: Note, x: number, y: number) {
 
 async function edit(n: Note) {
 	listOpen.value = false
-	if (n.tile) return openNoteFromList(n)
+	if (n.tile) return openOnCanvas({ note: n.id })
 	const r = await reveal(n, false)
 	const p = r ? { x: r.x + n.offset.x * r.w, y: r.y + n.offset.y * r.h } : pinSpot(`note:${n.id}`, n)
 	openEdit(n, p.x, p.y)
@@ -1463,10 +1297,10 @@ const draftReviewBox = computed(() => (draftReview.value && noteSelected.value ?
 	<template v-if="enabled">
 		<!-- Pins and outlines: in Phone view only on the phone's screen (view.ts). -->
 		<div class="pointer-events-none z-[2147482995]" :style="screenClip ?? undefined">
-			<NotePins v-if="mode === 'note' && !canvasOpen" :route="key" :selected="noteSelected" :refs="noteRefs" @open="onNotePin" @way="openWay" @peek="peekNote" @unpeek="unpeek" />
-			<ReviewBoxes v-if="mode === 'note' && !canvasOpen" :route="key" :selected="noteSelected" @open="openReview" @peek="peekNote" @unpeek="unpeek" />
+			<NotePins v-if="mode === 'note'" :route="key" :selected="noteSelected" :refs="noteRefs" @open="onNotePin" @way="openWay" @peek="peekNote" @unpeek="unpeek" />
+			<ReviewBoxes v-if="mode === 'note'" :route="key" :selected="noteSelected" @open="openReview" @peek="peekNote" @unpeek="unpeek" />
 			<CommentPins
-				v-if="active && mode === 'comment' && !guest && !canvasOpen && !(narrow && sheetOpen)"
+				v-if="active && mode === 'comment' && !guest && !(narrow && sheetOpen)"
 				:route="key"
 				@open="onThreadPin"
 				@draft="reopenDraft"
@@ -1602,7 +1436,7 @@ const draftReviewBox = computed(() => (draftReview.value && noteSelected.value ?
 			leave-active-class="transition-opacity duration-100"
 			leave-to-class="opacity-0"
 		>
-			<div v-if="showPanel && !sheetMode && !canvasOpen && panelOpen" ref="panelEl" class="pointer-events-none fixed right-3 z-[2147482995]" :style="panelBox">
+			<div v-if="showPanel && !sheetMode && panelOpen" ref="panelEl" class="pointer-events-none fixed right-3 z-[2147482995]" :style="panelBox">
 				<CommentsPanel @choose="openFromList" @hide="panelOpen = false" />
 			</div>
 		</Transition>
@@ -1740,20 +1574,20 @@ const draftReviewBox = computed(() => (draftReview.value && noteSelected.value ?
 			<TabButtons variant="ghost" class="[&_[data-slot=tab-buttons]]:!bg-transparent" :options="tabOptions" model-value="note">
 				<template #suffix="{ button }">
 					<template v-if="button.value === 'comment'">
-						<template v-if="shownOpen">
+						<template v-if="openCount">
 							<span v-if="button.name" class="sr-only">{{ button.name }}</span>
-							<span class="tabular-nums text-ink-gray-5" :aria-hidden="button.name ? 'true' : undefined">{{ Math.max(shownOpen, 10) }}</span>
+							<span class="tabular-nums text-ink-gray-5" :aria-hidden="button.name ? 'true' : undefined">{{ Math.max(openCount, 10) }}</span>
 						</template>
 						<span v-if="unread" class="size-1.5 shrink-0 rounded-full" :class="openCount ? 'ml-1.5' : ''" />
 					</template>
 				</template>
 			</TabButtons>
-			<Divider v-if="!canvasOpen" orientation="vertical" flex-item :class="DIVIDER" />
-			<Button v-if="!canvasOpen" variant="ghost" icon="lucide-panel-right" aria-label="Comments" />
-			<Button v-if="!canvasOpen" variant="ghost" icon="lucide-sticky-note" label="12" />
+			<Divider orientation="vertical" flex-item :class="DIVIDER" />
+			<Button variant="ghost" icon="lucide-panel-right" aria-label="Comments" />
+			<Button variant="ghost" icon="lucide-sticky-note" label="12" />
 			<Button variant="ghost" icon="lucide-copy" aria-label="Copy prompt" />
-			<Divider v-if="!canvasOpen" orientation="vertical" flex-item :class="DIVIDER" />
-			<Button v-if="!canvasOpen" variant="ghost" icon="lucide-x" aria-label="Close toolbar" />
+			<Divider orientation="vertical" flex-item :class="DIVIDER" />
+			<Button variant="ghost" icon="lucide-x" aria-label="Close toolbar" />
 		</div>
 
 		<Transition
@@ -1783,9 +1617,9 @@ const draftReviewBox = computed(() => (draftReview.value && noteSelected.value ?
 						<TabButtons variant="ghost" class="[&_[data-slot=tab-buttons]]:!bg-transparent" :options="tabOptions" :model-value="active ? mode : ''">
 							<template #suffix="{ button }">
 								<template v-if="button.value === 'comment'">
-									<template v-if="shownOpen">
+									<template v-if="openCount">
 										<span v-if="button.name" class="sr-only">{{ button.name }}</span>
-										<span class="tabular-nums text-ink-gray-5" :aria-hidden="button.name ? 'true' : undefined">{{ shownOpen }}</span>
+										<span class="tabular-nums text-ink-gray-5" :aria-hidden="button.name ? 'true' : undefined">{{ openCount }}</span>
 									</template>
 									<span v-if="unreadDot" class="size-1.5 shrink-0 rounded-full bg-surface-blue-6" :class="openCount ? 'ml-1.5' : ''" role="img" aria-label="Unread comments" />
 								</template>
@@ -1800,7 +1634,7 @@ const draftReviewBox = computed(() => (draftReview.value && noteSelected.value ?
 					<Button :variant="panelShown ? 'subtle' : 'ghost'" icon="lucide-panel-right" :aria-label="panelShown ? 'Hide comments' : 'Show comments'" :aria-pressed="panelShown" @click="togglePanel" />
 				</Tooltip>
 
-				<span v-if="noter && count && !canvasOpen" data-notes-trigger class="inline-flex">
+				<span v-if="noter && count" data-notes-trigger class="inline-flex">
 					<CountButton :tool="mode === 'tweak' ? 'tweak' : 'note'" :unsent="mode === 'tweak' ? tweakCount : unsent.length" :open="listOpen" :label="countLabel" @click="listOpen = !listOpen" />
 				</span>
 
@@ -1816,7 +1650,7 @@ const draftReviewBox = computed(() => (draftReview.value && noteSelected.value ?
 					</Tooltip>
 				</template>
 
-				<template v-if="!guest && !canvasOpen">
+				<template v-if="!guest">
 					<Divider orientation="vertical" flex-item :class="DIVIDER" />
 					<Tooltip text="Close" :hover-delay="600">
 						<Button variant="ghost" icon="lucide-x" aria-label="Close toolbar" @click="setEnabled(false)" />

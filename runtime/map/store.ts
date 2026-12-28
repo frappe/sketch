@@ -1,5 +1,5 @@
 // What the map is showing: the recording as the canvas and the panel read it, the view, and what is picked and selected.
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, reactive, watch } from 'vue'
 import { useWindowSize } from '@vueuse/core'
 import { savedLink, type Place, type View } from './link'
 import { defaultOf, hasStates, model, optionAt, pending, sets, stateAreas, stateAt, stateLines, stateScreenOf, type MapFlow } from './model'

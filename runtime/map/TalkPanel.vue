@@ -43,9 +43,9 @@ const SAVES = {
 
 <template>
 	<div class="flex min-h-0 flex-1 flex-col px-2.5 pb-2.5">
-		<CanvasComments v-if="state.talk === 'comments'" class="min-h-0 flex-1" :hide-button="false" :width="width" @choose="chooseThread" />
+		<CanvasComments v-if="state.talk === 'comments'" class="min-h-0 flex-1" :width="width" @choose="chooseThread" />
 		<template v-else>
-			<CanvasNotes class="min-h-0 flex-1" :hide-button="false" :width="width" :selected="box?.note" :here="here" @choose="chooseNote" />
+			<CanvasNotes class="min-h-0 flex-1" :width="width" :selected="box?.note" :here="here" @choose="chooseNote" />
 			<div v-if="notes.length" class="-mx-2.5 mt-1 flex flex-wrap items-center gap-1 border-t border-outline-gray-2 px-2.5 pt-2.5">
 				<span class="flex items-center gap-1 px-1 text-p-sm" :class="saveState === 'error' ? 'text-ink-red-7' : 'text-ink-gray-5'" role="status">
 					<span class="size-3.5 shrink-0" :class="SAVES[saveState].icon" aria-hidden="true" />

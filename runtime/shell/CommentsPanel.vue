@@ -1,7 +1,6 @@
 <script setup lang="ts">
-// The live page's comments panel: search, the ⋯ menu (resolved threads), then the list. A floating card on the right on desktop, drawn like the
-// canvas panel; inside a bottom sheet on a phone (`embedded`). The canvas does not mount this: its panel has a
-// Comments tab that draws the same list (CommentsList.vue).
+// The live page's comments panel: search, the ⋯ menu (resolved threads), then the list. A floating card on the right on desktop,
+// or inside a bottom sheet on a phone (`embedded`). The Canvas draws the same list (CommentsList.vue) in a panel of its own.
 import { Button, TextInput, Tooltip } from 'frappe-ui'
 import { query, type Thread } from './comments'
 import CommentsList from './CommentsList.vue'

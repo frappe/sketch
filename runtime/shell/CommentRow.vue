@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // One thread in a list: who, when, the words (up to two lines), and the replies. A resolved one is dimmed, with a check. Used by the live page's floating panel,
-// the canvas panel's Comments tab and the phone sheet.
+// the Canvas's comments and the phone sheet.
 import { ago, isClosed, plain, type Thread } from './comments'
 import AuthorAvatar from './AuthorAvatar.vue'
 

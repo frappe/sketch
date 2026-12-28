@@ -1,10 +1,10 @@
 // The frame's half of the Viewer shell (sketch/viewer.py). boot.js imports it when the payload says
 // `chrome: 'shell'`. It draws nothing and holds no credential: it tells the shell what the page is doing (the
-// route, the theme, the viewport, the Demo and the canvas), and measures, picks and writes tweaks for it.
+// route, the theme, the viewport and the Demo), and measures, picks and writes tweaks for it.
 // Messages go to the parent alone; one from anywhere else, or of a type it does not know, is dropped.
 import { watch } from 'vue'
-import { envelope, read, toFrame, type FromFrame, type Rect, type Theme, type TileSpot, type TileTracked, type ToFrame } from '../shared/protocol'
-import { clamp, findIn, isOurs, pageLayerOpen, routeKey, selectorIn, setSourceFiles, targetAt, traitsOf, typing } from './dom'
+import { envelope, read, toFrame, type FromFrame, type Rect, type Theme, type ToFrame } from '../shared/protocol'
+import { isOurs, pageLayerOpen, routeKey, setSourceFiles, typing } from './dom'
 import { startPicking } from './pick'
 import { startReview } from './review'
 import { startTweak } from './tweakPick'
@@ -38,8 +38,8 @@ const SHORTCUTS = ['n', 'c', 't']
 let started = false
 
 function post<K extends keyof FromFrame>(type: K, data: FromFrame[K]) {
-	// An opaque origin cannot name the shell's origin, and nothing here is secret. Plain data only: what the canvas
-	// learned of the pages is partly reactive, which cannot be cloned across.
+	// An opaque origin cannot name the shell's origin, and nothing here is secret. Plain data only: what the Demo
+	// knows of its sets is partly reactive, which cannot be cloned across.
 	parent.postMessage(JSON.parse(JSON.stringify(envelope(type, data))), '*')
 }
 
@@ -116,9 +116,8 @@ const modsOf = (e: KeyboardEvent) =>
 
 // Escape the shell passes on (focus is in the shell's comment box) is dispatched here, and not sent back.
 let dispatching = false
-// A tool is on (Note, Comment or Tweak, on the page or over the canvas), as the shell last said.
+// A tool is on (Note, Comment or Tweak), as the shell last said.
 let toolOn = false
-let canvasToolOn = false
 function forwardKeys() {
 	window.addEventListener(
 		'keydown',
@@ -127,7 +126,7 @@ function forwardKeys() {
 			// Heard in the capture phase, before a page layer closes on it: the shell learns what was open. While a tool is
 			// on, Escape is the shell's alone (it puts the tool down), so the page's dialog, menu or popover never hears it.
 			if (e.key === 'Escape') {
-				if (toolOn || canvasToolOn) {
+				if (toolOn) {
 					e.preventDefault()
 					e.stopImmediatePropagation()
 				}
@@ -178,119 +177,6 @@ function postLayout() {
 	})
 }
 
-// ---- The canvas ------------------------------------------------------------------------------
-// The canvas draws its tiles here; the shell draws its panel, its toolbar and the pins on the tiles. A tile clicked with
-// a tool in hand is a `tile:pick` (Canvas.vue `activate`), a click off the tiles a `canvas:click`. What the canvas shows
-// goes up at most once a frame: the pan and zoom every time, the tiles, pages and Show rows only when they changed.
-// A tile click also names the element under it in the tile's drawing, so its pin can stay on that element whatever size
-// the tile becomes; the shell tracks those elements (`tile:track`) and hears where they sit in their tiles (`tile:rects`).
-function startCanvas({ bridge, canvasReport, findTile }: Variants) {
-	bridge.pick = (hit, box) => {
-		const at = { spot: { route: hit.route, tile: hit.tile }, fx: hit.fx, fy: hit.fy, x: hit.x, y: hit.y }
-		const drawing = drawingOf(box)
-		const el = drawing && targetAt(drawing, hit.x, hit.y)
-		const selector = el ? selectorIn(el, drawing!) : ''
-		if (!el || !selector) return post('tile:pick', at)
-		const r = el.getBoundingClientRect()
-		const x = clamp((hit.x - r.left) / r.width, 0, 1)
-		post('tile:pick', { ...at, target: { selector, x, y: clamp((hit.y - r.top) / r.height, 0, 1), ...traitsOf(el) } })
-	}
-	bridge.onEmptyClick = () => post('canvas:click', {})
-	// The live tile's ⋯: the shell opens its menu at the button (runtime/shell/TileMenu.vue).
-	bridge.tileMenu = (tileId, rect) => post('tile:menu', { tileId, rect })
-	bridge.deleteTile = (tileId) => post('tile:delete', { tileId })
-	// The phone's title pill: the shell opens its Show list under the name (runtime/shell/CanvasLayer.vue).
-	bridge.showMenu = (rect, open) => post('canvas:show', { rect, open })
-	// The zoom pill's %: the shell opens the zoom menu at it (runtime/shell/ZoomMenu.vue).
-	bridge.zoomMenu = (rect, keyboard) => post('zoom:menu', { rect, keyboard })
-
-	const PARTS = ['tiles', 'pages', 'items'] as const
-	let sent = { tiles: '', pages: '', items: '' }
-	let queued = false
-	const send = () => {
-		queued = false
-		const { tiles, pages, items, ...msg }: FromFrame['canvas'] = canvasReport()
-		// Closed, it has nothing to show, and opened again it says everything again.
-		if (!msg.open) {
-			sent = { tiles: '', pages: '', items: '' }
-			return post('canvas', msg)
-		}
-		const parts = { tiles, pages, items }
-		const changed: Pick<FromFrame['canvas'], (typeof PARTS)[number]> = {}
-		for (const k of PARTS) {
-			if (parts[k] === undefined) continue
-			const json = JSON.stringify(parts[k])
-			if (json === sent[k]) continue
-			sent[k] = json
-			Object.assign(changed, { [k]: parts[k] })
-		}
-		post('canvas', { ...msg, ...changed })
-	}
-	watch(
-		() => [bridge.open, bridge.phone, bridge.view, bridge.zoom, bridge.pan, bridge.corner, bridge.pills, bridge.live, bridge.tiles, bridge.model, bridge.items, bridge.empty],
-		() => {
-			if (queued) return
-			queued = true
-			requestAnimationFrame(send)
-		},
-		{ immediate: true },
-	)
-
-	let tracked: ToFrame['tile:track'] = { req: 0, list: [] }
-	let sentRects = ''
-	let measuring = false
-	const measure = () => {
-		measuring = false
-		const msg = { req: tracked.req, list: tracked.list.map(boxInTile) }
-		const json = JSON.stringify(msg)
-		if (json === sentRects) return
-		sentRects = json
-		post('tile:rects', msg)
-	}
-	const remeasure = () => {
-		if (measuring || !bridge.open) return
-		measuring = true
-		requestAnimationFrame(measure)
-	}
-	// A snapshot is drawn when its tile comes near the view and again for a new layout: either moves what it shows.
-	watch(() => [bridge.open, bridge.tiles, bridge.view], remeasure)
-	new MutationObserver(() => tracked.list.length && remeasure()).observe(document.body, { childList: true, subtree: true })
-	return {
-		track: (d: ToFrame['tile:track']) => {
-			tracked = d
-			remeasure()
-		},
-		// A tile's element on the screen now, for a pin brought into view.
-		pointOf: (spot: TileSpot, at: Omit<TileTracked, 'tile'>) => {
-			const { target } = at
-			const t = findTile(bridge.tiles, spot, bridge.view)
-			const box = t && boxInTile({ tile: t.id, ...at })
-			const tile = t && document.querySelector(`[data-tile-id="${CSS.escape(t.id)}"]`)?.getBoundingClientRect()
-			if (!box || !tile) return null
-			const k = tile.width / (t.w || 1)
-			return { x: tile.left + (box.x + target.x * box.w) * k, y: tile.top + (box.y + target.y * box.h) * k }
-		},
-	}
-}
-
-// The tile's drawing: its live render while it is live, else its snapshot. A live tile keeps its snapshot too, unseen
-// under the live render (Tile.vue).
-const drawingOf = (box: Element | null) =>
-	box?.querySelector<HTMLElement>('[data-live] [data-tile-drawing]') ?? box?.querySelector<HTMLElement>('[data-tile-drawing]') ?? null
-// Where an element sits in its tile, in the canvas's own px from the tile's top left (the canvas may be zoomed). Null when
-// the tile does not draw it now: far from the view, or the element gone or hidden.
-function boxInTile({ tile: tileId, fx, fy, target }: TileTracked): Rect | null {
-	const tile = document.querySelector<HTMLElement>(`[data-tile-id="${CSS.escape(tileId)}"]`)
-	const t = tile?.getBoundingClientRect()
-	const drawing = drawingOf(tile)
-	const el = t && drawing && findIn(drawing, target, { x: t.left + fx * t.width, y: t.top + fy * t.height })
-	if (!tile || !t || !el || getComputedStyle(el).visibility !== 'visible') return null
-	const r = el.getBoundingClientRect()
-	if (!r.width || !r.height) return null
-	const k = tile.offsetWidth ? t.width / tile.offsetWidth : 1
-	return { x: (r.left - t.left) / k, y: (r.top - t.top) / k, w: r.width / k, h: r.height / k }
-}
-
 export async function startAgent({ status, routes, router, files, repaint }: AgentStart) {
 	if (started || window.parent === window) return
 	started = true
@@ -304,7 +190,6 @@ export async function startAgent({ status, routes, router, files, repaint }: Age
 	// Tweak hears its keys before forwardKeys below sends Escape on: started first, its window listener runs first.
 	const tweak = router ? startTweak(post, () => routeKey(router.currentRoute.value)) : null
 	const review = startReview(post)
-	let canvasAgent: ReturnType<typeof startCanvas> | null = null
 	const handlers: { [K in keyof ToFrame]?: (d: ToFrame[K]) => void } = {
 		tool: (d) => {
 			toolOn = d.active
@@ -332,41 +217,6 @@ export async function startAgent({ status, routes, router, files, repaint }: Age
 		// The shell's Demo pill: an option or a state picked in it, and a fresh look at where the rows sit.
 		'state:set': ({ id, value }) => router && variants?.setDemo(id, value, router),
 		'model:measure': () => router && variants?.measureDemo(router.currentRoute.value),
-		'tile:open': ({ tileId }) => variants?.bridge.openTile?.(tileId),
-		'tile:states': ({ tileId }) => variants?.bridge.statesTile?.(tileId),
-		// The canvas fits its tiles in the room the shell's panel leaves. The options new to this reader get their "New"
-		// badge. The tile whose action the shell saves spins, the one whose menu is open looks pressed, and the option a
-		// write landed on is ringed once drawn.
-		display: (d) => {
-			if (!variants) return
-			if (d.reserve !== undefined) variants.bridge.shellReserve = Math.max(0, d.reserve)
-			for (const o of d.newOptions ?? []) variants.badges.fresh[o] = true
-			if (d.busyTile !== undefined) variants.bridge.busyTile = d.busyTile
-			if (d.menuTile !== undefined) variants.bridge.menuTile = d.menuTile
-			if (d.landed && variants.landed) variants.landed.value = d.landed
-			if (d.showOpen !== undefined) variants.bridge.showOpen = d.showOpen
-			if (d.zoomMenu !== undefined) variants.bridge.zoomOpen = d.zoomMenu
-		},
-		'canvas:open': ({ view }) => {
-			if (!router || !variants) return
-			const id = view || 'page:' + router.currentRoute.value.path
-			// Open, it shows another view in place (as the panel's rows do); closed, it opens on top of the page, so Back leaves it.
-			if (variants.bridge.open) router.replace({ query: { ...router.currentRoute.value.query, canvas: id } }).catch(() => {})
-			else variants.openCanvas(router, id)
-		},
-		'canvas:close': () => router && variants?.bridge.open && variants.closeCanvas(router),
-		'canvas:tool': ({ tool }) => {
-			canvasToolOn = !!tool
-			if (variants) variants.bridge.tool = tool
-		},
-		'tile:track': (d) => canvasAgent?.track(d),
-		'canvas:zoom': ({ to }) => variants?.bridge.zoomTo?.(to),
-		'canvas:held': (h) => variants?.bridge.held?.(h),
-		// A pin on an element of the tile is brought into view on that element, wherever it now sits.
-		'canvas:reveal': async ({ req, spot, fx, fy, target }) => {
-			const point = (await variants?.bridge.reveal?.(spot, { fx, fy }).catch(() => null)) ?? null
-			post('canvas:revealed', { req, point: (point && target && canvasAgent?.pointOf(spot, { fx, fy, target })) || point })
-		},
 		copy: (hints) => repaint(hints),
 		nav: ({ path }) => {
 			if (router && path !== router.currentRoute.value.fullPath) router.push(path).catch(() => {})
@@ -400,13 +250,12 @@ export async function startAgent({ status, routes, router, files, repaint }: Age
 	forwardKeys()
 
 	// The Demo's sets and states, and what each shows, whenever they change: the shell tells from them whether a
-	// comment's picks are on show. The canvas, for the shell's panel and the pins it draws on the tiles.
+	// comment's picks are on show.
 	if (variants) {
 		const { demoEntries } = variants
 		watch(() => JSON.stringify(demoEntries()), () => post('demo', { entries: demoEntries() }), { immediate: true })
 		// The Demo pill's rows, which the shell draws.
 		if (router) watch(() => JSON.stringify(variants.demoModel(router)), (json) => post('model', JSON.parse(json)), { immediate: true })
-		canvasAgent = startCanvas(variants)
 	}
 
 	// The Prototype may switch its own theme (a toggle in the page writes data-theme); the shell follows it.

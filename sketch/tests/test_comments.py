@@ -511,6 +511,32 @@ def tile_anchor(**tile) -> dict:
 	}
 
 
+class TestTileTargetIsChecked(IntegrationTestCase):
+	"""The server keeps a tile's element only when it is whole, and the fraction of the tile always."""
+
+	def anchor(self, target) -> dict:
+		return {"route": "/", "tile": TILE, "offset": {"x": 0.4, "y": 0.6}, "target": target}
+
+	def test_a_target_is_kept_with_its_fractions_held_to_the_element(self):
+		out = comments.clean_anchor(self.anchor({"selector": "div > button", "x": 1.5, "y": -1, "extra": "x"}))
+		self.assertEqual(
+			out["target"], {"selector": "div > button", "x": 1.0, "y": 0.0, "tag": "", "text": "", "label": ""}
+		)
+		self.assertEqual(out["offset"], {"x": 0.4, "y": 0.6})
+		self.assertEqual(out["selector"], "", "the page's own selector stays empty on a tile")
+
+	def test_the_traits_are_kept_and_bounded(self):
+		target = {"selector": "div > button", "x": 0.5, "y": 0.5, "tag": "button", "text": "N" * 900, "label": 7}
+		out = comments.clean_anchor(self.anchor(target))["target"]
+		self.assertEqual((out["tag"], len(out["text"]), out["label"]), ("button", 300, ""))
+
+	def test_a_bad_or_cut_short_target_is_dropped(self):
+		for bad in (None, "div", {"x": 0.5}, {"selector": ""}, {"selector": 3}, {"selector": "a" * 5000}):
+			out = comments.clean_anchor(self.anchor(bad))
+			self.assertNotIn("target", out, bad)
+			self.assertEqual(out["offset"], {"x": 0.4, "y": 0.6})
+
+
 class TestTiles(CommentCase):
 	"""A comment or a note on a canvas tile: where it sits, who may write it, and what the agent reads."""
 

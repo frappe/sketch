@@ -15,7 +15,6 @@ import { badges, freshIn, hasUnreadThreads, lookAt, pageHasNew } from './badges'
 import { choose, demo, measure } from './demo'
 import { onFrame, page, post } from './frame'
 import LensMenu from './LensMenu.vue'
-import { canvas } from './canvas'
 import { canvasUrl, leaveFor } from './canvasPage'
 import { menuBind } from '../shared/menus'
 import { active, enabled, mode, setEnabled } from './annotate'
@@ -141,11 +140,10 @@ const horizontal = computed(() => anchor.value.split('-')[1])
 watch(dragging, (d) => d && (open.value = false))
 
 // The toolbar's trigger and the toasts stand above the pill in the bottom-right corner: its height plus what holds it up.
-const shown = computed(() => !canvas.open)
 watch(
-	[pos, pillH, pillW, anchor, shown],
+	[pos, pillH, pillW, anchor],
 	() => {
-		const on = shown.value && anchor.value === 'bottom-right' && pillH.value > 0
+		const on = anchor.value === 'bottom-right' && pillH.value > 0
 		demo.stackH = on ? Math.max(0, window.innerHeight - pos.value.top - INSET) : 0
 		demo.pillW = on ? pillW.value : 0
 		if (demo.stackH) document.documentElement.style.setProperty('--sketch-variants-h', `${demo.stackH}px`)
@@ -170,8 +168,7 @@ const toggleAnnotate = () => {
 const keyTips = createKeyTips()
 const labelled = ref(!keyTips.opened())
 watch(enabled, (on) => {
-	// Only a bar the person opens counts: the canvas opens it on its own.
-	if (on && props.annotate && !canvas.open) keyTips.markOpened()
+	if (on && props.annotate) keyTips.markOpened()
 	else if (!on && keyTips.opened()) labelled.value = false
 })
 const annotateIcon = computed(() => (props.noter ? 'lucide-mouse-pointer-click' : 'lucide-message-circle'))
@@ -283,7 +280,7 @@ providePortalTarget(() => portalHost.value ?? undefined)
 		</div>
 	</DefineRow>
 
-	<div v-if="shown" ref="el" data-sketch-ui="variants" class="pointer-events-none fixed z-50" :style="style">
+	<div ref="el" data-sketch-ui="variants" class="pointer-events-none fixed z-50" :style="style">
 		<div ref="stack" class="relative">
 			<div
 				v-if="open"
@@ -296,7 +293,7 @@ providePortalTarget(() => portalHost.value ?? undefined)
 					<RowOf v-for="s in pageStateRows" :key="s.id" :s="s" />
 					<RowOf v-for="s in setRows" :key="s.id" :s="s" />
 				</div>
-				<Button v-if="demo.canOpen" class="mt-0.5 w-full !justify-start" variant="ghost" icon-left="lucide-layout-grid" label="Open canvas" @click="openHere" />
+				<Button class="mt-0.5 w-full !justify-start" variant="ghost" icon-left="lucide-layout-grid" label="Open canvas" @click="openHere" />
 			</div>
 			<div
 				ref="pill"
@@ -372,7 +369,7 @@ providePortalTarget(() => portalHost.value ?? undefined)
 	<!-- The outline over the hovered set's rect: in Phone view only on the phone's screen (view.ts). -->
 	<div class="pointer-events-none z-50" :style="screenClip ?? undefined">
 		<div
-			v-if="box && hovered && shown"
+			v-if="box && hovered"
 			data-sketch-ui="variants"
 			class="pointer-events-none fixed z-50 rounded-4 border-2 border-outline-blue-6"
 			:style="{ left: `${box.x - 4}px`, top: `${box.y - 4}px`, width: `${box.w + 8}px`, height: `${box.h + 8}px` }"

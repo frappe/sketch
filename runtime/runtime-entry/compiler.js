@@ -99,14 +99,12 @@ export async function compileSFC(filename, source) {
   return { code, css, blocks, variants, errors: [] }
 }
 
-// Every `<Variants>` element the template writes, for the canvas's list of sets (runtime/variants/hosts.ts): its name
-// (null when bound to anything but text), `default` and `branches` when written as text, its slot names, and offsets in
-// the file: the element, the template's content, and the v-if, v-else or v-show on the element itself, so the Viewer
-// can draw the tag on its own.
+// Every `<Variants>` element the template writes, for the recorder's list of sets (runtime/variants/hosts.ts): its name
+// (null when bound to anything but text), `default` and `branches` when written as text, and its slot names.
 function variantsIn(template) {
   const out = []
   const walk = (node) => {
-    if (node.type === ELEMENT && (node.tag === 'Variants' || node.tag === 'variants')) out.push(variantOf(node, template))
+    if (node.type === ELEMENT && (node.tag === 'Variants' || node.tag === 'variants')) out.push(variantOf(node))
     for (const child of node.children ?? []) walk(child)
   }
   if (template?.ast) walk(template.ast)
@@ -116,10 +114,8 @@ function variantsIn(template) {
 const ELEMENT = 1
 const ATTRIBUTE = 6
 const DIRECTIVE = 7
-const SHOWN_IF = new Set(['if', 'else-if', 'else', 'show'])
-const span = (n) => [n.loc.start.offset, n.loc.end.offset]
 
-function variantOf(node, template) {
+function variantOf(node) {
   const slots = node.children
     .filter((c) => c.type === ELEMENT && c.tag === 'template')
     .flatMap((c) => c.props.filter((p) => p.type === DIRECTIVE && p.name === 'slot' && p.arg?.isStatic).map((p) => p.arg.content))
@@ -129,9 +125,6 @@ function variantOf(node, template) {
     default: textOf(node, 'default') ?? undefined,
     branches: textOf(node, 'branches') ?? undefined,
     slots,
-    at: span(node),
-    template: span(template),
-    shownIf: node.props.filter((p) => p.type === DIRECTIVE && SHOWN_IF.has(p.name)).map(span),
   }
 }
 

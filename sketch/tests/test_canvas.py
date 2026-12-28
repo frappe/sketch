@@ -58,13 +58,18 @@ TREE = {
 		"import type { RouteRecordRaw } from 'vue-router'\n"
 		+ "".join(f"import {t} from './pages/{t}.vue'\n" for _, t in ROUTES)
 		+ "\nconst routes: RouteRecordRaw[] = [\n"
-		+ "".join(f"  {{ path: '{p}', name: '{t}', component: {t}, meta: {{ title: '{t}' }} }},\n" for p, t in ROUTES)
+		+ "".join(
+			f"  {{ path: '{p}', name: '{t}', component: {t}, meta: {{ title: '{t}' }} }},\n"
+			for p, t in ROUTES
+		)
 		+ "]\n\nexport default routes\n"
 	),
 }
 
 
-def option_set(key: str, name: str, at: str, file: str, route: str, options: list[str], takes: dict | None = None) -> dict:
+def option_set(
+	key: str, name: str, at: str, file: str, route: str, options: list[str], takes: dict | None = None
+) -> dict:
 	"""A set as the recorder writes it (runtime/record/types.ts OptionSet)."""
 	return {
 		"id": f"var:{key}",
@@ -91,7 +96,9 @@ def option_set(key: str, name: str, at: str, file: str, route: str, options: lis
 
 
 SETS = [
-	option_set("spend-summary", "Spend summary", "home", "src/pages/Home.vue", "/", SPEND, {"timeline": "bars"}),
+	option_set(
+		"spend-summary", "Spend summary", "home", "src/pages/Home.vue", "/", SPEND, {"timeline": "bars"}
+	),
 	option_set("layout", "Layout", "two", "src/pages/Two.vue", "/two", LAYOUT),
 ]
 STATES = [
@@ -114,14 +121,25 @@ def record(name: str) -> None:
 	pics = {s["id"]: [0, 0] for s in screens}
 	answer = {
 		"files": {"0-s": PICTURE, "0-l": PICTURE},
-		"map": {"v": 1, "size": {"w": 1280, "h": 800}, "home": "home", "screens": screens, "areas": [{"name": "All", "ids": [s["id"] for s in screens]}], "links": [], "flows": [], "pics": pics},
+		"map": {
+			"v": 1,
+			"size": {"w": 1280, "h": 800},
+			"home": "home",
+			"screens": screens,
+			"areas": [{"name": "All", "ids": [s["id"] for s in screens]}],
+			"links": [],
+			"flows": [],
+			"pics": pics,
+		},
 	}
 	stamp = maps.store(name, answer, maps.revision(name))
 	path = os.path.join(maps.map_dir(name), stamp, maps.MAP)
 	with open(path, encoding="utf-8") as handle:
 		kept = json.load(handle)
 	kept.update(sets=SETS, states=STATES)
-	kept["pics"].update({o["pic"]: [0, 0] for s in SETS for o in s["options"]} | {s["pic"]: [0, 0] for s in STATES})
+	kept["pics"].update(
+		{o["pic"]: [0, 0] for s in SETS for o in s["options"]} | {s["pic"]: [0, 0] for s in STATES}
+	)
 	with open(path, "w", encoding="utf-8") as handle:
 		json.dump(kept, handle)
 
@@ -185,10 +203,14 @@ class TestCanvas(IntegrationTestCase):
 			"typed": ["variants", "var:layout", None],
 			"demo": ["variants", "var:spend-summary", None],
 			"demoStates": ["states", "leads", None],
-			"pill": [None, None, "two"],
+			# The button shows every screen, with none picked: it goes to the page the person was on, and back to it.
+			"pill": [None, None, None],
 		}.items():
 			with self.subTest(link=link):
 				self.assertEqual(self.answer["links"][link], expected, self.say())
+
+	def test_the_button_leads_back_to_the_page_it_was_pressed_on(self):
+		self.assertTrue(self.answer["pillBack"].endswith("#/two"), self.say())
 
 	def test_a_prototypes_own_canvas_in_its_address_is_left_alone(self):
 		self.assertIn("#/two?canvas=blue", self.answer["ownCanvas"], self.say())
@@ -204,33 +226,59 @@ class TestCanvas(IntegrationTestCase):
 	def test_delete_asks_and_is_undone(self):
 		d = self.answer["delete"]
 		self.assertEqual(d["title"], "Delete “Bars”?", self.say())
-		self.assertIn("This removes it from Spend summary. You can undo right after. 1 comment on Bars will be marked resolved.", d["words"], self.say())
+		self.assertIn(
+			"This removes it from Spend summary. You can undo right after. 1 comment on Bars will be marked resolved.",
+			d["words"],
+			self.say(),
+		)
 		self.assertIn("Its branch stays and moves up a level.", d["words"], self.say())
 		self.assertEqual(d["focused"], "Cancel", self.say())
 		self.assertTrue(d["escapeCancels"], self.say())
 		self.assertEqual(self.answer["deleted"]["tiles"], ["Totals", "Timeline", "Table"], self.say())
 		self.assertNotIn("#bars", self.answer["deleted"]["source"], self.say())
-		self.assertEqual(self.answer["deleteUndone"], {"tiles": ["Totals", "Bars", "Timeline", "Table"], "source": HOME}, self.say())
+		self.assertEqual(
+			self.answer["deleteUndone"],
+			{"tiles": ["Totals", "Bars", "Timeline", "Table"], "source": HOME},
+			self.say(),
+		)
 
 	def test_keep_only_this_asks_and_is_undone(self):
 		k = self.answer["keep"]
 		self.assertEqual(k["title"], "Keep only “Totals”?", self.say())
-		self.assertIn("This removes the other 3 options from Spend summary. You can undo right after. 1 comment on Bars will be marked resolved.", k["words"], self.say())
+		self.assertIn(
+			"This removes the other 3 options from Spend summary. You can undo right after. 1 comment on Bars will be marked resolved.",
+			k["words"],
+			self.say(),
+		)
 		self.assertEqual(self.answer["kept"]["tiles"], ["Totals"], self.say())
-		self.assertEqual(self.answer["keepUndone"], {"tiles": ["Totals", "Bars", "Timeline", "Table"], "source": HOME}, self.say())
+		self.assertEqual(
+			self.answer["keepUndone"],
+			{"tiles": ["Totals", "Bars", "Timeline", "Table"], "source": HOME},
+			self.say(),
+		)
 
 	def test_nobody_is_offered_what_they_may_not_do(self):
 		change = {"Make default", "Keep only this", "Delete variant"}
 		self.assertTrue(change <= set(self.answer["menus"]["owner"]), self.say())
-		for who, tools in {"editor": ["Select", "Comment", "Note"], "reader": ["Select", "Comment"], "guest": []}.items():
+		for who, tools in {
+			"editor": ["Select", "Comment", "Note"],
+			"reader": ["Select", "Comment"],
+			"guest": [],
+		}.items():
 			with self.subTest(who=who):
 				self.assertFalse(change & set(self.answer["menus"][who]), self.say())
 				self.assertEqual(self.answer["tools"][who], tools, self.say())
 
 	def test_a_comment_stays_on_its_tile_and_its_link_opens_it(self):
 		anchor = self.answer["thread"]["anchor"]
-		self.assertEqual((anchor["tile"]["kind"], anchor["tile"]["groupKey"], anchor["tile"]["option"]), ("set", "spend-summary", "bars"), self.say())
-		self.assertEqual(self.answer["commentLink"]["place"], ["variants", "var:spend-summary", None], self.say())
+		self.assertEqual(
+			(anchor["tile"]["kind"], anchor["tile"]["groupKey"], anchor["tile"]["option"]),
+			("set", "spend-summary", "bars"),
+			self.say(),
+		)
+		self.assertEqual(
+			self.answer["commentLink"]["place"], ["variants", "var:spend-summary", None], self.say()
+		)
 		self.assertIn("Too busy for a summary", self.answer["commentLink"]["box"], self.say())
 
 	def test_a_note_is_saved_for_the_agent(self):

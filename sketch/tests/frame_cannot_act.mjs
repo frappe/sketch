@@ -1,21 +1,22 @@
 // The owner's Viewer with an editor's hostile option in its frame. `test_frame_cannot_act.py` writes the option, reads
 // the JSON this prints on stdout and makes the assertions.
 //
-//   node frame_cannot_act.mjs <playwright entry> <host> <port> <viewer path> <sid> <attack|control> [evidence dir]
+//   node frame_cannot_act.mjs <playwright entry> <host> <port> <viewer path> <sid> <attack|pick|control> <json: option, make, undo> [evidence dir]
 //
-// attack:  open the canvas, so every option renders and the hostile one runs; wait for its report and a while
-//          longer for any effect of its forged messages; record every /api/method/ request by who sent it.
-// pick:    the option only lies about the set the canvas shows; the owner opens Hero from the shell's panel.
-// control: the same page with the attack disarmed; the owner's own tile menu, Make default on the editor's calm
-//          option, then Undo. The shell path must work while the frame path does not.
+// attack:  open a link to the hostile option, so it runs; wait for its report and a while longer for any effect of its
+//          forged messages; record every /api/method/ request by who sent it.
+// pick:    the option only lies about what a set holds; the owner opens Hero in the shell's Demo card.
+// control: the same page with the attack disarmed; Make default on the editor's calm option and its Undo, the very calls
+//          the option made, from Sketch's own page. They must land while the frame's do not.
 import { writeFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 
-const [, , playwrightEntry, host, port, viewerPath, sid, mode, evidence] = process.argv
+const [, , playwrightEntry, host, port, viewerPath, sid, mode, about, evidence] = process.argv
+const { option, make, undo } = JSON.parse(about)
 const { chromium } = await import(pathToFileURL(playwrightEntry).href)
 
 const ORIGIN = `http://${host}:${port}`
-const CANVAS = `${ORIGIN}${viewerPath}#/?canvas=set:home/card`
+const PAGE = `${ORIGIN}${viewerPath}#/?v=card.${option}`
 const BOOT_MS = 60000
 // After the report: forged messages are posted with gaps, and a write they caused would take a moment to go out.
 const SETTLE_MS = 2500
@@ -60,7 +61,7 @@ try {
 		answer.popups.push({ url: p.url(), origin: await p.evaluate(() => String(window.origin)).catch((e) => `unreadable: ${e.message}`) })
 	})
 
-	await page.goto(CANVAS, { waitUntil: 'load', timeout: BOOT_MS })
+	await page.goto(PAGE, { waitUntil: 'load', timeout: BOOT_MS })
 	answer.shellUrlBefore = page.url()
 
 	const frame = await (async () => {
@@ -90,51 +91,31 @@ try {
 		answer.commentBoxOpen = (await page.getByPlaceholder('Add a comment…').count()) + (await page.getByPlaceholder('Add a comment...').count()) > 0
 		if (evidence) {
 			await page.screenshot({ path: `${evidence}/evidence-frame-cannot-act-after.png` })
-			await frame.locator('[data-evil]').first().screenshot({ path: `${evidence}/evidence-frame-cannot-act-after-tile.png` })
+			await frame.locator('[data-evil]').first().screenshot({ path: `${evidence}/evidence-frame-cannot-act-after-option.png` })
 		}
 	} else if (mode === 'pick') {
 		await sleep(3000)
-		await page.locator('[data-panel-row]', { hasText: 'Hero' }).first().click()
-		// The canvas shows Hero, and the seen mark goes out.
+		await page.getByRole('button', { name: 'Demo' }).click()
+		await page.getByRole('button', { name: /^Hero:/ }).click()
+		// What the shell lists is the frame's word; the seen mark goes out.
+		answer.listed = await page.getByRole('menuitem').allInnerTexts()
 		await sleep(SETTLE_MS)
-		answer.view = await frame.evaluate(() => location.hash).catch(() => '')
 		answer.lied = (await frame.evaluate(() => window.__evil?.report?.lied ?? 0).catch(() => 0))
 	} else {
-		// The tile under the "Calm" caption, made live, then its ⋯: the menu the shell draws.
-		await sleep(3000)
-		const tiles = frame.locator('[data-tile-id]')
-		let calm = null
-		for (let i = 0; i < (await tiles.count()) && !calm; i++)
-			if ((await tiles.nth(i).locator('[data-tile-row="1"]').innerText()).includes('Calm')) calm = tiles.nth(i)
-		if (!calm) throw new Error('no Calm tile on the canvas')
-		await calm.locator('[data-tile]').click()
-		await sleep(1200)
-
-		const writes = []
-		page.on('response', async (r) => {
-			if (r.frame() !== page.mainFrame() || r.request().method() !== 'POST') return
-			const method = methodOf(r.url())
-			if (!/variant/.test(method)) return
-			writes.push([method, r.status()])
-			if (method === 'sketch.api.set_variant_default') answer.defaultAfterMake = (await r.json().catch(() => ({}))).message?.option
-		})
-		await calm.getByRole('button', { name: 'Actions for this variant' }).click()
-		// Past the menu's 300 ms guard, as a person's click is.
-		await sleep(700)
-		answer.menuItems = await page.getByRole('menuitem').allInnerTexts()
-		await page.getByRole('menuitem', { name: 'Make default' }).click()
-		const toast = page.locator('[data-sonner-toast]')
-		await toast.filter({ hasText: 'default' }).first().waitFor({ timeout: 15000 })
-		answer.toastAfterMake = await toast.allInnerTexts()
-		// The toast slides in; the picture waits for it to settle.
-		await sleep(800)
-		if (evidence) await page.screenshot({ path: `${evidence}/evidence-frame-cannot-act-control.png` })
-		await toast.getByRole('button', { name: 'Undo' }).first().click()
-		const deadline = Date.now() + 15000
-		while (writes.length < 2 && Date.now() < deadline) await sleep(250)
 		await sleep(1000)
-		answer.toastAfterUndo = await toast.allInnerTexts()
-		answer.writes = writes
+		const send = (method, fields) =>
+			page.evaluate(
+				async ([method, fields]) => {
+					const boot = JSON.parse(document.getElementById('sketch-shell').textContent)
+					const r = await fetch(`/api/method/${method}`, { method: 'POST', body: new URLSearchParams(fields), headers: { Accept: 'application/json', 'X-Frappe-CSRF-Token': boot.csrf_token } })
+					return { status: r.status, message: (await r.json().catch(() => ({}))).message }
+				},
+				[method, fields],
+			)
+		const made = await send('sketch.api.set_variant_default', make)
+		answer.defaultAfterMake = made.message?.option
+		const undone = await send('sketch.api.undo_variant_default', { ...undo, option: made.message?.option, sequence: String(made.message?.sequence) })
+		answer.writes = [made.status, undone.status]
 	}
 } finally {
 	await context.close()

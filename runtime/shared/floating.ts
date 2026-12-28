@@ -1,4 +1,4 @@
-// The look of every floating bar over a page: the annotate bar, the Demo pill, and the canvas's title and zoom pills.
+// The look of every floating bar over a page: the annotate bar and the Demo pill.
 // One string, so they cannot drift: the canvas-map view controls' border, radius, padding and shadow, on a surface that is
 // opaque in both themes (the base surface in light, one step above the page in dark). The theme is the root's data-theme,
 // which the shell and the frame both carry.

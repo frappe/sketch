@@ -1,5 +1,4 @@
-// A set whose options change something elsewhere on the page (a switch that only sets a shared value, a `<Variants>`
-// whose own box looks the same in every option): its tiles show the page around what changes, all cropped to one box.
+// What the options of a set change on the page, for the canvas's recorder (runtime/record), which cuts their pictures to it.
 //
 // Each render of a set option lists what paints on the whole page as it opens (`paintOf`): every element that paints
 // something (text, a fill, an edge, an image or icon, a field), as a hash of what it paints and its box. Comparing the
@@ -9,8 +8,7 @@
 //   thing found again at the same place shifted by such a slide is the same thing.
 // - A box that grew or shrank (a card, a panel): only the strips it newly covers, or no longer covers, change.
 // - What sits under an opaque overlay (a popover, a dialog): it does not show, so it does not count.
-import type { Crop, Snap } from './snapshot'
-
+export type Crop = { x: number; y: number; w: number; h: number }
 // The grid the change is measured on, in px.
 export const CELL = 8
 // The page around the change that the crop keeps, so you still see where you are.
@@ -123,15 +121,6 @@ export function paintOf(root: HTMLElement, own: Element[]): Paint {
   for (const { item, el } of found)
     if (item.c && covers.some((o) => !o.el.contains(el) && !el.contains(o.el) && inside(item.c!, o.box))) item.c = null
   return { w, h, items: found.map((f) => f.item), own: ownHash }
-}
-
-// The paint lists of a set's drawings once every one has drawn, and `first`, the index of the first drawing that has one:
-// the option to draw again. Null until then, or when none has one.
-export function drawnOf(snaps: (Snap | undefined)[]) {
-  if (!snaps.every(Boolean)) return null
-  const has = (s: Snap | undefined) => !!s?.paint && !s.error
-  const first = snaps.findIndex(has)
-  return first < 0 ? null : { paints: snaps.filter(has).map((s) => s!.paint!), first }
 }
 
 // Every option paints the same in its own box, and they can be compared: what the set changes is elsewhere, if anywhere.

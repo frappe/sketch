@@ -1,5 +1,5 @@
 // The shell's side of the frame, for everything drawn over it: what the frame last reported about the page
-// (its route, layout and Demo; the canvas is variants.ts's), the rects of the elements the shell draws on, and the asks that wait
+// (its route, layout and Demo), the rects of the elements the shell draws on, and the asks that wait
 // for an answer. Shell.vue owns the iframe and hands every validated message to `receive`.
 //
 // Nothing sent from here is secret (runtime/shared/protocol.ts): selectors, refs, modes and rects only.

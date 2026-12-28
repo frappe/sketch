@@ -8,7 +8,6 @@ import { onFrame, onGone, post } from './frame'
 export const demo = reactive({
 	sets: [] as ModelSet[],
 	states: [] as ModelState[],
-	canOpen: false,
 	// ---- The shell's own
 	// The pill stack's height plus the bar it rides on, 0 with no pill: the toolbar's trigger and the toasts stand above it.
 	stackH: 0,
@@ -18,7 +17,7 @@ export const demo = reactive({
 
 onFrame('model', (d) => Object.assign(demo, d))
 // A reloaded frame says it all again; until then the pill has nothing to show.
-onGone(() => Object.assign(demo, { sets: [], states: [], canOpen: false }))
+onGone(() => Object.assign(demo, { sets: [], states: [] }))
 
 export const choose = (id: string, value: string) => post('state:set', { id, value })
 export const measure = () => post('model:measure', {})

@@ -44,6 +44,7 @@ async function place(page) {
 	const q = new URL(page.url()).searchParams
 	return ['view', 'pick', 'at'].map((key) => q.get(key))
 }
+const back = (page) => page.getByRole('link', { name: 'Back to prototype' }).first().getAttribute('href')
 const tiles = (page) => page.locator('[data-tile-id^="var:spend-summary:"]').evaluateAll((all) => all.map((t) => t.getAttribute('data-tile-id').split(':')[2]).map((w) => w[0].toUpperCase() + w.slice(1)))
 const isDefault = (page) => page.locator('[data-tile-id^="var:spend-summary:"]:has-text("Default")').evaluateAll((all) => all.map((t) => t.getAttribute('data-tile-id').split(':')[2]).map((w) => w[0].toUpperCase() + w.slice(1)))
 async function source(page) {
@@ -110,11 +111,12 @@ try {
 	await owner.getByRole('link', { name: 'Canvas' }).click()
 	await owner.waitForURL(/map=1/, { timeout: BOOT_MS })
 	answer.links.pill = await place(owner)
+	answer.pillBack = await back(owner)
 
 	// ---- A comment on an option, and the way back to it
 	await canvas(owner, SPEND)
 	await owner.locator(tileOf('bars')).click()
-	answer.back = await owner.getByRole('link', { name: 'Back to prototype' }).first().getAttribute('href')
+	answer.back = await back(owner)
 	await owner.keyboard.press('Escape')
 	await owner.getByRole('button', { name: 'Comment', exact: true }).click()
 	await owner.locator(tileOf('bars')).click()

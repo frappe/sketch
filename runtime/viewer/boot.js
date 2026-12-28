@@ -738,8 +738,6 @@ function makeRegistry(files, factories, bare, wrap, styles = new Map()) {
     return wrap ? wrap(hit, load(hit)) : load(hit)
   }
 
-  // An import from a module the registry does not hold (a tag drawn on its own, catalogOf).
-  load.request = request
   return load
 }
 
@@ -794,37 +792,16 @@ function variantsOf(data, compiled, blocks, skip, loader) {
   return out
 }
 
-// Every `<Variants>` tag the owner wrote, as the compiler read it (runtime-entry/compiler.js variantsIn), which files
-// each file imports, and every path the source writes as text. The canvas lists each tag once, whether or not a page
-// draws it, and fills a route's params from a path it links to (runtime/variants/hosts.ts).
-const PATH_TEXT = /(['"`])(\/[^'"`\s$]*)\1/g
+// Every `<Variants>` tag the owner wrote, as the compiler read it (runtime-entry/compiler.js variantsIn), and which files
+// each file imports. The recorder lists each tag once, whether or not a page draws it (runtime/variants/hosts.ts).
 function catalogOf(view, owned, variants) {
   const tags = []
   const imports = {}
-  const paths = new Set()
   for (const [file, code] of Object.entries(owned)) {
     for (const v of variants[file] ?? []) tags.push({ file, ...v })
     imports[file] = [...code.matchAll(SPEC)].flatMap((m) => (m[3].startsWith('.') ? [resolve(view, file, m[3])].filter(Boolean) : []))
-    for (const m of view[file].matchAll(PATH_TEXT)) paths.add(m[2])
   }
-  return { tags, imports, paths: [...paths] }
-}
-
-// One tag drawn on its own: its file with the template cut down to the tag, so nothing around it (a closed dialog or
-// popover, a v-if, a tab nobody opened, another set's option) keeps it from drawing. The script, imports and styles are
-// the file's own. A v-if, v-else or v-show on the tag itself goes too.
-async function isolate(view, load, tag) {
-  const src = view[tag.file]
-  const [from, to] = tag.at
-  let el = src.slice(from, to)
-  for (const [a, b] of [...tag.shownIf].sort((x, y) => y[0] - x[0])) el = el.slice(0, a - from) + el.slice(b - from)
-  const r = await compileSFC(tag.file, src.slice(0, tag.template[0]) + el + src.slice(tag.template[1]))
-  if (r.errors.length) throw new Error(r.errors[0].message)
-  const cjs = toCJS(tag.file, r.code)
-  if (cjs.errors.length) throw new Error(cjs.errors[0].message)
-  const module = { exports: {} }
-  new Function('exports', 'require', 'module', cjs.code)(module.exports, (spec) => load.request(tag.file, spec), module)
-  return module.exports.default
+  return { tags, imports }
 }
 
 // Sketch's own browser, recording the map (runtime/record). Only a `check` run can: it opens the page with a signature.
@@ -1004,9 +981,9 @@ async function run() {
   let load = makeRegistry(view, factories, bare, wrap, pageStyles)
   // When each option first appeared, so every set shows its options oldest first (sketch/variant_order.py).
   bare.get('sketch:variants')?.registerSeen?.(data.variant_seen)
-  bare.get('sketch:variants')?.registerCatalog?.(catalogOf(view, owned, variants), (tag) => isolate(view, load, tag))
+  bare.get('sketch:variants')?.registerCatalog?.(catalogOf(view, owned, variants))
   if (extras.length)
-    bare.get('sketch:variants').registerExtras(extras, data.authors || {}, (extra, err) =>
+    bare.get('sketch:variants').registerExtras(extras, (extra, err) =>
       warnings.push({
         kind: 'variant-failed',
         file: `src/variants/${extra.value}.vue`,
@@ -1032,8 +1009,8 @@ async function run() {
     // it `dialog.confirm()` and `toast.success()` do nothing and report no
     // error, so the Runtime mounts it rather than trusting every Prototype to.
     // It renders no wrapper element of its own.
-    // A Prototype that imports `sketch:variants` gets the Demo pill and the canvas beside its App. The canvas draws
-    // that App in frames, so it is handed the component. It is inside the provider, so its toasts and dialogs work.
+    // A Prototype that imports `sketch:variants` gets, beside its App, what finds the sets in its closed dialogs for the
+    // Demo pill (runtime/variants/Chrome.vue). It draws that App once more, so it is handed the component.
     const Chrome = bare.get('sketch:variants')?.Chrome
     const app = createApp(() => h(FrappeUIProvider, null, { default: () => [h(App), Chrome && h(Chrome, { shell: App })] }))
     app.config.errorHandler = (err, _i, info) =>

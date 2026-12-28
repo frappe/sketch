@@ -1,0 +1,104 @@
+# Copyright (c) 2026, Faris Ansari and contributors
+# For license information, please see license.txt
+
+"""A person's organisation: the domain of an email address they have proved is theirs.
+
+It works for any company with nothing to set up. Two people are in the same organisation
+when each has a confirmed address at exactly the same domain, so `sub.acme.com` is not
+`acme.com`. A free or personal provider is never one (`sketch.personal_email`).
+
+An address is confirmed in two ways only: a code Sketch sent to it came back
+(`sketch.sign_in`, `sketch.work_email`), or the provider a person signed in with says it is
+verified (`sketch.provider_sign_in`). `User.email` alone proves nothing, because Desk can
+write any address there. Each confirmed address is one `Sketch Confirmed Email` row, and
+only this module writes them.
+"""
+
+import frappe
+
+from sketch import personal_email
+
+CONFIRMED = "Sketch Confirmed Email"
+USER = "User"
+
+#: How an address was confirmed: a code from Sketch, or the provider's name.
+CODE = "Code"
+
+
+def of(user: str) -> dict | None:
+	"""`{"email", "domain"}`: the organisation this person shares with, or None.
+
+	Someone may have confirmed several addresses. One they typed a code for is a choice they
+	made here, so it comes first, then the one they sign in with, then the newest.
+	"""
+	rows = _rows({"user": user})
+	if not rows:
+		return None
+
+	rows.sort(key=lambda row: (row.source == CODE, row.name == user, row.creation, row.name), reverse=True)
+	return {"email": rows[0].name, "domain": personal_email.domain_of(rows[0].name)}
+
+
+def includes(domain: str | None, user: str) -> bool:
+	"""Has this person confirmed an address at exactly `domain`? Any of theirs counts."""
+	return user != "Guest" and user in members(domain, [user])
+
+
+def members(domain: str | None, users: list[str]) -> set[str]:
+	"""Of `users`, who has confirmed an address at exactly `domain`."""
+	if not domain or not users:
+		return set()
+
+	return {
+		row.user for row in _rows({"user": ["in", users]}) if personal_email.domain_of(row.name) == domain
+	}
+
+
+def account_of(email: str) -> str | None:
+	"""The account `email` signs in to: the one with that address, else the one that confirmed it.
+
+	The database takes some letters for each other (U+017F for "s", "é" for "e"), so an address
+	with any of them could find somebody else's account. None is looked up.
+	"""
+	if not email.isascii():
+		return None
+	return frappe.db.get_value(USER, {"email": email}, "name") or frappe.db.get_value(
+		CONFIRMED, email, "user"
+	)
+
+
+def confirm(user: str, email: str, source: str) -> bool:
+	"""Record that `email` is this person's. The caller has the proof.
+
+	False when it is another account's. A personal address is not kept, because it is nobody's
+	organisation. A code outranks a provider's word, so it replaces the source.
+	"""
+	email = email.lower()
+	if personal_email.is_personal(email) or not email.isascii():
+		return False
+	if account_of(email) not in (None, user):
+		return False
+
+	held = frappe.db.get_value(CONFIRMED, email, ["user", "source"], as_dict=True)
+	if held and (held.user != user or held.source == source or source != CODE):
+		return held.user == user
+	if held:
+		frappe.db.set_value(CONFIRMED, email, "source", source)
+		return True
+
+	frappe.get_doc({"doctype": CONFIRMED, "email": email, "user": user, "source": source}).insert(
+		ignore_permissions=True, ignore_if_duplicate=True
+	)
+	# Two accounts may confirm one address at the same moment. The row says who was first.
+	return frappe.db.get_value(CONFIRMED, email, "user", for_update=True) == user
+
+
+def forget(user: str) -> None:
+	"""Remove every address this person confirmed. Their account is going."""
+	frappe.db.delete(CONFIRMED, {"user": user})
+
+
+def _rows(filters: dict) -> list:
+	return frappe.get_all(
+		CONFIRMED, filters=filters, fields=["name", "user", "source", "creation"], limit_page_length=0
+	)

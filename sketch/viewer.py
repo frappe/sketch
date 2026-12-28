@@ -32,6 +32,7 @@ from frappe.website.page_renderers.base_renderer import BaseRenderer
 from frappe.website.page_renderers.template_page import TemplatePage
 
 from sketch import (
+	access,
 	annotations,
 	badges,
 	build_state,
@@ -40,6 +41,7 @@ from sketch import (
 	prototype_files,
 	prototype_theme,
 	runtime_assets,
+	share_link,
 	sharing,
 	signature,
 	thumbnail,
@@ -96,6 +98,9 @@ SHELL_HEADERS = {
 	"Cache-Control": "no-store",
 	"Content-Security-Policy": "frame-ancestors 'none'; frame-src 'self'; object-src 'none'; base-uri 'self'",
 	"Content-Type": "text/html; charset=utf-8",
+	# The shell's address may hold a link's secret (`sketch.share_link`). The frame reads its
+	# `document.referrer`, and every request logs one, so they get the origin and no more.
+	"Referrer-Policy": "strict-origin",
 }
 
 #: The shell's page, as the frontend build writes it (frontend/viewer.html). It sits beside the SPA's
@@ -147,12 +152,10 @@ class SketchViewerRenderer(BaseRenderer):
 	can_render() runs the auth ladder (spec 6.3):
 
 	    path does not resolve to a Prototype  -> False, so Frappe answers 404
-	    is_public                             -> serve
-	    caller is the owner                   -> serve
-	    caller is an invited editor           -> serve
+	    the caller may open it                -> serve (`sharing.can_view`)
 	    valid unexpired `check` signature     -> serve
-	    signed in, commented here before it
-	      was made private                    -> a short page saying so (403)
+	    signed in, commented here while they
+	      could open it                       -> a short page saying it is private (403)
 	    otherwise                             -> False, so Frappe answers 404
 
 	The same ladder runs for the shell and for its frame (?frame=1), so the
@@ -201,6 +204,9 @@ class SketchViewerRenderer(BaseRenderer):
 		self.username = parts[1]
 		self.is_owner = frappe.session.user == self.doc.owner
 		self.mode = self.request_mode()
+		if self.mode == "shell":
+			# The one place the secret is read. The frame and everything else come with the cookie it sets.
+			share_link.open_with(self.doc.name, self.doc.link_key, frappe.form_dict.get(share_link.PARAM))
 		if sharing.can_view(self.doc.name, frappe.session.user):
 			return True
 
@@ -212,8 +218,8 @@ class SketchViewerRenderer(BaseRenderer):
 		return self.former_commenter
 
 	def is_former_commenter(self) -> bool:
-		"""True for a signed-in person who commented here while it was public and cannot open it now."""
-		if frappe.session.user == "Guest" or self.doc.is_public:
+		"""True for a signed-in person who commented here and cannot open it now. `can_render` has asked `can_view`."""
+		if frappe.session.user == "Guest":
 			return False
 
 		username = sharing.username_of(frappe.session.user)
@@ -237,7 +243,7 @@ class SketchViewerRenderer(BaseRenderer):
 
 		The shell around it is Sketch's own code and takes SHELL_HEADERS instead.
 		"""
-		headers = dict(HEADERS)
+		headers = {**HEADERS, **prototype.robots(self.doc)}
 		headers["Content-Security-Policy"] = f"{SANDBOX}; {HEADERS['Content-Security-Policy']}"
 
 		return headers
@@ -367,24 +373,28 @@ class SketchViewerRenderer(BaseRenderer):
 		document = document.replace(TITLE, self.head_html(), 1)
 		body = document.replace(SHELL_SLOT, to_json(self.shell_payload()), 1)
 		self.count_open()
-		return self.build_response(body, 200, dict(SHELL_HEADERS))
+		return self.build_response(body, 200, {**SHELL_HEADERS, **prototype.robots(self.doc)})
 
 	def head_html(self) -> str:
 		"""The <title>, the tab icon, and the Open Graph tags a link preview reads.
 
 		A crawler runs no script, so boot.js setting the title is too late for
 		it. The image is the light Thumbnail, and only on a public Prototype:
-		the crawler is a Guest, and a Guest gets 404 from a private picture.
+		the crawler is a Guest with no cookie, and gets 404 from any other picture.
+
+		The frame carries these tags too, where the Prototype's own code can read
+		them, so `og:url` never holds a link's secret. Without the secret the
+		address opens nothing, so a link Prototype sends no `og:url` at all.
 		"""
 		author = frappe.db.get_value("User", self.doc.owner, "full_name") or self.username
-		url = f"{prototype.site_url()}/u/{self.username}/{self.doc.slug}"
 		properties = {
 			"og:type": "website",
 			"og:site_name": "Sketch",
 			"og:title": self.doc.title,
 			"og:description": f"A prototype by {author}, built with frappe-ui on Sketch.",
-			"og:url": url,
 		}
+		if self.doc.access != access.LINK:
+			properties["og:url"] = f"{prototype.site_url()}/u/{self.username}/{self.doc.slug}"
 		image = self.preview_image_url()
 		if image:
 			properties.update(
@@ -407,7 +417,9 @@ class SketchViewerRenderer(BaseRenderer):
 
 	def preview_image_url(self) -> str | None:
 		"""The absolute URL of the light Thumbnail, or None when a crawler cannot read one."""
-		if not self.doc.is_public or "light" not in thumbnails.meta(self.doc.name).get("themes", []):
+		if self.doc.access != access.PUBLIC or "light" not in thumbnails.meta(self.doc.name).get(
+			"themes", []
+		):
 			return None
 
 		path = thumbnail.url(self.username, self.doc.slug, "light", thumbnails.stamp(self.doc.name))
@@ -437,8 +449,8 @@ class SketchViewerRenderer(BaseRenderer):
 		return frappe.db.get_value("User", frappe.session.user, "username") or ""
 
 	def offers_sign_in(self) -> bool:
-		"""True when a signed-out visitor to a public Prototype is shown "Sign in to comment"."""
-		return frappe.session.user == "Guest" and bool(self.doc.is_public)
+		"""True when a signed-out visitor who can open it is shown "Sign in to comment"."""
+		return frappe.session.user == "Guest" and sharing.can_view(self.doc.name, "Guest")
 
 	def frame_payload(self) -> dict:
 		"""The data slot (contract 4) of the shell's iframe and of `check`: the Prototype and nothing else.
@@ -504,7 +516,9 @@ class SketchViewerRenderer(BaseRenderer):
 			"owner_username": self.username,
 			"role": role,
 			"me": sharing.person(frappe.session.user) if signed_in else None,
-			"is_public": bool(self.doc.is_public),
+			# The address that opens it for the people it is shared with, secret and all. The shell puts
+			# it in the address bar, so what an owner or an editor copies from there works too.
+			"address": prototype.address(self.username, self.doc),
 			"sign_in": self.offers_sign_in(),
 			"comments_open": comments.open_count(self.doc.name) if commenter else 0,
 			"badges": badges.page(self.doc.name, frappe.session.user) if commenter else None,
@@ -579,7 +593,7 @@ def bad_shell_html(count: int) -> str:
 
 
 def private_html(owner: str) -> str:
-	"""What a person who commented before the owner made the Prototype private is shown instead of a bare 404."""
+	"""What a person who commented here, and may not open it any more, is shown instead of a bare 404."""
 	name = (frappe.db.get_value("User", owner, "full_name") or "").split()
 	who = name[0] if name else sharing.username_of(owner) or "The owner"
 	page = PrivatePage(f"{who} made this prototype private", f"Ask {who} for access if you need it.")

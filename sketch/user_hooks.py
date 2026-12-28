@@ -21,7 +21,7 @@ import frappe
 from frappe import _
 from frappe.utils.password import delete_all_passwords_for
 
-from sketch import likes
+from sketch import likes, organisation
 
 USERNAME_MIN_LENGTH = 3
 USERNAME_MAX_LENGTH = 30
@@ -231,8 +231,8 @@ def is_named(value: str) -> bool:
 def on_trash(doc, method=None) -> None:
 	"""The `User.on_trash` hook: what of Sketch's points at the person goes before the row.
 
-	Their token stops working at once. Their editor seats, read marks and likes go, and
-	what they liked is counted again. These
+	Their token stops working at once. Their editor seats, read marks, confirmed
+	addresses and likes go, and what they liked is counted again. These
 	rows are cheap and roll back with the delete if core refuses it (a link
 	elsewhere). Their Prototypes and comments wait for `after_delete`, past every check,
 	because a Prototype's files go when its row does.
@@ -246,6 +246,7 @@ def on_trash(doc, method=None) -> None:
 
 	frappe.db.delete("Sketch Prototype Editor", {"user": doc.name})
 	frappe.db.delete("Sketch Seen", {"user": doc.name})
+	organisation.forget(doc.name)
 	likes.forget_user(doc.name)
 
 

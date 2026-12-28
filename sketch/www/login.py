@@ -18,7 +18,7 @@ from urllib.parse import unquote
 import frappe
 from frappe.www.login import get_context as get_core_context
 
-from sketch import prototype
+from sketch import prototype, sharing
 from sketch.www.sketch import AFTER_LOGIN_COOKIE
 
 no_cache = True
@@ -64,13 +64,13 @@ COMMENTING = re.compile(r"^/u/([^/?#]+)/([^/?#]+)\?(?:[^#]*&)?commenting=1(?:&|#
 def reason() -> str:
 	"""Why this visitor is here, when a Prototype's "Sign in to comment" sent them.
 
-	The path to come back to rides in a cookie (sketch/www/sketch.py). Only a public
-	Prototype is named: a guest who was sent here from one is not learning a title
-	they could not already read.
+	The path to come back to rides in a cookie (sketch/www/sketch.py). Only a
+	Prototype this visitor can open is named: they are not learning a title they
+	could not already read.
 	"""
 	path = unquote(frappe.request.cookies.get(AFTER_LOGIN_COOKIE) or "")
 	found = COMMENTING.match(path)
 	doc = prototype.resolve_public(*found.groups()) if found else None
-	if not doc or not doc.is_public:
+	if not doc or not sharing.can_view(doc.name, frappe.session.user):
 		return ""
 	return f"Sign in to comment on {doc.title}"

@@ -15,7 +15,7 @@ A public Prototype is public to take as well as to look at: the feed card
 offers this beside its Files browser, so what a stranger can read one file at a
 time they can also take in one file. The check is therefore the browser's own,
 `prototype.resolve_readable`. A bare slug means the caller's own Prototype; a
-slug with a `username` means the one at `/u/<username>/<slug>`, and `is_public`
+slug with a `username` means the one at `/u/<username>/<slug>`, and `access`
 is the whole check there.
 """
 

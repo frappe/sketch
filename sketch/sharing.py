@@ -7,7 +7,7 @@ The owner invites people by Sketch username (`invite`), typed in full or picked
 from the few people whose username or name starts with what they typed
 (`search`). An invited editor:
 
-- sees the Prototype under "Shared with me", and reaches it while it is private;
+- sees the Prototype under "Shared with me", and reaches it at every level (`sketch.access`);
 - reads and comments, like anyone signed in who may see it;
 - has an agent that can add variants and delete its own, writing only under its
   own folder, `src/variants/@<username>/` (`check_paths`).
@@ -40,7 +40,7 @@ from datetime import datetime
 
 import frappe
 
-from sketch import welcome
+from sketch import access, organisation, share_link, welcome
 
 PROTOTYPE = "Sketch Prototype"
 EDITOR = "Sketch Prototype Editor"
@@ -106,18 +106,42 @@ def is_editor(name: str, user: str) -> bool:
 
 
 def can_view(name: str, user: str) -> bool:
-	"""May this user see the Prototype and comment on it? A Guest may view a public one.
+	"""May this user open the Prototype, and comment on it once signed in?
 
-	Private means the owner and the people invited, nobody else (decision 30).
+	This and `can_take` are the whole rule for the four levels (`sketch.access`). Everything
+	that serves a Prototype asks one of them, and nothing else reads the level to decide.
+	A link lets in the browser that opened it, signed in or not (`sketch.share_link`).
 	"""
-	row = frappe.db.get_value(PROTOTYPE, name, ["owner", "is_public"], as_dict=True)
+	row = _access_row(name)
 	if not row:
 		return False
 
-	if row.is_public:
+	return _admits(row, user) or (row.access == access.LINK and share_link.held(name, row.link_key, user))
+
+
+def can_take(name: str, user: str) -> bool:
+	"""May this user read the source, export it and fork it? Everyone who can open it, except through a link."""
+	row = _access_row(name)
+	return bool(row) and _admits(row, user)
+
+
+def _access_row(name: str):
+	fields = ["name", "owner", "access", "access_domain", "link_key"]
+	return frappe.db.get_value(PROTOTYPE, name, fields, as_dict=True)
+
+
+def _admits(row, user: str) -> bool:
+	"""Everyone the Prototype is for by who they are: any level, before links. An editor keeps their seat at each one."""
+	if row.access == access.PUBLIC:
 		return True
 
-	return user != "Guest" and (row.owner == user or is_editor(name, user))
+	if not user or user == "Guest":
+		return False
+
+	if row.owner == user or is_editor(row.name, user):
+		return True
+
+	return row.access == access.DOMAIN and organisation.includes(row.access_domain, user)
 
 
 def role_of(name: str, user: str) -> str:

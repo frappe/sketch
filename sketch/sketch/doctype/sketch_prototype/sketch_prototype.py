@@ -17,10 +17,12 @@ class SketchPrototype(Document):
 	if TYPE_CHECKING:
 		from frappe.types import DF
 
+		access: DF.Literal["invited", "domain", "link", "public"]
+		access_domain: DF.Data | None
 		annotations: DF.LongText | None
 		annotations_epoch: DF.Int
-		is_public: DF.Check
 		like_count: DF.Int
+		link_key: DF.Data | None
 		pending_changes: DF.LongText | None
 		moved_from_pin: DF.Data | None
 		pin: DF.Data
@@ -65,11 +67,12 @@ class SketchPrototype(Document):
 		)
 
 	def validate(self):
-		from sketch import prototype
+		from sketch import access, prototype
 
 		if self.has_value_changed("pin"):
 			prototype.check_pin(self.pin)
 
+		access.settle(self)
 		self._keep_fixed_fields()
 
 	def _keep_fixed_fields(self):
@@ -113,13 +116,13 @@ class SketchPrototype(Document):
 
 
 def on_doctype_update():
-	"""One slug per owner, and the two indexes the public feed pages on (`sketch/feed.py`).
+	"""One slug per owner, and the indexes the lists read: the public feed's two (`sketch/feed.py`) and an organisation's.
 
-	Two users can both hold the slug `dashboard`. The feed reads newest first,
-	from everyone or from one owner, and its cursor is the whole sort key.
+	Two users can both hold the slug `dashboard`. A list reads newest first, and the feed's
+	cursor is the whole sort key.
 	"""
 	frappe.db.add_unique("Sketch Prototype", ["owner", "slug"], constraint_name="unique_owner_slug")
-	frappe.db.add_index("Sketch Prototype", ["is_public", "tree_modified", "creation", "name"], "public_feed")
-	frappe.db.add_index(
-		"Sketch Prototype", ["is_public", "owner", "tree_modified", "creation", "name"], "public_feed_owner"
-	)
+	newest = ["tree_modified", "creation", "name"]
+	frappe.db.add_index("Sketch Prototype", ["access", *newest], "access_newest")
+	frappe.db.add_index("Sketch Prototype", ["access", "owner", *newest], "access_owner_newest")
+	frappe.db.add_index("Sketch Prototype", ["access", "access_domain", *newest], "access_domain_newest")

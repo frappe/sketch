@@ -117,8 +117,8 @@ class TestSaveAnnotations(IntegrationTestCase):
 		with self.assertRaises(frappe.DoesNotExistError):
 			self.save(body(prompt="a stranger's"), user=self.stranger)
 
-		frappe.db.set_value("Sketch Prototype", self.doc.name, "is_public", 1)
-		self.addCleanup(frappe.db.set_value, "Sketch Prototype", self.doc.name, "is_public", 0)
+		frappe.db.set_value("Sketch Prototype", self.doc.name, "access", "public")
+		self.addCleanup(frappe.db.set_value, "Sketch Prototype", self.doc.name, "access", "invited")
 		with self.assertRaises(frappe.DoesNotExistError):
 			self.save(body(prompt="a stranger's"), user=self.stranger)
 

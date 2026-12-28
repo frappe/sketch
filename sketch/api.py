@@ -21,6 +21,7 @@ from frappe.rate_limiter import rate_limit
 from frappe.utils import cint, get_datetime, now_datetime, pretty_date
 
 from sketch import (
+	access,
 	account,
 	agents,
 	analytics,
@@ -30,6 +31,7 @@ from sketch import (
 	comments,
 	feed,
 	likes,
+	organisation,
 	profile,
 	prototype,
 	prototype_files,
@@ -147,7 +149,7 @@ def _tree_stamp(name: str, files: list[dict]) -> tuple[str, str]:
 
 	The first value is the timestamp on the site clock. Not
 	`Sketch Prototype.modified`: every doc write moves that field, so flipping
-	the public switch reset the card to "Updated 1 second ago" and jumped it to
+	changing who can open it reset the card to "Updated 1 second ago" and jumped it to
 	the head of the gallery, which sorted on the same field (review 5.7). Only
 	an agent writing files is a change the user asked for, so the newest mtime
 	in the tree is what the label and the order both read.
@@ -280,7 +282,8 @@ def _row(doc_or_dict, username: str | None = None, new_for: str = "") -> dict:
 		"title": doc_or_dict.get("title"),
 		"slug": slug,
 		"pin": pin,
-		"is_public": bool(doc_or_dict.get("is_public")),
+		"access": doc_or_dict.get("access"),
+		"access_domain": doc_or_dict.get("access_domain"),
 		"file_count": count,
 		# One URL per theme, or None for a Prototype nobody has checked yet.
 		# The gallery draws a picture, never a live Viewer: twelve iframes meant
@@ -296,7 +299,7 @@ def _row(doc_or_dict, username: str | None = None, new_for: str = "") -> dict:
 		"modified": updated_at,
 		"updated": pretty_date(updated_at) if updated_at else "",
 		"viewer_path": f"/u/{username}/{slug}",
-		"public_url": f"{_public_base()}/u/{username}/{slug}",
+		"public_url": f"{_public_base()}{prototype.address(username, doc_or_dict)}",
 		**({"new": badges.card(name, new_for, files)} if new_for else {}),
 	}
 
@@ -444,6 +447,8 @@ def get_session() -> dict:
 		"agents": agents.rows(user, last_used),
 		"mcp_endpoint": _public_base() + MCP_PATH,
 		"logout_url": "/api/method/logout",
+		# `{email, domain}`, or None. The gallery's organisation tab and the "Work email" row read it.
+		"organisation": organisation.of(user),
 		# The account menu offers Reports to a System Manager only.
 		"is_system_manager": "System Manager" in frappe.get_roles(user),
 	}
@@ -486,7 +491,7 @@ def list_prototypes() -> list[dict]:
 			"title",
 			"slug",
 			"pin",
-			"is_public",
+			*access.FIELDS,
 			"creation",
 			"owner",
 			"pending_changes",
@@ -576,7 +581,7 @@ def public_prototypes(
 	Guest, who holds no role at all, so `get_list` would answer an empty list
 	for every visitor the feed exists for.
 
-	`is_public` is therefore the whole permission check. It is set in
+	`access` being public is therefore the whole permission check. It is set in
 	`feed.py`, it is never taken from the caller, and a private Prototype
 	cannot reach the page. The fields carry nothing a private Prototype could
 	leak through either: no file content, no token, no email.
@@ -628,7 +633,7 @@ def _public_row(row, liked: bool = False, own: bool = False) -> dict:
 	`file_count` is the number the card's own actions read: Export is disabled
 	on an empty tree, the way it is in the gallery.
 
-	No `pin` and no `is_public`: every row on the feed is public, and the Pin
+	No `pin` and no `access`: every row on the feed is public, and the Pin
 	is a build detail that told a reader nothing they could act on
 	(review 5.8).
 	"""
@@ -844,14 +849,17 @@ def sign_in_to_comment(back: str = "/") -> None:
 	into a Prototype is remembered; anything else is dropped and the visitor
 	lands where login normally sends them.
 
+	The path loses a link's secret first (`sketch.share_link`). The browser that opened the
+	link is already let in, and what is remembered here goes into a cookie and login's address.
+
 	It goes where every other Sign in goes: the provider's own page when the
 	site has one, else /login (`_sign_in_location`, with its loop guard).
 	"""
+	from sketch import share_link, visits
 	from sketch.www import sketch as sketch_page
 
-	from sketch import visits
-
 	visits.sign_in_clicked("comment")
+	back = share_link.without_key(back)
 	if back.startswith("/u/") and sketch_page.is_safe_path(back):
 		sketch_page._remember_path(back)
 
@@ -869,8 +877,8 @@ def list_prototype_files(slug: str, username: str = "") -> list[dict]:
 
 	`prototype.resolve_readable` is the permission check. Without `username` it
 	is the owner's own tree, which is the gallery's read and is unchanged. With
-	one it is the Prototype at `/u/<username>/<slug>`, and `is_public` is the
-	check. `allow_guest` follows from that: /feed is read with no session, and
+	one it is the Prototype at `/u/<username>/<slug>`, and `sharing.can_take`
+	is the check. `allow_guest` follows from that: /feed is read with no session, and
 	the card there carries this browser.
 	"""
 	doc = prototype.resolve_readable(slug, username)
@@ -978,15 +986,14 @@ def create_prototype(title: str, recipe: str = "blank") -> dict:
 
 @frappe.whitelist(methods=["POST"])
 def fork_prototype(username: str, slug: str) -> dict:
-	"""Copy somebody's public Prototype into the caller's own gallery.
+	"""Copy a Prototype somebody else shared into the caller's own gallery.
 
 	The one write on /feed. A reader who likes what an agent wrote there wants
 	to keep going from it, and until now the only route was Export, unzip, and
 	ask their own agent to paste the tree back in.
 
 	`prototype.resolve_readable` is the permission check, and `username` is
-	required here: a fork is always of a card on the feed, and `is_public` is
-	what that check reads. No `allow_guest`, unlike the reads beside it. A fork
+	required here: a fork is always of somebody else's card. No `allow_guest`, unlike the reads beside it. A fork
 	makes a document owned by the caller, so the caller has to be somebody.
 
 	The copy is the tree and the Pin, and nothing else.
@@ -998,7 +1005,7 @@ def fork_prototype(username: str, slug: str) -> dict:
 	  that Runtime, and a fork that renders differently from the card it was
 	  taken from is not a copy. A source Pin this server no longer builds is
 	  not copied: the fork keeps `newest_pin()`, so it always opens.
-	- `is_public` is 0. Publishing is the new owner's decision, never inherited.
+	- It starts with only the new owner. Who else may open it is their decision, never inherited.
 	- Version 1 is recorded (kind Created), so the fork can be restored to how
 	  it began. No thumbnail: the first `check` writes it.
 
@@ -1063,10 +1070,9 @@ def rename_prototype(slug: str, title: str) -> dict:
 
 @frappe.whitelist(methods=["POST"])
 def set_public(slug: str, is_public: bool) -> dict:
-	"""Turn the public link on or off."""
+	"""Public, or only invited people. A page loaded before `set_access` existed still calls this."""
 	doc = prototype.resolve_owned(slug)
-	doc.is_public = 1 if is_public else 0
-	doc.save()
+	access.set_level(doc, access.PUBLIC if is_public else access.INVITED)
 	return _row(doc.as_dict())
 
 
@@ -1075,14 +1081,33 @@ def set_public(slug: str, is_public: bool) -> dict:
 
 def _share_state(doc) -> dict:
 	"""Everything the Share dialog draws, for the owner."""
+	mine = organisation.of(doc.owner)
+	# The domain it is shared with now, which a later change of the owner's email leaves alone, else theirs.
+	domain = doc.access_domain or (mine["domain"] if mine else None)
+	commenters = comments.outsiders(doc.name)
+	colleagues = comments.colleagues(domain, {person["username"] for person in commenters})
 	return {
-		"is_public": bool(doc.is_public),
+		"access": doc.access,
+		# The domain the "Anyone at …" level names. None until the owner has confirmed a work email.
+		"domain": domain,
 		"public_url": prototype.public_url(doc),
 		"owner": sharing.person(doc.owner),
 		"editors": sharing.editors(doc.name),
-		# People who commented and are not invited: they keep their access only while the link is public.
-		"commenters": comments.outsiders(doc.name),
+		# People who commented and are not invited. Some levels let them in and some do not.
+		"commenters": [{**person, "colleague": person["username"] in colleagues} for person in commenters],
 	}
+
+
+@frappe.whitelist(methods=["POST"])
+def set_access(slug: str, level: str) -> dict:
+	"""Choose who can open a Prototype: `invited`, `domain`, `link` or `public` (`sketch.access`). Owner only.
+
+	`domain` is the owner's own organisation. It is refused until they have confirmed a work
+	email. Returns the Share dialog's state, with the address that works now.
+	"""
+	doc = prototype.resolve_owned(slug)
+	access.set_level(doc, level)
+	return _share_state(doc)
 
 
 @frappe.whitelist()
@@ -1134,7 +1159,7 @@ def _shared_row(name: str, user: str) -> dict | None:
 	doc = frappe.db.get_value(
 		"Sketch Prototype",
 		name,
-		["name", "title", "slug", "pin", "is_public", "creation", "owner"],
+		["name", "title", "slug", "pin", *access.FIELDS, "creation", "owner"],
 		as_dict=True,
 	)
 	if not doc:
@@ -1172,6 +1197,27 @@ def conversations() -> list[dict]:
 		for name in shared_list.visible(comments.conversations(_username(), user), user)
 	)
 	return [row for row in rows if row]
+
+
+@frappe.whitelist()
+def organisation_prototypes(limit: int = feed.DEFAULT_LIMIT, cursor: str = "", search: str = "") -> dict:
+	"""One batch of what anyone shared with the caller's organisation, their own included, newest first.
+
+	`{"items", "next", "total"}`: the rows of "Shared with me", the cursor for the next batch
+	(`sketch/feed.py`) and how many there are before the search. The domain is the one the
+	caller confirmed and is never an argument, so nobody can list another organisation's.
+	"""
+	mine = organisation.of(frappe.session.user)
+	if not mine:
+		return {"items": [], "next": None, "total": 0}
+
+	rows, after = feed.organisation_batch(mine["domain"], limit, cursor, search)
+	cards = (_shared_row(row.name, "") for row in rows)
+	return {
+		"items": [card for card in cards if card],
+		"next": after,
+		"total": feed.organisation_count(mine["domain"]),
+	}
 
 
 @frappe.whitelist(methods=["POST"])

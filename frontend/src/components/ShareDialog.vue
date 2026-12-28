@@ -14,9 +14,10 @@
  * there. A new invite lands right under the owner's row, flashes once and
  * scrolls into view, so twenty people never hide it.
  *
- * Under the Public link switch, while it is off, a line names the people who
- * commented and are not invited: they lose access with the link, and their
- * comments stay for the owner and the editors, marked "No access".
+ * Under the people is "Who can open it" (`ShareAccess.vue`). A line there names
+ * the people who commented, are not invited, and would lose access: their
+ * comments stay for the owner and the editors, marked "No access". Copy link
+ * always copies the address that works at the level it is on.
  *
  * Removing is immediate: it can be undone with one click, so there is no
  * confirm. The variants a removed person made stay in the prototype.
@@ -37,10 +38,10 @@ import {
   Dropdown,
   ErrorMessage,
   LoadingText,
-  Switch,
   toast,
   useCall,
 } from 'frappe-ui'
+import ShareAccess from './ShareAccess.vue'
 import { avatarTheme } from '../../../runtime/shared/avatarTheme'
 import { matchesQuery } from '../peopleMatch'
 import { UNDO_TOAST_MS, copyText, errorText, method, signedOut } from '../store'
@@ -79,12 +80,6 @@ const withdraw = useCall<ShareState, { slug: string; username: string }>({
   method: 'POST',
   immediate: false,
 })
-const access = useCall<Prototype, { slug: string; is_public: boolean }>({
-  url: method('set_public'),
-  method: 'POST',
-  immediate: false,
-})
-
 const NETWORK = "Couldn't reach Sketch. Check your connection and try again."
 
 /** A refused fetch has the browser's own words. Say what happened instead; a signed-out session says so (store.ts). */
@@ -193,22 +188,7 @@ function pick(option: { person?: SharePerson } | null): void {
 /** Newest invite first, so a new person is right under the owner. */
 const editors = computed(() => [...(state.value?.editors ?? [])].reverse())
 const owner = computed(() => state.value?.owner ?? null)
-/**
- * Said while the link is still on, before the switch is turned off: "Turning this off removes access for Arohi and
- * Faris, who commented." With three or more, "for Arohi, Faris and 2 others, who commented." Nothing once it is off.
- */
-const loseAccess = computed(() => {
-  const list = state.value?.commenters ?? []
-  if (!state.value?.is_public || !list.length) return ''
-  const first = (p: { full_name: string; username: string }) => p.full_name.split(/\s+/)[0] || p.username
-  const rest = list.length - 2
-  const names =
-    list.length <= 2
-      ? list.map(first).join(' and ')
-      : `${first(list[0])}, ${first(list[1])} and ${rest} ${rest === 1 ? 'other' : 'others'}`
-  return `Turning this off removes access for ${names}, who commented.`
-})
-const busy = computed(() => invite.loading || withdraw.loading || access.loading)
+const busy = computed(() => invite.loading || withdraw.loading)
 
 async function add(name = typed.value): Promise<void> {
   const username = name.trim()
@@ -262,15 +242,9 @@ async function bringBack(person: SharePerson): Promise<void> {
   }
 }
 
-async function setPublic(value: boolean): Promise<void> {
-  if (!state.value || access.loading) return
-  try {
-    await access.submit({ slug: props.prototype.slug, is_public: value })
-    state.value = { ...state.value, is_public: value }
-    emit('changed')
-  } catch (error) {
-    toast.error(words(error))
-  }
+function accessSaved(next: ShareState): void {
+  state.value = next
+  emit('changed')
 }
 
 async function copyLink(): Promise<void> {
@@ -388,7 +362,7 @@ async function copyLink(): Promise<void> {
                   @{{ person.username }}
                 </span>
               </span>
-              <!-- The role is the control: its menu holds Remove. -6px lines the text up with Invite and the switch. -->
+              <!-- The role is the control: its menu holds Remove. -6px lines the text up with Invite and the select. -->
               <span class="-mr-1.5 flex shrink-0">
                 <Dropdown
                   :options="[{ label: 'Remove', onClick: () => takeOff(person) }]"
@@ -405,18 +379,7 @@ async function copyLink(): Promise<void> {
           </ul>
         </div>
 
-        <Switch
-          :model-value="state.is_public"
-          label="Public link"
-          :description="
-            state.is_public
-              ? 'Anyone with the link can view and comment'
-              : 'Only you and invited people'
-          "
-          :disabled="access.loading"
-          @update:model-value="setPublic"
-        />
-        <p v-if="loseAccess" class="-mt-3 text-p-sm text-ink-gray-6" role="status">{{ loseAccess }}</p>
+        <ShareAccess :slug="prototype.slug" :state="state" :words="words" @saved="accessSaved" />
 
         <div>
           <Button label="Copy link" icon-left="lucide-link" variant="subtle" @click="copyLink" />

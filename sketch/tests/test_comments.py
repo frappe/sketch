@@ -83,7 +83,7 @@ class TestDoor(CommentCase):
 				fn(self.doc.name)
 
 	def test_someone_who_may_not_see_a_private_prototype_gets_a_404(self):
-		frappe.db.set_value("Sketch Prototype", self.doc.name, "is_public", 0)
+		frappe.db.set_value("Sketch Prototype", self.doc.name, "access", "invited")
 		with self.assertRaises(frappe.DoesNotExistError):
 			self.call(viewer_api.comments_list, self.reader_name)
 
@@ -130,7 +130,7 @@ class TestPayload(CommentCase):
 		self.assertEqual((payload["me"], payload["csrf_token"], payload["comments_open"]), (None, "", 0))
 
 	def test_a_private_prototype_offers_nobody_else_anything(self):
-		frappe.db.set_value("Sketch Prototype", self.doc.name, "is_public", 0)
+		frappe.db.set_value("Sketch Prototype", self.doc.name, "access", "invited")
 		with set_user(self.reader):
 			renderer = SketchViewerRenderer(path=f"u/{self.owner_name}/{self.doc.slug}")
 			self.assertFalse(renderer.can_render(), "the same 404 as before")
@@ -422,7 +422,7 @@ class TestCaps(CommentCase):
 class TestPrivate(CommentCase):
 	def test_a_reader_loses_comments_at_once_and_gets_them_back(self):
 		thread = self.start(self.reader_name, "still here")
-		frappe.db.set_value("Sketch Prototype", self.doc.name, "is_public", 0)
+		frappe.db.set_value("Sketch Prototype", self.doc.name, "access", "invited")
 		for fn, fields in (
 			(viewer_api.comments_list, {}),
 			(viewer_api.comment_add, {"anchor": json.dumps(ANCHOR), "text": "x"}),
@@ -435,7 +435,7 @@ class TestPrivate(CommentCase):
 		self.assertEqual(self.rows(), [thread["id"]], "hidden, not deleted")
 		seen = self.call(viewer_api.comments_list, self.owner_name)
 		self.assertEqual([t["id"] for t in seen["threads"]], [thread["id"]], "the owner keeps seeing them")
-		frappe.db.set_value("Sketch Prototype", self.doc.name, "is_public", 1)
+		frappe.db.set_value("Sketch Prototype", self.doc.name, "access", "public")
 		again = self.call(viewer_api.comments_list, self.reader_name)
 		self.assertEqual([t["id"] for t in again["threads"]], [thread["id"]])
 
@@ -606,7 +606,7 @@ class TestTiles(CommentCase):
 		self.assertTrue(self.call(viewer_api.comment_resolve, self.reader_name, thread=mine["id"], resolved="1")["resolved"])
 
 	def test_a_private_prototype_refuses_a_reader_a_tile_comment(self):
-		frappe.db.set_value("Sketch Prototype", self.doc.name, "is_public", 0)
+		frappe.db.set_value("Sketch Prototype", self.doc.name, "access", "invited")
 		with self.assertRaises(frappe.DoesNotExistError):
 			self.call(viewer_api.comment_add, self.reader_name, anchor=json.dumps(tile_anchor()), text="x")
 
@@ -819,7 +819,7 @@ class TestOutsidersLoseAccess(CommentCase):
 	"""Turning the link off keeps the outsiders' comments and says they cannot open it now (decision 46)."""
 
 	def go_private(self):
-		frappe.db.set_value("Sketch Prototype", self.doc.name, "is_public", 0)
+		frappe.db.set_value("Sketch Prototype", self.doc.name, "access", "invited")
 
 	def invite(self, username):
 		with set_user(self.owner):
@@ -878,7 +878,7 @@ class TestFormerCommenter(CommentCase):
 
 	def test_a_former_commenter_sees_a_simple_page_and_not_the_prototype(self):
 		self.start(self.reader_name)
-		frappe.db.set_value("Sketch Prototype", self.doc.name, "is_public", 0)
+		frappe.db.set_value("Sketch Prototype", self.doc.name, "access", "invited")
 		response = self.render(self.reader)
 		self.assertEqual(response.status_code, 403)
 		page = response.get_data(as_text=True)
@@ -891,7 +891,7 @@ class TestFormerCommenter(CommentCase):
 
 	def test_the_owners_name_on_that_page_is_text_not_markup(self):
 		self.start(self.reader_name)
-		frappe.db.set_value("Sketch Prototype", self.doc.name, "is_public", 0)
+		frappe.db.set_value("Sketch Prototype", self.doc.name, "access", "invited")
 		frappe.db.set_value("User", self.owner, "full_name", "<i>Ann</i> Lee")
 		page = self.render(self.reader).get_data(as_text=True)
 		self.assertNotIn("<i>Ann</i>", page)
@@ -899,20 +899,20 @@ class TestFormerCommenter(CommentCase):
 
 	def test_someone_who_never_commented_gets_the_plain_404(self):
 		self.start(self.reader_name)
-		frappe.db.set_value("Sketch Prototype", self.doc.name, "is_public", 0)
+		frappe.db.set_value("Sketch Prototype", self.doc.name, "access", "invited")
 		self.assertIsNone(self.render(self.other), "can_render is False, so Frappe answers 404")
 		self.assertIsNone(self.render("Guest"))
 
 	def test_a_former_commenter_opens_it_again_when_it_is_public(self):
 		self.start(self.reader_name)
-		frappe.db.set_value("Sketch Prototype", self.doc.name, "is_public", 0)
+		frappe.db.set_value("Sketch Prototype", self.doc.name, "access", "invited")
 		self.assertEqual(self.render(self.reader).status_code, 403)
-		frappe.db.set_value("Sketch Prototype", self.doc.name, "is_public", 1)
+		frappe.db.set_value("Sketch Prototype", self.doc.name, "access", "public")
 		self.assertEqual(self.render(self.reader).status_code, 200)
 
 	def test_an_invited_editor_who_commented_gets_the_prototype(self):
 		self.start(self.reader_name)
-		frappe.db.set_value("Sketch Prototype", self.doc.name, "is_public", 0)
+		frappe.db.set_value("Sketch Prototype", self.doc.name, "access", "invited")
 		with set_user(self.owner):
 			api.invite_editor(self.doc.slug, self.reader_name)
 		self.assertEqual(self.render(self.reader).status_code, 200)
@@ -960,7 +960,7 @@ class TestConversations(CommentCase):
 
 	def test_a_prototype_made_private_since_is_not_listed(self):
 		self.start(self.reader_name)
-		frappe.db.set_value("Sketch Prototype", self.doc.name, "is_public", 0)
+		frappe.db.set_value("Sketch Prototype", self.doc.name, "access", "invited")
 		self.assertEqual(self.listed(self.reader), [])
 
 	def test_newest_talk_first(self):

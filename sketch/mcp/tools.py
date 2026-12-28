@@ -26,8 +26,8 @@ import frappe
 from frappe.utils import strip_html
 from jsonschema import Draft202012Validator
 
-from sketch import annotations as page_annotations
 from sketch import (
+	access,
 	assets,
 	build_state,
 	checkd,
@@ -39,6 +39,7 @@ from sketch import (
 	thumbnails,
 	versions,
 )
+from sketch import annotations as page_annotations
 from sketch.mcp import skills
 
 
@@ -73,7 +74,7 @@ READ_ONLY = {
 	"list_versions",
 }
 
-DESTRUCTIVE = {"delete_file", "set_public", "restore_version"}
+DESTRUCTIVE = {"delete_file", "set_public", "set_access", "restore_version"}
 
 
 def annotations(name: str) -> dict:
@@ -282,7 +283,10 @@ def record(doc, pins: list[str] | None = None) -> dict:
 		"slug": doc.slug,
 		"pin": doc.pin,
 		"upgrade_to": upgrade_to(doc.pin, pins),
-		"is_public": bool(doc.is_public),
+		"access": doc.access,
+		"access_domain": doc.access_domain or None,
+		# What clients read before there were four levels.
+		"is_public": doc.access == access.PUBLIC,
 		"url": prototype.public_url(doc),
 		"role": "owner",
 	}
@@ -327,8 +331,20 @@ RECORD_SCHEMA = {
 			"type": ["string", "null"],
 			"description": "The newest installed frappe-ui version when it is newer than pin, else null. Suggest the upgrade to the user. Do not switch without consent.",
 		},
-		"is_public": {"type": "boolean"},
-		"url": {"type": "string"},
+		"access": {
+			"type": "string",
+			"enum": list(access.LEVELS),
+			"description": "Who can open it. invited: the owner and invited people. domain: also anyone signed in with a confirmed email at access_domain. link: also anyone with the url. public: anyone, and it is listed.",
+		},
+		"access_domain": {
+			"type": ["string", "null"],
+			"description": "The organisation it is shared with. Only when access is domain.",
+		},
+		"is_public": {"type": "boolean", "description": "True when access is public."},
+		"url": {
+			"type": "string",
+			"description": "The address that works for the people in access. When access is link it holds a secret: give it to the user whole, and never put it in a prototype's files.",
+		},
 		"role": {
 			"type": "string",
 			"enum": ["owner", "editor"],
@@ -340,7 +356,7 @@ RECORD_SCHEMA = {
 			"properties": {"username": {"type": "string"}, "name": {"type": "string"}},
 		},
 	},
-	"required": ["id", "title", "slug", "pin", "upgrade_to", "is_public", "url", "role"],
+	"required": ["id", "title", "slug", "pin", "upgrade_to", "access", "is_public", "url", "role"],
 }
 
 PROTOTYPE_PARAM = {
@@ -359,7 +375,7 @@ def do_list_prototypes(args: dict) -> ToolResult:
 	rows = frappe.get_list(
 		"Sketch Prototype",
 		filters={"owner": frappe.session.user},
-		fields=["name", "title", "slug", "pin", "is_public", "owner"],
+		fields=["name", "title", "slug", "pin", *access.FIELDS, "owner"],
 		order_by="modified desc",
 		limit_page_length=0,
 	)
@@ -369,7 +385,7 @@ def do_list_prototypes(args: dict) -> ToolResult:
 	# so `record` marks them as editor.
 	for name in sharing.shared_with(frappe.session.user):
 		shared = frappe.db.get_value(
-			"Sketch Prototype", name, ["name", "title", "slug", "pin", "is_public", "owner"], as_dict=True
+			"Sketch Prototype", name, ["name", "title", "slug", "pin", *access.FIELDS, "owner"], as_dict=True
 		)
 		if shared:
 			items.append(record(frappe._dict(shared), pins))
@@ -821,8 +837,14 @@ def do_set_public(args: dict) -> ToolResult:
 	if not isinstance(is_public, bool):
 		frappe.throw(frappe._("is_public must be true or false"))
 
-	doc.is_public = 1 if is_public else 0
-	doc.save()
+	access.set_level(doc, access.PUBLIC if is_public else access.INVITED)
+	payload = record(doc)
+	return ToolResult(text=as_json(payload), structured=payload)
+
+
+def do_set_access(args: dict) -> ToolResult:
+	doc = owned(args)
+	access.set_level(doc, args["access"])
 	payload = record(doc)
 	return ToolResult(text=as_json(payload), structured=payload)
 
@@ -1025,7 +1047,7 @@ def build_tools() -> dict[str, Tool]:
 		for tool in [
 			Tool(
 				name="list_prototypes",
-				description="List your Prototypes, and the ones other people invited you to edit. Returns id, title, slug, pin, upgrade_to, is_public, url and role for each one. The slug is what every other tool takes as `prototype`. Role \"editor\" means somebody else owns it: you can only add options under src/variants/@<your username>/. Read the contribute skill first.",
+				description="List your Prototypes, and the ones other people invited you to edit. Returns id, title, slug, pin, upgrade_to, access, url and role for each one. The slug is what every other tool takes as `prototype`. Role \"editor\" means somebody else owns it: you can only add options under src/variants/@<your username>/. Read the contribute skill first.",
 				parameters={"type": "object", "properties": {}},
 				handler=do_list_prototypes,
 				output_schema={
@@ -1497,13 +1519,27 @@ def build_tools() -> dict[str, Tool]:
 			),
 			Tool(
 				name="set_public",
-				description="Turn the public link on or off. Public means anyone with the URL can open the Prototype.",
+				description="Make a Prototype public, or open to invited people only. Public means anyone can open it, and it is listed in public prototypes. set_access also offers the levels between.",
 				parameters={
 					"type": "object",
 					"properties": {"prototype": PROTOTYPE_PARAM, "is_public": {"type": "boolean"}},
 					"required": ["prototype", "is_public"],
 				},
 				handler=do_set_public,
+				output_schema=RECORD_SCHEMA,
+			),
+			Tool(
+				name="set_access",
+				description="Choose who can open a Prototype. invited: only the owner and invited people. domain: also anyone signed in with a confirmed email at the owner's organisation; the owner adds their work email in Sketch first. link: also anyone with the returned url, without signing in; it is not listed. public: anyone, and it is listed in public prototypes. Leaving link ends that url for good. Only change it when the user asks.",
+				parameters={
+					"type": "object",
+					"properties": {
+						"prototype": PROTOTYPE_PARAM,
+						"access": {"type": "string", "enum": list(access.LEVELS)},
+					},
+					"required": ["prototype", "access"],
+				},
+				handler=do_set_access,
 				output_schema=RECORD_SCHEMA,
 			),
 			Tool(

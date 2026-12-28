@@ -202,7 +202,7 @@ class TestWhoSeesTheCount(LikesCase):
 			return likes.state(doc, user)
 
 	def set_public(self, on: bool) -> None:
-		frappe.db.set_value("Sketch Prototype", self.doc.name, "is_public", int(on))
+		frappe.db.set_value("Sketch Prototype", self.doc.name, "access", "public" if on else "invited")
 
 	def test_on_a_public_prototype_everyone_sees_it(self):
 		self.assertEqual(self.heart("Guest"), {"like_count": 2, "liked": False, "own": False})
@@ -372,7 +372,7 @@ class TestPopular(LikesCase):
 
 	def test_a_private_prototype_is_never_popular(self):
 		self.give(self.doc, [self.lia])
-		frappe.db.set_value("Sketch Prototype", self.doc.name, "is_public", 0)
+		frappe.db.set_value("Sketch Prototype", self.doc.name, "access", "invited")
 
 		self.assertEqual(popular()["items"], [])
 

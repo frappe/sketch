@@ -112,7 +112,7 @@ Leave notes on elements for your agent, or select one with the Tweak tool and ch
 <br>
 
 **Sharing**<br>
-Invite editors by username, or turn on a public link that anyone can open read-only, without Sketch chrome.
+Invite editors by username, and choose who else can open a prototype: your organisation, anyone with the link, or everyone.
 
 <div align="center">
 <picture>
@@ -269,7 +269,7 @@ Twenty tools. Except for `get_skill`, `list_prototypes`, `list_runtimes` and `cr
 | Tool | What it does |
 | --- | --- |
 | `get_skill` | The frappe-ui skill for this server: components, tokens, icons, and the patterns that do not resolve. Read it first |
-| `list_prototypes` | Your prototypes, with slug, pin, public flag and URL |
+| `list_prototypes` | Your prototypes, with slug, pin, who can open each one, and URL |
 | `list_runtimes` | Installed runtime versions, newest first |
 | `set_runtime` | Switch a prototype to an installed runtime version |
 | `create_prototype` | An empty prototype. The slug and the public URL come from the name |
@@ -287,7 +287,8 @@ Twenty tools. Except for `get_skill`, `list_prototypes`, `list_runtimes` and `cr
 | `get_annotations` | The notes and tweaks the owner left on the live page with the toolbar |
 | `clear_annotations` | Remove applied notes and tweaks, by id or all. The open page reloads empty |
 | `set_name` | Rename. The slug never moves |
-| `set_public` | Turn the public link on or off |
+| `set_access` | Choose who can open a prototype: `invited`, `domain`, `link` or `public` |
+| `set_public` | The older switch: public, or only invited people |
 
 When using the hosted fallback for mobile detail pages, call `check` with `routes: ["/items/42"]`, `viewport: {"width": 390, "height": 844}`, `full_page: true`, and `screenshot: true`. The report lists visited routes. Each screenshot carries its route and capture size. Gallery thumbnails retain their desktop size.
 

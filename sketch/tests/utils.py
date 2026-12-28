@@ -367,7 +367,7 @@ def drop_user(email: str) -> None:
 	frappe.db.commit()
 
 
-def make_prototype(owner: str, slug: str, files: dict | None = None, is_public: bool = False, title: str | None = None):
+def make_prototype(owner: str, slug: str, files: dict | None = None, is_public: bool = False, title: str | None = None, access: str = ""):
 	"""Create one Prototype owned by `owner`, with an optional file tree.
 
 	Frappe writes the session user into `owner` on insert, so the session is
@@ -383,7 +383,7 @@ def make_prototype(owner: str, slug: str, files: dict | None = None, is_public: 
 		doc.title = title or slug
 		doc.slug = slug
 		doc.pin = prototype.newest_pin()
-		doc.is_public = 1 if is_public else 0
+		doc.access = access or ("public" if is_public else "invited")
 		doc.insert(ignore_permissions=True)
 
 	if doc.owner != owner:

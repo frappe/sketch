@@ -32,7 +32,7 @@
  * The search and the owner picker filter on the server, over every public
  * Prototype, not over the cards already loaded.
  */
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Avatar, Button, Combobox, TabButtons, TextInput } from 'frappe-ui'
 import FeedCard from '../components/FeedCard.vue'
@@ -58,6 +58,7 @@ import {
   retryFirst,
   retryMore,
 } from '../feed'
+import { useNextBatch } from '../nextBatch'
 import { type FeedSort, sortFromQuery, withSort } from '../feedSort'
 
 const items = computed(() => feedItems.value)
@@ -208,55 +209,9 @@ watch(owner, applyFilters)
 watch(sort, applyFilters)
 
 // ------------------------------------------------------ the next batch
-// A sentinel under the grid. It enters the observer's box 600px before it
-// reaches the screen, which is when the next batch is asked for. The observer
-// only reports a change, so after each batch lands the sentinel is measured
-// again: a tall screen whose first 24 cards do not reach the bottom keeps
-// loading until they do, and the 24th card of an exact batch asks for nothing.
-//
-// The shell scrolls inside its own column (`App.vue`), not the window, so that
-// column is the observer's root: a margin on the window would be clipped by it.
-const AHEAD_PX = 600
-const sentinel = ref<HTMLElement | null>(null)
-let observer: IntersectionObserver | undefined
-
-function scroller(element: HTMLElement): HTMLElement | null {
-  for (let node = element.parentElement; node; node = node.parentElement) {
-    if (/(auto|scroll)/.test(getComputedStyle(node).overflowY)) return node
-  }
-  return null
-}
-
-function nearEnd(): boolean {
-  const element = sentinel.value
-  if (!element) return false
-  const bottom = scroller(element)?.getBoundingClientRect().bottom ?? window.innerHeight
-  return element.getBoundingClientRect().top < bottom + AHEAD_PX
-}
-
-function observe(element: HTMLElement): void {
-  observer?.disconnect()
-  observer = new IntersectionObserver(
-    (entries) => {
-      if (entries.some((entry) => entry.isIntersecting)) fillViewport()
-    },
-    { root: scroller(element), rootMargin: `0px 0px ${AHEAD_PX}px 0px` },
-  )
-  observer.observe(element)
-}
-
-async function fillViewport(): Promise<void> {
-  await nextTick()
-  // One caller loads at a time; any other returns at once and leaves the loop to it.
-  while (hasMore() && !feedLoadingMore.value && !feedRestarting.value && nearEnd()) {
-    await loadMoreFeed()
-    await nextTick()
-  }
-}
-
-watch(sentinel, (element) => {
-  if (element) observe(element)
-  else observer?.disconnect()
+const { sentinel, fillViewport } = useNextBatch({
+  ready: () => hasMore() && !feedLoadingMore.value && !feedRestarting.value,
+  load: loadMoreFeed,
 })
 
 async function tryAgain(): Promise<void> {
@@ -275,7 +230,6 @@ async function tryFirstAgain(): Promise<void> {
 }
 
 onMounted(async () => {
-  if (sentinel.value) observe(sentinel.value)
   // The people list runs beside the first batch, except when the address names an owner: that batch is filtered by
   // them, so it waits to learn whether they have anything public.
   const people = wantsOwners.value ? loadFeedOwners() : undefined
@@ -289,7 +243,6 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
-  observer?.disconnect()
   window.clearTimeout(typing)
 })
 
@@ -402,7 +355,7 @@ watch(signedIn, (yes) => {
       </span>
       <p class="text-base-medium text-ink-gray-8">No public prototypes yet</p>
       <p class="max-w-sm text-p-sm text-ink-gray-5">
-        A prototype lands here when its owner turns on the public link.
+        A prototype lands here when its owner makes it public.
       </p>
     </div>
 

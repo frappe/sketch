@@ -6,7 +6,7 @@
 Two jobs, and both are checked here.
 
 The listing must never leak. `sketch.api.public_prototypes` filters on
-`is_public` in `sketch/feed.py`, so the filter is the whole permission check
+`access` in `sketch/feed.py`, so the filter is the whole permission check
 and nothing else stands between a private Prototype and a stranger. It carries
 `allow_guest`, so the case that matters most is the one that calls it with no
 session.
@@ -172,7 +172,7 @@ class TestFeedListing(IntegrationTestCase):
 		self.assertEqual(row["viewer_path"], f"/u/d2tfeed/{self.public.slug}")
 
 	def test_a_private_prototype_is_never_on_the_feed(self):
-		"""The one thing this listing must not do. The `is_public` filter is
+		"""The one thing this listing must not do. The `access` filter is
 		the whole permission check, so this is the case that proves it."""
 		self.assertIsNone(self.row_for(self.private.slug))
 

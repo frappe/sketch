@@ -36,7 +36,7 @@ from zoneinfo import ZoneInfo
 
 import frappe
 
-from sketch import badges, sharing
+from sketch import access, badges, organisation, sharing
 
 PROTOTYPE = "Sketch Prototype"
 COMMENT = "Sketch Comment"
@@ -138,7 +138,7 @@ def commenter(name: str, username: str, user: str) -> Actor:
 def can_see(name: str, user: str) -> bool:
 	"""Whether this user may read and write comments on the Prototype.
 
-	On a public Prototype, anyone signed in. On a private one, the owner and the people invited.
+	Anyone signed in who may open it, at every level.
 	"""
 	return user != "Guest" and sharing.can_view(name, user)
 
@@ -165,22 +165,36 @@ def full_names(usernames) -> dict:
 
 
 def without_access(name: str, usernames) -> set:
-	"""Of these usernames, who cannot open the Prototype now: nobody while it is public, else everyone but the owner and the editors.
+	"""Of these usernames, who cannot open the Prototype now. The owner and the editors always can.
 
-	Their comments stay for the owner and the editors to read (decision 46), marked so.
+	Their comments stay for the owner and the editors to read (decision 46), marked so. Nobody
+	can say who still has a link, so while a link opens it nobody is marked.
 	"""
-	row = frappe.db.get_value(PROTOTYPE, name, ["owner", "is_public"], as_dict=True)
-	if not row or row.is_public:
+	row = frappe.db.get_value(PROTOTYPE, name, ["owner", "access", "access_domain"], as_dict=True)
+	if not row or row.access in (access.PUBLIC, access.LINK):
 		return set()
 
 	allowed = {sharing.username_of(row.owner), *(e["username"] for e in sharing.editors(name))}
-	return {u for u in usernames if u and u not in allowed}
+	rest = {u for u in usernames if u and u not in allowed}
+	return rest - colleagues(row.access_domain, rest) if row.access == access.DOMAIN else rest
+
+
+def colleagues(domain: str | None, usernames) -> set:
+	"""Of these usernames, who has confirmed an address at `domain`."""
+	if not domain or not usernames:
+		return set()
+
+	people = frappe.get_all(
+		"User", filters={"username": ["in", list(usernames)]}, fields=["name", "username"], limit_page_length=0
+	)
+	members = organisation.members(domain, [person.name for person in people])
+	return {person.username for person in people if person.name in members}
 
 
 def outsiders(name: str) -> list[dict]:
 	"""The people who commented here and are neither the owner nor an editor, first to comment first: [{username, full_name}].
 
-	They keep their access only while the Prototype is public, so the Share dialog names them when the owner turns the link off.
+	They have no seat, so their access lasts only as long as the level lets them in. The Share dialog names them before the owner narrows it.
 	"""
 	authors = list(
 		dict.fromkeys(
@@ -295,17 +309,17 @@ def one_thread(name: str, thread: str, user: str = "") -> dict | None:
 def mentionable(name: str) -> list[dict]:
 	"""Who a comment on this Prototype may mention: [{username, name, image}].
 
-	The owner and the invited editors, and on a public Prototype also anyone who has
-	commented on it. A private Prototype is for the owner and the people invited, so
-	its commenters are not offered (decision 30). Nobody else, whatever the text says.
+	The owner and the invited editors, and anyone else who has commented on it and can
+	still open it (decision 30). Nobody else, whatever the text says.
 	"""
-	row = frappe.db.get_value(PROTOTYPE, name, ["owner", "is_public"], as_dict=True)
-	if not row:
+	owner = sharing.owner_of(name)
+	if not owner:
 		return []
 
-	order = [sharing.username_of(row.owner), *(e["username"] for e in sharing.editors(name))]
-	if row.is_public:
-		order += frappe.get_all(COMMENT, filters={"prototype": name}, pluck="author", order_by="creation asc", limit_page_length=0)
+	authors = frappe.get_all(COMMENT, filters={"prototype": name}, pluck="author", order_by="creation asc", limit_page_length=0)
+	gone = without_access(name, set(authors))
+	order = [sharing.username_of(owner), *(e["username"] for e in sharing.editors(name))]
+	order += [author for author in authors if author not in gone]
 
 	# A deleted person is nobody to mention.
 	known = sharing.people(set(order) - {sharing.DELETED_AUTHOR})

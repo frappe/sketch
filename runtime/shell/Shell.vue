@@ -11,6 +11,7 @@ import { FrappeUIProvider, toast } from 'frappe-ui'
 import { fromFrame, read, type FromFrame, type Theme } from '../shared/protocol'
 import { host, type Role } from './host'
 import type { ShellBoot } from './boot'
+import { showAddress } from './address'
 import { applyTheme, chooseTheme, initTheme, preferenceNow, resolveTheme, urlTheme } from './theme'
 import { startLiveReload, type LiveReload } from './liveReload'
 import { initActions, placeToasts } from './actions'
@@ -49,6 +50,7 @@ watch(frame, (el) => setFrameWindow(el?.contentWindow ?? null), { flush: 'sync' 
 // Note is the owner's, and an invited editor's own; Comment is anyone signed in who can open the page
 // (`me`); a signed-out visitor to a public Prototype gets "Sign in to comment". Nobody else gets a toolbar.
 const boot = props.boot
+showAddress(boot.address)
 reportAutomated(boot.csrf_token)
 const noter = boot.role === 'owner' || (boot.role === 'editor' && !!boot.me)
 const role: Role = noter ? (boot.role as Role) : boot.me ? 'reader' : 'guest'

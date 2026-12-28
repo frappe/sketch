@@ -314,11 +314,13 @@ scheduler_events = {
 
 # Overriding Methods
 # ------------------------------
-#
-# override_whitelisted_methods = {
-# 	"frappe.desk.doctype.event.event.get_events": "sketch.event.get_events"
-# }
-#
+
+# Core's sign-in callbacks, with the verified addresses kept (sketch/provider_sign_in.py).
+override_whitelisted_methods = {
+	"frappe.integrations.oauth2_logins.login_via_github": "sketch.provider_sign_in.login_via_github",
+	"frappe.integrations.oauth2_logins.login_via_google": "sketch.provider_sign_in.login_via_google",
+}
+
 # each overriding function accepts a `data` argument;
 # generated from the base implementation of the doctype dashboard,
 # along with any modifications made in other Frappe apps

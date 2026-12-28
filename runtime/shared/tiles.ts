@@ -16,6 +16,7 @@ export const ofOfKey = (key: string) => (key.includes('@') ? key.slice(key.index
 // Whether the canvas still has this tile, by the pages it found: null until they are known.
 export function tileExists(pages: CanvasPage[] | null, spot: TileSpot): boolean | null {
   if (!pages) return null
+  if (spot.tile.kind === 'step') return pages.some((p) => p.steps?.some((f) => f.key === spot.tile.groupKey && f.options.includes(spot.tile.option)))
   const at = spotOn(pages, spot)
   const p = pages.find((x) => x.path === at.route)
   if (!p) return false
@@ -34,7 +35,7 @@ export function tileExists(pages: CanvasPage[] | null, spot: TileSpot): boolean 
 // so a pin on a state the main page lists is there.
 export function spotOn(pages: CanvasPage[], spot: TileSpot): TileSpot {
   const p = pages.find((x) => x.path === spot.route)
-  if (spot.tile.kind === 'default' || (p && lists(p, spot.tile))) return spot
+  if (spot.tile.kind === 'default' || spot.tile.kind === 'step' || (p && lists(p, spot.tile))) return spot
   const { groupKey } = spot.tile
   // A component state goes with its set: the page whose set drawn here has that option.
   const of = spot.tile.kind === 'state' && ofOfKey(groupKey)
@@ -67,7 +68,9 @@ export function whereOf(spot: TileSpot): string {
       ? [page, group, `option ${option}`]
       : tile.kind === 'state'
         ? [page, ...(group && group.toLowerCase() !== 'state' ? [group] : []), `state ${option}`]
-        : [page, 'default']
+        : tile.kind === 'step'
+          ? [page, group, `step ${option}`]
+          : [page, 'default']
   return 'Canvas · ' + parts.filter(Boolean).join(' › ')
 }
 

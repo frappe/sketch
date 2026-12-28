@@ -556,6 +556,11 @@ class TestTiles(CommentCase):
 		thread = self.start(self.reader_name, anchor=tile_anchor(kind="default", groupKey="", option=""))
 		self.assertEqual(thread["anchor"]["tile"]["kind"], "default")
 
+	def test_a_step_of_a_user_flow_keeps_its_flow_and_its_place(self):
+		step = {"kind": "step", "view": "step-3", "group": "Take on a client", "groupKey": "take-on", "option": "Save", "optionLabel": "Save"}
+		thread = self.start(self.reader_name, anchor=tile_anchor(**step))
+		self.assertEqual({key: thread["anchor"]["tile"][key] for key in step}, step)
+
 	def test_a_tile_anchor_is_small_and_plain(self):
 		thread = self.start(self.reader_name, anchor={**tile_anchor(option="x" * 5000), "evil": "x", "author": "someone-else"})
 		self.assertEqual(len(thread["anchor"]["tile"]["option"]), 200)
@@ -628,6 +633,8 @@ class TestTiles(CommentCase):
 		self.assertEqual(comments.where_of(named), "Canvas · Overview › Role › state Admin")
 		default = tile_anchor(kind="default", groupKey="", option="", group="", optionLabel="Default")
 		self.assertEqual(comments.where_of(default), "Canvas · Overview › default")
+		step = tile_anchor(kind="step", group="Take on a client", groupKey="take-on", option="Save", optionLabel="Save")
+		self.assertEqual(comments.where_of(step), "Canvas · Overview › Take on a client › step Save")
 		self.assertEqual(comments.where_of({"selector": "#kpi"}), "", "a note on the page has no tile")
 
 	def test_where_is_one_line_whatever_the_page_called_its_option(self):

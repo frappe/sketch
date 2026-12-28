@@ -475,6 +475,16 @@ class TestMapAccess(IntegrationTestCase):
 		self.assertEqual(boot["csrf_token"], "")
 		self.assertEqual(self.get("/u/d2tmapdoor/d2t-map-private?map=1").status_code, 404)
 
+	def test_the_map_page_knows_who_may_comment_and_note(self):
+		guest = utils.shell_slot(self.get("/u/d2tmapdoor/d2t-map-public?map=1").text)
+		self.assertEqual((guest["me"], guest["sign_in"], guest["comments_open"], guest["badges"], guest["annotations"]), (None, True, 0, None, None))
+
+		owner = utils.shell_slot(self.get("/u/d2tmapdoor/d2t-map-public?map=1", headers=utils.api_auth_header(self.user)).text)
+		self.assertEqual((owner["role"], owner["me"]["username"], owner["sign_in"]), ("owner", "d2tmapdoor", False))
+		self.assertIsInstance(owner["annotations"], dict)
+		self.assertIsInstance(owner["annotations_epoch"], int)
+		self.assertNotIn("rev", owner, "the canvas never reloads as the agent writes")
+
 
 LIVE = {
 	"src/App.vue": "<script setup lang='ts'>\nimport { RouterView } from 'vue-router'\n</script>\n<template><RouterView /></template>\n",

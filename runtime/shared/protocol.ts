@@ -106,7 +106,8 @@ export type Mode = (typeof MODES)[number]
 
 // Which canvas tile a pin sits on: runtime/variants/bridge.ts TileRef, in plain data.
 export type TileRef = {
-	kind: 'set' | 'state' | 'default'
+	// `step`: a step of a user flow, `groupKey` the flow's id and `option` the step's name.
+	kind: 'set' | 'state' | 'default' | 'step'
 	view: string
 	page: string
 	group: string
@@ -117,7 +118,7 @@ export type TileRef = {
 export const tileRef = (v: unknown): TileRef | null =>
 	isObj(v)
 		? all<TileRef>({
-				kind: oneOf(v.kind, ['set', 'state', 'default'] as const),
+				kind: oneOf(v.kind, ['set', 'state', 'default', 'step'] as const),
 				view: str(v.view, CAPS.route),
 				page: str(v.page),
 				group: str(v.group),
@@ -496,7 +497,8 @@ export type CanvasTile = {
 // values, states by key with their options, and the set options a component state can name, as slugs). A set's `also`:
 // the other routes that draw it but do not list it. `main`: the path of its component's main page, on a route that
 // lists only the states it adds to it (runtime/variants/picker.ts foldRoutes and oncePerSet).
-export type CanvasPage = { path: string; title: string; sets: { key: string; options: string[]; also?: string[] }[]; states: { key: string; options: string[] }[]; ofs: string[]; main?: string }
+// `steps`: the user flows, on the canvas's own page only (runtime/map/spots.ts).
+export type CanvasPage = { path: string; title: string; sets: { key: string; options: string[]; also?: string[] }[]; states: { key: string; options: string[] }[]; ofs: string[]; main?: string; steps?: { key: string; options: string[] }[] }
 // An option's States view that has nothing to show (runtime/variants/Canvas.vue): the shell says so and offers Ask
 // agent, a note on `spot` that opens with the set, the option and its file.
 export type EmptyView = { spot: TileSpot; set: string; option: string; file: string }

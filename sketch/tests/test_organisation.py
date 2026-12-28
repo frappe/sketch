@@ -246,6 +246,50 @@ class TestProvider(OrganisationCase):
 		self.assertEqual(self.sign_in({"email": email, "email_verified": True}), user)
 		self.assertEqual(self.sign_in({"email": email, "email_verified": False}), email)
 
+	def test_an_address_that_only_looks_like_somebody_elses_is_refused(self):
+		"""The database takes some letters for each other, so core would find the other person's account."""
+		user = self.existing_user("alike")
+		self.assertTrue(frappe.db.exists("User", {"email": user.replace("e", "\u00e9")}))
+		for address in (user.replace("example", "\u00e9xample"), user.replace("s", "\u017f"), f"{user}\x01", f"{user} "):
+			for verified in (True, False):
+				with self.subTest(address=address, verified=verified):
+					self.assert_refused(
+						"This account can't sign in here.",
+						frappe.PermissionError,
+						lambda address=address, verified=verified: self.sign_in(
+							{"email": address, "email_verified": verified}
+						),
+					)
+					self.assertEqual(frappe.session.user, "Guest")
+					self.assertEqual(organisation.of(user), None)
+
+	def test_a_provider_never_opens_administrator(self):
+		"""The same as an email code."""
+		email = frappe.db.get_value("User", "Administrator", "email")
+		self.assert_refused(
+			"This account can't sign in here.",
+			frappe.PermissionError,
+			lambda: self.sign_in({"email": email, "email_verified": True}),
+		)
+
+	def test_such_an_address_is_never_anybodys(self):
+		user, other = self.existing_user("alike"), self.existing_user("asks")
+		email = self.work_address("me")
+		organisation.confirm(user, email, organisation.CODE)
+		for real in (user, email):
+			for address in (real.replace("e", "\u00e9"), f"{real} ", f"{real}\x01", f"\x01{real}"):
+				with self.subTest(address=address):
+					self.assertIsNone(organisation.account_of(address))
+					self.assertFalse(organisation.confirm(other, address, organisation.CODE))
+		self.assertIsNone(organisation.of(other))
+
+	def test_a_known_account_signs_in_whatever_its_address_is_now(self):
+		"""GitHub's id names the account, so the address is not looked up. It is not kept either."""
+		known = self.existing_user("known")
+		address = f"me@\u00e9{self.domain}"
+		self.assertEqual(self.sign_in({"email": address, "email_verified": True}, account=known), known)
+		self.assertIsNone(organisation.of(known))
+
 	def test_a_known_account_beats_a_confirmed_address(self):
 		known, other, email = self.existing_user("known"), self.existing_user("other"), self.work_address()
 		organisation.confirm(other, email, organisation.CODE)
@@ -296,6 +340,20 @@ class TestGithub(OrganisationCase):
 
 	def new_id(self) -> int:
 		return int(frappe.generate_hash(length=10), 16)
+
+	def test_a_look_alike_address_never_opens_the_real_account(self):
+		"""The whole callback, with core's own login."""
+		user, github_id = self.existing_user("real"), self.new_id()
+		self.assert_refused(
+			"This account can't sign in here.",
+			frappe.PermissionError,
+			lambda: self.github_sign_in(
+				github_id,
+				[{"email": user.replace("example", "\u00e9xample"), "primary": True, "verified": True}],
+			),
+		)
+		self.assertEqual(frappe.session.user, "Guest")
+		self.assertFalse(frappe.db.exists("User Social Login", {"userid": str(github_id)}))
 
 	def test_the_other_verified_address_gives_the_organisation(self):
 		user = self.existing_user("gh")

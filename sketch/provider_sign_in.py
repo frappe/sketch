@@ -12,15 +12,18 @@ to do what core does not:
 - The work addresses the provider has verified are kept (`sketch.organisation`), so most
   people never have to confirm one.
 
-An address the provider does not mark verified is never used.
+An address the provider does not mark verified is never used, and one that is not plain
+(`organisation.is_plain`) never reaches core, which finds the User by it.
 """
 
 import json
 
 import frappe
+from frappe import _
 from frappe.utils.oauth import get_info_via_oauth, login_oauth_user
 
 from sketch import organisation
+from sketch.user_hooks import SYSTEM_USERS
 
 
 @frappe.whitelist(allow_guest=True)
@@ -48,6 +51,8 @@ def finish(
 	if email and info.get("email_verified") is True:
 		verified = [email, *(one for one in others or [] if one != email)]
 		account = account or organisation.account_of(email)
+	if account in SYSTEM_USERS or (email and not account and not organisation.is_plain(email)):
+		frappe.throw(_("This account can't sign in here."), frappe.PermissionError)
 	account = account or email
 
 	# Core finds the User by this value.

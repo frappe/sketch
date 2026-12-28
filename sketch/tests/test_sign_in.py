@@ -537,16 +537,30 @@ class TestGithubAccountId(SignInCase):
 		self.assertEqual(self.signed_in(), email)
 		self.assertEqual(self.stored(email), before)
 
-	def test_two_accounts_with_one_id_open_the_older_enabled_one(self):
-		"""The pairs made before this rule: the first account is the one people were invited on."""
+	def test_when_two_accounts_hold_one_id_the_verified_email_decides(self):
+		"""Neither the age of an account nor the id says which of them is theirs."""
 		newer = self.account("pairnew", self.github_id, creation="2026-02-01 00:00:00")
 		older = self.account("pairold", self.github_id, creation="2026-01-01 00:00:00")
-		self.github_sign_in(newer)
-		self.assertEqual(self.signed_in(), older)
+		for email in (newer, older):
+			with self.subTest(email=email):
+				self.github_sign_in(email)
+				self.assertEqual(self.signed_in(), email)
 
-		frappe.db.set_value("User", older, "enabled", 0)
-		self.github_sign_in(newer)
-		self.assertEqual(self.signed_in(), newer)
+		moved = self.new_address("pairmoved")
+		self.github_sign_in(moved)
+		self.assertEqual(self.signed_in(), moved, "an account of their own, never one of the two")
+
+	def test_two_accounts_with_one_id_do_not_get_round_a_disabled_one(self):
+		one = self.account("pairone", self.github_id, enabled=0)
+		other = self.account("pairother", self.github_id)
+		self.github_sign_in(one)
+		self.login_manager.login_as.assert_not_called()
+
+		frappe.db.set_value("User", other, "enabled", 0)
+		new_email = self.new_address("pairoff")
+		self.github_sign_in(new_email)
+		self.login_manager.login_as.assert_not_called()
+		self.assertFalse(frappe.db.exists("User", {"email": new_email}))
 
 	def test_the_same_number_at_another_provider_is_someone_else(self):
 		email = self.existing_user("google")

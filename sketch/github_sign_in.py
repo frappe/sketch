@@ -27,7 +27,7 @@ PROVIDER = "github"
 
 @frappe.whitelist(allow_guest=True)  # nosemgrep: guest-whitelisted-method
 def login_via_github(code: str, state: str) -> None:
-	"""Sign in to the account that holds this GitHub id. When none does, the email decides."""
+	"""Sign in to the account that holds this GitHub id. When none does, or two do, the email decides."""
 	from rauth.utils import parse_utf8_qsl
 
 	answer = {}
@@ -51,10 +51,10 @@ def login_via_github(code: str, state: str) -> None:
 def account_with_github_id(github_id: int | str | None) -> str | None:
 	"""The User that holds this GitHub account id, or None.
 
-	Before this rule, a changed email could leave two accounts with one id. The
-	older one wins, because it is the one the person was invited on. A disabled
-	account comes after an enabled one, and is still returned when it is the only
-	one: Frappe then refuses it, where None would let the email open another.
+	Two accounts may hold one id: before this rule, a changed email made a second one. Then the
+	id says nothing about whose it is, so the answer is None and the email GitHub has verified
+	decides. When every account that holds it is disabled, one is returned: Frappe then refuses
+	it, where None would let the email open another.
 
 	Never Administrator, the same as an email code.
 	"""
@@ -67,17 +67,17 @@ def account_with_github_id(github_id: int | str | None) -> str | None:
 		frappe.qb.from_(login)
 		.join(user)
 		.on(user.name == login.parent)
-		.select(user.name)
+		.select(user.name, user.enabled)
+		.distinct()
 		.where(login.parenttype == "User")
 		.where(login.provider == PROVIDER)
 		.where(login.userid == str(github_id))
 		.where(user.name.notin(SYSTEM_USERS))
-		.orderby(user.enabled, order=frappe.qb.desc)
-		.orderby(user.creation)
-		.limit(1)
-		.run(pluck=True)
+		.run(as_dict=True)
 	)
-	return found[0] if found else None
+	if len(found) > 1 and any(holder.enabled for holder in found):
+		return None
+	return found[0].name if found else None
 
 
 def verified_addresses(token: str | None) -> list[str]:

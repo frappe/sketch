@@ -22,7 +22,6 @@ import time
 
 import frappe
 from frappe import _
-from frappe.utils import EMAIL_MATCH_PATTERN
 
 from sketch import organisation, prototype, throttle, welcome
 from sketch.user_hooks import SYSTEM_USERS, free_username, username_from_email
@@ -246,11 +245,10 @@ def clean_email(email: str | None) -> str:
 
 	A list would send the code to every address in it, and whoever reads the first would prove the last.
 
-	ASCII only. MariaDB matches look-alike letters (U+017F as `s`), so a code sent to a mailbox spelled with one would
-	open the real person's account.
+	Plain only (`organisation.is_plain`), so a code never opens the account of a mailbox that is only spelled alike.
 	"""
 	value = (email or "").strip().lower()
-	if not value.isascii() or not EMAIL_MATCH_PATTERN.fullmatch(value):
+	if not organisation.is_plain(value):
 		frappe.throw(_("Enter a valid email address."), frappe.ValidationError)
 	return value
 

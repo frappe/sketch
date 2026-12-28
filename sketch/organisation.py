@@ -15,6 +15,7 @@ only this module writes them.
 """
 
 import frappe
+from frappe.utils import EMAIL_MATCH_PATTERN
 
 from sketch import personal_email
 
@@ -54,13 +55,18 @@ def members(domain: str | None, users: list[str]) -> set[str]:
 	}
 
 
-def account_of(email: str) -> str | None:
-	"""The account `email` signs in to: the one with that address, else the one that confirmed it.
+def is_plain(email: str) -> bool:
+	"""True for an address the database can only match with itself, capitals aside.
 
-	The database takes some letters for each other (U+017F for "s", "é" for "e"), so an address
-	with any of them could find somebody else's account. None is looked up.
+	The database takes some letters for each other (U+017F for "s", "é" for "e") and reads past a
+	space at the end and control characters. An address with any of those is never looked up.
 	"""
-	if not email.isascii():
+	return email.isascii() and bool(EMAIL_MATCH_PATTERN.fullmatch(email))
+
+
+def account_of(email: str) -> str | None:
+	"""The account `email` signs in to: the one with that address, else the one that confirmed it."""
+	if not is_plain(email):
 		return None
 	return frappe.db.get_value(USER, {"email": email}, "name") or frappe.db.get_value(
 		CONFIRMED, email, "user"
@@ -74,7 +80,7 @@ def confirm(user: str, email: str, source: str) -> bool:
 	organisation. A code outranks a provider's word, so it replaces the source.
 	"""
 	email = email.lower()
-	if personal_email.is_personal(email) or not email.isascii():
+	if personal_email.is_personal(email) or not is_plain(email):
 		return False
 	if account_of(email) not in (None, user):
 		return False

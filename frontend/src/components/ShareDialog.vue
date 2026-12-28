@@ -362,14 +362,14 @@ async function copyLink(): Promise<void> {
                   @{{ person.username }}
                 </span>
               </span>
-              <!-- The role is the control: its menu holds Remove. -6px lines the text up with Invite and the select. -->
-              <span class="-mr-1.5 flex shrink-0">
+              <!-- The role is the control: its menu holds Remove. -8px lines the text up with Invite and the select. -->
+              <span class="-mr-2 flex shrink-0">
                 <Dropdown
                   :options="[{ label: 'Remove', onClick: () => takeOff(person) }]"
                   placement="bottom-end"
                 >
                   <!-- Slot content, not `label`: Button lets `label` replace the aria-label. -->
-                  <Button variant="ghost" size="xs" :aria-label="`${person.full_name}: Editor`" :disabled="busy">
+                  <Button variant="ghost" :aria-label="`${person.full_name}: Editor`" :disabled="busy">
                     Editor
                     <template #suffix><span class="lucide-chevron-down size-3.5" aria-hidden="true" /></template>
                   </Button>

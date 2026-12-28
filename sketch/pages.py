@@ -1,0 +1,79 @@
+# Copyright (c) 2026, Faris Ansari and contributors
+# For license information, please see license.txt
+
+"""A Page: one thing somebody reads (a report, a plan, a review), made in one call.
+
+There is no Page doctype and no Page flag. What `create` leaves is an ordinary
+private Prototype with one route, so sharing, comments, versions and every
+other tool work on it, and it can grow more pages. The parts a Page is built
+from are the Runtime's (`sketch:page`, runtime/page/), so its files hold only
+what is its own.
+"""
+
+import posixpath
+
+import frappe
+import requests
+
+from sketch import checkd, prototype, prototype_files, versions
+
+#: The file the agent's page goes in.
+PAGE = "src/pages/Page.vue"
+
+#: The two files the Runtime mounts a Prototype by. An agent never writes them.
+SETUP = {
+	"src/App.vue": """<script setup>
+import { RouterView } from 'vue-router'
+</script>
+
+<template>
+  <RouterView />
+</template>
+""",
+	"src/router.ts": "import Page from './pages/Page.vue'\n\nexport default [{ path: '/', component: Page }]\n",
+}
+
+#: What a new Page is looked at in: a laptop, then a phone.
+VIEWPORTS = ({"width": 1280, "height": 800}, {"width": 390, "height": 844})
+
+
+def create(title: str, vue: str, files: list[dict]) -> "frappe.model.document.Document":
+	"""A new private Prototype holding `vue` as its one page, with its changes pending."""
+	refuse_own_paths(files)
+	doc = prototype.create(title)
+	own = [{"path": path, "content": content} for path, content in {**SETUP, PAGE: vue}.items()]
+	written = prototype_files.write_files(doc.name, [*own, *files])
+	versions.note_write(doc.name, written, set())
+	return doc
+
+
+def refuse_own_paths(files: list[dict]) -> None:
+	"""`files` must not replace a file `create` writes: the page would lose its mount without a word."""
+	for entry in files:
+		path = posixpath.normpath(entry["path"].strip())
+		if path == PAGE:
+			frappe.throw(frappe._("files must not hold {0}: pass the page as `vue`.").format(PAGE))
+		if path in SETUP:
+			frappe.throw(frappe._("files must not hold {0}: Sketch writes it for a page.").format(path))
+
+
+def look(doc) -> tuple[list[dict], str]:
+	"""Open the page in the check service. One report per width, and why there is none.
+
+	It stops at the first width that shows an error. The reason is "" unless
+	the service was busy, down or gave up, which says nothing about the page.
+	"""
+	reports = []
+	for viewport in VIEWPORTS:
+		try:
+			checkd.claim_slot()
+			report = checkd.run(doc, screenshot=True, viewport=viewport, full_page=True)
+		except (frappe.ValidationError, requests.RequestException) as e:
+			return reports, str(e)
+		if checkd.fault(report):
+			return reports, checkd.fault(report)
+		reports.append(report)
+		if report.get("status") != "ok":
+			break
+
+	return reports, ""

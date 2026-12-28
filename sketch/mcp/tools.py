@@ -33,6 +33,7 @@ from sketch import (
 	checkd,
 	comments,
 	events,
+	pages,
 	prototype,
 	prototype_files,
 	sharing,
@@ -75,6 +76,9 @@ READ_ONLY = {
 
 DESTRUCTIVE = {"delete_file", "set_public", "restore_version"}
 
+#: What a tool call that raises rolls back to.
+SAVEPOINT = "mcp_tool"
+
 
 def annotations(name: str) -> dict:
 	return {"readOnlyHint": name in READ_ONLY, "destructiveHint": name in DESTRUCTIVE}
@@ -94,12 +98,12 @@ def call_tool(name: str, arguments: dict) -> dict:
 	"""
 	tool = TOOLS[name]
 	started = time.monotonic()
-	frappe.db.savepoint("mcp_tool")
+	frappe.db.savepoint(SAVEPOINT)
 	try:
 		validate_arguments(tool.parameters, arguments)
 		out = tool.handler(dict(arguments))
 	except Exception as e:
-		frappe.db.rollback(save_point="mcp_tool")
+		frappe.db.rollback(save_point=SAVEPOINT)
 		log_failure(name, e)
 		# The rollback above does not reach this: `events.record` only buffers,
 		# and the write happens after the request ends (`sketch/events.py`).
@@ -410,6 +414,68 @@ def do_create_prototype(args: dict) -> ToolResult:
 	doc = prototype.create(title)
 	payload = record(doc)
 	return ToolResult(text=as_json(payload), structured=payload)
+
+
+def do_create_page(args: dict) -> ToolResult:
+	"""One call from a title and one .vue file to a committed Prototype, looked at, with a link.
+
+	A page with an error is kept and not committed, so its version is the
+	working one. A page nobody could look at is committed, and the answer says so.
+	"""
+	prompt = user_prompt(args)
+	doc = pages.create(args["name"], args["vue"], args.get("files") or [])
+	# The check opens the page through a second request, which reads only what is committed. That ends the
+	# savepoint this call runs in, so it is opened again.
+	frappe.db.commit()
+	frappe.db.savepoint(SAVEPOINT)
+
+	reports, unseen = pages.look(doc)
+	broken = next((r for r in reports if r.get("status") != "ok"), None)
+	content = [block for report in reports for block in picture_blocks(report)]
+	report = broken or (reports[0] if reports else None)
+	if report:
+		events.record(events.CHECK, prototype=doc.name, ok=not broken, detail=str(report.get("status")))
+
+	if broken:
+		# The Viewer says the agent is still at it, not that the page is broken.
+		build_state.touch(doc.name)
+	else:
+		versions.commit(doc, prompt)
+		build_state.settle(doc.name)
+		thumbnails.request_refresh(doc.name)
+
+	message = page_message(doc, broken, unseen if not reports else "")
+	payload = {
+		**record(doc),
+		"page": pages.PAGE,
+		"committed": not broken,
+		"check": report,
+		"message": message,
+	}
+	text = f"{message}\n\n{check_text(report)}" if report else message
+	return ToolResult(text=text, structured=payload, content=content)
+
+
+def page_message(doc, broken: dict | None, unseen: str) -> str:
+	"""What happened to the page and what to do next, for the agent."""
+	url = prototype.public_url(doc)
+	where = f"prototype {doc.slug}, path {pages.PAGE}"
+	if broken:
+		return (
+			f"The page is saved but not committed: the check found an error. Fix it with edit_file ({where}), "
+			f"call check, then commit with the user's prompt. Do not call create_page again: it makes a second page. {url}"
+		)
+	if unseen:
+		return (
+			f"The page is saved and committed: {url} Only the user can open it. Nobody has looked at it yet: "
+			f"{unseen.rstrip('.')}. Call check with screenshot before you give the user the link. "
+			f"To fix something: edit_files ({where}), then commit."
+		)
+
+	return (
+		f"The page is saved, checked and committed: {url} Only the user can open it. Look at the pictures. "
+		f"If something is wrong, fix all of it in one edit_files call ({where}), then commit."
+	)
 
 
 def do_list_files(args: dict) -> ToolResult:
@@ -853,6 +919,19 @@ def do_check(args: dict) -> ToolResult:
 	options = {key: args[key] for key in ("routes", "viewport", "full_page") if key in args}
 	report = checkd.run(doc, screenshot=screenshot, thumbnails=False, **options)
 
+	content = picture_blocks(report)
+	uncommitted = versions.pending_count(doc.name, editor_of(role))
+	report["uncommitted"] = uncommitted
+	status = str(report.get("status") or "unknown")
+	# The quality signal for the whole product: how often an agent writes Vue
+	# that does not build. A check that never reached the browser raises out of
+	# `checkd.run` above and is a failed `tool_call` instead, with no row here.
+	events.record(events.CHECK, prototype=doc.name, ok=status == "ok", detail=status)
+	return ToolResult(text=check_text(report, uncommitted), structured=report, content=content)
+
+
+def picture_blocks(report: dict) -> list[dict]:
+	"""The report's screenshots as labeled content blocks, taken out of the report."""
 	shots = report.pop("screenshots", None) or []
 	report.pop("thumbnails", None)
 
@@ -868,14 +947,8 @@ def do_check(args: dict) -> ToolResult:
 				{"type": "image", "data": shot["png_base64"], "mimeType": "image/png"},
 			]
 		)
-	uncommitted = versions.pending_count(doc.name, editor_of(role))
-	report["uncommitted"] = uncommitted
-	status = str(report.get("status") or "unknown")
-	# The quality signal for the whole product: how often an agent writes Vue
-	# that does not build. A check that never reached the browser raises out of
-	# `checkd.run` above and is a failed `tool_call` instead, with no row here.
-	events.record(events.CHECK, prototype=doc.name, ok=status == "ok", detail=status)
-	return ToolResult(text=check_text(report, uncommitted), structured=report, content=content)
+
+	return content
 
 
 def check_text(report: dict, uncommitted: int = 0) -> str:
@@ -1076,6 +1149,62 @@ def build_tools() -> dict[str, Tool]:
 				},
 				handler=do_create_prototype,
 				output_schema=RECORD_SCHEMA,
+			),
+			Tool(
+				name="create_page",
+				description="Make one thing somebody reads (a report, a plan, a review, a comparison, a dashboard) in one call: the page is saved, checked in a browser and committed, and this returns its link and a picture of it. Read the page skill first (get_skill with file page/SKILL.md); it is the only one a page needs. Write no App.vue and no router. If the check finds an error, the page is kept and not committed: fix it with edit_file, then check and commit. Only the user can open the link until set_public. For an app or a screen people click through, use create_prototype.",
+				parameters={
+					"type": "object",
+					"properties": {
+						"name": {
+							"type": "string",
+							"minLength": 1,
+							"description": "A short title. The link comes from it and never changes.",
+						},
+						"prompt": {
+							"type": "string",
+							"minLength": 1,
+							"description": "The user's message for this request, word for word.",
+						},
+						"vue": {
+							"type": "string",
+							"minLength": 1,
+							"description": f"The page, one Vue single-file component. Saved as {pages.PAGE}.",
+						},
+						"files": {
+							"type": "array",
+							"description": "Only when the page needs them: a data file such as src/data.ts, or a component such as src/components/Timeline.vue.",
+							"items": {
+								"type": "object",
+								"properties": {
+									"path": {"type": "string"},
+									"content": {"type": "string"},
+								},
+								"required": ["path", "content"],
+							},
+						},
+					},
+					"required": ["name", "prompt", "vue"],
+				},
+				handler=do_create_page,
+				output_schema={
+					**RECORD_SCHEMA,
+					"properties": {
+						**RECORD_SCHEMA["properties"],
+						"page": {"type": "string", "description": "The path of the page's file."},
+						"committed": {
+							"type": "boolean",
+							"description": "False when the check found an error: fix it, then check and commit.",
+						},
+						"check": {
+							**CHECK_SCHEMA,
+							"type": ["object", "null"],
+							"description": "What the check found. Null when nobody has looked at the page yet.",
+						},
+						"message": {"type": "string", "description": "What happened and what to do next."},
+					},
+					"required": [*RECORD_SCHEMA["required"], "page", "committed", "check", "message"],
+				},
 			),
 			Tool(
 				name="list_files",
@@ -1483,7 +1612,7 @@ def build_tools() -> dict[str, Tool]:
 			),
 			Tool(
 				name="get_skill",
-				description="Every Sketch skill in one text, for clients without MCP skills support: brief (check a thin request), prototype (files, imports, rules, verify), ui-basics and design (how it should look, with references), variants (Variants and demo states), review, and contribute. Read it first, before you write any file. Pass `file` to read one reference file it lists, such as design/references/lists.md.",
+				description="The Sketch skills, for clients without MCP skills support. For something people read (a report, a plan, a review), pass `file` page/SKILL.md: it is all you need for create_page. For a prototype, omit `file` to get every other skill in one text: brief (check a thin request), prototype (files, imports, rules, verify), ui-basics and design (how it should look, with references), variants (Variants and demo states), review, and contribute. Read it first, before you write any file. Pass `file` to read one reference file it lists, such as design/references/lists.md.",
 				parameters={
 					"type": "object",
 					"properties": {

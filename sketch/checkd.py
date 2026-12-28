@@ -103,6 +103,19 @@ def release_slot() -> None:
 		pass
 
 
+def fault(report: dict) -> str:
+	"""Why the service gave no answer about the page, or "" when it looked at it.
+
+	checkd answers its own failure (busy, out of time, no browser) as a normal
+	report with one error of the kind `checkd`.
+	"""
+	for entry in report.get("errors") or []:
+		if entry.get("kind") == "checkd":
+			return entry.get("message") or "the check service failed"
+
+	return ""
+
+
 def run(
 	doc,
 	screenshot: bool = False,

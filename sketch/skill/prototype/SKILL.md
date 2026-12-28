@@ -74,7 +74,7 @@ Twelve specifiers resolve. A bare import of anything else fails to compile.
 | `dayjs` | dates, the instance frappe-ui configured |
 | `@vueuse/core` | Vue composables, the version frappe-ui uses |
 | `sketch:variants` | `Variants`, `useDemoState`: see the `variants` skill |
-| `sketch:page` | `PageLayout`, `Heading`, `Rich`, `PageTable`, for something people read: see the `page` skill |
+| `sketch:page` | The parts of something people read, such as `PageLayout` and `Steps`: see the `page` skill |
 
 `frappe-ui/editor` and `frappe-ui/charts` are large. They download only when a
 prototype imports them, so import them only on the page that draws them.

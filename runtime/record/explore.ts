@@ -13,8 +13,9 @@ import type { Site } from './sitemap'
 import type { Do, Flow, Fork, Screen, Snap, Spot, Step } from './types'
 import { open, settled, type Env, type World } from './worlds'
 
-const MOST = 12
-const STEPS = 9
+const MOST = 16
+// Enough for a form of five pages, each filled in and sent on.
+const STEPS = 14
 
 // ---- What a control is, from its words and its looks -----------------------------------------
 const START =
@@ -28,7 +29,7 @@ const ELSEWHERE = /\b(with|via|using) (google|github|gitlab|microsoft|apple|face
 const TOOL = /^(remove|delete|open|edit|select|choose|use|run|connect|upload|import|add (a|another)|copy)\b/i
 const OFF = /^(cancel|close|back|dismiss|not now|no,? thanks|skip|discard|previous|reset|clear|undo|learn more|help|×|x)$/i
 const DULL =
-  /^(search|filter|filters|sort|sort by|group by|columns|view|refresh|reload|export|print|download|copy|copy link|undo|redo|expand|collapse|more|menu|options|settings|see all|view all|show (more|less|all)|load more|previous|next|today|day|week|month|year|all|sort\b.*|order\b.*(flip|asc|desc).*|list|board|grid|table|kanban|calendar|bold|italic|underline|toggle.*|close|cancel|back|dismiss|profile|account|log ?out|sign out|notifications?|help|.{1,2})$/i
+  /^(search|filter|filters|sort|(close|cancel) (and|without) .*|discard .*|sort by|group by|columns|view|refresh|reload|export|print|download|copy|copy link|undo|redo|expand|collapse|more|menu|options|settings|see all|view all|show (more|less|all)|load more|previous|next|today|day|week|month|year|all|sort\b.*|order\b.*(flip|asc|desc).*|list|board|grid|table|kanban|calendar|bold|italic|underline|toggle.*|close|cancel|back|dismiss|profile|account|log ?out|sign out|notifications?|help|.{1,2})$/i
 // Buttons that answer one question in different ways.
 const ANSWERS: [RegExp, RegExp, string][] = [
   [/^(approve|accept|verify|allow|grant|confirm|yes|agree|move to|shortlist|hire|apply)\b/i, /^(reject|decline|deny|refuse|disapprove|request changes|send back|return|revoke|no|discard|dismiss|ignore|disagree)\b/i, 'decision'],
@@ -37,10 +38,13 @@ const ANSWERS: [RegExp, RegExp, string][] = [
   [/^(check ?in|join|renew|upgrade|keep|pay)\b/i, /^(check ?out|leave|cancel|downgrade|remove|refund)\b/i, 'choice'],
 ]
 
-const lum = (c: string) => {
-  const m = c.match(/[\d.]+/g)?.map(Number)
+// How light a computed colour is, 0 to 1. Chrome writes the same colour as `rgb(23, 23, 23)`, or, from a token in oklch or a
+// color-mix(), as `color(srgb 0.09 0.09 0.09)` or `oklch(0.2 0 0)`. Null for one that is see-through.
+export const lum = (c: string) => {
+  const m = c.replace(/^color\(\S+/, '').match(/-?[\d.]+(?:e-?\d+)?/g)?.map(Number)
   if (!m || (m.length > 3 && m[3] < 0.5)) return null
-  return (0.299 * m[0] + 0.587 * m[1] + 0.114 * m[2]) / 255
+  if (/^(ok)?(lab|lch)/.test(c)) return c.startsWith('ok') ? m[0] : m[0] / 100
+  return (0.299 * m[0] + 0.587 * m[1] + 0.114 * m[2]) / (c.startsWith('color(') ? 1 : 255)
 }
 // The one button a page wants pressed: filled, with light words on it (or dark ones, in the dark).
 function solid(e: Element) {
@@ -68,8 +72,9 @@ const leaves = (e: Element) => {
   const a = e.closest('a[href]')
   return !!a && !(a.getAttribute('href') ?? '').startsWith('#')
 }
+// A button hidden from a screen reader is a drawing of one: the preview of a page, beside the form that makes it.
 const buttons = (scope: ParentNode) =>
-  [...scope.querySelectorAll<HTMLElement>('button,[role=button],[role=menuitem],a[href],input[type=submit]')].filter((e) => visible(e) && !leaves(e) && (scope !== document.body || !e.closest(BAR)) && !!said(e))
+  [...scope.querySelectorAll<HTMLElement>('button,[role=button],[role=menuitem],a[href],input[type=submit]')].filter((e) => visible(e) && !e.closest('[aria-hidden=true]') && !leaves(e) && (scope !== document.body || !e.closest(BAR)) && !!said(e))
 
 // The words that find this very control again, in a new run.
 function specOf(e: HTMLElement): Do | null {
@@ -97,6 +102,8 @@ const NAMES: [RegExp, string][] = [
   [/\b(city|location|address|place)\b/i, 'Mumbai'],
   [/reason|note|comment|description|message|details|remarks|reply|about/i, 'Sharing the details here so everyone has them.'],
 ]
+const ASKS = /^(enter|type|add|search|select|choose|pick|write|your|what|how|why|who|when|where|optional|leave|describe|tell|say|ask|give|set|paste|find|name|title|email|description|label|value|untitled|no|new|message|reply|comment|send|share|start|use|anything|any)\b|(\.\.\.|…|\?|:)$|^[\dx\s/:.+-]+$|(d{2}|m{2}|y{4})/i
+const PERSON = /\b(full|your|contact|customer|user|member|employee|attendee|guest|learner|student|patient|candidate|agent|lead|person|people|invite|referr?al|refer|profile|owner|manager|driver|teacher|author|speaker|card ?holder|sign (up|in)|account|joiner|who)s?\b/i
 function valueFor(f: HTMLInputElement) {
   const day = new Date(Date.now() + 7 * 864e5).toISOString()
   if (f.type === 'date') return day.slice(0, 10)
@@ -107,12 +114,19 @@ function valueFor(f: HTMLInputElement) {
   if (f.type === 'url') return 'https://example.com'
   if (f.type === 'tel') return '9876543210'
   if (f.maxLength === 1) return '1'
-  const label = `${labelOf(f)} ${f.placeholder} ${f.name}`
-  const hit = NAMES.find(([re]) => re.test(label))?.[1]
+  // The designer's own example, when the placeholder is one: "Frappe Conf 2027", not "Enter a name".
+  const given = f.type === 'text' || f.tagName === 'TEXTAREA' ? f.placeholder.replace(/^e\.?g\.?,?:?\s*/i, '').trim() : ''
+  if (/^[\p{Lu}\d].{2,79}$/u.test(given) && !ASKS.test(given) && norm(given) !== norm(labelOf(f)) && !(f.maxLength > 0 && given.length > f.maxLength)) return given
+  const label = `${labelOf(f)} ${f.name}`.trim() || f.placeholder
+  let hit = NAMES.find(([re]) => re.test(label))?.[1]
+  // An event, a category or a project is not called after a person.
+  if (hit === 'Asha Rao' && /\bname\b/i.test(label) && !PERSON.test(`${label} ${(layer() ? titleOf(layer()!) : headingNow()).replace(/\byour\b/gi, '')}`)) hit = 'Autumn launch'
   if (f.type === 'number') return hit && /^\d+$/.test(hit) ? hit.slice(0, 6) : '2'
   const v = hit ?? (f.tagName === 'TEXTAREA' ? 'Sharing the details here so everyone has them.' : 'Sample')
   return f.maxLength > 0 ? v.slice(0, f.maxLength) : v
 }
+// What a form puts after the name of a field that has to be filled in, for the eye and for a screen reader.
+const REQUIRED = /\s*\*(\s*\(required\))?$/i
 const isSearch = (f: HTMLInputElement) => f.type === 'search' || /search|filter|find\b/i.test(`${labelOf(f)} ${f.placeholder}`) || f.getAttribute('role') === 'combobox'
 const blanks = (scope: ParentNode) => textFields(scope).filter((f) => !isSearch(f) && !(scope === document.body && f.closest(BAR)))
 
@@ -123,7 +137,7 @@ const mustPick = (scope: ParentNode) =>
     .slice(0, 6)
 const unfilled = (scope: ParentNode) => blanks(scope).filter((f) => !f.value).length + mustPick(scope).length
 function specOfPicker(e: HTMLElement): Do | null {
-  const open = labelOf(e as HTMLInputElement).replace(/\s*\*$/, '')
+  const open = labelOf(e as HTMLInputElement).replace(REQUIRED, '')
   if (!open) return null
   for (let nth = 0; nth < 4; nth++) if (openerNow(open, nth) === e) return nth ? { open, nth } : { open }
   return specOf(e)
@@ -159,6 +173,17 @@ const refused = () => {
 // The same said in the page: an alert that was not there before.
 const alertNow = () => [...document.querySelectorAll<HTMLElement>('[role=alert]')].filter((e) => visible(e) && !e.closest('[data-sonner-toaster]')).map((e) => e.innerText.replace(/\n+/g, '\n').trim()).filter(Boolean).join('\n')
 const saysNo = (text: string) => NO.test(text.replace(/\n/g, ' ')) || /\b(could not|couldn.t|error|went wrong)\b/i.test(text)
+// What the page is about right now: the heading of its main part. A form of several pages at one address changes it.
+const headingNow = () => {
+  const all = [...document.querySelectorAll<HTMLElement>('h1,h2,[role=heading]')].filter((h) => visible(h) && !h.closest(BAR))
+  return ((all.find((h) => h.tagName === 'H1') ?? all[0])?.innerText ?? '').replace(/\s+/g, ' ').trim().slice(0, 48)
+}
+// Where a button is pressed: "Continue" on the second page of a form is not the "Continue" of the first. Another page has
+// another heading; for a button that says it goes on, other fields will do.
+const placeNow = (label: string) => {
+  const fields = /^(continue|next|proceed)\b|\b(continue|next)$/i.test(label) ? [...scopeNow().querySelectorAll<HTMLElement>('label,legend')].map((l) => norm(l.innerText)).join(',') : ''
+  return `${layer() ? titleOf(layer()!) : headingNow()}|${!!layer()}|${fields}`
+}
 const sign = () => `${location.hash}|${layer() ? 'L' : ''}|${document.body.innerText.length}|${norm(scopeNow().innerText).slice(0, 4000)}`
 
 export class Walker {
@@ -199,7 +224,7 @@ export class Walker {
   }
 
   // What the person sees now, as a step's name.
-  here(was: { path: string; layer: boolean }, label: string) {
+  here(was: { path: string; layer: boolean; heading: string }, label: string) {
     const toast = toastNow()
     if (toast) return toast
     const l = layer()
@@ -207,11 +232,14 @@ export class Walker {
     if (this.alert && !(l && !was.layer)) return this.alert.split('\n')[0].slice(0, 60)
     if (l) return titleOf(l) || (l.getAttribute('role') === 'menu' ? 'Picks from the menu' : label)
     if (this.world.path() !== was.path) return `Opens ${this.screenName()}`
+    const heading = headingNow()
+    if (!was.layer && heading && heading !== was.heading) return heading
     return was.layer ? `Back on ${this.screenName()}` : label
   }
 
   async press(spec: Do, label: string) {
-    const was = { path: this.world.path(), layer: !!layer() }
+    const was = { path: this.world.path(), layer: !!layer(), heading: headingNow() }
+    const place = placeNow(label)
     const before = sign()
     const alert = alertNow()
     this.env.quiet()
@@ -220,7 +248,7 @@ export class Walker {
     this.alert = this.world.path() === was.path ? alertNow() : ''
     if (this.alert === alert) this.alert = ''
     if (sign() === before && !toastNow()) return false
-    this.pressed.add(`${was.path}|${was.layer}|${norm(label)}`)
+    this.pressed.add(`${was.path}|${place}|${norm(label)}`)
     await this.take(this.here(was, label), [spec], label)
     return true
   }
@@ -231,9 +259,9 @@ export class Walker {
     const scope = scopeNow()
     for (const f of blanks(scope).filter((f) => !f.value).slice(0, 12)) {
       if (!f.isConnected) continue
-      const into = labelOf(f).replace(/\s*\*$/, '')
+      const into = labelOf(f).replace(REQUIRED, '')
       if (!into) continue
-      const same = blanks(scope).filter((o) => labelOf(o).replace(/\s*\*$/, '') === into)
+      const same = blanks(scope).filter((o) => labelOf(o).replace(REQUIRED, '') === into)
       const nth = same.indexOf(f)
       const a: Do = nth > 0 ? { type: valueFor(f), into, nth } : { type: valueFor(f), into }
       try {
@@ -245,6 +273,8 @@ export class Walker {
       if (scopeNow() !== scope && !scope.isConnected) break
     }
     for (const c of mustPick(scopeNow())) {
+      // Picking the first day of a trip can fill in the last.
+      if (!mustPick(scopeNow()).includes(c)) continue
       const open = specOfPicker(c)
       if (!open) continue
       await this.do(open)
@@ -337,7 +367,9 @@ export class Walker {
       // A toast, with nothing more open: that was the job.
       if (refused() || saysNo(this.alert)) return 'refused'
       if (last.toast && !inLayer && !there) return 'done'
-      const isForm = inLayer || unfilled(document.body) > 0 || (!!on && /^(continue|next|proceed|finish|submit|place|pay|confirm|get started)\b/i.test(said(on)) && solid(on))
+      // The last page of a form of several may have nothing left to fill in: "Continue", "Continue", "Create event".
+      const paged = /^(continue|next|proceed)\b/i.test(last.label) && last.screen === this.seen[this.seen.length - 2]?.screen
+      const isForm = inLayer || (paged && !!on && solid(on) && ENDS.test(said(on))) || unfilled(document.body) > 0 || (!!on && /^(continue|next|proceed|finish|submit|place|pay|confirm|get started)\b/i.test(said(on)) && solid(on))
       if (!isForm && !rivals.length && !(there && on)) return this.seen.length > 2 || last.screen !== this.seen[0].screen ? 'done' : 'stuck'
       const filled = await this.fill(() => this.next().on)
       if (filled.length) await this.take(fillName(filled), filled, 'Fill in')
@@ -346,7 +378,7 @@ export class Walker {
       const spec = specOf(on)
       if (!spec) return 'stuck'
       const label = said(on)
-      if (this.pressed.has(`${this.world.path()}|${!!layer()}|${norm(label)}`)) return 'stuck'
+      if (this.pressed.has(`${this.world.path()}|${placeNow(label)}|${norm(label)}`)) return 'stuck'
       if (rivals.length) this.splits.push({ at: this.seen.length - 1, question, first: label, rivals: rivals.map((e) => ({ spec: specOf(e)!, label: said(e) })).filter((r) => r.spec) })
       const n = this.seen.length
       if (!(await this.press(spec, label))) return 'stuck'
@@ -368,6 +400,8 @@ export class Walker {
 
 const fillName = (list: Do[]) => {
   const one = list.length === 1 && 'type' in list[0] ? list[0].into : ''
+  // A field that is a question or a call ("Write a post") says it all.
+  if (one && one.length < 48 && /^(write|add|enter|type|describe|tell|say|ask|what|why|how|who|when|where)\b/i.test(one)) return one
   return one && one.length < 28 ? `Fills in ${one.charAt(0).toLowerCase()}${one.slice(1)}` : 'upload' in list[0] ? 'Adds a file' : 'Fills in the details'
 }
 function ask(a: HTMLElement, b: HTMLElement, about: string) {

@@ -139,6 +139,15 @@ class TestMapClean(IntegrationTestCase):
 
 		self.assertEqual(kept["pics"], {"flow:answer:0": [0, 1]})
 
+	def test_what_scrolls_is_kept_only_with_its_picture(self):
+		part = {"at": [0, 48, 1280, 752], "top": 0, "full": 2000, "pics": [0, 1], "html": "<b>"}
+		kept = maps.clean(
+			{**recorded()["map"], "tall": {"home": {"parts": [part, {**part, "pics": [0, 7]}, {**part, "at": [0, 0, 0, 9]}], "over": [[0, 0, 9, 9], "x"]}, "gone": {"parts": [part]}}},
+			{key: WEBP for key in ("0-s", "0-l", "1-s", "1-l", "2-s", "2-l", "0-t", "1-t")},
+		)
+
+		self.assertEqual(kept["tall"], {"home": {"over": [[0, 0, 9, 9]], "parts": [{key: part[key] for key in ("at", "top", "full", "pics")}]}})
+
 	def test_nonsense_of_every_shape_is_an_empty_map(self):
 		for raw in ({}, {"screens": "x", "areas": 4, "links": {}, "flows": [1, None], "pics": [], "problems": {}, "size": []}):
 			kept = maps.clean(raw, {})
@@ -672,6 +681,39 @@ class TestMapRecording(MapCase):
 		(flow,) = [f for f in self.recorded({**ASKING, "src/pages/Home.vue": page})["flows"] if f["steps"][1]["label"] == "New invite"]
 
 		self.assertEqual([step["label"] for step in flow["steps"]], ["", "New invite", "Fill in", "Send invite"])
+
+	def test_a_form_of_several_pages_is_followed_to_its_end(self):
+		"""Every page has the same button, at one address."""
+		page = (
+			"<script setup lang='ts'>\nimport { ref } from 'vue'\nimport { useRouter } from 'vue-router'\nimport { Button, FormControl } from 'frappe-ui'\n"
+			"const router = useRouter()\nconst at = ref(0)\nconst given = ref(['', '', 'Free'])\nconst titles = ['Basics', 'Venue', 'Tickets']\n"
+			"function next() {\n  if (!given.value[at.value]) return\n  if (at.value === 2) router.push('/sent')\n  else at.value++\n}\n</script>\n"
+			"<template><h1>{{ titles[at] }}</h1><FormControl :key='at' v-model='given[at]' :label='titles[at]' required />"
+			"<Button variant='solid' :label=\"at === 2 ? 'Create event' : 'Continue'\" @click='next' /></template>\n"
+		)
+		router = ASKING["src/router.ts"].replace("export default [", "import Form from './pages/Form.vue'\nexport default [{ path: '/new', component: Form }, ")
+		home = "<template><h1>Events</h1><router-link to='/new'>New event</router-link></template>\n"
+
+		flows = self.recorded({**ASKING, "src/router.ts": router, "src/pages/Home.vue": home, "src/pages/Form.vue": page})["flows"]
+
+		(flow,) = [f for f in flows if f["steps"][0]["screen"] == "home"]
+		self.assertEqual([step["label"] for step in flow["steps"]], ["", "New event", "Fill in", "Continue", "Fill in", "Continue", "Create event"])
+		self.assertEqual(flow["steps"][3]["name"], "Venue")
+		self.assertEqual(flow["steps"][-1]["screen"], "sent")
+
+	def test_the_rest_of_a_page_that_scrolls_is_kept_and_its_fixed_header_stays_out_of_it(self):
+		found = self.recorded(SCROLLED)
+
+		tall = found["tall"]["home"]
+		(part,) = tall["parts"]
+		self.assertEqual((part["at"], part["top"], part["full"]), ([0, 0, 1280, 800], 0, 3000))
+		self.assertEqual(tall["over"], [[0, 0, 1280, 60]])
+		with Image.open(maps.file_path(self.doc.name, maps.meta(self.doc.name)["stamp"], f"{part['pics'][0]}-t.webp")) as picture:
+			seen = picture.convert("L")
+		scale = seen.height / part["full"]
+		self.assertGreater(seen.getpixel((640 * scale, 30 * scale)), 200)
+		self.assertLess(seen.getpixel((50 * scale, 150 * scale)), 60)
+		self.assertIn([440, 250, 400, 300], found["tall"]["flow:ask:1"]["over"])
 
 	def test_the_theme_a_prototype_starts_in_is_not_the_only_one_it_has(self):
 		def app(script: str) -> dict:

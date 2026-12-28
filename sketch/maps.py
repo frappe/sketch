@@ -43,7 +43,7 @@ MAP = "map.json"
 OPENED = "opened"
 
 #: Counted up when the recorder learns to do better, so maps made before are made again when they are next opened.
-RECORDER = 1
+RECORDER = 2
 
 #: The most recordings one account may queue in a window. One takes checkd's recording lane for a minute or more.
 RECORDINGS_PER_ACCOUNT = 12
@@ -69,7 +69,7 @@ MAX_FLOWS = 60
 MAX_STEPS = 60
 
 ID = re.compile(r"[a-z0-9][a-z0-9-]{0,159}")
-PICTURE = re.compile(r"\d{1,4}-[sl]")
+PICTURE = re.compile(r"\d{1,4}-[slt]")
 STAMP = re.compile(r"\d{10,20}")
 
 
@@ -277,6 +277,30 @@ def _pics(raw: dict, screens: list[dict], flows: list[dict], files: dict) -> dic
 	return pics
 
 
+def _box(raw) -> list[int] | None:
+	box = [_whole(side, 4000) for side in raw] if isinstance(raw, list) and len(raw) == 4 else [None]
+	return box if None not in box and box[2] and box[3] else None
+
+
+def _tall(raw: dict, pics: dict, files: dict) -> dict:
+	"""What scrolls on a picture, per key of `pics`: the parts that do, each with a tall picture, and what lies over them."""
+	given = raw.get("tall") if isinstance(raw.get("tall"), dict) else {}
+	tall = {}
+	for key in pics:
+		entry = given.get(key) if isinstance(given.get(key), dict) else {}
+		parts = []
+		for part in _dicts(entry.get("parts"), 3):
+			at, top, full = _box(part.get("at")), _whole(part.get("top"), 100_000), _whole(part.get("full"), 4000)
+			pair = part.get("pics") if isinstance(part.get("pics"), list) else []
+			numbers = [_whole(number, 9999) for number in pair]
+			if at and top is not None and full and len(numbers) == 2 and all(f"{n}-t" in files for n in numbers):
+				parts.append({"at": at, "top": top, "full": full, "pics": numbers})
+		if parts:
+			over = entry.get("over") if isinstance(entry.get("over"), list) else []
+			tall[key] = {"over": [box for box in map(_box, over[:12]) if box], "parts": parts}
+	return tall
+
+
 def clean(raw: dict, files: dict) -> dict:
 	"""The map, built again from the parts of a recording this module knows. Nothing else in it is kept."""
 	screens = _screens(raw)
@@ -296,6 +320,7 @@ def clean(raw: dict, files: dict) -> dict:
 		for pair in (raw.get("links") if isinstance(raw.get("links"), list) else [])[:4000]
 		if isinstance(pair, list) and len(pair) == 2 and all(isinstance(i, str) and i in known for i in pair)
 	]
+	pics = _pics(raw, screens, flows, files)
 	size = raw.get("size") if isinstance(raw.get("size"), dict) else {}
 	home = _id(raw.get("home"))
 	return {
@@ -311,7 +336,8 @@ def clean(raw: dict, files: dict) -> dict:
 		"problems": [_text(p, 500) for p in raw["problems"][:60] if isinstance(p, str)]
 		if isinstance(raw.get("problems"), list)
 		else [],
-		"pics": _pics(raw, screens, flows, files),
+		"pics": pics,
+		"tall": _tall(raw, pics, files),
 	}
 
 
@@ -344,15 +370,15 @@ def store(name: str, answer: dict, rev: str) -> str:
 	if not recording["screens"]:
 		return ""
 
-	used = {number for pair in recording["pics"].values() for number in pair}
+	used = {f"{number}-{size}" for pair in recording["pics"].values() for number in pair for size in ("s", "l")}
+	used |= {f"{number}-t" for tall in recording["tall"].values() for part in tall["parts"] for number in part["pics"]}
 	stamp = str(time.time_ns())
 	folder = os.path.join(map_dir(name), stamp)
 	os.makedirs(folder)
 	try:
-		for number in used:
-			for size in ("s", "l"):
-				with open(os.path.join(folder, f"{number}-{size}.webp"), "wb") as handle:
-					handle.write(files[f"{number}-{size}"])
+		for picture in used:
+			with open(os.path.join(folder, f"{picture}.webp"), "wb") as handle:
+				handle.write(files[picture])
 		with open(os.path.join(folder, MAP), "w", encoding="utf-8") as handle:
 			json.dump(recording, handle, ensure_ascii=False, separators=(",", ":"))
 	except Exception:

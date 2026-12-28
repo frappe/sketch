@@ -80,6 +80,10 @@ export type Flow = {
 }
 // `dark` is the same moment in the dark theme, for a page whose own script draws it another way there.
 export type Snap = { html: string; dark?: string; scroll: [number, number, number][] }
+// What scrolls on a picture, for the enlarged page: where each part is, how far it was scrolled and how tall it is in full,
+// and what lies over them and stays (sketch/maps.py `_tall`).
+export type Rect4 = [number, number, number, number]
+export type Tall = { over: Rect4[]; parts: { at: Rect4; top: number; full: number; pics: [number, number] }[] }
 export type Recording = {
   v: number
   size: { w: number; h: number }

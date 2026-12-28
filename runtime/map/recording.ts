@@ -2,13 +2,14 @@
 // is asked how far it is.
 import { ref, shallowRef, watch } from 'vue'
 import { toast } from 'frappe-ui'
-import type { Recording } from '../record/types'
+import type { Rect4, Recording, Tall } from '../record/types'
 import { call } from '../shell/api'
 import { shown } from '../shell/theme'
 import { boot, type MapState } from './boot'
 
 // `pics`: the number of a tile's picture in light and in dark, by its key (sketch/maps.py `clean`).
-type Stored = Recording & { pics: Record<string, [number, number]> }
+// `tall`: what scrolls on it.
+type Stored = Recording & { pics: Record<string, [number, number]>; tall?: Record<string, Tall> }
 
 const POLL_MS = 2500
 const RETRY_MS = 15000
@@ -74,4 +75,14 @@ export function picUrl(key: string, size: 's' | 'l') {
 	const r = recording.value
 	const n = r?.map.pics[key]?.[shown.value === 'dark' ? 1 : 0]
 	return r && n !== undefined ? `${boot.base}${r.stamp}/${n}-${size}.webp` : ''
+}
+
+// What scrolls on that picture, each with the address of its tall one.
+export type Scrolls = { over: Rect4[]; parts: { at: Rect4; top: number; full: number; url: string }[] }
+export function scrollsOf(key: string): Scrolls {
+	const r = recording.value
+	const tall = r?.map.tall?.[key]
+	if (!r || !tall) return { over: [], parts: [] }
+	const theme = shown.value === 'dark' ? 1 : 0
+	return { over: tall.over, parts: tall.parts.map(({ at, top, full, pics }) => ({ at, top, full, url: `${boot.base}${r.stamp}/${pics[theme]}-t.webp` })) }
 }

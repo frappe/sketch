@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // One tile grown to the middle of the window, so its page can be looked at in full without leaving the canvas. The map is
 // dimmed, blurred and out of reach. Left and right step to the tile before and after; on a step of a flow the control that
-// leads on glows, and a click on it goes there.
+// leads on glows, and a click on it goes there. A page that scrolls in the prototype scrolls here too.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useWindowSize } from '@vueuse/core'
 import { Button, Tooltip } from 'frappe-ui'
@@ -12,9 +12,9 @@ import { bar, canvasColours, surface } from './look'
 import { openPrototype } from './menu'
 import { peek, peekBefore, peekGo, peekIndex, peekItem, peekItems, peekNext, peekTo } from './peek'
 import { narrow, state } from './store'
-import NextGlow from './NextGlow.vue'
 import Pic from './Pic.vue'
 import ProblemMark from './ProblemMark.vue'
+import Scrolls from './Scrolls.vue'
 
 const root = ref<HTMLElement>()
 const frame = ref<HTMLElement>()
@@ -88,8 +88,22 @@ function onTab(back: boolean) {
 	const at = all.indexOf(document.activeElement as HTMLElement)
 	all[at < 0 ? (back ? all.length - 1 : 0) : (at + (back ? -1 : 1) + all.length) % all.length].focus()
 }
+// The page scrolls where the prototype's does. The map behind it never moves, and a pinch does not zoom the browser.
+const scrolls = ref<InstanceType<typeof Scrolls>>()
+function onWheel(e: WheelEvent) {
+	if (!e.ctrlKey && (e.target as Element).closest('[data-scrolls]')) return
+	e.preventDefault()
+	if (!e.ctrlKey) scrolls.value?.scrollBy(e.deltaY * (e.deltaMode === 1 ? 16 : 1), e)
+}
+const scroll = (by: number) => scrolls.value?.scrollBy(by)
+const SCROLL: Record<string, () => void> = {
+	ArrowDown: () => scroll(60),
+	ArrowUp: () => scroll(-60),
+	PageDown: () => scroll(scrolls.value?.page() ?? 0),
+	PageUp: () => scroll(-(scrolls.value?.page() ?? 0)),
+}
 function onKey(e: KeyboardEvent) {
-	const act = { Escape: close, ArrowLeft: () => go(() => peekGo(-1)), ArrowRight: () => go(() => peekGo(1)), Tab: () => onTab(e.shiftKey) }[e.key]
+	const act = SCROLL[e.key] ?? { Escape: close, ArrowLeft: () => go(() => peekGo(-1)), ArrowRight: () => go(() => peekGo(1)), Tab: () => onTab(e.shiftKey) }[e.key]
 	if (!act) return
 	e.preventDefault()
 	e.stopPropagation()
@@ -108,7 +122,7 @@ const ROUND =
 		tabindex="-1"
 		class="fixed inset-0 z-[70] outline-none"
 		:style="canvasColours"
-		@wheel.prevent
+		@wheel="onWheel"
 	>
 		<div ref="shade" class="absolute inset-0 bg-black/40 backdrop-blur-[6px]" @click="close" />
 
@@ -121,7 +135,7 @@ const ROUND =
 				<div class="absolute inset-0" @click="onPage">
 					<Pic :key="peekItem.key" :pic="peekItem.pic" :name="peekItem.name" :problem="peekItem.problem" sharp />
 				</div>
-				<NextGlow v-for="n in glows" :key="`${peekItem.key} ${n.key} ${beat}`" :at="n.at!" :scale="scale" :name="n.name" @click="go(() => peekTo(n.key))" />
+				<Scrolls :key="peekItem.key" ref="scrolls" :pic="peekItem.pic" :scale="scale" :glows="glows" :beat="beat" @page="onPage" @next="(key: string) => go(() => peekTo(key))" />
 			</template>
 		</div>
 

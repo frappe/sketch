@@ -1,5 +1,5 @@
 // The map of the screens: the first screen on top, then one column per area with each screen once, under the screen that
-// leads to it. Areas with nothing under their screens share short rows above the others. The rows share one grid of
+// leads to it. Areas with nothing under their screens come first, in short rows above the others or beside them. The rows share one grid of
 // columns, and it wraps, and a long area goes on beside itself, whenever that makes the tiles bigger in the room there is.
 import type { Screen } from '../record/types'
 import { MARGIN, U_MAP, nameScale, noLayout, pageH, union, type Group, type Layout, type Placed } from './layout'
@@ -121,21 +121,23 @@ function planner(cols: Column[]) {
 		return parts
 	}
 
-	function plan(label: number, n: number, most: number, head: number) {
+	// `mixed`: the short areas stand in the same rows as the tall ones, not in rows of their own above them.
+	function plan(label: number, n: number, most: number, head: number, mixed: boolean) {
 		const pitch = TILE_H + label + 20
 		const parts = partsAt(most)
 		const span = (c: Column) => parts.get(c)?.length ?? c.roots.length
 		const deep = (c: Column) => Math.max(...(parts.get(c) ?? [[]]).map((ids) => ids.reduce((sum, id) => sum + sizeOf(c, id), c.roots.length === 1 ? 1 : 0)))
 		const height = (c: Column) => head + (isShort(c) ? 1 : deep(c)) * pitch - 20
 		const rows: Row[] = []
-		for (const [short, list] of [[true, shorts], [false, talls]] as const) {
+		for (const list of mixed ? [cols.filter(isShort).concat(talls)] : [shorts, talls]) {
 			let at = n
 			for (const c of list) {
 				if (at + span(c) > n) {
-					rows.push({ short, items: [] })
+					rows.push({ short: true, items: [] })
 					at = 0
 				}
 				rows[rows.length - 1].items.push({ c, at })
+				if (!isShort(c)) rows[rows.length - 1].short = false
 				at += span(c)
 			}
 		}
@@ -166,30 +168,30 @@ function planner(cols: Column[]) {
 
 	const across = shorts.reduce((sum, c) => sum + c.roots.length, 0)
 	const longest = Math.max(1, ...talls.map((c) => c.rows))
-	const depths = [Infinity, ...[16, 13, 11, 9, 7, 5, 4].filter((n) => n < longest)]
+	const depths = [Infinity, ...[16, 13, 11, 9, 8, 7, 6, 5, 4].filter((n) => n < longest)]
 	const range = (most: number): [number, number] => {
 		const spans = [...partsAt(most).values()].map((p) => p.length)
 		const least = Math.max(1, ...shorts.map((c) => c.roots.length), ...spans)
-		return [least, Math.max(least, across, spans.reduce((a, b) => a + b, 0))]
+		return [least, Math.max(least, across + spans.reduce((a, b) => a + b, 0))]
 	}
-	return { plan, depths, range }
+	return { plan, depths, range, ways: shorts.length && talls.length ? [false, true] : [false] }
 }
 
 // The packing with the biggest tiles in the room there is. The names under the tiles take room that depends on the zoom the
 // map ends up at, so it is worked out again with the names at that zoom until the two agree.
-function bestPlan({ plan, depths, range }: Plan, screens: number, box: Box) {
+function bestPlan({ plan, depths, range, ways }: Plan, screens: number, box: Box) {
 	// A heading is 26px on screen up to the line above it on a map that fits small, so the line never runs through the words.
 	const headAt = (k: number) => Math.max(headT(screens), 26 / k - 24)
 	let k = 0.5
-	let best = { n: 1, most: Infinity }
+	let best = { n: 1, most: Infinity, mixed: false }
 	for (let i = 0; i < 6; i++) {
 		const label = labelH(nameScale(k))
 		let score = -1
 		let next = k
 		for (const most of depths) {
 			const [least, last] = range(most)
-			for (let n = last; n >= least; n--) {
-				const p = plan(label, n, most, headAt(k))
+			for (let n = last; n >= least; n--) for (const mixed of ways) {
+				const p = plan(label, n, most, headAt(k), mixed)
 				const fit = fitK(box, p.w, p.h)
 				// Rows cost a little: with tiles as big, the plainer map wins. An area reads best in one column, so it is only
 				// broken up when that makes the tiles much bigger. A map that keeps all its headings (they need 40px on
@@ -197,7 +199,7 @@ function bestPlan({ plan, depths, range }: Plan, screens: number, box: Box) {
 				const now = fit * (p.room * fit < 40.5 ? 0.85 : 1) * (1 - 0.004 * (p.rows.length - 1)) * (most === Infinity ? 1 : 0.75)
 				if (now <= score + 1e-9) continue
 				score = now
-				best = { n, most }
+				best = { n, most, mixed }
 				next = fit
 			}
 		}
@@ -205,7 +207,7 @@ function bestPlan({ plan, depths, range }: Plan, screens: number, box: Box) {
 		k = next
 		if (done) break
 	}
-	return { ...plan(labelH(nameScale(k)), best.n, best.most, headAt(k)), ...best, k, head: headAt(k), label: labelH(nameScale(k)) }
+	return { ...plan(labelH(nameScale(k)), best.n, best.most, headAt(k), best.mixed), ...best, k, head: headAt(k), label: labelH(nameScale(k)) }
 }
 
 type End = { id: string; x: number; y: number }
@@ -302,7 +304,7 @@ export function layoutSitemap(screens: Map<string, Screen>, areas: Area[], home:
 		let least = Infinity
 		for (let i = 0; i < colW.length - 1; i++) {
 			const gutter = (xs[i] + GUTTER + (row.short ? TILE_W : colW[i]) + xs[i + 1]) / 2
-			if (row.items.some((q) => !row.short && q.at <= i && i + 1 < q.at + P.parts.get(q.c)!.length)) continue
+			if (row.items.some((q) => !row.short && q.at <= i && i + 1 < q.at + (P.parts.get(q.c)?.length ?? q.c.roots.length))) continue
 			if (Math.abs(gutter - homeX - TILE_W / 2) >= least) continue
 			least = Math.abs(gutter - homeX - TILE_W / 2)
 			x = gutter
@@ -352,7 +354,7 @@ export function layoutSitemap(screens: Map<string, Screen>, areas: Area[], home:
 	return {
 		...base,
 		head: P.head,
-		key: `map-${screens.size}-${rows.length}x${P.n}x${P.most}-${Math.round(P.label)}`,
+		key: `map-${screens.size}-${rows.length}x${P.n}x${P.most}${P.mixed ? 'm' : ''}-${Math.round(P.label)}`,
 		bounds: union([...[...tiles.values()].map((t) => t.cell), ...groups.map((g) => g.rect)], MARGIN),
 		groups,
 		tree,

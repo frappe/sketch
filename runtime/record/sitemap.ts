@@ -646,6 +646,9 @@ async function guess(path: string, env: Env, world: World, id: string, at: Site[
     for (const [f, src] of Object.entries(env.files)) {
       if (!/\.(ts|js|vue)$/.test(f)) continue
       for (const t of things) for (const m of src.matchAll(new RegExp(`\\b${t}(?:Id|_id)?:\\s*(['"\`])([\\w.@-]{1,40})\\1`, 'gi'))) own.push(m[2])
+      // The first record of a list of them, under a name that starts alike: `certificates: [{ id: '3k8r' }]` for
+      // `/certifications/:id`.
+      for (const t of things) if (t.length > 4) for (const m of src.matchAll(new RegExp(`\\b${t.slice(0, Math.max(5, Math.ceil(t.length * 0.6)))}\\w*(?:\\s*:\\s*[\\w<>. ]+(?:\\[\\])?)?\\s*[:=]\\s*\\[\\s*\\{[^{}]{0,120}?\\b(?:id|slug|key|code)\\s*:\\s*(['"\`])([\\w.@-]{1,40})\\1`, 'gi'))) own.push(m[2])
       const about = files.has(f) || things.some((t) => f.toLowerCase().includes(t) || new RegExp(`\\b${t}s?\\b\\s*[:=]`, 'i').test(src))
       for (const m of src.matchAll(/\b(?:id|slug|key|token|code|name|number):\s*(?:(['"`])([\w.@-]{1,40})\1|(\d+))/g)) (about ? near : far).push(m[2] ?? m[3])
     }

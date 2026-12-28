@@ -33,7 +33,7 @@ const bottom = computed(() => (toolsFor.value.length > 1 || boot.sign_in || narr
 		</template>
 		<template v-else-if="state.second">
 			<span class="shrink-0 whitespace-nowrap pr-2 text-base-medium text-ink-gray-8" role="status">2 selected</span>
-			<Button class="shrink-0" variant="solid" label="Compare" @click="openCompare(at.option.pic, state.second)" />
+			<Button class="shrink-0" variant="subtle" label="Compare" @click="openCompare(at.option.pic, state.second)" />
 			<Tooltip text="Clear"><Button class="shrink-0" variant="ghost" icon="lucide-x" aria-label="Clear" @click="selectTile(null)" /></Tooltip>
 		</template>
 		<template v-else>

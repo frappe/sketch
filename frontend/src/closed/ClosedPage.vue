@@ -70,7 +70,7 @@ async function stopAdding(): Promise<void> {
     <main class="mx-auto w-full max-w-[27rem] px-5 pb-16 pt-[12vh] text-center">
       <LockedPrototype class="mx-auto mb-3.5" />
       <h1 class="text-balance text-xl-semibold text-ink-gray-9 [overflow-wrap:anywhere]">{{ boot.heading }}</h1>
-      <p class="mx-auto mt-1.5 max-w-[38ch] text-pretty text-p-base text-ink-gray-6 [overflow-wrap:anywhere]">
+      <p class="mx-auto mt-1.5 max-w-[38ch] text-balance text-p-base text-ink-gray-6 [overflow-wrap:anywhere]">
         <template v-if="boot.ask">Ask {{ boot.ask }} for access if you need it.</template>
         <template v-else-if="!boot.me">If it was shared with you, use the same email or GitHub account.</template>
         <template v-else>

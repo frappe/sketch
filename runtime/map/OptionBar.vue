@@ -39,7 +39,7 @@ const bottom = computed(() => (toolsFor.value.length > 1 || boot.sign_in || narr
 		<template v-else>
 			<Button class="shrink-0" variant="ghost" label="Open" @click="openPrototype(at.option.pic)" />
 			<Button v-if="at.set.options.length > 1" class="shrink-0" variant="ghost" label="Compare" @click="compareFrom(at.option.pic)" />
-			<Button v-if="canMakeDefault(at.option.pic)" class="ml-1 shrink-0" variant="solid" label="Make default" :loading="busy === at.option.pic" @click="setDefault(at.option.pic)" />
+			<Button v-if="canMakeDefault(at.option.pic)" class="ml-1 shrink-0" variant="subtle" label="Make default" :loading="busy === at.option.pic" @click="setDefault(at.option.pic)" />
 		</template>
 	</div>
 </template>

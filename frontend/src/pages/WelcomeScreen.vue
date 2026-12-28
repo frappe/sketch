@@ -226,7 +226,7 @@ async function upload(file: File): Promise<void> {
             @click="openPicker"
           />
         </div>
-        <p v-if="photoError" class="mt-2 text-p-sm text-ink-red-5" role="alert">{{ photoError }}</p>
+        <p v-if="photoError" class="mt-2 text-p-sm text-ink-red-7" role="alert">{{ photoError }}</p>
       </div>
 
       <TextInput v-model="name" class="w-full" label="Name" autocomplete="name" :maxlength="NAME_MAX_LENGTH" />
@@ -256,12 +256,12 @@ async function upload(file: File): Promise<void> {
           <p v-if="status === 'checking'" class="flex items-center gap-1.5 text-ink-gray-5">
             <Spinner class="size-3.5" /> Checking…
           </p>
-          <p v-else-if="status === 'available'" class="flex items-start gap-1.5 text-ink-green-5">
+          <p v-else-if="status === 'available'" class="flex items-start gap-1.5 text-ink-green-7">
             <span class="lucide-check mt-1 size-3.5 shrink-0" aria-hidden="true" />
             <span class="min-w-0 break-all">{{ username }} is available</span>
           </p>
           <template v-else-if="status === 'taken'">
-            <p class="break-all text-ink-red-5">
+            <p class="break-all text-ink-red-7">
               {{ username }} is taken.{{ suggestions.length ? ' Try one of these:' : '' }}
             </p>
             <div v-if="suggestions.length" class="mt-2 flex flex-wrap gap-2">
@@ -276,8 +276,8 @@ async function upload(file: File): Promise<void> {
               />
             </div>
           </template>
-          <p v-else-if="status === 'unknown'" class="text-ink-red-5">{{ message }}</p>
-          <p v-else class="text-ink-red-5">{{ INVALID }}</p>
+          <p v-else-if="status === 'unknown'" class="text-ink-red-7">{{ message }}</p>
+          <p v-else class="text-ink-red-7">{{ INVALID }}</p>
         </div>
       </div>
 

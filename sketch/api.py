@@ -349,7 +349,7 @@ def sign_in_pressed(place: str = "") -> None:
 
 @frappe.whitelist(allow_guest=True, methods=["GET"])
 def continue_sign_in(provider: str = "", place: str = "login") -> None:
-	"""A "Continue with GitHub" button, /login's or the feed's: count the press, then go to the provider.
+	"""A "Continue with GitHub" button on /login: count the press, then go to the provider.
 
 	`place` names the button (`sketch.visits.SIGN_IN_PLACES`). The answer is the
 	authorize URL core would have printed, with no `redirect-to`: the path to come

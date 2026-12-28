@@ -47,7 +47,7 @@ const titleOf = (n: Note, g: { key: string }) => (n.tile ? tileLabel(n.tile, g.k
 				</template>
 			</TextInput>
 		</div>
-		<ScrollArea class="mt-1 min-h-0 shrink" style="max-height: calc(100dvh - 13rem)">
+		<ScrollArea class="mt-2 min-h-0 shrink" style="max-height: calc(100dvh - 13rem)">
 			<div class="min-w-0" :style="{ width }">
 				<div v-if="!notes.length" class="px-2 py-3">
 					<p class="text-p-sm font-medium text-ink-gray-8">No notes yet</p>

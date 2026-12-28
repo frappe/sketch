@@ -55,6 +55,7 @@ import type { DemoPick } from '../shared/picks'
 import CommentPins from './CommentPins.vue'
 import NotePins from './NotePins.vue'
 import ReviewBoxes from './ReviewBoxes.vue'
+import TweakChanges from './TweakChanges.vue'
 import TweakLayer from './TweakLayer.vue'
 import { buildTweakPrompt, findRow, highlight, inspect, removeTweak, resetAll, routeOfRow, tweakCount, tweakItems } from './tweaks'
 import { findRect, isGone, labels, onFrame, onGone, onRefsGone, page, pinAt, post, rects, resolveRects, seekOf, track, type Findable, type Target } from './frame'
@@ -1278,6 +1279,16 @@ async function revealTweak(id: string) {
 	inspect('select')
 }
 
+// A tweak picked in the Canvas's list: `?tweak=<id>`, used once.
+onMounted(async () => {
+	const url = new URL(location.href)
+	const id = url.searchParams.get('tweak')
+	if (!id || !noter) return
+	url.searchParams.delete('tweak')
+	history.replaceState(history.state, '', url.pathname + url.search + url.hash)
+	if (await until(() => page.ready, 8000)) await revealTweak(id)
+})
+
 const noteSelected = computed(() => (draft.value?.editing?.kind === 'note' ? draft.value.editing.id : undefined))
 // The box open on a review's finding reads it: its title and its fix.
 const draftReview = computed(() => {
@@ -1519,15 +1530,7 @@ const draftReviewBox = computed(() => (draftReview.value && noteSelected.value ?
 									<span class="min-w-0 truncate text-sm font-medium text-ink-gray-8"><span v-if="t.route !== key" class="text-ink-gray-5">{{ t.page }} · </span>{{ t.title }}</span>
 									<Badge v-if="t.badge" class="shrink-0" theme="gray" variant="subtle" size="sm" :label="t.badge" />
 								</p>
-								<p v-if="t.changes.length" class="mt-0.5 flex flex-wrap items-center gap-2 text-p-xs text-ink-gray-6">
-									<span v-for="(c, ci) in t.changes" :key="ci" class="inline-flex items-center gap-1">
-										<span v-if="c.icon" class="size-3.5 shrink-0 text-ink-gray-5" :class="c.icon" aria-hidden="true" />
-										<span v-else-if="c.swatch?.kind === 'ink'" class="size-2.5 shrink-0 rounded-full bg-current" :class="c.swatch.cls" aria-hidden="true" />
-										<span v-else-if="c.swatch?.kind === 'bg'" class="size-2.5 shrink-0 rounded-full border border-outline-gray-2" :class="c.swatch.cls" aria-hidden="true" />
-										<span v-else-if="c.swatch" class="size-2.5 shrink-0 rounded-full border-2 border-solid" :class="c.swatch.cls" aria-hidden="true" />
-										{{ c.text }}
-									</span>
-								</p>
+								<TweakChanges :changes="t.changes" />
 							</div>
 							<span class="hidden shrink-0 items-start group-hover:flex group-focus-within:flex">
 								<Tooltip text="Revert" :hover-delay="600">

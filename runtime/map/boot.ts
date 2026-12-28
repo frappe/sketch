@@ -35,8 +35,8 @@ export const canNote = boot.role === 'owner' || (boot.role === 'editor' && !!boo
 export const canComment = !!boot.me
 
 // The prototype's own page, at one of its addresses and in the theme this link has. An address comes from the
-// recording, so it is only ever the hash. `comment`: the thread to open there.
-export function prototypeUrl(path = '', comment = '') {
-	const query = new URLSearchParams({ ...(urlTheme() ? { theme: urlTheme()! } : {}), ...(comment ? { comment } : {}) })
+// recording, so it is only ever the hash. `open`: the thread or the tweak to open there.
+export function prototypeUrl(path = '', open: { comment?: string; tweak?: string } = {}) {
+	const query = new URLSearchParams({ ...(urlTheme() ? { theme: urlTheme()! } : {}), ...open })
 	return `/u/${encodeURIComponent(boot.owner_username)}/${encodeURIComponent(boot.slug)}${query.size ? `?${query}` : ''}${path.startsWith('/') ? `#${path}` : ''}`
 }

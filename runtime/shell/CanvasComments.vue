@@ -20,6 +20,6 @@ const emit = defineEmits<{ choose: [thread: Thread, el: HTMLElement] }>()
 			</TextInput>
 			<ResolvedMenu />
 		</div>
-		<CommentsList :width="width" max="100%" @choose="(t, el) => emit('choose', t, el)" />
+		<CommentsList class="!mt-2.5" :width="width" max="100%" @choose="(t, el) => emit('choose', t, el)" />
 	</div>
 </template>

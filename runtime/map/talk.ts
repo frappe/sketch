@@ -8,6 +8,7 @@ import { host } from '../shell/host'
 import { restoreNotes, refreshNotes, startSaving } from '../shell/notes'
 import { initBadges } from '../shell/badges'
 import { tileAnchor } from '../shell/tiles'
+import { routeOfRow } from '../shell/tweaks'
 import { tileLabel, type TileSpot } from '../shared/tiles'
 import { askKey, asks } from './asks'
 import { boot, canComment, canNote, prototypeUrl } from './boot'
@@ -57,7 +58,8 @@ export function openTalk(talk: Talk) {
 	setPanel(true)
 	if (state.talk === talk) return
 	state.talk = talk
-	pickTool(talk === 'comments' ? 'comment' : 'note')
+	// A tweak is made on the live page, so there is no tool for it here.
+	pickTool(talk === 'comments' ? 'comment' : talk === 'notes' ? 'note' : 'select')
 }
 watch(
 	() => state.talk,
@@ -184,7 +186,7 @@ const beside = (row?: HTMLElement) => {
 // A thread on the live page opens there.
 export async function chooseThread(t: Thread, row?: HTMLElement) {
 	const spot = spotOfThread(t)
-	if (!spot) return location.assign(prototypeUrl(t.anchor.route, t.id))
+	if (!spot) return location.assign(prototypeUrl(t.anchor.route, { comment: t.id }))
 	const at = beside(row)
 	const key = await reach(spot)
 	if (key) openThreadAt(t, key)
@@ -197,6 +199,8 @@ export async function chooseNote(n: Note, row?: HTMLElement) {
 	if (key) openNoteAt(n, key)
 	else show({ kind: 'note', key: '', fx: 0, fy: 0, at, place: tileLabel(n.tile), note: n.id }, n.note)
 }
+// A tweak is on an element of the live page, and opens there.
+export const chooseTweak = (id: string) => location.assign(prototypeUrl(routeOfRow(id), { tweak: id }))
 // `?comment=<id>` from a mail or a badge, `?note=<id>` from the prototype's own list: used once, when the canvas and the pin
 // are both there. Its option may still be on its way.
 export function openLinked() {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // The rail and its panel: one card that floats over the canvas on a computer, and a bar with a sheet beside it on a phone. At
-// the foot of the rail are the lists of comments and notes, which leave the canvas as it is.
+// the foot of the rail are the lists of comments, notes and tweaks, which leave the canvas as it is.
 import { computed, onMounted, ref } from 'vue'
 import { useElementSize } from '@vueuse/core'
 import { Button, Sidebar, SidebarRail, SidebarRailItem, Tooltip } from 'frappe-ui'
@@ -8,6 +8,7 @@ import SketchLogo from '../../frontend/src/components/SketchLogo.vue'
 import { notes } from '../shell/annotate'
 import { hasUnreadThreads } from '../shell/badges'
 import { openCount } from '../shell/comments'
+import { tweakCount } from '../shell/tweaks'
 import { boot, canComment, canEdit, canNote, prototypeUrl } from './boot'
 import { dark, surface } from './look'
 import { recording, retry, retrying, status } from './recording'
@@ -27,13 +28,13 @@ const views: { key: View; label: string; icon: string }[] = [
 const unread = computed(() => hasUnreadThreads())
 const talks = computed<{ key: Exclude<Talk, ''>; label: string; icon: string; count: number }[]>(() => [
 	...(canComment ? [{ key: 'comments' as const, label: 'Comments', icon: 'lucide-message-circle', count: openCount.value }] : []),
-	...(canNote ? [{ key: 'notes' as const, label: 'Notes', icon: 'lucide-sticky-note', count: notes.value.length }] : []),
+	...(canNote ? [{ key: 'notes' as const, label: 'Notes', icon: 'lucide-sticky-note', count: notes.value.length }, { key: 'tweaks' as const, label: 'Tweaks', icon: 'lucide-paintbrush', count: tweakCount.value }] : []),
 ])
 const ITEM = 28
 const GAP = 12
 const list = ref<HTMLElement>()
 const { height } = useElementSize(list)
-// Where the bar beside the button that is on stands: the views from the top, the two lists from the foot.
+// Where the bar beside the button that is on stands: the views from the top, the lists from the foot.
 const barY = computed(() => {
 	const talk = talks.value.findIndex((t) => t.key === state.talk)
 	return talk < 0 ? views.findIndex((v) => v.key === state.view) * (ITEM + GAP) : height.value - ITEM - (talks.value.length - 1 - talk) * (ITEM + GAP)

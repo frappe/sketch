@@ -5,14 +5,14 @@
 import type { Declared } from '../variants/recorder'
 import { paintOf, type Paint } from '../variants/zoom'
 import { act, labelFor, layer, popups, visible } from './act'
-import { boxOf, isWhole, partOf, scrollTo } from './boxes'
-import { still } from './capture'
+import { boxOf, isWhole, partsOf, scrollTo } from './boxes'
+import { OWN, still } from './capture'
 import { specOf, titleOf } from './explore'
 import { through } from './gate'
 import { signature } from './look'
 import { firstOf, isPlain, linkTo, lookAt, looksOf, Moments, NO_TIME, words, type Chosen, type Known, type LookWork, type Moment, type SetWork } from './moments'
 import { locate, NAV, pressable, type Site } from './sitemap'
-import type { Do, OptionSet, Rect4, Snap, StateLook } from './types'
+import type { Crop, Do, OptionSet, Rect4, Snap, StateLook } from './types'
 import { open, settled, type Env, type World } from './worlds'
 
 // What the first part leaves for the second, which runs in a page of its own.
@@ -47,8 +47,8 @@ type Shot = { snap: Snap; box: Rect4 | null; paint: Paint; sign: number; path: s
 
 export class Views {
   snaps: Record<string, Snap> = {}
-  // Where the set is on each picture that is to have its part taken out.
-  crops: Record<string, Rect4> = {}
+  // Each picture that is to have a part taken out.
+  crops: Record<string, Crop> = {}
   private seen: Moments
   private moments: Moment[]
   private site!: { at: (route: any) => string }
@@ -216,16 +216,24 @@ export class Views {
     const differ = good.some((s) => s.sign !== good[0].sign)
     if (quiet && !differ) return 'alike'
 
-    Object.assign(set, { screen: m.screen, under: m.under, page: known.path, key: known.key, part: known.page ? null : partOf(boxes(), good.map((s) => s.paint)) })
+    const { part, own } = known.page ? { part: null, own: null } : partsOf(good.map((s) => s.box), good.map((s) => s.paint))
+    Object.assign(set, { screen: m.screen, under: m.under, page: known.path, key: known.key, part })
     for (const o of set.options) {
       const s = shots.get(o.value)!
       delete o.why
+      delete o.part
       delete this.snaps[o.pic]
       delete this.crops[o.pic]
       if (s.path) o.path = s.path
-      if (s.why) o.why = s.why
-      else this.snaps[o.pic] = s.snap
-      if (!s.why && set.part) this.crops[o.pic] = set.part
+      if (s.why) {
+        o.why = s.why
+        continue
+      }
+      this.snaps[o.pic] = s.snap
+      if (!part) continue
+      const at = own?.[good.indexOf(s)]
+      if (at) o.part = at
+      this.crops[o.pic] = at ? { at, size: [part[2], part[3]] } : { at: part }
     }
     if (!good.length) return 'none'
     if (!quiet && !differ && good.length > 1) this.plain.push({ row, set })
@@ -257,7 +265,10 @@ export class Views {
       const failed = document.querySelector<HTMLElement>('[data-variant-failed]')
       if (failed?.dataset.variantFailed === value) why = failed.innerText.trim()
       if (set && top !== null) scrollTo(set.elements, top)
-      const box = set ? boxOf([...set.elements, ...(m.pressed ? popups() : [])]) : null
+      const own = set ? [...set.elements, ...(m.pressed ? popups() : [])] : []
+      const box = boxOf(own)
+      // The picture of its part shows these and not what is around them (checkd/record-lib.mjs).
+      for (const e of own) e.setAttribute(OWN, '')
       const error = world.error() === this.error ? '' : world.error()
       if (!why && error && !box && !document.getElementById('app')!.firstElementChild) why = `It has an error: ${error}`
       this.note(world, m, chosen)

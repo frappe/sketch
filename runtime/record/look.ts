@@ -9,7 +9,7 @@ const SKIP = new Set(['SCRIPT', 'STYLE', 'LINK', 'NOSCRIPT', 'TEMPLATE'])
 // What frappe-ui's Dialog leaves on the page while it is closed: its frame.
 const FRAME = '.dialog-scroll-container.pointer-events-none'
 
-// `bars`: with the app's own navigation.
+// `bars`: with the app's own navigation, sidebar and top bar.
 export function signature(bars = true): number {
   let h = 2166136261
   const add = (s: string) => {
@@ -17,7 +17,7 @@ export function signature(bars = true): number {
     h = Math.imul(h ^ 31, 16777619)
   }
   const walk = (e: Element) => {
-    if (SKIP.has(e.tagName) || (!bars && e.matches(NAV)) || (e.matches(FRAME) && !e.textContent!.trim()) || gone(e)) return
+    if (SKIP.has(e.tagName) || (!bars && (e.matches(NAV) || isTopBar(e))) || (e.matches(FRAME) && !e.textContent!.trim()) || gone(e)) return
     add(e.tagName)
     for (const a of ['class', 'style', 'src', 'd', 'href', 'placeholder']) add(e.getAttribute(a) ?? '')
     // A switch shows it by this alone. A button with a menu to it looks like one without.
@@ -34,6 +34,12 @@ export function signature(bars = true): number {
   add(document.documentElement.getAttribute('data-theme') ?? '')
   for (const e of document.body.children) walk(e)
   return h >>> 0
+}
+
+// By its shape, as not every one is a <header>: along the top of the window, most of it wide and no higher than a bar is.
+function isTopBar(e: Element) {
+  const r = e.getBoundingClientRect()
+  return r.top > -1 && r.top < 1 && r.height > 0 && r.height <= 80 && r.width > innerWidth / 2
 }
 
 function drawing(c: HTMLCanvasElement) {

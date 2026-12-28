@@ -107,7 +107,12 @@ def variants(**more) -> dict:
 		"screen": "home",
 		"under": "",
 	}
-	return {**about, "part": [244, 159, 636, 167], "options": [option("card"), option("line")], **more}
+	return {
+		**about,
+		"part": [244, 159, 636, 167],
+		"options": [option("card", part=[244, 159, 636, 144]), option("line", part=["a"])],
+		**more,
+	}
 
 
 def look(value: str, at: str = "home", **more) -> dict:
@@ -247,6 +252,7 @@ class TestMapClean(IntegrationTestCase):
 
 		(row,) = kept["sets"]
 		self.assertEqual((row["screen"], row["part"]), ("home", [244, 159, 636, 167]))
+		self.assertEqual([o.get("part") for o in row["options"]], [[244, 159, 636, 144], None])
 		self.assertEqual([o.get("why") for o in row["options"]], [None, "There was no time left to draw it."])
 		self.assertEqual(
 			[s.get("why") for s in kept["states"]],
@@ -949,7 +955,7 @@ PLACES = {
 	"src/components/Inner.vue": f"<script setup lang='ts'>\n{USES}</script>\n<template>{variants_of('Inner', ('dark', bar('#000', 300)), ('light', bar('#fff', 300)))}</template>\n",
 	"src/components/Lost.vue": f"<script setup lang='ts'>\n{USES}</script>\n<template>{variants_of('Lost', ('a', 'A'), ('b', 'B'))}</template>\n",
 	"src/pages/Home.vue": f"<script setup lang='ts'>\n{USES}import Row from '../components/Row.vue'\nconst data = useDemoState('Data', ['Filled', 'Empty', 'Full'])\nconst ask = ref(false)\nconst more = ref(false)\n</script>\n"
-	"<template><main style='padding:40px;background:#fff'><Row /><p>{{ data === 'Empty' ? 'Nothing' : 'Asha' }}</p><router-link to='/whole'>Whole</router-link>"
+	"<template><main style='padding:40px;background:#fff'><Row /><div style='height:200px;background:#000'></div><p>{{ data === 'Empty' ? 'Nothing' : 'Asha' }}</p><router-link to='/whole'>Whole</router-link>"
 	f"<button @click='more = !more'>More</button><div v-if='more'>{variants_of('Panel', ('top', '<p>Top</p>'), ('side', '<p>Side</p>'), default='side')}</div>"
 	f"<Dialog v-model:open='ask' title='Ask'>{variants_of('Form', ('short', '<p>Short</p>'), ('long', '<p>Long</p>'))}</Dialog></main></template>\n",
 	"src/pages/Whole.vue": f"<script setup lang='ts'>\n{USES}</script>\n<template>{variants_of('Whole', ('plain', '<h1>Plain</h1>'), ('dark', '<div style=`height:800px;background:#000`></div>'.replace('`', chr(34))))}</template>\n",
@@ -1210,17 +1216,39 @@ class TestMapRecording(MapCase):
 			(options["Row/Wide"]["author"], options["Row/Wide"]["value"]), ("d2tmaplive", "@d2tmaplive/wide")
 		)
 
-		# One box for all three, as wide as the widest, with 24 pixels of the page around it at two to one.
+		# Each alone, with 24 pixels around it at two to one, on a picture as large as the largest.
 		self.assertEqual(options["Row/Card"]["in"]["part"], [40, 40, 400, 100])
+		self.assertEqual(options["Row/Card"]["part"][:2], [40, 40])
+		self.assertLess(options["Row/Card"]["part"][2], 400)
+		self.assertEqual(options["Row/Wide"]["part"], [40, 40, 400, 100])
 		card, wide = (f"{found['parts'][options[name]['pic']][0]}-p" for name in ("Row/Card", "Row/Wide"))
 		self.assertLess(self.shade(card, (300, 150)), 60)
 		self.assertGreater(self.shade(card, (700, 150)), 200)
 		self.assertLess(self.shade(wide, (700, 150)), 60)
 		self.assertGreater(self.shade(wide, (20, 150)), 200)
+		# Not with the black bar that is right under it on the page.
+		self.assertGreater(self.shade(wide, (300, 270)), 200)
 
 		self.assertIsNone(options["Whole/Dark"]["in"]["part"])
 		self.assertNotIn(options["Whole/Dark"]["pic"], found["parts"])
 		self.assertLess(self.shade(f"{found['pics'][options['Whole/Dark']['pic']][0]}-s", (320, 200)), 60)
+
+	def test_a_role_is_listed_on_a_screen_only_when_more_than_the_bars_of_the_app_changes(self):
+		use = f"<script setup lang='ts'>\n{USES}const role = useDemoState('Role', ['Employee', 'Manager'])\n</script>\n"
+		app = "<template><div style='height:48px'>{{ role }}</div><nav v-if='role === `Manager`'>Team</nav><RouterView /></template>\n"
+		pages = "import Home from './pages/Home.vue'\nimport Pay from './pages/Pay.vue'\nimport Rules from './pages/Rules.vue'\n"
+		_found, _options, states = self.viewed(
+			{
+				"src/App.vue": use + app,
+				"src/router.ts": f"{pages}export default [{{ path: '/', component: Home }}, {{ path: '/pay', component: Pay }}, {{ path: '/rules', component: Rules }}]\n",
+				"src/pages/Home.vue": "<template><h1>Home</h1></template>\n",
+				"src/pages/Pay.vue": use
+				+ "<template><h1>Pay</h1><p v-if='role === `Manager`'>Approve</p></template>\n",
+				"src/pages/Rules.vue": "<template><h1>Rules</h1></template>\n",
+			}
+		)
+
+		self.assertEqual(set(states), {"home/Manager", "pay/Manager"})
 
 	def test_a_set_that_shows_nothing_yet_is_drawn_after_what_opens_it(self):
 		found, options, states = self.viewed(PRESSED)

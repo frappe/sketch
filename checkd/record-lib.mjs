@@ -181,9 +181,8 @@ class Drawn {
 	}
 }
 
-const around = (crop) => {
-	if (!Array.isArray(crop) || crop.length !== 4 || !crop.every(Number.isFinite)) return null
-	const [x, y, w, h] = crop
+const areSides = (list, count) => Array.isArray(list) && list.length === count && list.every(Number.isFinite)
+const around = ([x, y, w, h]) => {
 	const [l, t] = [Math.max(0, x - AROUND), Math.max(0, y - AROUND)]
 	return { x: l, y: t, width: Math.min(SIZE.width, x + w + AROUND) - l, height: Math.min(SIZE.height, y + h + AROUND) - t }
 }
@@ -255,7 +254,7 @@ class Drawer {
 			}
 			try {
 				const { html, dark, scroll } = snaps[group[0]]
-				const crop = around(crops[group[0]])
+				const crop = areSides(crops[group[0]]?.at, 4) ? crops[group[0]] : null
 				await page.evaluate((s) => window.__draw(s), { html, scroll })
 				const [ids, parts] = [[], []]
 				for (const theme of this.themes) {
@@ -273,7 +272,7 @@ class Drawer {
 					let big = await take(large)
 					if (big.length > MAX_PICTURE) big = await take({ scale: 1, quality: 60 })
 					if (big.length > MAX_PICTURE || small.length > MAX_PICTURE) throw new Error('the picture is too large')
-					const part = crop && (await take(PART, crop))
+					const part = crop && (await this.takePart(page, take, crop))
 					const n = drawn.add({ s: small, l: big, ...(part && part.length <= MAX_PICTURE ? { p: part } : {}) })
 					ids.push(n)
 					if (files[`${n}-p`]) parts.push(n)
@@ -286,6 +285,18 @@ class Drawer {
 			} catch {}
 			this.done++
 		}
+	}
+
+	// One option by itself: what is around it is taken away, and it is put at the top left of a picture that is as large for
+	// every option of its set. One wider than the window is drawn smaller and taken larger, so it is as sharp.
+	async takePart(page, take, { at, size }) {
+		if (!areSides(size, 2)) return take(PART, around(at))
+		const [width, height] = size.map((n) => n + 2 * AROUND)
+		const fit = Math.min(1, SIZE.width / width, SIZE.height / height)
+		await page.evaluate((a) => window.__alone(a), { at, fit, around: AROUND })
+		const part = await take({ ...PART, scale: PART.scale / fit }, { x: 0, y: 0, width: width * fit, height: height * fit })
+		await page.evaluate(() => window.__together())
+		return part
 	}
 
 	async takeTalls({ page, png }) {
@@ -337,8 +348,12 @@ function setUp({ css, fonts, pictures, box: names, size }) {
 	document.body.append(host)
 	const root = host.attachShadow({ mode: 'open' })
 	const sheet = new CSSStyleSheet()
+	// What is taken away for a picture of one option alone (`__alone`).
+	const alone = `[data-away],[data-away] *,[data-words],[data-behind]::before,[data-behind]::after{visibility:hidden!important}
+[data-behind]{background-color:transparent!important;border-color:transparent!important;outline-color:transparent!important;box-shadow:none!important}
+[data-behind=far]{background-image:none!important}`
 	// A change of theme is there at once, not half way through a transition.
-	sheet.replaceSync(`${real(css)}\n*,*::before,*::after{transition:none!important;animation:none!important}`)
+	sheet.replaceSync(`${real(css)}\n*,*::before,*::after{transition:none!important;animation:none!important}\n${alone}`)
 	root.adoptedStyleSheets = [sheet]
 	const frame = document.createElement('div')
 	frame.style.cssText = `position:relative;width:${size.width}px;height:${size.height}px;overflow:hidden;transform:translateZ(0)`
@@ -364,6 +379,49 @@ function setUp({ css, fonts, pictures, box: names, size }) {
 		}
 		await document.fonts.ready
 		await Promise.all([...box.querySelectorAll('img')].map((i) => i.decode().catch(() => {})))
+	}
+
+	// ---- One option of a set, without what is around it
+	const marked = (name) => root.querySelectorAll(`[${name}]`)
+	const nextFrame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+	// The colour right behind the set goes under all of the picture. A picture behind it stays where it is.
+	window.__alone = ({ at: [x, y, w, h], fit, around }) => {
+		const own = [...marked('data-map-own')]
+		const holds = (e) => own.some((o) => e.contains(o))
+		const covers = (e) => {
+			const r = e.getBoundingClientRect()
+			return r.left <= x && r.top <= y && r.right >= x + w && r.bottom >= y + h
+		}
+		let solid = ''
+		for (const o of own)
+			for (let kid = o, e = o.parentElement; e && kid !== box; kid = e, e = e.parentElement) {
+				if (e.hasAttribute('data-behind')) continue
+				for (const t of [...e.childNodes].filter((n) => n.nodeType === 3 && n.data.trim())) {
+					const words = document.createElement('span')
+					words.dataset.words = ''
+					t.replaceWith(words)
+					words.append(t)
+				}
+				const was = solid
+				let before = true
+				for (const s of e.children) {
+					before &&= s !== kid
+					if (!holds(s) && !own.some((p) => p.contains(s)) && (solid || !before || !covers(s))) s.dataset.away = ''
+				}
+				const colour = getComputedStyle(e).backgroundColor
+				// A computed colour that lets something through is an rgba() or has a slash.
+				if (!solid && !/^rgba|\//.test(colour)) solid = colour
+				e.dataset.behind = was && 'far'
+			}
+		document.body.style.background = solid
+		host.style.cssText = `transform-origin:0 0;transform:scale(${fit}) translate(${around - x}px,${around - y}px)`
+		return nextFrame()
+	}
+	window.__together = () => {
+		marked('data-away').forEach((e) => e.removeAttribute('data-away'))
+		marked('data-behind').forEach((e) => e.removeAttribute('data-behind'))
+		marked('data-words').forEach((e) => e.replaceWith(...e.childNodes))
+		document.body.style.background = host.style.cssText = ''
 	}
 
 	// ---- What scrolls in the still that is drawn

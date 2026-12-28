@@ -83,11 +83,17 @@ export type Snap = { html: string; dark?: string; scroll: [number, number, numbe
 // What scrolls on a picture, for the enlarged page: where each part is, how far it was scrolled and how tall it is in full,
 // and what lies over them and stays (sketch/maps.py `_tall`).
 export type Rect4 = [number, number, number, number]
+// The part of a still that has a picture of its own. With `size` that picture is as large as `size` for every option of
+// the set, and shows this one alone, at its top left.
+export type Crop = { at: Rect4; size?: [number, number] }
 export type Tall = { over: Rect4[]; parts: { at: Rect4; top: number; full: number; pics: [number, number] }[] }
 // One option of a <Variants> set. `pic` is its key in `pics`; no picture under that key means it could not be drawn, and `why` says so in words.
-export type SetOption = { value: string; label: string; author: string; isDefault: boolean; from: string; pic: string; path: string; why?: string }
+// `part`: its own box on its picture, when it has one (OptionSet.part).
+export type SetOption = { value: string; label: string; author: string; isDefault: boolean; from: string; pic: string; path: string; part?: Rect4; why?: string }
 // `screen`: the screen it is drawn on ('' when none). `under`: what had to be chosen or done first, in words ("Seen as Manager", "In New lead").
-// `part`: where the set is on the picture (the box all its options need, in the recorded page's pixels), or null when it is the page.
+// `part`: null when the set is the page. With a `part` on its options, its size is that of the largest of them, and each has a picture of
+// that size with nothing but itself on it. Without, it is the one box all of them share on the page: the options change something around
+// the set, or one of them shows nothing.
 export type OptionSet = { id: string; key: string; name: string; file: string; page: string; screen: string; under: string; part: Rect4 | null; options: SetOption[] }
 // One other look of a screen. `kind`: a condition of the page, or a person it is seen as. `app`: declared for the whole app.
 // `set` and `of` when the state belongs to one option of a set (useDemoState's `of`).

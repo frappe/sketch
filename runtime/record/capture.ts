@@ -4,6 +4,8 @@ import type { Snap } from './types'
 import { frames, scriptFonts, sleep, type Env } from './worlds'
 
 const SKIP = new Set(['SCRIPT', 'STYLE', 'LINK', 'NOSCRIPT', 'TEMPLATE'])
+// On what is an option's own in a still.
+export const OWN = 'data-map-own'
 export const SIZE = () => ({ w: window.innerWidth, h: window.innerHeight })
 
 // Viewport units mean the recorded page, wherever the copy is shown.
@@ -41,7 +43,7 @@ export function capture(): Snap {
     if (/^(dialog|alertdialog|menu|listbox)$/.test(from.getAttribute('role') ?? '') && from.getAttribute('data-state') === 'closed') return null
     if (from.tagName === 'CANVAS' || from.tagName === 'IFRAME' || from.tagName === 'VIDEO') {
       const box = document.createElement(from.tagName === 'CANVAS' ? 'img' : 'div')
-      for (const a of from.attributes) if (a.name === 'class' || a.name === 'style') box.setAttribute(a.name, a.value)
+      for (const a of from.attributes) if (a.name === 'class' || a.name === 'style' || a.name === OWN) box.setAttribute(a.name, a.value)
       if (from.tagName === 'CANVAS') box.setAttribute('src', drawing(from as HTMLCanvasElement) || 'data:,')
       const r = from.getBoundingClientRect()
       ;(box as HTMLElement).style.width = `${(from as HTMLElement).offsetWidth || r.width}px`

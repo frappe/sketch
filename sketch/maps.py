@@ -299,7 +299,15 @@ def _sets(raw: dict, known: set[str]) -> list[dict]:
 			view = _view(option, taken)
 			if view and view["pic"].startswith(f"{key}:"):
 				texts = {name: _text(option.get(name), 160) for name in ("value", "label", "author", "from")}
-				options.append({**texts, "isDefault": option.get("isDefault") is True, **view})
+				part = _box(option.get("part"))
+				options.append(
+					{
+						**texts,
+						"isDefault": option.get("isDefault") is True,
+						**({"part": part} if part else {}),
+						**view,
+					}
+				)
 		screen = _id(entry.get("screen"))
 		sets[key] = {
 			"id": key,

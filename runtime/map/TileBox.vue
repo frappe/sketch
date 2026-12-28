@@ -18,7 +18,7 @@ const radius = computed(() => tileRadius(props.at.body.w))
 const DOTS = 28
 const words = (k: number) => {
 	const { w, h } = props.at.body
-	return { width: `${w * k - (props.above ? DOTS : 0)}px`, transform: `scale(${1 / k})`, ...(props.above ? { bottom: `${h + 8 / k}px` } : { top: `${h + 6 / k}px` }) }
+	return { width: `${w * k - (props.above ? DOTS : 0)}px`, transform: `scale(${1 / k})`, top: props.above ? 'auto' : `${h + 6 / k}px`, bottom: props.above ? `${h + 8 / k}px` : 'auto' }
 }
 </script>
 

@@ -1,50 +1,54 @@
 // What the map is showing: the recording as the canvas and the panel read it, the view, and what is picked and selected.
 import { computed, reactive, ref, watch } from 'vue'
 import { useWindowSize } from '@vueuse/core'
-import type { Screen } from '../record/types'
-import { shapeOf } from './shape'
+import { savedLink, type Place, type View } from './link'
+import { defaultOf, hasStates, model, optionAt, pending, sets, stateAreas, stateAt, stateLines, stateScreenOf, type MapFlow } from './model'
 import { recording } from './recording'
-import { savedLink } from './link'
-import { readingOrder } from './sitemap'
 
-export type View = 'screens' | 'flows'
+export type Tool = 'select' | 'comment' | 'note'
+// What the panel lists beside the views (TalkPanel.vue).
+export type Talk = '' | 'comments' | 'notes'
 
-const saved = savedLink()
+export const saved = savedLink()
+const pickOf = (view: View) => (saved.view === view ? saved.pick : '')
 
 export const state = reactive({
 	view: saved.view as View,
 	// On a phone the panel is a sheet that always starts closed; `panelPref` is how it was left on a computer.
 	panelOpen: false,
 	panelPref: saved.panel,
-	query: { screens: '', flows: '' } as Record<View, string>,
+	query: { screens: '', flows: '', variants: '', states: '' } as Record<View, string>,
 	collapsed: {} as Record<string, boolean>,
-	flowId: saved.pick,
+	flowId: pickOf('flows'),
+	// The set of variants, and the screen whose states, are open on their own. '' for all of them.
+	setId: pickOf('variants'),
+	stateScreen: pickOf('states'),
+	tool: 'select' as Tool,
+	talk: '' as Talk,
 	// The screen the person is looking at, whatever the view: the map opens on it.
 	screen: '',
 	selected: null as string | null,
+	// A second option of the same set, to look at beside the first one (compare.ts).
+	second: null as string | null,
+	// The other one is still to be picked, and the two that are side by side now.
+	picking: false,
+	compare: null as { a: string; b: string } | null,
 	hovered: null as string | null,
 	// The tile the keyboard is on.
 	focused: null as string | null,
 })
 
-// ---- The recording
-export const model = computed(() => {
-	const map = recording.value?.map
-	const screens = new Map<string, Screen>((map?.screens ?? []).map((s) => [s.id, s]))
-	return {
-		home: map?.home ?? '',
-		screens,
-		areas: readingOrder(screens, map?.areas ?? [], map?.home ?? ''),
-		links: map?.links ?? [],
-		flows: (map?.flows ?? []).map((f) => ({ ...f, shape: shapeOf(f) })),
-	}
-})
-export type MapFlow = (typeof model.value.flows)[number]
+export { model }
+export type { MapFlow, View }
 export const screenPic = (id: string) => id
 export const stepPic = (flow: string, i: number) => `flow:${flow}:${i}`
 
-// A pick that no longer exists falls back to the first flow.
+// A pick that no longer exists falls back to the first flow, and to all the sets or all the screens.
 export const pickedFlow = computed<MapFlow | undefined>(() => model.value.flows.find((f) => f.id === state.flowId) ?? model.value.flows[0])
+export const pickedSet = computed(() => sets.value.find((s) => s.id === state.setId))
+export const pickedStates = computed(() => (state.stateScreen ? stateScreenOf(state.stateScreen) : null))
+// What the link says is picked in the view that is open.
+export const picked = computed(() => ({ screens: '', flows: pickedFlow.value?.id ?? '', variants: pickedSet.value?.id ?? '', states: pickedStates.value?.screen.id ?? '' })[state.view])
 
 // ---- The window
 export const { width } = useWindowSize()
@@ -79,6 +83,21 @@ export const areaRows = computed(() => {
 		.filter((a) => a.screens.length)
 })
 
+// What the overview and the panel show of Variants and States: all of them, or what the search finds. When it finds nothing
+// the panel says so, and the canvas stays as it was.
+export const setRows = computed(() => {
+	const q = queryOf('variants')
+	return sets.value.filter((s) => matches(s.name, q) || matches(s.where, q) || s.options.some((o) => matches(o.label, q)))
+})
+export const shownSets = computed(() => (setRows.value.length ? setRows.value : sets.value))
+export const stateRows = computed(() => {
+	const q = queryOf('states')
+	return stateAreas.value
+		.map((a) => ({ name: a.name, screens: a.screens.filter((s) => matches(s.screen.name, q) || matches(a.name, q) || [...s.names, ...s.lines.map((l) => l.title)].some((n) => matches(n, q))) }))
+		.filter((a) => a.screens.length)
+})
+export const shownStates = computed(() => (stateRows.value.length ? stateRows.value : stateAreas.value))
+
 // Where a screen leads, what leads to it, and the flows with a step on it, each once and in the recording's order.
 export function connectionsOf(id: string) {
 	const { screens, links, flows } = model.value
@@ -93,18 +112,30 @@ export function connectionsOf(id: string) {
 // ---- Selecting
 export function selectTile(key: string | null) {
 	state.selected = key
+	state.second = null
+	state.picking = false
 	// Nothing is the current screen once the person lets go of it on the map.
 	if (!key && state.view === 'screens') state.screen = ''
 }
 export function setView(view: View) {
+	state.talk = ''
+	switchTo(view)
+}
+function switchTo(view: View) {
 	if (state.view === view) return
 	state.view = view
 	state.selected = view === 'screens' && model.value.screens.has(state.screen) ? state.screen : null
-	state.hovered = state.focused = null
+	state.second = state.hovered = state.focused = null
+	state.picking = false
 }
-// A rail button: the selected one brings back a collapsed panel, another one switches to its view too.
+// A rail button: the selected one brings back a collapsed panel, another one switches to its view too. The overview of
+// Variants and of States is behind its own button again.
 export function openView(view: View) {
 	setPanel(true)
+	if (state.view === view && !state.talk) {
+		if (view === 'variants') pickSet('')
+		if (view === 'states') pickStates('')
+	}
 	setView(view)
 }
 // What is picked in the panel is on the canvas, so the phone's sheet closes over it.
@@ -115,16 +146,45 @@ export function pickFlow(id: string) {
 	state.flowId = id
 	if (!same) selectTile(null)
 }
+// Going up to the overview keeps the tile that was selected, as it is there too.
+function pickIn(pick: 'setId' | 'stateScreen', id: string) {
+	leaveSheet()
+	if (state[pick] === id) return
+	state[pick] = id
+	if (id) selectTile(null)
+}
+export const pickSet = (id: string) => pickIn('setId', id)
+export const pickStates = (id: string) => pickIn('stateScreen', id)
+// One option in its set, or the states of one screen, from anywhere on the canvas.
+export function openSet(id: string, key: string | null = null) {
+	setView('variants')
+	pickSet(id)
+	selectTile(key)
+}
+export function openStates(screen: string, key: string | null = null) {
+	setView('states')
+	pickStates(screen)
+	selectTile(key)
+}
 
-// A tile knows its place on the canvas by its key: a screen's id on the map, `step-3` in a flow.
+// A tile knows its place on the canvas by its key: a screen's id on the map, `step-3` in a flow, `var:lead-card:compact` for an
+// option and `st:leads:data:empty` for a state.
 export type TileInfo = { screen: string; name: string; where: string; path: string; pic: string; problem: string }
-export function tileInfo(key: string | null): TileInfo | null {
+export function tileInfo(key: string | null, view = state.view): TileInfo | null {
 	if (!key) return null
-	if (state.view === 'flows') {
+	if (view === 'flows') {
 		const flow = pickedFlow.value
 		const i = Number(key.slice('step-'.length))
 		const step = flow?.steps[i]
 		return flow && step ? { screen: step.screen, name: step.name, where: `${flow.name} › ${step.name}`, path: step.path, pic: stepPic(flow.id, i), problem: step.problem ?? '' } : null
+	}
+	if (view === 'variants') {
+		const at = optionAt(key)
+		return at ? { screen: at.set.screen, name: at.option.label, where: `${at.set.name} › ${at.option.label}`, path: at.option.path, pic: at.option.pic, problem: at.option.why ?? '' } : null
+	}
+	if (view === 'states') {
+		const at = stateAt(key)
+		return at ? { screen: at.line.screen.id, name: at.tile.name, where: `${at.line.title} › ${at.tile.name}`, path: at.tile.path, pic: at.tile.pic, problem: at.tile.why } : null
 	}
 	const s = model.value.screens.get(key)
 	return s ? { screen: s.id, name: s.name, where: s.name, path: s.path, pic: screenPic(s.id), problem: s.problem ?? '' } : null
@@ -148,6 +208,14 @@ watch(
 	{ flush: 'sync' },
 )
 
+// ---- Leaving
+// The prototype's page for what the person is looking at: the selected tile, on its option or state, else the screen that is
+// open or was looked at last, else the page they came from.
+export const backPath = computed(() => {
+	const open = state.view === 'variants' ? pickedSet.value?.screen : state.view === 'states' ? pickedStates.value?.screen.id : ''
+	return tileInfo(state.selected)?.path ?? model.value.screens.get(open || state.screen)?.path ?? saved.path
+})
+
 // ---- Arriving
 // The tile the link names, or the screen of the prototype's page the person came from. A page can be at another address
 // than its screen's picture was taken at (`/tickets/7` for `/tickets/:id`), so the route is tried too.
@@ -156,17 +224,64 @@ const onRoute = (path: string, route: string) => {
 	const [is, may] = [parts(path), parts(route)]
 	return is.length === may.length && may.every((part, i) => part.startsWith(':') || part === is[i])
 }
+const screenAt = (full: string) => {
+	const path = full.split('?')[0]
+	const all = [...model.value.screens.values()]
+	return all.find((s) => s.path === path) ?? all.find((s) => s.route === path) ?? all.find((s) => onRoute(path, s.route))
+}
 export function arrivedAt(shows: (key: string) => boolean): { key: string | null; linked: boolean } {
 	// A step is named by its place in the flow, which says nothing in another flow.
 	const gone = state.view === 'flows' && saved.pick && !model.value.flows.some((f) => f.id === saved.pick)
 	if (saved.at && !gone && shows(saved.at)) return { key: saved.at, linked: true }
 	if (!saved.path || state.view !== 'screens') return { key: null, linked: false }
-	const all = [...model.value.screens.values()]
-	const hit = all.find((s) => s.path === saved.path) ?? all.find((s) => s.route === saved.path) ?? all.find((s) => onRoute(saved.path, s.route))
-	return { key: hit?.id ?? null, linked: false }
+	return { key: screenAt(saved.path)?.id ?? null, linked: false }
 }
 
-// The screen of the selected tile, in either view, is the current one.
+// A link of the first canvas, and the ways in from the prototype (runtime/shell/DemoPill.vue), name what they open as that
+// canvas did: a set of a page, one option of it (its states), a page (its states), or `auto`, the first thing there is
+// on the page. Null when the recording has no such thing.
+export function placeOf(canvas: string, path: string): Omit<Place, 'panel'> | null {
+	const [kind, rest = ''] = [canvas.split(':')[0], canvas.slice(canvas.indexOf(':') + 1)]
+	const screen = screenAt(kind === 'page' ? rest : path)
+	if (kind === 'set' || kind === 'opt') {
+		const [page, key, ...named] = rest.split('/')
+		const value = named.join('/')
+		const found = sets.value.filter((s) => s.key === key)
+		const set = found.find((s) => s.page.toLowerCase().replace(/[^a-z0-9]+/g, '-').includes(page)) ?? found[0]
+		if (!set) return null
+		const option = kind === 'opt' && set.options.find((o) => o.value === value)
+		if (!option) return { view: 'variants', pick: set.id, at: kind === 'set' ? null : defaultOf(set).pic }
+		const line = stateLines.value.find((l) => l.option?.option === option)
+		return line ? { view: 'states', pick: line.screen.id, at: line.tiles[0].key } : { view: 'variants', pick: set.id, at: option.pic }
+	}
+	if (!screen) return null
+	const set = kind === 'auto' && sets.value.find((s) => s.screen === screen.id)
+	if (set) return { view: 'variants', pick: set.id, at: null }
+	return stateLines.value.some((l) => l.screen === screen && hasStates(l)) ? { view: 'states', pick: screen.id, at: null } : null
+}
+// `keepTalk`: a list of the panel led here, and stays.
+export function goTo({ view, pick, at }: Omit<Place, 'panel'>, keepTalk = false) {
+	if (keepTalk) switchTo(view)
+	else setView(view)
+	if (view === 'flows') pickFlow(pick)
+	if (view === 'variants') pickSet(pick)
+	if (view === 'states') pickStates(pick)
+	selectTile(at)
+}
+// Its options may still be on their way: it is tried again with each recording until they are all there.
+watch(
+	recording,
+	(now) => {
+		if (!now || !saved.canvas) return
+		const place = placeOf(saved.canvas, saved.path)
+		if (!place && pending.value) return
+		saved.canvas = ''
+		if (place) goTo(place)
+	},
+	{ immediate: true, flush: 'sync' },
+)
+
+// The screen of the selected tile, in any view, is the current one.
 watch(
 	() => state.selected,
 	(key) => (state.screen = tileInfo(key)?.screen || state.screen),

@@ -6,6 +6,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { Button, Dropdown } from 'frappe-ui'
 import { follow, layout, vSized } from './camera'
 import { tileItems } from './menu'
+import { stateAt } from './model'
 import { state, tileInfo } from './store'
 
 const LEAST = 120
@@ -25,19 +26,20 @@ watch(
 	},
 	{ flush: 'sync' },
 )
-const key = computed(() => held.value ?? [state.hovered ?? left.value, state.focused, state.selected].find((k) => k && layout.value?.tiles.has(k)) ?? null)
+// The place of a state that is asked for has its one button in the middle.
+const has = (k: string | null) => !!k && !!layout.value?.tiles.has(k) && !(state.view === 'states' && stateAt(k)?.tile.note)
+const key = computed(() => held.value ?? [state.hovered ?? left.value, state.focused, state.selected].find(has) ?? null)
 const page = computed(() => (key.value ? layout.value?.tiles.get(key.value)?.body : undefined))
 const row = computed(() => layout.value?.flow?.row.get(key.value ?? '') ?? 0)
 
 // A newer recording can take the tile away under its open menu.
 watch(layout, (l) => held.value && !l?.tiles.has(held.value) && (open.value = false))
 
-// All tiles of a view are as wide.
 const scale = ref(1)
 const room = computed(() => (page.value?.w ?? 0) * scale.value >= LEAST)
 const stop = follow((k) => {
 	// Only told when it matters, so a zoom does not draw this again at every step.
-	const w = layout.value?.tiles.values().next().value?.body.w ?? 0
+	const w = page.value?.w ?? 0
 	if (w * k >= LEAST !== w * scale.value >= LEAST) scale.value = k
 })
 onBeforeUnmount(() => {

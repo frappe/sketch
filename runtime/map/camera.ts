@@ -2,9 +2,9 @@
 // and each flow keeps the place it was left at, and nothing moves unless the person moves it: when the window or the panel
 // changes, the zoom and the middle of the free canvas stay.
 import { computed, nextTick, reactive, shallowRef, watch, type ObjectDirective } from 'vue'
-import { PATHS_FROM, TYPE, U_FLOW, U_MAP, namesFit, worldFont, type Layout, type Placed, type Rect } from './layout'
+import { PATHS_FROM, TILE_W, TYPE, U_FLOW, U_MAP, namesFit, worldFont, type Layout, type Placed, type Rect } from './layout'
 import { flowBounds, flowLevel, flowRoom } from './flow'
-import { inset, leaveSheet, pickedFlow, selectTile, setView, state } from './store'
+import { inset, leaveSheet, pickedFlow, pickedSet, pickedStates, selectTile, setView, state } from './store'
 
 const MAX_ZOOM = 2.5
 const EASE = 'cubic-bezier(0.2, 0.8, 0.2, 1)'
@@ -23,6 +23,10 @@ export const view = reactive({
 	// Whether the addresses are drawn under the names, and how much of a flow's words is (flow.ts `flowLevel`).
 	paths: false,
 	flowLevel: 2,
+	// Which words of Variants and States have room: the names of tiles go first, then the counts, the screens' names last.
+	words: true,
+	counts: true,
+	names: true,
 	// An area of the map was zoomed to by its title: Esc goes back to where the canvas was.
 	inArea: false,
 })
@@ -34,10 +38,16 @@ export function follow(f: Follower) {
 	f(v.k)
 	return () => followers.delete(f)
 }
+// And what stands at a place on the canvas without being in its world (TalkLayer.vue) is told of every move.
+const movers = new Set<() => void>()
+export function onMove(f: () => void) {
+	movers.add(f)
+	return () => movers.delete(f)
+}
 // `v-sized`: styles that hold their size on screen as the canvas zooms, worked out from its scale. They are written straight
 // onto the element. A variable on the world has the browser style all of it again at each step, which is too slow for a map
 // of 39 screens. Never with a transition on the same style: it would start again at each step.
-type Sized = (k: number) => Partial<Record<'width' | 'maxWidth' | 'flex' | 'inset' | 'top' | 'transform' | 'opacity' | 'borderRadius' | 'boxShadow' | 'strokeWidth', string>>
+type Sized = (k: number) => Partial<Record<'width' | 'height' | 'maxWidth' | 'flex' | 'inset' | 'top' | 'bottom' | 'marginLeft' | 'paddingTop' | 'transform' | 'opacity' | 'borderRadius' | 'boxShadow' | 'strokeWidth', string>>
 type Styled = HTMLElement | SVGElement
 const sized = new Map<Styled, Sized>()
 function size(el: Styled, { value }: { value: Sized }) {
@@ -74,7 +84,11 @@ function sizeSome() {
 }
 
 // ---- The place of each view
-const slot = computed(() => (state.view === 'flows' ? `flows ${pickedFlow.value?.id ?? ''}` : 'screens'))
+const slot = computed(() => {
+	if (state.view === 'flows') return `flows ${pickedFlow.value?.id ?? ''}`
+	if (state.view === 'variants') return `variants ${pickedSet.value?.id ?? ''}`
+	return state.view === 'states' ? `states ${pickedStates.value?.screen.id ?? ''}` : 'screens'
+})
 // Where each was left: its zoom, and the point of the canvas in the middle of the free area.
 const places = new Map<string, { x: number; y: number; k: number }>()
 let current = ''
@@ -167,6 +181,15 @@ function apply(animate: boolean, zooming = false) {
 		setVar('--pitch', `${room.pitch}px`)
 	}
 
+	const wrap = layout.value?.wrap
+	if (wrap) {
+		const by = v.k / wrap.openK
+		const large = TILE_W * v.k >= 200
+		view.words = by >= 0.79 || large
+		view.counts = by >= 0.6 || large
+		view.names = by >= 0.26
+	}
+
 	let step = (24 * v.k) / U
 	while (step < 14) step *= 2
 	dotsEl.style.transition = glide ? `background-position ${GLIDE_MS}ms ${EASE}, background-size ${GLIDE_MS}ms ${EASE}` : 'none'
@@ -176,6 +199,7 @@ function apply(animate: boolean, zooming = false) {
 	if (zooming) sizeSome()
 	else if (behind || v.k !== sizedAt) sizeAll()
 	for (const f of followers) f(v.k)
+	for (const f of movers) f()
 	if (current) places.set(current, { ...worldAt(middle()), k: v.k })
 	view.zoom = Math.round((v.k / U) * 100)
 }
@@ -210,9 +234,11 @@ function fitK(l: Layout) {
 		const b = boundsAt(l, k)
 		return b.w * k <= a.r - a.l + 0.5 && b.h * k <= a.b - a.t
 	}
-	if (fits(U)) return U
+	// One set, or one screen's states, opens as large as it fits.
+	const most = Math.max(U, l.wrap?.openK ?? 0)
+	if (fits(most)) return most
 	let lo = 0.001
-	let hi = U
+	let hi = most
 	for (let i = 0; i < 24; i++) {
 		const k = (lo + hi) / 2
 		if (fits(k)) lo = k
@@ -221,13 +247,21 @@ function fitK(l: Layout) {
 	return lo
 }
 // As far out as it takes to see all of it.
-const minK = () => (layout.value ? Math.min(0.9 * U, fitK(layout.value)) : 0.1)
+const minK = () => (layout.value ? Math.min(0.9 * U, Math.max(layout.value.wrap?.minK ?? 0, fitK(layout.value))) : 0.1)
 const clampK = (k: number) => Math.min(MAX_ZOOM * U, Math.max(minK(), k))
 const centreOf = (b: Rect) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 })
 
 function fitWhole(l: Layout, animate: boolean) {
 	const k = fitK(l)
+	if (l.wrap?.minK && k < l.wrap.minK) return fromTop(l, l.wrap.minK, animate)
 	centreOn(centreOf(boundsAt(l, k)), k)
+	apply(animate)
+}
+// Its first row at the top of the free area, and centred there when it is narrower.
+function fromTop(l: Layout, k: number, animate: boolean) {
+	const a = freeArea()
+	const b = l.bounds
+	Object.assign(v, { k, x: Math.max(a.l, (a.l + a.r - b.w * k) / 2) - b.x * k, y: Math.max(a.t, (a.t + a.b - b.h * k) / 2) - b.y * k })
 	apply(animate)
 }
 // A flow opens whole when it can still be read then (from 40%). A longer one opens at half size, on its first step.
@@ -250,7 +284,7 @@ export async function fitAll() {
 // The layout to show. The first time it is fitted; after that it is where it was left.
 export function enterLayout(l: Layout) {
 	layout.value = l
-	U = l.kind === 'flow' ? U_FLOW : U_MAP
+	U = l.kind === 'map' ? U_MAP : U_FLOW
 	if (l.kind === 'empty') {
 		current = ''
 		view.zoom = 100
@@ -265,6 +299,7 @@ export function enterLayout(l: Layout) {
 		centreOn(place, place.k)
 		apply(false)
 	} else if (l.kind === 'flow') openFlow(l)
+	else if (l.wrap) fromTop(l, l.wrap.openK, false)
 	else fitWhole(l, false)
 }
 
@@ -319,6 +354,18 @@ function placed(key: string): Placed | null {
 	const y = row * flowRoom(l!.flow!, v.k).pitch
 	return { ...t, body: { ...t.body, y }, cell: { ...t.cell, y } }
 }
+// A place on a tile, on the screen: where a box beside it stands.
+export function pointOn(key: string, fx: number, fy: number): { x: number; y: number } | null {
+	const b = placed(key)?.body
+	return b ? { x: (b.x + b.w * fx) * v.k + v.x, y: (b.y + b.h * fy) * v.k + v.y } : null
+}
+// Where a tile is on a canvas drawn at scale k.
+export const bodyAt = (key: string, k: number): Rect | null => {
+	const l = layout.value
+	const b = l?.tiles.get(key)?.body
+	const row = l?.flow?.row.get(key)
+	return b && row ? { ...b, y: row * flowRoom(l!.flow!, k).pitch } : (b ?? null)
+}
 // Brings a tile into view by moving the canvas as little as it takes. `far`: only when less than half of it shows.
 export function showTile(key: string, far = false) {
 	const b = placed(key)?.body
@@ -336,6 +383,22 @@ export function showTile(key: string, far = false) {
 	v.x += dx
 	v.y += dy
 	apply(true)
+}
+// Brings a tile of an overview into view at the zoom there is, only when it is not all in view: its section starts where the
+// free canvas does, and the tile is in the middle from top to bottom, but never past the edge of what there is.
+export function bringTile(key: string, now = false) {
+	const l = layout.value
+	const b = placed(key)?.body
+	if (!l || !b) return
+	const { k } = v
+	const a = freeArea()
+	const [x, y, w, h] = [b.x * k + v.x, b.y * k + v.y, b.w * k, b.h * k]
+	if (x >= a.l - 1 && x + w <= a.r + 1 && y >= a.t && y + h <= a.b) return
+	const row = l.wrap?.rows.find((r) => b.y >= r.y - 1 && b.y < r.bottom && b.x >= r.x - 1 && b.x < r.x + r.w)
+	const within = (is: number, at: number, start: number, size: number, lo: number, hi: number) => (size * k <= hi - lo ? is : Math.min(lo - start * k, Math.max(at, hi - (start + size) * k)))
+	v.x = within(v.x, a.l - (row?.x ?? 0) * k, l.bounds.x, l.bounds.w, a.l, a.r)
+	v.y = within(v.y, (a.t + a.b - h) / 2 - b.y * k, l.bounds.y, l.bounds.h, a.t, a.b)
+	apply(!now)
 }
 // From the panel: the tile in the middle, at 100% or as much closer as the canvas already is, but never wider than the
 // free canvas, so the whole page shows on a phone.
@@ -389,7 +452,11 @@ watch(
 		for (const key of layout.value?.tiles.keys() ?? []) {
 			const b = placed(key)!.body
 			const had = sharp.value.has(key)
-			if (b.w * v.k * devicePixelRatio < SHARP_FROM * (had ? 0.85 : 1)) break
+			if (b.w * v.k * devicePixelRatio < SHARP_FROM * (had ? 0.85 : 1)) {
+				// The tiles of a map or a flow are all as wide.
+				if (!layout.value!.wrap) break
+				continue
+			}
 			const [x, y] = [b.x * v.k + v.x, b.y * v.k + v.y]
 			const away = Math.max(-x - b.w * v.k, x - v.w, -y - b.h * v.k, y - v.h)
 			if (away < (had ? v.w : 0)) next.add(key)

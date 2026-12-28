@@ -8,20 +8,23 @@ import { shown } from '../shell/theme'
 import { boot, type MapState } from './boot'
 
 // `pics`: the number of a tile's picture in light and in dark, by its key (sketch/maps.py `clean`).
-// `tall`: what scrolls on it.
-type Stored = Recording & { pics: Record<string, [number, number]>; tall?: Record<string, Tall> }
+// `tall`: what scrolls on it. `parts`: the same pair for the part of the page a set of variants is, cut out of its picture.
+// A recording made before options and states were drawn has neither `sets` nor `states`.
+type Pair = [number, number]
+type Stored = Omit<Recording, 'sets' | 'states'> & Partial<Pick<Recording, 'sets' | 'states'>> & { pics: Record<string, Pair>; parts?: Record<string, Pair>; tall?: Record<string, Tall> }
 
 const POLL_MS = 2500
 const RETRY_MS = 15000
 
 export const status = ref<MapState>(boot.map)
-export const recording = shallowRef<{ map: Stored; stamp: string } | null>(null)
+// `fresh`: it was made from the prototype as it was when it was fetched, so it holds every change made before that.
+export const recording = shallowRef<{ map: Stored; stamp: string; fresh: boolean } | null>(null)
 // The recording is there but could not be fetched.
 export const unreachable = ref(false)
 export const retrying = ref(false)
 
 async function read<T>(file: string): Promise<T> {
-	const res = await fetch(boot.base + file, { credentials: 'same-origin' })
+	const res = await fetch(boot.base + file, { credentials: 'same-origin', cache: recording.value?.map.pending ? 'reload' : 'default' })
 	if (!res.ok) throw new Error(String(res.status))
 	return res.json()
 }
@@ -31,7 +34,7 @@ async function load(stamp: string) {
 	try {
 		// The font too: the words of a flow are measured before they are drawn (flow.ts).
 		const [map] = await Promise.all([read<Stored>(`${stamp}/map.json`), document.fonts.load('16px InterVar').catch(() => [])])
-		if (stamp === status.value.stamp) recording.value = { map, stamp }
+		if (stamp === status.value.stamp) recording.value = { map, stamp, fresh: status.value.state === 'fresh' }
 	} catch {
 		unreachable.value = !recording.value
 		// The map before it is on show, so nobody is told: it is tried again.
@@ -49,8 +52,11 @@ function schedule() {
 let failed = false
 async function poll() {
 	try {
+		const was = status.value.recording
 		status.value = await read<MapState>('state.json')
 		failed = false
+		// Its options and states can come under the same stamp.
+		if (was && !status.value.recording && recording.value?.map.pending) load(status.value.stamp)
 	} catch (e) {
 		failed = true
 		// Deleted, or not this reader's any more: there is nothing to wait for.
@@ -61,19 +67,26 @@ async function poll() {
 document.addEventListener('visibilitychange', schedule)
 schedule()
 
+// The prototype was changed from here: the server is asked, and says a new recording is on its way (sketch/maps.py `opened`).
+export function refresh() {
+	clearTimeout(timer)
+	return poll()
+}
+
 export async function retry() {
 	retrying.value = true
 	const next = await call<MapState>('record_map').catch(() => null)
 	retrying.value = false
-	if (!next?.recording) toast.error('The map could not be started. Try again in a few minutes.')
+	if (!next?.recording) toast.error('The canvas could not be updated. Try again in a few minutes.')
 	if (next) status.value = next
 	schedule()
 }
 
-// A picture of a tile: small (640 by 400) or large (2560 by 1600). '' when the recording has none.
-export function picUrl(key: string, size: 's' | 'l') {
+// A picture of a tile: small (640 by 400), large (2560 by 1600), or only the part of the page it is about, at twice its
+// size. '' when the recording has none.
+export function picUrl(key: string, size: 's' | 'l' | 'p') {
 	const r = recording.value
-	const n = r?.map.pics[key]?.[shown.value === 'dark' ? 1 : 0]
+	const n = (size === 'p' ? r?.map.parts : r?.map.pics)?.[key]?.[shown.value === 'dark' ? 1 : 0]
 	return r && n !== undefined ? `${boot.base}${r.stamp}/${n}-${size}.webp` : ''
 }
 

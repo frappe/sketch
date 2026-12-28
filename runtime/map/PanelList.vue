@@ -5,8 +5,8 @@ import { SidebarItem, Tooltip } from 'frappe-ui'
 import { state } from './store'
 import TruncText from './TruncText.vue'
 
-// `count`: a number beside the row, and `tip`: what it counts, in words.
-export type Row = { key: string; label: string; count?: number; tip?: string; active: boolean }
+// `count`: a number beside the row, and `tip`: what it counts, in words. `dot`: something in it is new to this person, in words.
+export type Row = { key: string; label: string; count?: number; tip?: string; dot?: string; active: boolean }
 export type Section = { key: string; label?: string; rows: Row[] }
 
 const props = defineProps<{ sections: Section[]; none: boolean; noMatch: string; query: string }>()
@@ -51,7 +51,7 @@ function onFocus(e: FocusEvent, on: boolean) {
 					:active="r.active"
 					class="map-row"
 					:class="r.active ? '!bg-surface-gray-3 !shadow-none' : ''"
-					:aria-label="r.tip ? `${r.label}, ${r.tip}` : r.label"
+					:aria-label="[r.label, r.tip, r.dot].filter(Boolean).join(', ')"
 					:data-active="r.active || undefined"
 					@click="$emit('pick', r.key)"
 					@focusin="onFocus($event, true)"
@@ -59,6 +59,7 @@ function onFocus(e: FocusEvent, on: boolean) {
 				>
 					<TruncText :text="r.label" side="right" class="-ml-2 min-w-0 flex-1 pr-2 text-sm leading-5 text-ink-gray-8" />
 					<template v-if="r.count !== undefined" #suffix>
+						<span v-if="r.dot" class="mr-1.5 size-1.5 shrink-0 rounded-full bg-surface-blue-6" :title="r.dot" aria-hidden="true" />
 						<Tooltip :text="r.tip" side="right">
 							<span data-count class="mr-2 text-sm tabular-nums text-ink-gray-4">{{ r.count }}</span>
 						</Tooltip>

@@ -6,9 +6,10 @@ import { shown } from '../shell/theme'
 
 export { surface }
 export const dark = computed(() => shown.value === 'dark')
-// `--canvas` also covers a line behind a label; `--canvas-2` is a step from it, for an area and for a tile with no picture.
+// `--canvas` also covers a line behind a label; `--canvas-2` is a step from it, for an area and for a tile with no picture;
+// `--canvas-3` is one more, for a badge.
 export const canvasColours = computed(() =>
-	dark.value ? { '--canvas': 'var(--surface-base)', '--canvas-2': 'var(--surface-gray-1)' } : { '--canvas': 'var(--surface-gray-1)', '--canvas-2': 'var(--surface-gray-2)' },
+	dark.value ? { '--canvas': 'var(--surface-base)', '--canvas-2': 'var(--surface-gray-1)', '--canvas-3': 'var(--surface-gray-2)' } : { '--canvas': 'var(--surface-gray-1)', '--canvas-2': 'var(--surface-gray-2)', '--canvas-3': 'var(--surface-gray-3)' },
 )
 // A bar over the canvas.
 export const bar = computed(() => `${surface.value} rounded-5 border border-outline-gray-2 shadow-md`)

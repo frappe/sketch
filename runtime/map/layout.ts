@@ -11,7 +11,7 @@ export type Placed = { body: Rect; cell: Rect; trunk?: number }
 // `w`: the room its heading has.
 export type Group = { area: string; rect: Rect; w: number; ids: string[] }
 export type Layout = {
-	kind: 'map' | 'flow' | 'empty'
+	kind: 'map' | 'flow' | 'wrap' | 'empty'
 	key: string
 	tiles: Map<string, Placed>
 	bounds: Rect
@@ -23,7 +23,27 @@ export type Layout = {
 	tree: string
 	litTree?: (ids: Set<string>) => string
 	flow?: FlowGeo
+	wrap?: WrapGeo
 }
+// Variants and States (grid.ts). `openK`: the scale it opens at, and the one its words are measured by. `minK`: the furthest
+// out, where seeing all of it at once would leave nothing to see. `w`: how wide a tile of a page is.
+export type WrapGeo = {
+	openK: number
+	minK?: number
+	w: number
+	// All the sets or screens, or one on its own with the names over its tiles.
+	overview: boolean
+	heads: Head[]
+	// What belongs together: the tiles of a set, of a screen, or of an option's own states.
+	rows: Row[]
+	// Where the title of the one that is open stands: its bottom left corner.
+	title?: { x: number; y: number; w: number }
+	// The place after the last tile, to ask for one more state.
+	slot?: Rect
+}
+// `y`: the top of the first tiles under it. `own`: what stands right under it has the same name.
+export type Head = { id: string; x: number; y: number; w: number; own?: boolean }
+export type Row = { id: string; x: number; y: number; w: number; bottom: number }
 export type FlowGeo = {
 	gap: number
 	tw: number
@@ -50,6 +70,8 @@ export const tileRadius = (w: number) => (6 * w) / PAGE.w
 
 export const U_MAP = 400 / 168
 export const U_FLOW = 2
+// A page on Variants and States is as wide as in a flow.
+export const TILE_W = 272
 // The room round a map that the fit leaves.
 export const MARGIN = 32
 

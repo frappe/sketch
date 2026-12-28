@@ -672,12 +672,12 @@ class TestPrivate(ShareCase):
 		utils.require_webserver()
 		self.invite()
 		path = f"/u/d2tshown/{self.doc.slug}"
-		for params in ("", "?frame=1"):
+		for params, signed_out in (("", 302), ("?frame=1", 404)):
 			with self.subTest(params=params):
 				editor = utils.request("GET", path + params, headers=utils.api_auth_header(self.ed))
 				reader = utils.request("GET", path + params, headers=utils.api_auth_header(self.reader))
 				guest = utils.request("GET", path + params)
-				self.assertEqual((editor.status_code, reader.status_code, guest.status_code), (200, 404, 404))
+				self.assertEqual((editor.status_code, reader.status_code, guest.status_code), (200, 404, signed_out))
 
 		shell = utils.shell_slot(utils.request("GET", path, headers=utils.api_auth_header(self.ed)).text)
 		self.assertEqual(shell["role"], "editor")

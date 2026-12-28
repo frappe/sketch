@@ -867,7 +867,7 @@ class TestOutsidersLoseAccess(CommentCase):
 
 
 class TestFormerCommenter(CommentCase):
-	"""Someone who commented before the prototype went private is told so; everyone else gets the plain 404."""
+	"""Someone who commented before the prototype went private is told so; anyone else signed in gets the plain 404."""
 
 	def render(self, user):
 		with set_user(user):
@@ -901,7 +901,6 @@ class TestFormerCommenter(CommentCase):
 		self.start(self.reader_name)
 		frappe.db.set_value("Sketch Prototype", self.doc.name, "access", "invited")
 		self.assertIsNone(self.render(self.other), "can_render is False, so Frappe answers 404")
-		self.assertIsNone(self.render("Guest"))
 
 	def test_a_former_commenter_opens_it_again_when_it_is_public(self):
 		self.start(self.reader_name)

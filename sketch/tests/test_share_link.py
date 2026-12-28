@@ -51,8 +51,9 @@ class TestShareLink(IntegrationTestCase):
 			self.assertGreaterEqual(len(base64.urlsafe_b64decode(random + "==")) * 8, 128)
 
 	def refused(self, answer) -> None:
-		"""Signed out, a page that will not open goes to /login, the same as one that is not there."""
-		self.assertEqual((answer.status_code, answer.headers["Location"]), (302, "/login"))
+		"""Signed out, a page that will not open asks for a sign-in, the same as one that is not there."""
+		self.assertEqual(answer.status_code, 404)
+		self.assertIsNone(utils.closed_slot(answer.text)["me"])
 		self.assertFalse([name for name in answer.cookies.keys() if name.startswith(share_link.COOKIE)])
 
 	def test_a_missing_wrong_or_nearly_right_secret_answers_like_a_prototype_that_is_not_there(self):
@@ -75,9 +76,6 @@ class TestShareLink(IntegrationTestCase):
 				self.refused(nothing)
 				self.assertEqual(set(answer.headers), set(nothing.headers))
 				self.assertEqual(answer.text, nothing.text)
-				# What sign-in brings them back to: the page, and never a secret, dead or guessed.
-				self.assertIn("d2t-link", answer.cookies["sketch_after_login"])
-				self.assertNotIn("key", answer.cookies["sketch_after_login"])
 
 	def test_the_right_secret_opens_the_page_and_then_everything_it_loads(self):
 		opened = self.open_link(self.doc.link_key)

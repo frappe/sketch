@@ -26,3 +26,10 @@ export function worthRemembering(path: string): boolean {
   const page = toSpaPath(path.split(/[?#]/)[0]).replace(/\/+$/, '') || '/'
   return page !== WELCOME && !PUBLIC_PAGES.includes(page)
 }
+
+/** A path with a shared link's secret (`?key=`) taken out: the cookie it goes into can be read by scripts. */
+export function withoutLinkKey(path: string): string {
+  const [page, query = ''] = path.split('?')
+  const kept = query.split('&').filter((pair) => pair && pair.split('=')[0] !== 'key')
+  return kept.length ? `${page}?${kept.join('&')}` : page
+}

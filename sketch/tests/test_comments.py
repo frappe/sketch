@@ -867,7 +867,7 @@ class TestOutsidersLoseAccess(CommentCase):
 
 
 class TestFormerCommenter(CommentCase):
-	"""Someone who commented before the prototype went private is told so; anyone else signed in gets the plain 404."""
+	"""Someone who commented before the prototype went private is told so; nobody else learns it is there."""
 
 	def render(self, user):
 		with set_user(user):
@@ -882,10 +882,10 @@ class TestFormerCommenter(CommentCase):
 		response = self.render(self.reader)
 		self.assertEqual(response.status_code, 403)
 		page = response.get_data(as_text=True)
-		self.assertIn("Sketch made this prototype private", page.replace("Sketch Test", "Sketch"))
-		self.assertIn("Ask Sketch for access if you need it.", page.replace("Sketch Test", "Sketch"))
-		self.assertIn('class="error-page"', page, "the same styled page as Page not found")
-		self.assertRegex(page, r'<a href="/"[^>]*>Back to Sketch</a>')
+		boot = utils.closed_slot(page)
+		self.assertEqual((boot["heading"], boot["ask"]), ("Sketch made this prototype private", "Sketch"))
+		self.assertFalse(boot["offers_work_email"], "a work email is not why it is closed")
+		self.assertEqual(boot["me"]["username"], self.reader_name)
 		self.assertNotIn("hello", page)
 		self.assertNotIn("sketch-data", page)
 
@@ -895,7 +895,8 @@ class TestFormerCommenter(CommentCase):
 		frappe.db.set_value("User", self.owner, "full_name", "<i>Ann</i> Lee")
 		page = self.render(self.reader).get_data(as_text=True)
 		self.assertNotIn("<i>Ann</i>", page)
-		self.assertIn("&lt;i&gt;Ann&lt;/i&gt; made this prototype private", page)
+		self.assertIn("<title>&lt;i&gt;Ann&lt;/i&gt; made this prototype private</title>", page)
+		self.assertEqual(utils.closed_slot(page)["ask"], "<i>Ann</i>")
 
 	def test_someone_who_never_commented_gets_the_plain_404(self):
 		self.start(self.reader_name)

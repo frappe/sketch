@@ -18,6 +18,7 @@ reason when the server is not up.
 import functools
 import json
 import os
+import re
 import shutil
 import subprocess
 import unittest
@@ -460,6 +461,15 @@ def shell_slot(html: str) -> dict:
 		raise AssertionError("the sketch-shell slot is never closed")
 
 	return json.loads(html[start:end])
+
+
+def closed_slot(html: str) -> dict:
+	"""The boot JSON of the page for a prototype this person can't open (`sketch/viewer.py` render_closed)."""
+	found = re.search(r'<script id="sketch-closed" type="application/json">(.*?)</script', html, re.DOTALL)
+	if not found:
+		raise AssertionError("the served page has no sketch-closed slot")
+
+	return json.loads(found.group(1))
 
 
 def credential_keys(value, path: str = "") -> list[str]:

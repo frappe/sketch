@@ -127,7 +127,7 @@ class TestLevels(IntegrationTestCase):
 
 		for door, status in refused.items():
 			# A person who commented before is told it was made private. Nobody else learns it exists.
-			# Signed out, the page itself goes to /login, whether or not it is there (`viewer.needs_sign_in`).
+			# Signed out, the page itself goes to /login, whether or not it is there (`viewer.refuses`).
 			if door == "shell":
 				expected = {403, 404} if who in SIGNED_IN else {302}
 			else:

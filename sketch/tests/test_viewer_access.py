@@ -3,10 +3,11 @@
 
 """Who the Viewer serves, and what a stranger learns from the answer.
 
-Three rules, the last two from spec 6.3 and 6.5:
+Four rules, the last two from spec 6.3 and 6.5:
 
-- **Signed out, a page goes to /login and back.** An invited person may only
-  need to sign in. The frame and a signed URL are not a person's page: 404.
+- **A page that does not open says what to do next, and never why.** Signed
+  out that is to sign in: an invited person may only need that. The frame and a
+  signed URL are not a person's page, and keep Frappe's own 404.
 - **404, never 403.** A private Prototype and a Prototype that does not exist
   must answer the same, signed in or out. A 403 confirms the URL exists, which
   is the one fact the owner did not share.
@@ -16,16 +17,18 @@ Three rules, the last two from spec 6.3 and 6.5:
 Most HTTP cases arrive as strangers. Cache cases run with developer mode off, as production does.
 """
 
+import html
 from unittest.mock import patch
-from urllib.parse import unquote
 
 import frappe
+from frappe.sessions import delete_session
 from frappe.tests import IntegrationTestCase, set_user
 from frappe.utils import set_request
 from frappe.website.serve import get_response
 
-from sketch import sharing, signature
+from sketch import access, organisation, sharing, signature
 from sketch.tests import utils
+from sketch.tests.test_viewer_api import open_session
 from sketch.www.sketch import AFTER_LOGIN_COOKIE
 
 #: Facts only the owner holds. Neither may appear in a refusal.
@@ -57,23 +60,20 @@ class TestViewerAccess(IntegrationTestCase):
 	def get(self, path: str):
 		return utils.request("GET", path)
 
-	def wanted(self, response) -> str:
-		"""The page sign-in brings this visitor back to."""
-		return unquote(response.cookies.get(AFTER_LOGIN_COOKIE) or "")
+	# ------------------------------------------- signed out: sign in, and back
 
-	# ------------------------------------------- signed out: /login, and back
-
-	def test_signed_out_goes_to_login_and_the_wanted_page_is_remembered(self):
-		"""An invited person who is signed out used to read "Page not found", with no way on."""
+	def test_signed_out_is_asked_to_sign_in_at_the_same_address(self):
+		"""The page's own button remembers the address. A cookie set here would steer a sign-in started later."""
 		for path in ("d2t-private", "d2t-private/", "d2t-private?theme=dark&x=1", "d2t-private?exp=1&sig="):
 			with self.subTest(path=path):
 				response = self.get(f"/u/{self.username}/{path}")
-				self.assertEqual(response.status_code, 302)
-				self.assertEqual(response.headers["Location"], "/login")
+				self.assertEqual(response.status_code, 404)
 				self.assertIn("no-store", response.headers["Cache-Control"])
-				self.assertEqual(self.wanted(response), f"/u/{self.username}/{path}")
+				self.assertNotIn(AFTER_LOGIN_COOKIE, response.cookies)
+				self.assertIn("<title>Sign in to open this prototype</title>", response.text)
+				self.assertIsNone(utils.closed_slot(response.text)["me"])
 
-	def test_the_remembered_page_opens_for_an_invited_editor(self):
+	def test_the_same_address_opens_for_an_invited_editor(self):
 		doc = utils.make_prototype(self.user, "d2t-invited", files=SECRET_FILES)
 		self.addCleanup(utils.drop_prototype, doc.name)
 		editor = utils.make_user("accessed", "d2taccessed")
@@ -81,14 +81,15 @@ class TestViewerAccess(IntegrationTestCase):
 		sharing.invite(doc, "d2taccessed")
 		frappe.db.commit()
 
-		back = self.wanted(self.get(f"/u/{self.username}/d2t-invited"))
-		response = utils.request("GET", back, headers=utils.api_auth_header(editor))
+		path = f"/u/{self.username}/d2t-invited"
+		self.assertEqual(self.get(path).status_code, 404)
+		response = utils.request("GET", path, headers=utils.api_auth_header(editor))
 		self.assertEqual(response.status_code, 200, response.text[:400])
 		self.assertEqual(utils.shell_slot(response.text)["role"], "editor")
 
 	def test_a_private_prototype_answers_like_a_missing_one(self):
 		"""The answers must be identical, whichever request asks, or one says the Prototype exists."""
-		for params, status in (("", 302), ("?frame=1", 404), ("?exp=1&sig=deadbeef", 404)):
+		for params in ("", "?frame=1", "?exp=1&sig=deadbeef"):
 			for path in (
 				f"{self.username}/d2t-private",
 				f"{self.username}/d2t-no-such-slug",
@@ -96,8 +97,8 @@ class TestViewerAccess(IntegrationTestCase):
 			):
 				with self.subTest(path=path, params=params):
 					response = self.get(f"/u/{path}{params}")
-					self.assertEqual(response.status_code, status)
-					self.assertEqual(response.headers.get("Location"), "/login" if status == 302 else None)
+					self.assertEqual(response.status_code, 404)
+					self.assertEqual("sketch-closed" in response.text, not params)
 					self.assertNotIn(SECRET_TITLE, response.text)
 					self.assertNotIn(SECRET_MARK, response.text)
 
@@ -109,6 +110,86 @@ class TestViewerAccess(IntegrationTestCase):
 			with self.subTest(slug=slug):
 				response = utils.request("GET", f"/u/{self.username}/{slug}", headers=headers)
 				self.assertEqual(response.status_code, 404)
+
+	# ------------------------------------------- the page for one that does not open
+
+	def refusals(self) -> dict[str, str]:
+		"""Why a page did not open -> its path. One each, all out of a stranger's reach."""
+		colleagues = f"d2taccess-{frappe.generate_hash(length=6)}.example"
+		self.assertTrue(organisation.confirm(self.user, f"owner@{colleagues}", organisation.CODE))
+		self.addCleanup(organisation.forget, self.user)
+		invited = utils.make_user("accessin", "d2taccessin")
+		self.addCleanup(utils.drop_user, invited)
+		paths = {"private": "d2t-private", "never there": "d2t-no-such-slug"}
+		for why, level in (("another company", access.DOMAIN), ("needs the link", access.LINK), ("invited people", "")):
+			slug = f"d2t-{why.replace(' ', '-')}"
+			doc = utils.make_prototype(self.user, slug, files=SECRET_FILES, title=SECRET_TITLE)
+			self.addCleanup(utils.drop_prototype, doc.name)
+			if level:
+				access.set_level(doc, level)
+			else:
+				sharing.invite(doc, "d2taccessin")
+			paths[why] = slug
+		gone = utils.make_prototype(self.user, "d2t-deleted", files=SECRET_FILES, title=SECRET_TITLE)
+		utils.drop_prototype(gone.name)
+		frappe.db.commit()
+		return {why: f"/u/{self.username}/{slug}" for why, slug in {**paths, "deleted": "d2t-deleted"}.items()} | {
+			"nobody by that name": "/u/d2tnosuchuser/x"
+		}
+
+	def alike(self, answers: dict) -> None:
+		"""Every answer is the same one, header by header. Only what says which request it was may differ."""
+		own = ("Date", "X-Request-Id", "X-Frappe-Request-Id", "X-Page-Name", "Set-Cookie", "Server-Timing")
+		told = {
+			why: (
+				answer.status_code,
+				answer.text,
+				{key: value for key, value in answer.headers.items() if key not in own},
+				sorted(answer.cookies.keys()),
+			)
+			for why, answer in answers.items()
+		}
+		for why, one in told.items():
+			with self.subTest(why=why):
+				self.assertEqual(one, told["never there"])
+				self.assertNotIn(SECRET_TITLE, one[1])
+				self.assertNotIn(self.username, one[1])
+
+	def test_a_page_that_does_not_open_never_says_why(self):
+		reader = utils.make_user("stranger", "d2tstranger")
+		self.addCleanup(utils.drop_user, reader)
+		sid, _token = open_session(reader)
+		self.addCleanup(delete_session, sid)
+		paths = self.refusals()
+		answers = {why: utils.request("GET", path, cookies={"sid": sid}) for why, path in paths.items()}
+		self.alike(answers)
+
+		page = answers["private"]
+		self.assertEqual(page.status_code, 404)
+		self.assertIn("no-store", page.headers["Cache-Control"])
+		self.assertEqual(page.headers["X-Robots-Tag"], "noindex")
+		self.assertIn("frame-ancestors 'none'", page.headers["Content-Security-Policy"])
+		self.assertIn("<title>You weren't invited to this prototype</title>", html.unescape(page.text))
+		boot = utils.closed_slot(page.text)
+		self.assertEqual((boot["ask"], boot["me"]["username"], boot["offers_work_email"]), ("", "d2tstranger", True))
+		self.assertNotIn(reader, page.text, "the email is the login, and never shown")
+
+		for why, path in paths.items():
+			with self.subTest(why=why, frame=True):
+				frame = utils.request("GET", f"{path}?frame=1", cookies={"sid": sid})
+				self.assertEqual(frame.status_code, 404)
+				self.assertNotIn("sketch-closed", frame.text)
+
+	def test_the_work_email_is_offered_to_someone_without_one(self):
+		reader = utils.make_user("stranger", "d2tstranger")
+		self.addCleanup(utils.drop_user, reader)
+		self.assertTrue(organisation.confirm(reader, "reader@d2taccess-other.example", organisation.CODE))
+		self.addCleanup(organisation.forget, reader)
+		page = utils.request("GET", f"/u/{self.username}/d2t-private", headers=utils.api_auth_header(reader))
+		self.assertFalse(utils.closed_slot(page.text)["offers_work_email"])
+
+	def test_signed_out_no_page_says_why_either(self):
+		self.alike({why: self.get(path) for why, path in self.refusals().items()})
 
 	def test_a_page_inside_a_frame_is_never_sent_to_login(self):
 		"""A Prototype's own code that navigates its frame sends no cookie in Chromium, whoever is signed in."""
@@ -230,7 +311,7 @@ class TestViewerWebsiteCache(IntegrationTestCase):
 		guest = self.request(self.path)
 		owner = self.request(self.path, self.user)
 
-		self.assertEqual((guest.status_code, guest.headers["Location"]), (302, "/login"))
+		self.assertEqual(guest.status_code, 404)
 		self.assertEqual(guest.headers["Cache-Control"], "no-store")
 		self.assertEqual(owner.status_code, 200, owner.get_data(as_text=True)[:400])
 		self.assertEqual(utils.shell_slot(owner.get_data(as_text=True))["role"], "owner")

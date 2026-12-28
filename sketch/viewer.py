@@ -29,7 +29,6 @@ import os
 import frappe
 from frappe.utils import escape_html
 from frappe.website.page_renderers.base_renderer import BaseRenderer
-from frappe.website.page_renderers.template_page import TemplatePage
 
 from sketch import (
 	access,
@@ -37,6 +36,7 @@ from sketch import (
 	badges,
 	build_state,
 	comments,
+	organisation,
 	prototype,
 	prototype_files,
 	prototype_theme,
@@ -111,6 +111,10 @@ SHELL_HTML = ("public", "frontend", "viewer.html")
 #: The literal frontend/viewer.html carries once, for the shell's boot JSON.
 SHELL_SLOT = "SKETCH_SHELL"
 
+#: The page for a prototype this person cannot open, and the slot for its boot JSON (frontend/closed.html).
+CLOSED_HTML = ("public", "frontend", "closed.html")
+CLOSED_SLOT = "SKETCH_CLOSED"
+
 
 def to_json(payload) -> str:
 	"""JSON for an inline <script> block.
@@ -161,16 +165,18 @@ class SketchViewerRenderer(BaseRenderer):
 
 	can_render() runs the auth ladder (spec 6.3):
 
-	    path does not resolve to a Prototype  -> False, so Frappe answers 404
+	    path does not resolve to a Prototype  -> refuse (404)
 	    the caller may open it                -> serve (`sharing.can_view`)
 	    valid unexpired `check` signature     -> serve
 	    signed in, commented here while they
-	      could open it                       -> a short page saying it is private (403)
-	    otherwise                             -> False, so Frappe answers 404
+	      could open it                       -> a page saying who made it private (403)
+	    otherwise                             -> refuse (404)
 
-	Signed out, both 404s are /login instead when the page is the shell, and
-	signing in brings the person back here (`needs_sign_in`): someone invited may
-	only be signed out. Both change together, so neither says which it was.
+	A refused visitor to the shell gets a page that says what to do next
+	(`refuses`, `render_closed`). Signed out it is to sign in, because someone
+	invited may only be signed out. Both refusals get the same answer, so
+	neither says which it was.
+	Anything else refused (the frame, a signed URL) gets Frappe's own 404.
 
 	The same ladder runs for the shell and for its frame (?frame=1), so the
 	frame's own request is checked again with the reader's cookie.
@@ -187,7 +193,7 @@ class SketchViewerRenderer(BaseRenderer):
 		self.username = ""
 		self.is_owner = False
 		self.former_commenter = False
-		self.sign_in = False
+		self.refused = False
 		self.mode = "shell"
 
 	def request_mode(self) -> str:
@@ -214,7 +220,7 @@ class SketchViewerRenderer(BaseRenderer):
 
 		self.doc = prototype.resolve_public(parts[1], parts[2])
 		if not self.doc:
-			return self.needs_sign_in()
+			return self.refuses()
 
 		self.username = parts[1]
 		self.is_owner = frappe.session.user == self.doc.owner
@@ -230,18 +236,18 @@ class SketchViewerRenderer(BaseRenderer):
 
 		# The frame is never a person's page: the shell around it has already said "made private".
 		self.former_commenter = self.mode != "frame" and self.is_former_commenter()
-		return self.former_commenter or self.needs_sign_in()
+		return self.former_commenter or self.refuses()
 
-	def needs_sign_in(self) -> bool:
-		"""True for a signed-out visitor to the shell of a Prototype they cannot open, or that is not there.
+	def refuses(self) -> bool:
+		"""True when a person came to the shell of a Prototype they cannot open, or that is not there.
 
 		A page inside a frame keeps its 404. When a Prototype's own code navigates its frame, Chromium
-		sends no cookie, and that must not draw /login in there for someone who is signed in.
+		sends no cookie, and that must not ask someone who is signed in to sign in.
 		"""
 		request = getattr(frappe.local, "request", None)
-		if frappe.session.user == "Guest" and self.request_mode() == "shell" and request:
-			self.sign_in = request.headers.get("Sec-Fetch-Dest") != "iframe"
-		return self.sign_in
+		if request and self.request_mode() == "shell":
+			self.refused = request.headers.get("Sec-Fetch-Dest") != "iframe"
+		return self.refused
 
 	def is_former_commenter(self) -> bool:
 		"""True for a signed-in person who commented here and cannot open it now. `can_render` has asked `can_view`."""
@@ -298,14 +304,10 @@ class SketchViewerRenderer(BaseRenderer):
 			return self.build_response("", 302, {"Location": welcome.PATH})
 
 		if self.former_commenter:
-			# No Prototype source here, so no sandbox: the page loads core's own styles and font.
-			return self.build_response(private_html(self.doc.owner), 403, dict(HEADERS))
+			return self.render_closed(403, first_name_of(self.doc.owner))
 
-		if self.sign_in:
-			remember_page()
-			return self.build_response(
-				"", 302, {"Location": sketch_page.LOGIN_PATH, "Cache-Control": "no-store"}
-			)
+		if self.refused:
+			return self.render_closed(404)
 
 		if self.mode == "shell":
 			return self.render_shell()
@@ -393,21 +395,55 @@ class SketchViewerRenderer(BaseRenderer):
 		It carries no Prototype source, so it needs no Runtime and no sandbox: everything in it is
 		Sketch's code. The iframe loads this URL with ?frame=1, which `can_render` checks again.
 		"""
-		path = frappe.get_app_path("sketch", *SHELL_HTML)
-		if not os.path.isfile(path):
-			return self.build_response(missing_shell_html(), 500, dict(SHELL_HEADERS))
-
-		with open(path, encoding="utf-8") as handle:
-			document = handle.read()
-
-		count = document.count(SHELL_SLOT)
-		if count != 1:
-			return self.build_response(bad_shell_html(count), 500, dict(SHELL_HEADERS))
+		document, broken = read_page(SHELL_HTML, SHELL_SLOT)
+		if broken:
+			return self.build_response(broken, 500, dict(SHELL_HEADERS))
 
 		document = document.replace(TITLE, self.head_html(), 1)
 		body = document.replace(SHELL_SLOT, to_json(self.shell_payload()), 1)
 		self.count_open()
 		return self.build_response(body, 200, {**SHELL_HEADERS, **prototype.robots(self.doc)})
+
+	def render_closed(self, status: int, owner: str = ""):
+		"""Sketch's page for someone who cannot open this address: why, and what to do next.
+
+		With no `owner` it reads the same whether the Prototype is private, shared with others, deleted or was
+		never there, so it holds nothing about it: only who is asking. `owner` is the name a former commenter reads.
+		"""
+		headers = {**SHELL_HEADERS, **prototype.robots(None)}
+		document, broken = read_page(CLOSED_HTML, CLOSED_SLOT)
+		if broken:
+			return self.build_response(broken, 500, headers)
+
+		payload = self.closed_payload(owner)
+		head = f"<title>{escape_html(payload['heading'])}</title>\n    {ICON_LINK}"
+		body = document.replace(TITLE, head, 1).replace(CLOSED_SLOT, to_json(payload), 1)
+		return self.build_response(body, status, headers)
+
+	def closed_payload(self, owner: str) -> dict:
+		"""The boot JSON of `render_closed` (frontend/src/closed/boot.ts). A signed-out visitor's holds nobody."""
+		user = frappe.session.user
+		if user == "Guest":
+			return {
+				"heading": "Sign in to open this prototype",
+				"ask": "",
+				"me": None,
+				"offers_work_email": False,
+				"csrf_token": "",
+			}
+
+		csrf_token = frappe.sessions.get_csrf_token()
+		# A GET is never committed, and a token that is not saved fails the first write.
+		frappe.db.commit()
+		return {
+			"heading": f"{owner} made this prototype private"
+			if owner
+			else "You weren't invited to this prototype",
+			"ask": owner,
+			"me": sharing.person(user),
+			"offers_work_email": not owner and organisation.of(user) is None,
+			"csrf_token": csrf_token,
+		}
 
 	def head_html(self) -> str:
 		"""The <title>, the tab icon, and the Open Graph tags a link preview reads.
@@ -608,59 +644,41 @@ def bad_slot_html(pin: str, count: int) -> str:
 	)
 
 
-def missing_shell_html() -> str:
-	"""The readable 500 body when the frontend build has not written the shell's page."""
+def read_page(parts: tuple, slot: str) -> tuple[str, str]:
+	"""A page the frontend build wrote, and "". Or "", and the readable 500 body that says what is wrong with it."""
+	path = frappe.get_app_path("sketch", *parts)
+	if not os.path.isfile(path):
+		return "", missing_page_html(parts[-1])
+
+	with open(path, encoding="utf-8") as handle:
+		document = handle.read()
+
+	count = document.count(slot)
+	return (document, "") if count == 1 else ("", bad_page_html(parts[-1], count))
+
+
+def missing_page_html(name: str) -> str:
+	"""The readable 500 body when the frontend build has not written a page."""
 	return _error_html(
-		"Viewer shell not built",
-		"The page that holds a prototype is not built on this server.",
+		"Viewer page not built",
+		f"{name} is not built on this server.",
 		"Build the frontend.",
 	)
 
 
-def bad_shell_html(count: int) -> str:
-	"""The readable 500 body for a shell page with a broken boot slot."""
+def bad_page_html(name: str, count: int) -> str:
+	"""The readable 500 body for a page with a broken boot slot."""
 	return _error_html(
-		"Viewer shell slot is broken",
-		f"viewer.html holds the shell slot {count} times. It must hold it once.",
+		"Viewer page slot is broken",
+		f"{name} holds its data slot {count} times. It must hold it once.",
 		"Rebuild the frontend.",
 	)
 
 
-def private_html(owner: str) -> str:
-	"""What a person who commented here, and may not open it any more, is shown instead of a bare 404."""
+def first_name_of(owner: str) -> str:
+	"""What the made-private page calls the owner."""
 	name = (frappe.db.get_value("User", owner, "full_name") or "").split()
-	who = name[0] if name else sharing.username_of(owner) or "The owner"
-	page = PrivatePage(f"{who} made this prototype private", f"Ask {who} for access if you need it.")
-	return page.get_html()
-
-
-class PrivatePage(TemplatePage):
-	"""Core's "Page not found" look for the made-private page: the same template shell, with its own words.
-
-	The template sits in `sketch/templates`, outside `www` and `templates/pages`, so no URL reaches it.
-	"""
-
-	def __init__(self, heading: str, detail: str):
-		super().__init__(path="private-prototype", http_status_code=403)
-		self.heading = heading
-		self.detail = detail
-
-	def set_template_path(self):
-		self.app = "sketch"
-		self.app_path = frappe.get_app_path("sketch")
-		self.file_dir = "templates"
-		self.template_path = os.path.join("templates", "private_prototype.html")
-		self.basepath = os.path.join(self.app_path, "templates")
-		self.filename = os.path.basename(self.template_path)
-		self.name = "private_prototype"
-		self.basename = os.path.join(self.basepath, self.name)
-
-	def init_context(self):
-		super().init_context()
-		# Not `title`: core stamps the site name onto that one.
-		self.context.heading = self.heading
-		self.context.detail = self.detail
-		self.context.no_cache = 1
+	return name[0] if name else sharing.username_of(owner) or "The owner"
 
 
 def _error_html(title: str, detail: str, action: str = "") -> str:

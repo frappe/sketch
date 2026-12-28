@@ -47,6 +47,7 @@ from sketch import (
 	variant_order,
 )
 from sketch.install import ICON_LINK
+from sketch.www import sketch as sketch_page
 
 #: The literal build.sh stamps into each per-Pin viewer.html (contract 4).
 SLOT = "SKETCH_DATA"
@@ -154,12 +155,16 @@ class SketchViewerRenderer(BaseRenderer):
 	      was made private                    -> a short page saying so (403)
 	    otherwise                             -> False, so Frappe answers 404
 
+	Signed out, both 404s are /login instead when the page is the shell, and
+	signing in brings the person back here (`needs_sign_in`): someone invited may
+	only be signed out. Both change together, so neither says which it was.
+
 	The same ladder runs for the shell and for its frame (?frame=1), so the
 	frame's own request is checked again with the reader's cookie.
 
 	A bad or expired signature is not an error. It falls through, so a stale
 	link to a public Prototype still works and a private one still answers 404.
-	The answer is 404, never 403, for everyone but a former commenter: a 403
+	The refusal is 404, never 403, for everyone but a former commenter: a 403
 	confirms the URL exists, and that person has already seen it (decision 46).
 	"""
 
@@ -169,6 +174,7 @@ class SketchViewerRenderer(BaseRenderer):
 		self.username = ""
 		self.is_owner = False
 		self.former_commenter = False
+		self.sign_in = False
 		self.mode = "shell"
 
 	def request_mode(self) -> str:
@@ -195,7 +201,7 @@ class SketchViewerRenderer(BaseRenderer):
 
 		self.doc = prototype.resolve_public(parts[1], parts[2])
 		if not self.doc:
-			return False
+			return self.needs_sign_in()
 
 		self.username = parts[1]
 		self.is_owner = frappe.session.user == self.doc.owner
@@ -208,7 +214,18 @@ class SketchViewerRenderer(BaseRenderer):
 
 		# The frame is never a person's page: the shell around it has already said "made private".
 		self.former_commenter = self.mode != "frame" and self.is_former_commenter()
-		return self.former_commenter
+		return self.former_commenter or self.needs_sign_in()
+
+	def needs_sign_in(self) -> bool:
+		"""True for a signed-out visitor to the shell of a Prototype they cannot open, or that is not there.
+
+		A page inside a frame keeps its 404. When a Prototype's own code navigates its frame, Chromium
+		sends no cookie, and that must not draw /login in there for someone who is signed in.
+		"""
+		request = getattr(frappe.local, "request", None)
+		if frappe.session.user == "Guest" and self.request_mode() == "shell" and request:
+			self.sign_in = request.headers.get("Sec-Fetch-Dest") != "iframe"
+		return self.sign_in
 
 	def is_former_commenter(self) -> bool:
 		"""True for a signed-in person who commented here while it was public and cannot open it now."""
@@ -261,6 +278,12 @@ class SketchViewerRenderer(BaseRenderer):
 		if self.former_commenter:
 			# No Prototype source here, so no sandbox: the page loads core's own styles and font.
 			return self.build_response(private_html(self.doc.owner), 403, dict(HEADERS))
+
+		if self.sign_in:
+			sketch_page._remember_path(frappe.request.full_path.rstrip("?"))
+			return self.build_response(
+				"", 302, {"Location": sketch_page.LOGIN_PATH, "Cache-Control": "no-store"}
+			)
 
 		if self.mode == "shell":
 			return self.render_shell()

@@ -447,6 +447,8 @@ function setUp({ css, fonts, pictures, box: names, size }) {
 			const [x, y, w, h] = at
 			if (parts.length === 3 || w < 160 || h < 200 || h > e.clientHeight + 1 || h < e.clientHeight - 2) continue
 			if (scrollers.some((o) => o.contains(e) || e.contains(o))) continue
+			// It lies over one that scrolls, so it is hidden for the tall pictures and drawn as it is.
+			if ([...over].some((o) => o.contains(e))) continue
 			const [on, tops] = [new Set(), new Map()]
 			const stays = (o) => {
 				if (tops.has(o)) return tops.get(o)

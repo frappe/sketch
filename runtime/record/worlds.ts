@@ -211,6 +211,10 @@ export async function open(env: Env, path: string, before?: () => void): Promise
   return world
 }
 
+// Waited for once, and not on every page after that.
+const slow = new Set<string>()
+const PICTURES = 1500
+
 const BUSY = '[aria-busy="true"], .fui-skeleton'
 // The page has stopped changing: its short timers and fetches are done, nothing says it is loading, and a frame passed
 // without a change. Never longer than `cap`: a page that ticks for ever is taken as it is.
@@ -231,6 +235,10 @@ export async function settled(env: Env, cap = 1500) {
     seen.disconnect()
   }
   await env.styles()
-  const pictures = [...document.images].filter((i) => !i.complete)
-  if (pictures.length) await Promise.race([Promise.all(pictures.map((i) => new Promise((r) => (i.onload = i.onerror = r)))), sleep(500)])
+  const pictures = [...document.images].filter((i) => !i.complete && !slow.has(i.src))
+  if (!pictures.length) return
+  await Promise.race([Promise.all(pictures.map((i) => new Promise((r) => (i.onload = i.onerror = r)))), sleep(PICTURES)])
+  for (const i of pictures) if (!i.complete) slow.add(i.src)
+  // What is shown in the place of one that failed.
+  await frames(1)
 }

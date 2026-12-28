@@ -3,15 +3,17 @@
 
 """Which organisation a person is in, what proves it, and that one address is never two accounts."""
 
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import frappe
+from frappe.handler import execute_cmd
 from frappe.tests import set_user
+from frappe.utils.oauth import create_oauth_state
 
 from sketch import access, api, organisation, personal_email, provider_sign_in, sign_in, work_email
 from sketch.patches.v1_0 import move_is_public_to_access
 from sketch.tests import utils
-from sketch.tests.test_sign_in import SignInCase
+from sketch.tests.test_sign_in import GITHUB_CALLBACK, SignInCase
 
 
 class OrganisationCase(SignInCase):
@@ -188,8 +190,10 @@ class TestDomain(OrganisationCase):
 
 
 class TestProvider(OrganisationCase):
-	def sign_in(self, info: dict, verified: list[str]) -> str:
-		"""Run the callback's last step with core's login replaced, and return the address core was given."""
+	"""The last step of a provider's callback, with core's login replaced."""
+
+	def sign_in(self, info: dict, others: list[str] | None = None, account: str | None = None) -> str:
+		"""Return the address core was given."""
 		given = {}
 
 		def login(data, provider, state):
@@ -197,31 +201,10 @@ class TestProvider(OrganisationCase):
 			frappe.set_user(data["email"] if frappe.db.exists("User", data["email"]) else "Guest")
 
 		with patch.object(provider_sign_in, "login_oauth_user", side_effect=login):
-			provider_sign_in._sign_in("github", provider_sign_in.GITHUB, info, verified, "state")
+			provider_sign_in.finish("google", "Google", info, "state", account=account, others=others)
 		return given["email"]
 
-	def test_githubs_other_verified_address_gives_the_organisation(self):
-		user = self.existing_user("gh")
-		self.sign_in({"email": user, "email_verified": True}, [self.work_address()])
-		self.assertTrue(organisation.includes(self.domain, user))
-
-	def test_an_unverified_address_is_never_used(self):
-		class Answer:
-			def get(self, *args, **kwargs):
-				return self
-
-			def json(self):
-				return [
-					{"email": "Yes@Acme.example", "verified": True},
-					{"email": "no@acme.example", "verified": False},
-					{"email": "maybe@acme.example", "verified": "true"},
-					{"email": "missing@acme.example"},
-				]
-
-		with patch.object(provider_sign_in, "get_oauth2_flow") as flow:
-			flow.return_value.get_session.return_value = Answer()
-			self.assertEqual(provider_sign_in._github_addresses("token"), ["yes@acme.example"])
-
+	def test_an_address_not_marked_verified_is_never_used(self):
 		user = self.existing_user("unverified")
 		for info in (
 			{"email": user},
@@ -229,28 +212,127 @@ class TestProvider(OrganisationCase):
 			{"email": user, "email_verified": False},
 		):
 			with self.subTest(info=info):
-				self.sign_in(info, [])
+				self.sign_in(info, [self.work_address()])
 				self.assertIsNone(organisation.of(user))
 
 	def test_a_confirmed_work_address_signs_in_to_its_own_account(self):
 		user, email = self.existing_user("linked"), self.work_address()
 		organisation.confirm(user, email, organisation.CODE)
-		self.assertEqual(self.sign_in({"email": email, "email_verified": True}, []), user)
-		self.assertEqual(self.sign_in({"email": email, "email_verified": False}, []), email)
+		self.assertEqual(self.sign_in({"email": email, "email_verified": True}), user)
+		self.assertEqual(self.sign_in({"email": email, "email_verified": False}), email)
 
-	def test_a_login_core_refused_gives_nobody_an_address(self):
-		"""A forged `state`: whoever is signed in already must not get the caller's addresses."""
+	def test_a_known_account_beats_a_confirmed_address(self):
+		known, other, email = self.existing_user("known"), self.existing_user("other"), self.work_address()
+		organisation.confirm(other, email, organisation.CODE)
+		self.assertEqual(self.sign_in({"email": email, "email_verified": True}, account=known), known)
+		self.assertFalse(organisation.includes(self.domain, known))
+		self.assertTrue(organisation.includes(self.domain, other))
+
+
+class TestGithub(OrganisationCase):
+	"""GitHub's own callback URL, dispatched the way a request is. Only GitHub's answers are made up."""
+
+	def github_sign_in(self, github_id: int, addresses: list[dict], state: str | None = None) -> None:
+		"""Come back from GitHub as `github_id`, with `addresses` as its list."""
+		session = MagicMock()
+		session.get.side_effect = lambda url, **kwargs: MagicMock(
+			json=lambda: {
+				"user": {"id": github_id, "login": "octo", "name": "Octo"},
+				"/user/emails": addresses,
+			}[url]
+		)
+		flow = MagicMock()
+
+		def exchange(data, decoder):
+			self.assertEqual(decoder(b"access_token=gh-token&scope=user%3Aemail")["access_token"], "gh-token")
+			return session
+
+		flow.get_auth_session.side_effect = exchange
+		flow.get_session.side_effect = lambda token: self.github_with(token, session)
+
+		self.login_manager.login_as.side_effect = frappe.set_user
+		self._borrow("response", frappe._dict())
+		self._borrow("request", MagicMock(method="GET"))
+		self._borrow("form_dict", frappe._dict(code="code", state=state or create_oauth_state(None)))
+		with patch("frappe.utils.oauth.get_oauth2_flow", return_value=flow):
+			execute_cmd(GITHUB_CALLBACK)
+
+	def github_with(self, token: str, session: MagicMock) -> MagicMock:
+		self.assertEqual(token, "gh-token")
+		return session
+
+	def account(self, label: str, github_id: int) -> str:
+		user = self.existing_user(label)
+		with set_user("Administrator"):
+			doc = frappe.get_doc("User", user)
+			doc.set_social_login_userid("github", userid=github_id, username="octo")
+			doc.save(ignore_permissions=True)
+		return user
+
+	def new_id(self) -> int:
+		return int(frappe.generate_hash(length=10), 16)
+
+	def test_the_other_verified_address_gives_the_organisation(self):
+		user = self.existing_user("gh")
+		self.github_sign_in(
+			self.new_id(),
+			[
+				{"email": user, "primary": True, "verified": True},
+				{"email": self.work_address("Me"), "primary": False, "verified": True},
+			],
+		)
+		self.assertEqual(frappe.session.user, user)
+		self.assertTrue(organisation.includes(self.domain, user))
+
+	def test_the_account_known_by_its_id_gets_the_address(self):
+		"""The email on GitHub is new to Sketch: the id finds the account, and the address is kept on it."""
+		github_id = self.new_id()
+		user = self.account("byid", github_id)
+		self.github_sign_in(github_id, [{"email": self.work_address(), "primary": True, "verified": True}])
+		self.assertEqual(frappe.session.user, user)
+		self.assertEqual(organisation.of(user), {"email": self.work_address(), "domain": self.domain})
+		self.assertFalse(frappe.db.exists("User", {"email": self.work_address()}))
+
+	def test_only_the_id_is_not_proof_of_the_accounts_own_address(self):
+		"""The account's own address is not among GitHub's, so GitHub has proved nothing about it."""
+		github_id = self.new_id()
+		user = self.account("own", github_id)
+		moved = self.new_address("moved")
+		self.github_sign_in(github_id, [{"email": moved, "primary": True, "verified": True}])
+		self.assertEqual(frappe.session.user, user)
+		self.assertFalse(frappe.db.exists(organisation.CONFIRMED, user))
+
+	def test_an_unverified_address_is_never_used(self):
+		user = self.existing_user("unv")
+		self.github_sign_in(
+			self.new_id(),
+			[
+				{"email": user, "primary": True, "verified": True},
+				{"email": self.work_address("no"), "verified": False},
+				{"email": self.work_address("maybe"), "verified": "true"},
+				{"email": self.work_address("missing")},
+			],
+		)
+		self.assertEqual(frappe.session.user, user)
+		self.assertFalse(organisation.includes(self.domain, user))
+
+	def test_a_forged_state_gives_nobody_an_address(self):
+		"""Whoever is signed in already must not get the caller's addresses."""
 		victim = self.existing_user("victim")
 		frappe.set_user(victim)
-		with patch.object(provider_sign_in, "login_oauth_user"):
-			provider_sign_in._sign_in(
-				"github",
-				provider_sign_in.GITHUB,
-				{"email": "x@evil.example", "email_verified": True},
-				[self.work_address()],
-				"s",
-			)
-		self.assertIsNone(organisation.of(victim))
+		self.github_sign_in(
+			self.new_id(),
+			[{"email": self.work_address(), "primary": True, "verified": True}],
+			state="forged",
+		)
+		self.assertEqual(frappe.session.user, victim)
+		self.assertIsNone(organisation.account_of(self.work_address()))
+
+	def test_sign_in_goes_on_when_the_addresses_cannot_be_read(self):
+		user = self.existing_user("down")
+		with patch.object(self, "github_with", side_effect=ConnectionError):
+			self.github_sign_in(self.new_id(), [{"email": user, "primary": True, "verified": True}])
+		self.assertEqual(frappe.session.user, user)
 
 
 class TestMigration(OrganisationCase):

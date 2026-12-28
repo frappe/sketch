@@ -1,0 +1,159 @@
+// The recording, as the canvas and the panel read it: the screens by area, the flows, the sets of variants in the order of
+// the sitemap, and the states of each screen.
+import { computed } from 'vue'
+import type { OptionSet, Screen, SetOption, StateLook } from '../record/types'
+import { askKey, asks, slug } from './asks'
+import { editedSets, isEdited } from './edits'
+import { PAGE, type Rect } from './layout'
+import { recording, status } from './recording'
+import { shapeOf } from './shape'
+import { readingOrder } from './sitemap'
+
+export const model = computed(() => {
+	const map = recording.value?.map
+	const screens = new Map<string, Screen>((map?.screens ?? []).map((s) => [s.id, s]))
+	return {
+		home: map?.home ?? '',
+		screens,
+		areas: readingOrder(screens, map?.areas ?? [], map?.home ?? ''),
+		links: map?.links ?? [],
+		flows: (map?.flows ?? []).map((f) => ({ ...f, shape: shapeOf(f) })),
+	}
+})
+export type MapFlow = (typeof model.value.flows)[number]
+// Options and states are still being drawn. A recording that was cut short says `pending` too, with nobody at work on it.
+export const pending = computed(() => !!recording.value?.map.pending && status.value.recording)
+// The recording says which options and states there are: one made before they were drawn does not.
+export const complete = computed(() => !!recording.value?.map.sets && !!recording.value.map.states && !recording.value.map.pending)
+
+// A screen's place in the sitemap's order. What is on no screen comes last.
+const rank = computed(() => new Map(model.value.areas.flatMap((a) => a.ids).map((id, i) => [id, i])))
+const rankOf = (id: string) => rank.value.get(id) ?? Infinity
+
+// ---- Variants
+// `frame`: what of the page its tiles show, in the page's own pixels: the part the set is with 24px of page round it, as
+// it is cut out by the recorder, or the whole page.
+export type MapSet = OptionSet & { where: string; frame: Rect; isPart: boolean }
+const PART_EDGE = 24
+function frameOf(part: OptionSet['part']): Rect {
+	if (!part) return { x: 0, y: 0, ...PAGE }
+	const [x, y, w, h] = part
+	const [l, t] = [Math.max(0, x - PART_EDGE), Math.max(0, y - PART_EDGE)]
+	return { x: l, y: t, w: Math.max(16, Math.min(PAGE.w, x + w + PART_EDGE) - l), h: Math.max(16, Math.min(Math.max(PAGE.h, y + h), y + h + PART_EDGE) - t) }
+}
+// The option another one is a take on, by its value or as its name is written.
+export const originOf = (options: SetOption[], o: SetOption) => (o.from ? options.find((x) => x !== o && (x.value === o.from || slug(x.label) === slug(o.from))) : undefined)
+// A take on another option comes right after it.
+function inOrder(options: SetOption[]): SetOption[] {
+	const out: SetOption[] = []
+	const add = (o: SetOption) => {
+		if (out.includes(o)) return
+		out.push(o)
+		options.filter((x) => originOf(options, x) === o).forEach(add)
+	}
+	options.filter((o) => !originOf(options, o)).forEach(add)
+	// Two that name each other hang under nothing.
+	options.forEach(add)
+	return out
+}
+export const sets = computed<MapSet[]>(() =>
+	editedSets(recording.value?.map.sets ?? [])
+		// One option is no choice. One that was cut down to it here stays in sight until the next recording.
+		.filter((s) => s.options.length > 1 || (s.options.length && isEdited(s.id)))
+		.map((s) => ({ ...s, options: inOrder(s.options), where: model.value.screens.get(s.screen)?.name ?? s.page, frame: frameOf(s.part), isPart: !!s.part }))
+		.sort((a, b) => rankOf(a.screen) - rankOf(b.screen) || 0),
+)
+export type OptionAt = { set: MapSet; option: SetOption }
+const options = computed(() => new Map<string, OptionAt>(sets.value.flatMap((set) => set.options.map((option) => [option.pic, { set, option }] as const))))
+export const optionAt = (key: string | null) => options.value.get(key ?? '')
+export const defaultOf = (set: OptionSet) => set.options.find((o) => o.isDefault) ?? set.options[0]
+export const findSet = (name: string) => sets.value.find((s) => [s.id, s.id.replace(/^var:/, ''), s.key, s.name].includes(name))
+
+function groupBy<T>(all: T[], key: (x: T) => string) {
+	const groups = new Map<string, T[]>()
+	for (const x of all) groups.set(key(x), [...(groups.get(key(x)) ?? []), x])
+	return groups
+}
+
+// ---- States
+// `of`: the switch it is an option of, when the screen has more than one. `note`: it is only asked for, in this note.
+export type StateTile = { key: string; line: string; name: string; of: string; pic: string; path: string; why: string; look?: StateLook; note?: string }
+// The states of one screen, or of one option of a set on it, its default first. `same`: the ones that look like the default,
+// which have no tile. `missing`: declared, but the recorder could not draw them.
+export type StateLine = { id: string; screen: Screen; title: string; option?: OptionAt; tiles: StateTile[]; same: StateLook[] }
+
+const LOOKS_SAME = /^looks the same/i
+export const stateName = (s: StateLook) => (s.kind === 'role' ? `Seen as ${s.option}` : s.option)
+function lineOf(id: string, screen: Screen, title: string, first: Omit<StateTile, 'line' | 'of'>, looks: StateLook[], option?: OptionAt): StateLine {
+	const asked = option ? [] : asks.value.filter((a) => a.route === screen.route && !looks.some((l) => slug(l.option) === slug(a.state)))
+	const same = looks.filter((l) => LOOKS_SAME.test(l.why ?? ''))
+	const drawn = looks.filter((l) => !same.includes(l))
+	const several = new Set(looks.filter((l) => l.kind === 'state').map((l) => l.key)).size > 1
+	return {
+		id,
+		screen,
+		title,
+		option,
+		tiles: [
+			{ ...first, line: id, of: '' },
+			...drawn.map((l) => ({ key: l.pic, line: id, name: stateName(l), of: several && l.kind === 'state' ? l.name : '', pic: l.pic, path: l.path, why: l.why ?? '', look: l })),
+			...asked.map((a) => ({ key: askKey(screen.id, a.state), line: id, name: a.state, of: '', pic: '', path: '', why: '', note: a.note })),
+		],
+		same,
+	}
+}
+export const stateLines = computed<StateLine[]>(() => {
+	const looks = recording.value?.map.states ?? []
+	const own = groupBy(looks.filter((l) => !l.set), (l) => l.screen)
+	const byOption = groupBy(looks.filter((l) => l.set), (l) => `${l.screen} ${l.set} ${l.of}`)
+	const lines: StateLine[] = []
+	for (const screen of model.value.areas.flatMap((a) => a.ids).map((id) => model.value.screens.get(id)!)) {
+		lines.push(lineOf(screen.id, screen, screen.name, { key: `st:${screen.id}`, name: 'Default', pic: screen.id, path: screen.path, why: screen.problem ?? '' }, own.get(screen.id) ?? []))
+		for (const group of byOption.values()) {
+			if (group[0].screen !== screen.id) continue
+			const set = findSet(group[0].set!)
+			const option = set?.options.find((o) => o.value === group[0].of || slug(o.label) === slug(group[0].of ?? ''))
+			if (!set || !option) continue
+			const first = { key: `st:${option.pic}`, name: 'Default', pic: option.pic, path: option.path, why: option.why ?? '' }
+			lines.push(lineOf(`${set.id} ${option.value}`, screen, `${set.name} · ${option.label}`, first, group, { set, option }))
+		}
+	}
+	return lines
+})
+export const linesOf = (screen: string) => stateLines.value.filter((l) => l.screen.id === screen)
+// Something to look at beside the default.
+export const hasStates = (l: StateLine) => l.tiles.length > 1
+const stateTiles = computed(() => new Map(stateLines.value.flatMap((l) => l.tiles.map((t) => [t.key, { line: l, tile: t }] as const))))
+export const stateAt = (key: string | null) => stateTiles.value.get(key ?? '')
+
+// The screens that have states, by area. `count`: how many looks the screen has, its default with them.
+export type StateScreen = { screen: Screen; lines: StateLine[]; count: number; names: string[]; same: string[] }
+export const stateAreas = computed(() =>
+	model.value.areas
+		.map((a) => ({ name: a.name, screens: a.ids.map((id) => stateScreenOf(id)!).filter((s) => s.lines.some(hasStates)) }))
+		.filter((a) => a.screens.length),
+)
+export function stateScreenOf(id: string): StateScreen | null {
+	const screen = model.value.screens.get(id)
+	if (!screen) return null
+	const lines = linesOf(id)
+	const shown = lines.filter((l) => hasStates(l) || !l.option)
+	return {
+		screen,
+		lines: shown,
+		count: 1 + lines.reduce((n, l) => n + l.tiles.filter((t) => t.look).length, 0),
+		names: lines.flatMap((l) => l.tiles.filter((t) => t.look).map((t) => t.name)),
+		same: lines.flatMap((l) => l.same.map(stateName)),
+	}
+}
+const n = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`
+const listed = (names: string[]) => (names.length < 2 ? names.join() : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`)
+const sameText = (s: StateScreen) => {
+	const same = [...new Set(s.same)]
+	return same.length ? `${listed(same)} ${same.length === 1 ? 'looks' : 'look'} the same as the default.` : ''
+}
+// "3 states: Default, Empty and Offline. Slow looks the same as the default."
+export const statesText = (s: StateScreen) => `${n(s.count, 'state', 'states')}: ${listed(['Default', ...s.names])}. ${sameText(s)}`.trim()
+// The same over the tiles themselves, which have their names: "3 states. Slow looks the same as the default."
+export const statesCount = (s: StateScreen) => (sameText(s) ? `${n(s.count, 'state', 'states')}. ${sameText(s)}` : n(s.count, 'state', 'states'))
+export const optionsText = (set: OptionSet) => n(set.options.length, 'option', 'options')

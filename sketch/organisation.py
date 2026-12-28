@@ -11,7 +11,8 @@ An address is confirmed in two ways only: a code Sketch sent to it came back
 (`sketch.sign_in`, `sketch.work_email`), or the provider a person signed in with says it is
 verified (`sketch.provider_sign_in`). `User.email` alone proves nothing, because Desk can
 write any address there. Each confirmed address is one `Sketch Confirmed Email` row, and
-only this module writes them.
+only this module writes them. One at a personal provider is kept too, marked `personal`: it
+opens what that address was invited to (`sketch.email_invites`) and counts for nothing else.
 """
 
 import frappe
@@ -63,20 +64,29 @@ def account_of(email: str) -> str | None:
 	if not email.isascii():
 		return None
 	return frappe.db.get_value(USER, {"email": email}, "name") or frappe.db.get_value(
-		CONFIRMED, email, "user"
+		CONFIRMED, {"name": email, "personal": 0}, "user"
 	)
+
+
+def addresses(user: str) -> set[str]:
+	"""Every address this person has proved is theirs, personal ones too."""
+	if not user or user == "Guest":
+		return set()
+
+	return set(frappe.get_all(CONFIRMED, filters={"user": user}, pluck="name", limit_page_length=0))
 
 
 def confirm(user: str, email: str, source: str) -> bool:
 	"""Record that `email` is this person's. The caller has the proof.
 
-	False when it is another account's. A personal address is not kept, because it is nobody's
-	organisation. A code outranks a provider's word, so it replaces the source.
+	False when it is another account's, or personal: that is nobody's organisation. A code
+	outranks a provider's word, so it replaces the source.
 	"""
 	email = email.lower()
-	if personal_email.is_personal(email) or not email.isascii():
+	if not email.isascii() or account_of(email) not in (None, user):
 		return False
-	if account_of(email) not in (None, user):
+	if personal_email.is_personal(email):
+		_keep_personal(user, email, source)
 		return False
 
 	held = frappe.db.get_value(CONFIRMED, email, ["user", "source"], as_dict=True)
@@ -93,6 +103,17 @@ def confirm(user: str, email: str, source: str) -> bool:
 	return frappe.db.get_value(CONFIRMED, email, "user", for_update=True) == user
 
 
+def _keep_personal(user: str, email: str, source: str) -> None:
+	"""The account that signs in with the address has it. With none, the first person to prove it does."""
+	held = frappe.db.get_value(CONFIRMED, email, "user")
+	if not held:
+		frappe.get_doc(
+			{"doctype": CONFIRMED, "email": email, "user": user, "source": source, "personal": 1}
+		).insert(ignore_permissions=True, ignore_if_duplicate=True)
+	elif held != user and account_of(email) == user:
+		frappe.db.set_value(CONFIRMED, email, {"user": user, "source": source})
+
+
 def forget(user: str) -> None:
 	"""Remove every address this person confirmed. Their account is going."""
 	frappe.db.delete(CONFIRMED, {"user": user})
@@ -100,5 +121,8 @@ def forget(user: str) -> None:
 
 def _rows(filters: dict) -> list:
 	return frappe.get_all(
-		CONFIRMED, filters=filters, fields=["name", "user", "source", "creation"], limit_page_length=0
+		CONFIRMED,
+		filters={**filters, "personal": 0},
+		fields=["name", "user", "source", "creation"],
+		limit_page_length=0,
 	)

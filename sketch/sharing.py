@@ -5,7 +5,7 @@
 
 The owner invites people by Sketch username (`invite`), typed in full or picked
 from the few people whose username or name starts with what they typed
-(`search`). An invited editor:
+(`search`), or by email address (`sketch.email_invites`). An invited editor:
 
 - sees the Prototype under "Shared with me", and reaches it at every level (`sketch.access`);
 - reads and comments, like anyone signed in who may see it;
@@ -45,8 +45,10 @@ from sketch import access, organisation, share_link, welcome
 PROTOTYPE = "Sketch Prototype"
 EDITOR = "Sketch Prototype Editor"
 
-#: The most people one Prototype can be shared with.
+#: The most people one Prototype can be shared with, addresses nobody has opened it with yet included.
 MAX_EDITORS = 50
+#: The savepoint an invite is taken back to when it is one too many (`refuse_past_cap`).
+SEAT = "sketch_editor_seat"
 
 #: A people search needs this many characters and answers with at most this many people.
 MIN_QUERY = 2
@@ -98,11 +100,19 @@ def owner_of(name: str) -> str | None:
 
 
 def is_editor(name: str, user: str) -> bool:
-	"""True when this user is invited to the Prototype."""
-	if not user or user == "Guest":
-		return False
+	"""True when this user is invited to the Prototype, by username or at an address they have proved is theirs."""
+	return invited_at(name, user) is not None
 
-	return bool(frappe.db.exists(EDITOR, {"prototype": name, "user": user}))
+
+def invited_at(name: str, user: str):
+	"""When this user was invited to the Prototype, or None."""
+	from sketch import email_invites
+
+	if not user or user == "Guest":
+		return None
+
+	seat = frappe.db.get_value(EDITOR, {"prototype": name, "user": user}, "creation")
+	return seat or email_invites.since(name, user)
 
 
 def can_view(name: str, user: str) -> bool:
@@ -175,21 +185,51 @@ def person(user: str) -> dict:
 
 
 def editors(name: str) -> list[dict]:
-	"""Everyone invited to this Prototype, in the order they were invited."""
-	users = frappe.get_all(
-		EDITOR, filters={"prototype": name}, pluck="user", order_by="creation asc, name asc", limit_page_length=0
+	"""Everyone invited to this Prototype, in the order they were invited.
+
+	Not someone invited by email who has yet to open it: naming them would tell the owner whose address it is.
+	"""
+	return [person(row.user) for row in _seats(name)]
+
+
+def invited(name: str) -> list[dict]:
+	"""`editors`, and the addresses waiting for their person (`{..., "email"}`) in their place among them.
+
+	For the owner only: nobody else is shown an address.
+	"""
+	from sketch import email_invites
+
+	rows = [(row.creation, person(row.user)) for row in _seats(name)]
+	rows += [
+		(row.creation, {"username": "", "full_name": row.email, "user_image": "", "email": row.email})
+		for row in email_invites.waiting(name)
+	]
+	return [who for _creation, who in sorted(rows, key=lambda row: row[0])]
+
+
+def _seats(name: str) -> list:
+	return frappe.get_all(
+		EDITOR,
+		filters={"prototype": name},
+		fields=["user", "creation"],
+		order_by="creation asc, name asc",
+		limit_page_length=0,
 	)
-	return [person(user) for user in users]
 
 
 def shared_with(user: str) -> list[str]:
 	"""The Prototype ids this user is invited to, newest invitation first."""
+	from sketch import email_invites
+
 	if not user or user == "Guest":
 		return []
 
-	return frappe.get_all(
-		EDITOR, filters={"user": user}, pluck="prototype", order_by="creation desc", limit_page_length=0
+	rows = frappe.get_all(
+		EDITOR, filters={"user": user}, fields=["prototype", "creation"], limit_page_length=0
 	)
+	rows += email_invites.shared_with(user)
+	rows.sort(key=lambda row: row.creation, reverse=True)
+	return list(dict.fromkeys(row.prototype for row in rows))
 
 
 # --------------------------------------------------------------------- invites
@@ -232,10 +272,11 @@ def search(doc, query: str) -> list[dict]:
 	The exact username comes first, then people the owner already knows, then
 	other username matches, then name matches, each alphabetical by username.
 	The owner and the editors of `doc` are left out, so every row can be
-	invited, and so is anyone `find_user` would not find. Never an email.
+	invited, and so is anyone `find_user` would not find. Never an email, and
+	never by one: an address finds nobody, even someone whose name is one.
 	"""
 	query = (query or "").strip().lstrip("@").lower()[:MAX_QUERY]
-	if len(query) < MIN_QUERY:
+	if len(query) < MIN_QUERY or "@" in query:
 		return []
 
 	prefix = _escape_like(query) + "%"
@@ -275,53 +316,74 @@ def _escape_like(text: str) -> str:
 	return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
-def invite(doc, username: str) -> dict:
-	"""Invite a person by their exact username. Returns the person.
+def invite(doc, who: str) -> None:
+	"""Invite a person by their exact username, or whoever has the email address given.
 
 	The caller has checked that the session user owns `doc`. Raises
 	frappe.ValidationError with a message for the Share dialog to print.
 	Invites to one Prototype queue on its row, so the cap holds for two at once.
-	The seat is counted after it is inserted (`versions.refuse_past`).
+	The seat is counted after it is inserted (`refuse_past_cap`).
 	"""
-	from sketch import versions
+	from sketch import email_invites, versions
 
-	typed = (username or "").strip().lstrip("@")
+	email = email_invites.address(who)
+	if email:
+		email_invites.invite(doc, email)
+		return
+
+	typed = (who or "").strip().lstrip("@")
 	user = find_user(typed)
 	if not user or user in ("Administrator", "Guest"):
-		frappe.throw(frappe._("No Sketch user called “{0}”").format(typed[:60]), frappe.ValidationError)
+		frappe.throw(
+			frappe._("No Sketch user called “{0}”. Try their email instead.").format(typed[:60]),
+			frappe.ValidationError,
+		)
 
 	if user == doc.owner:
 		frappe.throw(frappe._("That's you"), frappe.ValidationError)
 
-	who = person(user)
-	if is_editor(doc.name, user):
+	# The seat, not `is_editor`: that an address waiting here is this person's is not the owner's to learn.
+	if frappe.db.exists(EDITOR, {"prototype": doc.name, "user": user}):
 		frappe.throw(
-			frappe._("{0} is already an editor").format(who["full_name"]), frappe.ValidationError
+			frappe._("{0} is already an editor").format(person(user)["full_name"]), frappe.ValidationError
 		)
 
 	versions.lock(doc.name)
-	frappe.db.savepoint("sketch_editor_seat")
+	frappe.db.savepoint(SEAT)
 	frappe.get_doc({"doctype": EDITOR, "prototype": doc.name, "user": user}).insert(ignore_permissions=True)
+	refuse_past_cap(doc.name)
+
+
+def refuse_past_cap(name: str) -> None:
+	"""The end of an invite: the caller opened `SEAT` and inserted the row. People and waiting addresses share one cap."""
+	from sketch import email_invites, versions
+
 	versions.refuse_past(
-		"sketch_editor_seat",
-		MAX_EDITORS,
+		SEAT,
+		MAX_EDITORS - versions.count_fresh(email_invites.INVITE, prototype=name),
 		frappe._("A prototype can be shared with {0} people at most").format(MAX_EDITORS),
 		EDITOR,
-		prototype=doc.name,
+		prototype=name,
 	)
-	return who
 
 
-def remove(doc, username: str) -> dict:
-	"""Take an editor off a Prototype. Their variants stay, and so does their folder. Returns the person."""
-	user = find_user(username) or frappe.db.get_value("User", {"username": (username or "").strip()}, "name")
-	row = user and frappe.db.get_value(EDITOR, {"prototype": doc.name, "user": user}, "name")
+def remove(doc, who: str) -> None:
+	"""Take an editor, or an invited address, off a Prototype. Their variants stay, and so does their folder."""
+	from sketch import email_invites
+
+	email = email_invites.address(who)
+	if email:
+		if email_invites.remove(doc.name, email):
+			return
+		# Its person opened the Prototype while the owner's dialog was open.
+		row = frappe.db.get_value(EDITOR, {"prototype": doc.name, "invited_as": email}, "name")
+	else:
+		user = find_user(who) or frappe.db.get_value("User", {"username": (who or "").strip()}, "name")
+		row = user and frappe.db.get_value(EDITOR, {"prototype": doc.name, "user": user}, "name")
 	if not row:
 		raise frappe.DoesNotExistError(frappe._("That person is not an editor"))
 
-	who = person(user)
-	frappe.delete_doc(EDITOR, row, ignore_permissions=True, force=True)
-	return who
+	frappe.delete_doc(EDITOR, row, ignore_permissions=True, force=True, delete_permanently=True)
 
 
 # ----------------------------------------------------------------------- paths

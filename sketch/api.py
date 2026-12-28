@@ -265,8 +265,8 @@ def _row(doc_or_dict, username: str | None = None, new_for: str = "") -> dict:
 		[]
 		if username
 		else [
-			{key: person[key] for key in ("username", "full_name", "user_image")}
-			for person in sharing.editors(name)
+			{key: person[key] for key in ("username", "full_name", "user_image", "email") if key in person}
+			for person in sharing.invited(name)
 		]
 	)
 	# The owner's own count, private or not. A shared row is somebody else's, and theirs to know.
@@ -1072,8 +1072,9 @@ def _share_state(doc) -> dict:
 		"domain": domain,
 		"public_url": prototype.public_url(doc),
 		"owner": sharing.person(doc.owner),
-		"editors": sharing.editors(doc.name),
-		# People who commented and are not invited. Some levels let them in and some do not.
+		"editors": sharing.invited(doc.name),
+		# People who commented and are not invited. Some levels let them in and some do not. Somebody invited by
+		# email who has not opened it yet still counts, or the address would name them.
 		"commenters": [{**person, "colleague": person["username"] in colleagues} for person in commenters],
 	}
 
@@ -1116,10 +1117,11 @@ def search_people(slug: str, query: str) -> list[dict]:
 
 @frappe.whitelist(methods=["POST"])
 def invite_editor(slug: str, username: str) -> dict:
-	"""Invite a person by their exact Sketch username. Owner only.
+	"""Invite a person by their exact Sketch username, or by email address (`sketch.email_invites`). Owner only.
 
 	The answer to a name is the person it names or a refusal that says so; the
-	dialog's suggestions (`search_people`) end here too. Returns the Share dialog's state.
+	dialog's suggestions (`search_people`) end here too. The answer to an address
+	is the same whether or not it has an account. Returns the Share dialog's state.
 	"""
 	doc = prototype.resolve_owned(slug)
 	sharing.invite(doc, username)
@@ -1128,7 +1130,10 @@ def invite_editor(slug: str, username: str) -> dict:
 
 @frappe.whitelist(methods=["POST"])
 def remove_editor(slug: str, username: str) -> dict:
-	"""Take an editor off a Prototype. Owner only. Their variants stay. Returns the Share dialog's state."""
+	"""Take an editor, or an address invited to it, off a Prototype. Owner only. Their variants stay.
+
+	Returns the Share dialog's state.
+	"""
 	doc = prototype.resolve_owned(slug)
 	sharing.remove(doc, username)
 	return _share_state(doc)

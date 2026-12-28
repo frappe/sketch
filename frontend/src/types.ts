@@ -118,6 +118,8 @@ export type ConnectStep = 'Waiting' | 'Building' | 'Paused' | 'Arrival'
 
 /** A person as the Share dialog and the shared cards draw them. */
 export interface SharePerson {
+  /** An address invited here whose person has not opened it yet. It is the name too, and there is no username. */
+  email?: string
   username: string
   full_name: string
   /** `User.user_image`, or "" for a user who has none. */

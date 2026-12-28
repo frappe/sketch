@@ -170,7 +170,7 @@ class TestInvite(ShareCase):
 		with set_user(self.owner):
 			with self.assertRaises(frappe.ValidationError) as unknown:
 				api.invite_editor(self.doc.slug, "xyz")
-			self.assertIn("No Sketch user called “xyz”", str(unknown.exception))
+			self.assertIn("No Sketch user called “xyz”. Try their email instead.", str(unknown.exception))
 			with self.assertRaises(frappe.ValidationError) as me:
 				api.invite_editor(self.doc.slug, "d2tshown")
 			self.assertIn("That's you", str(me.exception))

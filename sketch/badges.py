@@ -133,7 +133,7 @@ def standing(name: str, user: str, rows: list | None = None) -> Standing | None:
 		return Standing(user, username, role, LONG_AGO)
 
 	if role == "editor":
-		since = frappe.db.get_value(sharing.EDITOR, {"prototype": name, "user": user}, "creation")
+		since = sharing.invited_at(name, user)
 		return Standing(user, username, role, since or LONG_AGO)
 
 	rows = rows if rows is not None else comment_rows(name)
@@ -178,8 +178,7 @@ def _invited(name: str, who: Standing, seen: dict, owner: dict | None) -> dict |
 	if who.role != "editor" or OPENED in seen or not owner:
 		return None
 
-	invite = frappe.db.get_value(sharing.EDITOR, {"prototype": name, "user": who.user}, "creation")
-	return {"by": owner, "at": invite}
+	return {"by": owner, "at": sharing.invited_at(name, who.user)}
 
 
 def _adopted(name: str, who: Standing, seen: dict, owner: dict | None) -> dict | None:

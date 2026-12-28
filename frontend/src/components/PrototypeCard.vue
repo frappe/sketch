@@ -244,10 +244,10 @@ const menuOptions = computed(() => [
             <span class="flex -space-x-1.5">
               <Avatar
                 v-for="person in sharedWith.shown"
-                :key="person.username"
+                :key="person.email ?? person.username"
                 class="ring-2 ring-[color:var(--surface-base)]"
                 size="sm"
-                :theme="avatarTheme(person.username)"
+                :theme="person.email ? 'gray' : avatarTheme(person.username)"
                 :image="person.user_image"
                 :label="person.full_name"
               />

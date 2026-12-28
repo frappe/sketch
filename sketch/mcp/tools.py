@@ -32,6 +32,7 @@ from sketch import (
 	build_state,
 	checkd,
 	comments,
+	email_invites,
 	events,
 	prototype,
 	prototype_files,
@@ -197,6 +198,8 @@ def reachable(args: dict):
 		frappe.throw(frappe._("prototype is required. It is the slug, not the title."))
 
 	doc = prototype.resolve_agent(slug)
+	# An agent at work is its person's first use of an invitation sent to their email.
+	email_invites.claim(doc.name, frappe.session.user)
 	# Every tool call that names a Prototype passes here, so this is where the Viewer learns the agent is at work.
 	build_state.touch(doc.name)
 	return doc, sharing.role_of(doc.name, frappe.session.user)

@@ -106,6 +106,7 @@ class SketchPrototype(Document):
 		frappe.db.delete("Sketch Prototype Version", {"prototype": self.name})
 		frappe.db.delete("Sketch Comment", {"prototype": self.name})
 		frappe.db.delete("Sketch Prototype Editor", {"prototype": self.name})
+		frappe.db.delete("Sketch Email Invite", {"prototype": self.name})
 		frappe.db.delete("Sketch Prototype Like", {"prototype": self.name})
 		frappe.db.delete("Sketch Seen", {"prototype": self.name})
 		frappe.db.delete("Sketch Variant Stamp", {"prototype": self.name})

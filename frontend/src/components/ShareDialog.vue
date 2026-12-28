@@ -14,6 +14,11 @@
  * there. A new invite lands right under the owner's row, flashes once and
  * scrolls into view, so twenty people never hide it.
  *
+ * An email address can be invited too, for someone whose username the owner does not know. Sketch emails nobody: the
+ * owner sends the link. The address shows as it was typed, "Not opened yet", until its person opens the prototype
+ * and their own name takes its place. The dialog cannot say whether an address has an account, because the server
+ * never does (`sketch.email_invites`).
+ *
  * Under the people is "Who can open it" (`ShareAccess.vue`). A line there names
  * the people who commented, are not invited, and would lose access: their
  * comments stay for the owner and the editors, marked "No access". Copy link
@@ -22,10 +27,10 @@
  * Removing is immediate: it can be undone with one click, so there is no
  * confirm. The variants a removed person made stay in the prototype.
  *
- * From two typed characters, a list under the username field suggests up to
+ * From two typed characters, a list under the field suggests up to
  * six people whose username or name starts with them, people the owner has
  * worked with first (`search_people`). Picking one invites them at once.
- * People already invited are not suggested. The list never shows an
+ * People already invited are not suggested, and an address suggests nobody. The list never shows an
  * empty or failed search: Invite and Enter still try the exact username, and
  * a name that is nobody's still reads "No Sketch user called ...".
  */
@@ -153,7 +158,7 @@ let lastSearch = 0
 
 watch(query, (value) => {
   clearTimeout(searchTimer)
-  if (value.length < 2) {
+  if (value.length < 2 || value.includes('@')) {
     forgetSuggestions()
     return
   }
@@ -190,6 +195,9 @@ const editors = computed(() => [...(state.value?.editors ?? [])].reverse())
 const owner = computed(() => state.value?.owner ?? null)
 const busy = computed(() => invite.loading || withdraw.loading)
 
+/** What the server knows a row by: the username, or the address of someone who has not opened it yet. */
+const nameOf = (person: SharePerson): string => person.email ?? person.username
+
 async function add(name = typed.value): Promise<void> {
   const username = name.trim()
   if (!username || invite.loading) return
@@ -206,10 +214,11 @@ async function add(name = typed.value): Promise<void> {
 }
 
 /** Light the row of the person just added and bring it into view. */
-async function show(username: string): Promise<void> {
-  const row = state.value?.editors.find((p) => p.username === username)
+async function show(name: string): Promise<void> {
+  const invited = name.replace(/^@/, '').toLowerCase()
+  const row = state.value?.editors.find((person) => nameOf(person) === invited)
   if (!row) return
-  fresh.value = row.username
+  fresh.value = nameOf(row)
   await nextTick()
   if (list.value) list.value.scrollTop = 0
   // One frame lit, then the class goes and the colour fades out over its transition.
@@ -219,7 +228,7 @@ async function show(username: string): Promise<void> {
 async function takeOff(person: SharePerson): Promise<void> {
   if (withdraw.loading) return
   try {
-    state.value = await withdraw.submit({ slug: props.prototype.slug, username: person.username })
+    state.value = await withdraw.submit({ slug: props.prototype.slug, username: nameOf(person) })
     problem.value = ''
     emit('changed')
   } catch (error) {
@@ -234,9 +243,9 @@ async function takeOff(person: SharePerson): Promise<void> {
 
 async function bringBack(person: SharePerson): Promise<void> {
   try {
-    state.value = await invite.submit({ slug: props.prototype.slug, username: person.username })
+    state.value = await invite.submit({ slug: props.prototype.slug, username: nameOf(person) })
     emit('changed')
-    await show(person.username)
+    await show(nameOf(person))
   } catch (error) {
     toast.error(`Couldn't undo. ${words(error)}`)
   }
@@ -282,7 +291,7 @@ async function copyLink(): Promise<void> {
               :open-on-click="false"
               class="min-w-0 flex-1"
               label="Invite people"
-              placeholder="Username"
+              placeholder="Email or username"
               autocapitalize="off"
               spellcheck="false"
               @update:open="listOpen = $event"
@@ -345,13 +354,23 @@ async function copyLink(): Promise<void> {
             </li>
             <li
               v-for="person in editors"
-              :key="person.username"
+              :key="nameOf(person)"
               class="-mx-1 flex items-center gap-3 rounded-4 px-1 py-2 transition-colors duration-[1500ms] ease-out motion-reduce:transition-none"
-              :class="fresh === person.username ? 'bg-surface-gray-3' : ''"
+              :class="fresh === nameOf(person) ? 'bg-surface-gray-3' : ''"
             >
-              <Avatar :image="person.user_image" :label="person.full_name" :theme="avatarTheme(person.username)" size="md" />
+              <Avatar
+                :image="person.user_image"
+                :label="person.full_name"
+                :theme="person.email ? 'gray' : avatarTheme(person.username)"
+                size="md"
+              />
+              <!-- An address needs the whole line, so what we know about it goes under it. -->
+              <span v-if="person.email" class="flex min-w-0 flex-1 flex-col">
+                <span class="truncate text-p-base text-ink-gray-8" :title="person.email">{{ person.email }}</span>
+                <span class="text-p-sm text-ink-gray-5">Not opened yet</span>
+              </span>
               <!-- Name and handle share one line at every width, so every row is as tall as the owner's. -->
-              <span class="flex min-w-0 flex-1 items-baseline gap-1.5">
+              <span v-else class="flex min-w-0 flex-1 items-baseline gap-1.5">
                 <span class="min-w-0 truncate text-p-base text-ink-gray-8" :title="person.full_name">
                   {{ person.full_name }}
                 </span>

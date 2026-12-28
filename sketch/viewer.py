@@ -36,6 +36,7 @@ from sketch import (
 	badges,
 	build_state,
 	comments,
+	email_invites,
 	organisation,
 	prototype,
 	prototype_files,
@@ -399,6 +400,7 @@ class SketchViewerRenderer(BaseRenderer):
 		if broken:
 			return self.build_response(broken, 500, dict(SHELL_HEADERS))
 
+		email_invites.claim(self.doc.name, frappe.session.user)
 		document = document.replace(TITLE, self.head_html(), 1)
 		body = document.replace(SHELL_SLOT, to_json(self.shell_payload()), 1)
 		self.count_open()

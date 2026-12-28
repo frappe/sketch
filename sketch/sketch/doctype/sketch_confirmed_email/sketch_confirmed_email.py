@@ -1,7 +1,7 @@
 # Copyright (c) 2026, Faris Ansari and contributors
 # For license information, please see license.txt
 
-"""One email address a person has proved is theirs, at an organisation's domain.
+"""One email address a person has proved is theirs.
 
 Every write goes through `sketch.organisation`. A Sketch User has no access to this table.
 """
@@ -19,6 +19,7 @@ class SketchConfirmedEmail(Document):
 		from frappe.types import DF
 
 		email: DF.Data
+		personal: DF.Check
 		source: DF.Literal["Code", "GitHub", "Google"]
 		user: DF.Link
 	# end: auto-generated types

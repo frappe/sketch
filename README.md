@@ -112,7 +112,7 @@ Leave notes on elements for your agent, or select one with the Tweak tool and ch
 <br>
 
 **Sharing**<br>
-Invite editors by username, and choose who else can open a prototype: your organisation, anyone with the link, or everyone.
+Invite editors by email or username, and choose who else can open a prototype: your organisation, anyone with the link, or everyone.
 
 <div align="center">
 <picture>

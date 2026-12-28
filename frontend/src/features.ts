@@ -102,7 +102,7 @@ export const features: Feature[] = [
   {
     id: 'sharing',
     title: 'Sharing',
-    line: 'Invite editors by username, and choose who else can open a prototype: your organisation, anyone with the link, or everyone.',
+    line: 'Invite editors by email or username, and choose who else can open a prototype: your organisation, anyone with the link, or everyone.',
     shots: [{ name: 'share', alt: 'The Share dialog', width: 1500, height: 660 }],
   },
   {

@@ -34,7 +34,7 @@ from frappe.model.rename_doc import rename_doc
 from frappe.sessions import clear_sessions
 from frappe.utils.password import delete_all_passwords_for
 
-from sketch import comments, sharing, user_hooks, variant_folders
+from sketch import comments, email_invites, sharing, user_hooks, variant_folders
 
 USER = "User"
 SYSTEM_MANAGER = "System Manager"
@@ -69,8 +69,8 @@ def preview(user: str) -> dict:
 	return {
 		"username": username,
 		"prototypes": len(owned),
-		"shared_prototypes": len({row.prototype for row in guests}),
-		"shared_people": len({row.user for row in guests}),
+		"shared_prototypes": len({prototype for prototype, _who in guests}),
+		"shared_people": len({who for _prototype, who in guests}),
 		"comments_elsewhere": _comments_elsewhere(username, owned),
 		"variants_elsewhere": _variants_elsewhere(user, username, owned),
 	}
@@ -180,17 +180,26 @@ def other_system_managers(user: str) -> list[str]:
 	return frappe.get_all(USER, filters={"name": ["in", holders], "enabled": 1}, pluck="name")
 
 
-def _guests(owned: list[str], user: str) -> list:
-	"""The editor rows on this person's Prototypes: who loses access, and where."""
+def _guests(owned: list[str], user: str) -> list[tuple]:
+	"""`(prototype, who)` for everyone invited to this person's Prototypes: who loses access, and where."""
 	if not owned:
 		return []
 
-	return frappe.get_all(
+	seats = frappe.get_all(
 		sharing.EDITOR,
 		filters={"prototype": ["in", owned], "user": ["!=", user]},
 		fields=["prototype", "user"],
+		as_list=True,
 		limit_page_length=0,
 	)
+	waiting = frappe.get_all(
+		email_invites.INVITE,
+		filters={"prototype": ["in", owned]},
+		fields=["prototype", "email"],
+		as_list=True,
+		limit_page_length=0,
+	)
+	return [*seats, *waiting]
 
 
 def _comments_elsewhere(username: str, owned: list[str]) -> int:

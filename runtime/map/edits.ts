@@ -1,10 +1,30 @@
 // What the person has just done to a set of variants, before the recording knows of it: another default, or options that
 // are gone. The set is shown as it is now, and the recording's own takes over once one is made of the prototype since.
+// The tab keeps it until then, so that a reload does not show the default from before.
 import { reactive, watch } from 'vue'
 import type { OptionSet } from '../record/types'
+import { boot } from './boot'
 import { recording, refresh, waitWhile } from './recording'
 
-const edited = reactive(new Map<string, { set: OptionSet; stamp: string }>())
+type Edit = { set: OptionSet; stamp: string }
+const KEPT = `sketch-canvas-edits:${boot.base}`
+function kept(): [string, Edit][] {
+	// A recording that is up to date holds them all, or what was put back since.
+	if (boot.map.state === 'fresh') return []
+	try {
+		return JSON.parse(sessionStorage.getItem(KEPT) ?? '[]')
+	} catch {
+		return []
+	}
+}
+const edited = reactive(new Map<string, Edit>(kept()))
+watch(edited, () => {
+	try {
+		sessionStorage.setItem(KEPT, JSON.stringify([...edited]))
+	} catch {
+		// No storage: a reload shows what the recording has.
+	}
+})
 
 export const editedSets = (sets: OptionSet[]): OptionSet[] => {
 	const shown = sets.map((s) => edited.get(s.id)?.set ?? s)

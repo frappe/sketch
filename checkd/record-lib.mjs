@@ -290,7 +290,14 @@ class Drawer {
 	// One option by itself: what is around it is taken away, and it is put at the top left of a picture that is as large for
 	// every option of its set. One wider than the window is drawn smaller and taken larger, so it is as sharp.
 	async takePart(page, take, { at, size }) {
-		if (!areSides(size, 2)) return take(PART, around(at))
+		if (!areSides(size, 2)) {
+			// Moved to the corner: a full Chrome (not the headless shell) now and then repeats the top of a cut from mid-page.
+			const { x, y, ...cut } = around(at)
+			await page.evaluate((a) => window.__move(a), { x, y })
+			const part = await take(PART, { x: 0, y: 0, ...cut })
+			await page.evaluate(() => window.__together())
+			return part
+		}
 		const [width, height] = size.map((n) => n + 2 * AROUND)
 		const fit = Math.min(1, SIZE.width / width, SIZE.height / height)
 		await page.evaluate((a) => window.__alone(a), { at, fit, around: AROUND })
@@ -415,7 +422,10 @@ function setUp({ css, fonts, pictures, box: names, size }) {
 				e.dataset.behind = was && 'far'
 			}
 		document.body.style.background = solid
-		host.style.cssText = `transform-origin:0 0;transform:scale(${fit}) translate(${around - x}px,${around - y}px)`
+		return window.__move({ x: x - around, y: y - around, fit })
+	}
+	window.__move = ({ x, y, fit = 1 }) => {
+		host.style.cssText = `transform-origin:0 0;transform:scale(${fit}) translate(${-x}px,${-y}px)`
 		return nextFrame()
 	}
 	window.__together = () => {

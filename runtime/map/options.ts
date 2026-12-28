@@ -61,7 +61,11 @@ function changed(c?: Change) {
 		default: () => set.options.map((o) => ({ ...o, isDefault: o.value === c.was })),
 		// A teammate's option that is kept is the owner's now, under the name the server gave it.
 		keep: () => set.options.filter((o) => o.value === c.was).map((o) => ({ ...o, value: c.option, label: c.label, author: '', from: '', isDefault: true })),
-		delete: () => set.options.filter((o) => o.value !== c.was),
+		// What branches from it moves up a level (sketch/variant_branches.py).
+		delete: () => {
+			const gone = set.options.find((o) => o.value === c.was)
+			return set.options.filter((o) => o !== gone).map((o) => (gone && originOf(set.options, o) === gone ? { ...o, from: gone.from } : o))
+		},
 	}[c.did]()
 	// A selected option that has gone hands the selection to the one after it, else the one before: the keyboard goes on
 	// from there.

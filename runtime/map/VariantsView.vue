@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Variants on the canvas: every set as a section of its own, or one set as large as its options fit.
 import { computed } from 'vue'
-import { bringTile, near, tabStop } from './camera'
+import { bringTile, near, tabStop, vSized } from './camera'
 import { pickedFrom } from './compare'
 import { FOOT } from './grid'
 import type { Layout } from './layout'
@@ -16,6 +16,7 @@ import WrapTitle from './WrapTitle.vue'
 
 const props = defineProps<{ layout: Layout }>()
 
+const line = (k: number) => ({ strokeWidth: `${1 / k}px` })
 const wrap = computed(() => props.layout.wrap!)
 const byId = computed(() => new Map(sets.value.map((s) => [s.id, s])))
 const heads = computed(() => (wrap.value.overview ? wrap.value.heads : []))
@@ -52,6 +53,10 @@ useOverview('variants', () => {
 			<TruncText :text="where(byId.get(h.id)!)" class="min-w-0 shrink-[9999] text-sm leading-[1.35] text-ink-gray-5" />
 		</template>
 	</SectionHead>
+	<!-- From an option to the takes on it (branches.ts). -->
+	<svg v-if="layout.tree" class="pointer-events-none absolute left-0 top-0 overflow-visible" width="1" height="1" fill="none" stroke="currentColor" stroke-linejoin="round" aria-hidden="true">
+		<path v-sized="line" class="text-ink-gray-3" :d="layout.tree" />
+	</svg>
 	<template v-for="s in shown" :key="s.id">
 		<template v-for="o in s.options" :key="o.pic">
 			<OptionTile v-if="layout.tiles.get(o.pic)" :set="s" :option="o" :at="layout.tiles.get(o.pic)!" :above="!wrap.overview" :fade="fade(s.id)" />

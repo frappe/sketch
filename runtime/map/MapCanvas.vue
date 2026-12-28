@@ -13,6 +13,7 @@ import TileDots from './TileDots.vue'
 import VariantsView from './VariantsView.vue'
 import { badges, lookAt } from '../shell/badges'
 import { askableOn } from './ask'
+import { layoutTree } from './branches'
 import { enterLayout, mountCanvas, near, packBox, setViewport, showTile, vSized, zoomToArea } from './camera'
 import { clickToCompare } from './compare'
 import { layoutFlow } from './flow'
@@ -35,7 +36,12 @@ const dots = ref<HTMLElement>()
 const map = computed(() => layoutSitemap(model.value.screens, model.value.areas, model.value.home, packBox.value))
 const flow = computed(() => (pickedFlow.value ? layoutFlow(pickedFlow.value, pickedFlow.value.shape) : noLayout('flow-none')))
 const onMap = computed(() => state.view === 'screens')
-const variants = computed(() => (pickedSet.value ? layoutSet(pickedSet.value, packBox.value, narrow.value) : layoutSets(shownSets.value, packBox.value)))
+const variants = computed(() => {
+	const set = pickedSet.value
+	if (!set) return layoutSets(shownSets.value, packBox.value)
+	// A tree needs more room across than a narrow window has: there each tile says what it came from (OptionTile.vue).
+	return (!narrow.value && layoutTree(set, packBox.value)) || layoutSet(set, packBox.value, narrow.value)
+})
 const states = computed(() => {
 	const one = pickedStates.value
 	return one ? layoutScreen(one.screen.id, one.lines, packBox.value, narrow.value, askableOn(one.screen.id).length > 0) : layoutStates(shownStates.value, packBox.value, narrow.value)

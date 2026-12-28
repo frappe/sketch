@@ -243,6 +243,10 @@ class TestCanvas(IntegrationTestCase):
 	def say(self) -> str:
 		return json.dumps(self.answer, indent=1)[:6000]
 
+	def test_an_option_stands_under_the_one_it_came_from(self):
+		"""`timeline` is a take on `bars`: right under it, with one line between them."""
+		self.assertEqual(self.answer["tree"], {"under": True, "line": 1}, self.say())
+
 	def test_every_way_in_lands_on_the_thing_it_names(self):
 		"""view, pick and tile of the canvas's address after each link."""
 		for link, expected in {

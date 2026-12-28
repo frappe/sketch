@@ -115,6 +115,11 @@ try {
 
 	// ---- A comment on an option, and the way back to it
 	await canvas(owner, SPEND)
+	const [bars, timeline] = await Promise.all(['bars', 'timeline'].map((o) => owner.locator(tileOf(o)).boundingBox()))
+	answer.tree = {
+		under: timeline.y > bars.y + bars.height && Math.abs(timeline.x - bars.x) < 2,
+		line: await owner.locator('svg:has(> path.text-ink-gray-3) > path').count(),
+	}
 	await owner.locator(tileOf('bars')).click()
 	answer.back = await back(owner)
 	await owner.keyboard.press('Escape')

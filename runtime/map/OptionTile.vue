@@ -12,6 +12,7 @@ import { openPrototype } from './menu'
 import { originOf, pending, type MapSet } from './model'
 import { busy } from './options'
 import { picUrl } from './recording'
+import { narrow } from './store'
 import EmptyTile from './EmptyTile.vue'
 import Pic from './Pic.vue'
 import TileBox from './TileBox.vue'
@@ -42,6 +43,8 @@ const label = computed(() => [`${props.set.name} › ${props.option.label}`, pro
 				class="min-w-0 leading-[1.35]"
 				:class="above ? 'text-ink-gray-8' : on ? 'text-ink-gray-9' : 'text-ink-gray-6 group-hover:text-ink-gray-9'"
 			/>
+			<!-- A narrow window has no room for the tree (branches.ts). -->
+			<span v-if="narrow && from && above" class="min-w-0 shrink-[9999] truncate text-sm font-normal leading-[1.35] text-ink-gray-5">from {{ from }}</span>
 			<Badge v-if="option.isDefault" class="shrink-0" variant="subtle" size="sm" label="Default" style="background: var(--canvas-3)" />
 			<Badge v-if="isNew" class="shrink-0" variant="subtle" size="sm" theme="blue" label="New" />
 			<TruncText v-if="by" :text="by" class="ml-auto min-w-0 shrink-[9999] text-xs font-normal leading-[1.35] text-ink-gray-5" />

@@ -4,7 +4,7 @@
 import { TILE_W, noLayout, pageH, type Head, type Layout, type Placed, type Rect, type Row } from './layout'
 import type { MapSet, StateLine, StateScreen } from './model'
 
-type Box = { w: number; h: number }
+export type Box = { w: number; h: number }
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n))
 const wrapLayout = (key: string, tiles: Map<string, Placed>, bounds: Rect, wrap: Layout['wrap']): Layout => ({ ...noLayout(key), kind: 'wrap', tiles, bounds, cellW: TILE_W, wrap })
 const at = (x: number, y: number, w: number, h: number): Placed => ({ body: { x, y, w, h }, cell: { x, y, w, h } })
@@ -73,7 +73,7 @@ export function layoutSets(sets: MapSet[], box: Box): Layout {
 // ---- One set's options, or one screen's states: the number of columns that shows every tile whole and as large as it can be.
 // When a tile would be under 240 on screen but everything still fits, the columns that leave the fewest empty places win (15
 // options are 5 by 3). When not even that fits, a tile is 240 and the view scrolls.
-const W = { title: 62, name: 28, gap: 24, group: 64, least: 240, whole: 190 }
+export const W = { title: 62, name: 28, gap: 24, group: 64, least: 240, whole: 190 }
 // `groups`: the tiles by what they are of, the first under the title and each other one under a name of its own.
 type Group = { id: string; keys: string[] }
 function layoutOne(key: string, groups: Group[], ratio: number, most: number, box: Box, narrow: boolean, slot: boolean): Layout {
@@ -112,21 +112,30 @@ function layoutOne(key: string, groups: Group[], ratio: number, most: number, bo
 		rows.push({ id: g.id, x: 0, y, w, bottom })
 		y = bottom + u(W.group + W.name)
 	})
-	const tall = y - u(W.group + W.name)
+	return opened(`${key} ${groups.map((g) => g.keys.join()).join(' ')}`, tiles, rows, w, k, box, slotAt)
+}
+// One that is open on its own, under its title, at the scale `k` it opens at.
+export function opened(key: string, tiles: Map<string, Placed>, rows: Row[], w: number, k: number, box: Box, slot?: Rect): Layout {
+	const u = (px: number) => px / k
+	const tall = Math.max(...rows.map((r) => r.bottom))
 	// Room left over goes half above, so a few tiles stand in the middle of the canvas.
 	const spare = Math.max(0, box.h / k - tall - u(W.title + W.name)) / 2
-	return wrapLayout(`${key} ${groups.map((g) => g.keys.join()).join(' ')}`, tiles, { x: 0, y: -u(W.title + W.name) - spare, w, h: tall + u(W.title + W.name) + spare * 2 }, {
+	return wrapLayout(key, tiles, { x: 0, y: -u(W.title + W.name) - spare, w, h: tall + u(W.title + W.name) + spare * 2 }, {
 		openK: k,
 		w: TILE_W,
 		overview: false,
 		heads: rows.slice(1).map((r) => ({ id: r.id, x: 0, y: r.y, w })),
 		rows,
 		title: { x: 0, y: -u(W.name + 14), w },
-		slot: slotAt,
+		slot,
 	})
 }
-export const layoutSet = (set: MapSet, box: Box, narrow: boolean) =>
-	layoutOne(`set ${set.id}`, [{ id: set.id, keys: set.options.map((o) => o.pic) }], set.frame.h / set.frame.w, set.isPart ? clamp(set.frame.w * 1.25, 200, 800) : 800, box, narrow, false)
+// The proportions of a set's tiles when it is open, and how large they get on screen.
+export const pageOfSet = (set: MapSet) => ({ ratio: set.frame.h / set.frame.w, most: set.isPart ? clamp(set.frame.w * 1.25, 200, 800) : 800 })
+export function layoutSet(set: MapSet, box: Box, narrow: boolean): Layout {
+	const { ratio, most } = pageOfSet(set)
+	return layoutOne(`set ${set.id}`, [{ id: set.id, keys: set.options.map((o) => o.pic) }], ratio, most, box, narrow, false)
+}
 export const layoutScreen = (id: string, lines: StateLine[], box: Box, narrow: boolean, slot: boolean) =>
 	layoutOne(
 		`states ${id}`,

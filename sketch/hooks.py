@@ -314,10 +314,10 @@ scheduler_events = {
 
 # Overriding Methods
 # ------------------------------
-#
-# override_whitelisted_methods = {
-# 	"frappe.desk.doctype.event.event.get_events": "sketch.event.get_events"
-# }
+# GitHub's callback: find the account by its GitHub id before its email.
+override_whitelisted_methods = {
+	"frappe.integrations.oauth2_logins.login_via_github": "sketch.github_sign_in.login_via_github",
+}
 #
 # each overriding function accepts a `data` argument;
 # generated from the base implementation of the doctype dashboard,

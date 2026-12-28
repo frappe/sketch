@@ -1,7 +1,7 @@
 # Copyright (c) 2026, Faris Ansari and contributors
 # For license information, please see license.txt
 
-"""Email-code sign-in, Google sign-in, and the username step at /welcome.
+"""Email-code sign-in, GitHub and Google sign-in, and the username step at /welcome.
 
 Every address and IP is new on each run: the send limits count in Redis for an
 hour, and a rerun must not meet the last run's counts.
@@ -18,6 +18,7 @@ from sketch import sharing, sign_in, welcome
 from sketch.tests import utils
 
 GOOGLE_KEY = "google"
+GITHUB_CALLBACK = "frappe.integrations.oauth2_logins.login_via_github"
 
 
 def fresh_email(label: str) -> str:
@@ -327,6 +328,191 @@ class TestGoogle(SignInCase):
 		self.assertEqual(user.username, username)
 		self.assertEqual(user.get(welcome.FIELD), 0)
 		self.assertEqual({row.provider for row in user.social_logins} - {"frappe"}, {"github", "google"})
+
+
+class TestGithubAccountId(SignInCase):
+	"""GitHub's own callback URL, dispatched the way a request is. Only GitHub's answers are made up."""
+
+	def setUp(self):
+		super().setUp()
+		self.github_id = int(frappe.generate_hash(length=10), 16)
+		signups = patch(
+			"frappe.integrations.doctype.social_login_key.social_login_key.provider_allows_signup",
+			return_value=True,
+		)
+		signups.start()
+		self.addCleanup(signups.stop)
+
+	def github_sign_in(
+		self, email, login="octo", verified=True, public_email=False, state=None, next_page=None
+	):
+		"""Come back from GitHub as this test's GitHub account. The response is left in `self.response`."""
+		from frappe.handler import execute_cmd
+		from frappe.utils.oauth import create_oauth_state
+
+		answers = {
+			"user": {
+				"id": self.github_id,
+				"login": login,
+				"name": "Octo Cat",
+				"email": email if public_email else None,
+			},
+			"/user/emails": [
+				{"email": "spare@example.com", "primary": False, "verified": True},
+				{"email": email, "primary": True, "verified": verified},
+			],
+		}
+		session = MagicMock()
+		session.get.side_effect = lambda url, **kwargs: MagicMock(json=lambda: answers[url])
+		flow = MagicMock()
+		flow.get_auth_session.return_value = session
+
+		self.response = frappe._dict()
+		self.login_manager.reset_mock()
+		self._borrow("response", self.response)
+		self._borrow("request", MagicMock(method="GET"))
+		self._borrow("form_dict", frappe._dict(code="code", state=state or create_oauth_state(next_page)))
+		with patch("frappe.utils.oauth.get_oauth2_flow", return_value=flow):
+			execute_cmd(GITHUB_CALLBACK)
+
+	def account(self, label: str, github_id: int | None = None, **values) -> str:
+		"""An account, holding this GitHub id when one is given."""
+		email = self.existing_user(label)
+		frappe.set_user("Administrator")
+		if github_id:
+			doc = frappe.get_doc("User", email)
+			doc.set_social_login_userid("github", userid=github_id, username="octo")
+			doc.save(ignore_permissions=True)
+		if values:
+			frappe.db.set_value("User", email, values)
+		frappe.db.commit()
+		frappe.set_user("Guest")
+		return email
+
+	def stored(self, email: str) -> tuple:
+		"""What a sign-in must leave alone: the address, the username, and the GitHub ids it holds."""
+		doc = frappe.get_doc("User", email)
+		ids = [row.userid for row in doc.social_logins if row.provider == "github"]
+		return doc.name, doc.email, doc.username, ids
+
+	def test_a_changed_email_still_opens_the_same_account(self):
+		email = self.account("old", self.github_id)
+		new_email = self.new_address("moved")
+		before = self.stored(email)
+
+		for public in (False, True):
+			with self.subTest(public_email=public):
+				self.github_sign_in(new_email, public_email=public)
+				self.assertEqual(self.signed_in(), email)
+				self.assertFalse(frappe.db.exists("User", {"email": new_email}))
+				self.assertEqual(self.stored(email), before)
+
+	def test_the_old_address_still_gets_a_code_for_that_account(self):
+		email = self.account("oldcode", self.github_id)
+		self.github_sign_in(self.new_address("movedcode"))
+		self.assertEqual(self.signed_in(), email)
+
+		self.login_manager.reset_mock()
+		sign_in.send_code(email)
+		sign_in.verify_code(email, self.sent[email])
+		self.assertEqual(self.signed_in(), email)
+
+	def test_an_unknown_id_matches_by_email_and_is_stored(self):
+		email = self.account("byemail")
+		username = frappe.db.get_value("User", email, "username")
+		self.github_sign_in(email.upper())
+		self.assertEqual(self.signed_in(), email)
+		self.assertEqual(self.stored(email), (email, email, username, [str(self.github_id)]))
+
+	def test_the_id_wins_over_another_accounts_email(self):
+		by_id = self.account("byid", self.github_id)
+		by_email = self.account("theirs")
+		before = self.stored(by_id), self.stored(by_email)
+
+		self.github_sign_in(by_email)
+		self.assertEqual(self.signed_in(), by_id)
+		self.assertEqual((self.stored(by_id), self.stored(by_email)), before)
+
+	def test_a_disabled_account_is_refused_whatever_the_email(self):
+		email = self.account("off", self.github_id, enabled=0)
+		new_email = self.new_address("offmoved")
+		for address in (email, new_email, self.account("offother")):
+			with self.subTest(address=address):
+				self.github_sign_in(address)
+				self.login_manager.login_as.assert_not_called()
+				self.assertNotIn("location", self.response)
+		self.assertFalse(frappe.db.exists("User", {"email": new_email}))
+
+	def test_a_new_github_login_leaves_the_username(self):
+		email = self.account("renamed", self.github_id)
+		before = self.stored(email)
+		self.github_sign_in(self.new_address("renamedmoved"), login="octo-renamed")
+		self.assertEqual(self.signed_in(), email)
+		self.assertEqual(self.stored(email), before)
+
+	def test_two_accounts_with_one_id_open_the_older_enabled_one(self):
+		"""The pairs made before this rule: the first account is the one people were invited on."""
+		newer = self.account("pairnew", self.github_id, creation="2026-02-01 00:00:00")
+		older = self.account("pairold", self.github_id, creation="2026-01-01 00:00:00")
+		self.github_sign_in(newer)
+		self.assertEqual(self.signed_in(), older)
+
+		frappe.db.set_value("User", older, "enabled", 0)
+		self.github_sign_in(newer)
+		self.assertEqual(self.signed_in(), newer)
+
+	def test_the_same_number_at_another_provider_is_someone_else(self):
+		email = self.existing_user("google")
+		frappe.set_user("Administrator")
+		doc = frappe.get_doc("User", email)
+		doc.set_social_login_userid("google", userid=self.github_id)
+		doc.save(ignore_permissions=True)
+		frappe.set_user("Guest")
+
+		new_email = self.new_address("notgoogle")
+		self.github_sign_in(new_email)
+		self.assertEqual(self.signed_in(), new_email)
+
+	def test_an_id_on_administrator_does_not_open_it(self):
+		frappe.set_user("Administrator")
+		frappe.get_doc(
+			doctype="User Social Login",
+			parent="Administrator",
+			parenttype="User",
+			parentfield="social_logins",
+			provider="github",
+			userid=str(self.github_id),
+		).db_insert()
+		self.addCleanup(frappe.db.commit)
+		self.addCleanup(frappe.db.delete, "User Social Login", {"userid": str(self.github_id)})
+		email = self.account("notadmin")
+		self.github_sign_in(email)
+		self.assertEqual(self.signed_in(), email)
+
+	def test_a_new_person_gets_an_account(self):
+		email = self.new_address("hub")
+		login = f"si-{frappe.generate_hash(length=8)}"
+		self.github_sign_in(email, login=login)
+		self.assertEqual(self.signed_in(), email)
+		self.assertEqual(self.stored(email), (email, email, login, [str(self.github_id)]))
+
+	def test_an_email_github_has_not_verified_opens_nothing(self):
+		email = self.account("unverified")
+		with self.assertRaisesRegex(frappe.ValidationError, "Email not verified"):
+			self.github_sign_in(email, verified=False)
+		self.login_manager.login_as.assert_not_called()
+		self.assertEqual(self.stored(email)[3], [])
+
+	def test_a_forged_state_is_refused_for_a_known_id(self):
+		self.account("state", self.github_id)
+		self.github_sign_in(self.new_address("statemoved"), state="forged")
+		self.login_manager.login_as.assert_not_called()
+		self.assertNotIn("location", self.response)
+
+	def test_a_known_id_goes_back_to_the_page_it_came_from(self):
+		self.account("next", self.github_id)
+		self.github_sign_in(self.new_address("nextmoved"), next_page="/u/octo/deals")
+		self.assertEqual(self.response.location, "/u/octo/deals")
 
 
 class TestWelcome(IntegrationTestCase):

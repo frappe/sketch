@@ -261,10 +261,10 @@ The check step needs a browser. `checkd` is a small Node service that drives it;
 
 ## The tool surface
 
-Twenty tools. Except for `get_skill`, `list_prototypes`, `list_runtimes` and `create_prototype`, each tool takes the `prototype` slug.
+Twenty-two tools. Except for `get_skill`, `list_prototypes`, `list_runtimes`, `create_prototype` and `create_page`, each tool takes the `prototype` slug.
 
 <details>
-<summary>All twenty tools</summary>
+<summary>All twenty-two tools</summary>
 
 | Tool | What it does |
 | --- | --- |
@@ -273,6 +273,7 @@ Twenty tools. Except for `get_skill`, `list_prototypes`, `list_runtimes` and `cr
 | `list_runtimes` | Installed runtime versions, newest first |
 | `set_runtime` | Switch a prototype to an installed runtime version |
 | `create_prototype` | An empty prototype. The slug and the public URL come from the name |
+| `create_page` | One thing somebody reads (a report, a plan, a review) from one Vue file, in one call: saved, checked and committed, with its link and pictures. The `page` skill is all it needs |
 | `list_files` | Every file with its size, no content |
 | `read_files` | Whole files, by relative path |
 | `write_files` | Create a file, or replace one end to end |
@@ -285,9 +286,12 @@ Twenty tools. Except for `get_skill`, `list_prototypes`, `list_runtimes` and `cr
 | `list_versions` | The version history, newest first |
 | `restore_version` | Put the files back as they were after an earlier version. Recorded as a new version |
 | `get_annotations` | The notes and tweaks the owner left on the live page with the toolbar |
+| `add_notes` | Pin a review's findings on the live page as notes |
 | `clear_annotations` | Remove applied notes and tweaks, by id or all. The open page reloads empty |
 | `set_name` | Rename. The slug never moves |
 | `set_public` | Turn the public link on or off |
+
+`create_page` takes `name`, `prompt`, `vue` and optional `files` (`{path, content}` for a data file or a component). It writes `src/App.vue` and `src/router.ts` itself, and makes an ordinary private prototype, so every other tool works on it. If the check finds an error, the files stay, nothing is committed and the reply holds the errors: fix them with `edit_file`, then `check` and `commit`. If the check service is busy or down, the page is committed and the reply says nobody has looked at it yet. The page's parts come from `sketch:page` (`runtime/page/`).
 
 When using the hosted fallback for mobile detail pages, call `check` with `routes: ["/items/42"]`, `viewport: {"width": 390, "height": 844}`, `full_page: true`, and `screenshot: true`. The report lists visited routes. Each screenshot carries its route and capture size. Gallery thumbnails retain their desktop size.
 

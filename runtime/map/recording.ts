@@ -41,7 +41,17 @@ async function load(stamp: string) {
 		if (recording.value) setTimeout(() => load(stamp), RETRY_MS)
 	}
 }
-watch(() => status.value.stamp, load, { immediate: true })
+// With a change made from here (edits.ts) still to come, one of the prototype as it was in between is not shown: what was
+// undone since has no picture on it.
+let edited = () => false
+export const waitWhile = (test: () => boolean) => void (edited = test)
+watch(
+	() => [status.value.stamp, status.value.state] as const,
+	([stamp, state]) => {
+		if (stamp !== recording.value?.stamp && !(recording.value && state !== 'fresh' && edited())) load(stamp)
+	},
+	{ immediate: true },
+)
 
 // Asked again while a recording is on its way, and only while somebody looks at the tab.
 let timer: ReturnType<typeof setTimeout> | undefined
@@ -64,7 +74,13 @@ async function poll() {
 	}
 	schedule()
 }
+// Back at the canvas: the agent may have changed the prototype while the person was with it.
+export function onReturn(ask: () => void) {
+	document.addEventListener('visibilitychange', () => !document.hidden && ask())
+	window.addEventListener('focus', ask)
+}
 document.addEventListener('visibilitychange', schedule)
+onReturn(() => void refresh())
 schedule()
 
 // The prototype was changed from here: the server is asked, and says a new recording is on its way (sketch/maps.py `opened`).

@@ -2,7 +2,7 @@
 // are gone. The set is shown as it is now, and the recording's own takes over once one is made of the prototype since.
 import { reactive, watch } from 'vue'
 import type { OptionSet } from '../record/types'
-import { recording, refresh } from './recording'
+import { recording, refresh, waitWhile } from './recording'
 
 const edited = reactive(new Map<string, { set: OptionSet; stamp: string }>())
 
@@ -12,6 +12,7 @@ export const editedSets = (sets: OptionSet[]): OptionSet[] => {
 	for (const [id, { set }] of edited) if (!sets.some((s) => s.id === id)) shown.push(set)
 	return shown
 }
+waitWhile(() => edited.size > 0)
 export const isEdited = (id: string) => edited.has(id)
 
 export function showSet(set: OptionSet) {

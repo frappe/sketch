@@ -13,7 +13,7 @@ import { askKey, asks } from './asks'
 import { boot, canComment, canNote, prototypeUrl } from './boot'
 import { layout, showTile } from './camera'
 import { pending } from './model'
-import { recording } from './recording'
+import { onReturn, recording } from './recording'
 import { spotOf, tilesOf } from './spots'
 import { goTo, leaveSheet, pickedFlow, saved, setPanel, state, type Talk, type Tool } from './store'
 
@@ -29,6 +29,7 @@ export function initTalk() {
 			() => recording.value?.stamp,
 			(_, was) => was && refreshNotes(),
 		)
+		onReturn(() => void refreshNotes())
 	}
 	// How many threads are open is known once they are read: the server cannot know whose tile has gone.
 	if (canComment) void load(true)

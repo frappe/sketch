@@ -110,41 +110,50 @@ def _read(name: str, stamp: str, filename: str) -> dict:
 
 
 def carried(name: str, new: dict, files: dict) -> dict[str, str]:
-	"""Until the second part is there, options and states look as they did in the map before, so its tiles stay as they were.
+	"""Until the second part is there, options and states look as they did before, so the tiles stay as they were.
 
 	Adds them to the first part (`new`), under numbers its own `files` do not
-	have, and returns their pictures by path, as `maps.store` takes them.
+	have, and returns their pictures by path, as `maps.store` takes them. An
+	option that is back (Undo) can still be on the map before the last.
 	"""
-	stamp = maps.meta(name).get("stamp")
-	if not stamp:
-		return {}
+	stored = maps.meta(name)
+	had: dict[str, str] = {}
+	for stamp in (stored.get("before"), stored.get("stamp")):
+		try:
+			old = _read(name, stamp, maps.MAP) if stamp else {}
+		except (OSError, ValueError):
+			continue
+		if stamp == stored.get("stamp"):
+			_add_states(new, old)
+		start = 1 + max((int(key.split("-")[0]) for key in [*files, *had]), default=-1)
+		had |= _add_looks(name, stamp, new, old, start) if old else {}
+	return had
 
-	try:
-		old = _read(name, stamp, maps.MAP)
-	except (OSError, ValueError):
-		return {}
 
-	sets = {one["id"]: one for one in old.get("sets", [])}
-	new["sets"] = [_as_before(one, sets[one["id"]]) if one["id"] in sets else one for one in new["sets"]]
-	# In the order they had. Which screens a role changes is only known once the second part has looked.
+def _add_states(new: dict, old: dict) -> None:
+	"""In the order they had. Which screens a role changes is only known once the second part has looked."""
 	states = {one["pic"]: one for one in old.get("states", [])}
 	for one in new["states"]:
 		states[one["pic"]] = {**states.get(one["pic"], {}), **one}
 	new["states"] = list(states.values())
 
-	start = 1 + max((int(key.split("-")[0]) for key in files), default=-1)
-	views = _looks(old, lambda key: maps.VIEW.fullmatch(key))
+
+def _add_looks(name: str, stamp: str, new: dict, old: dict, start: int) -> dict[str, str]:
+	sets = {one["id"]: one for one in old.get("sets", [])}
+	new["sets"] = [_as_before(one, sets[one["id"]]) if one["id"] in sets else one for one in new["sets"]]
+	listed = {one["pic"] for one in new["states"]} | {o["pic"] for one in new["sets"] for o in one["options"]}
+	views = _looks(old, lambda key: key in listed)
 	numbers: dict[int, int] = {}
 
 	def number(was: int) -> int:
 		return numbers.setdefault(was, start + len(numbers))
 
 	for part in ("pics", "parts"):
-		new[part] = {**{key: [*map(number, pair)] for key, pair in views[part].items()}, **new[part]}
+		new[part] |= {key: [*map(number, pair)] for key, pair in views[part].items()}
 	for tall in views["tall"].values():
 		for part in tall["parts"]:
 			part["pics"] = [*map(number, part["pics"])]
-	new["tall"] = {**views["tall"], **new["tall"]}
+	new["tall"] |= views["tall"]
 	return {
 		f"{numbers[int(was)]}-{size}": path
 		for (was, size), path in _pictures(name, stamp).items()
@@ -154,11 +163,21 @@ def carried(name: str, new: dict, files: dict) -> dict[str, str]:
 
 def _as_before(new: dict, old: dict) -> dict:
 	"""A set as it is now, where and with the part of the page it had."""
-	options = {option["value"]: option for option in old["options"]}
+	was = {option["value"]: option for option in old["options"]}
 	return {
 		**new,
 		**{key: old[key] for key in ("page", "screen", "under", "part")},
-		"options": [{**options.get(option["value"], {}), **option} for option in new["options"]],
+		"options": [
+			{
+				**option,
+				**{
+					key: was[option["value"]][key]
+					for key in ("part", "why")
+					if key in was.get(option["value"], {})
+				},
+			}
+			for option in new["options"]
+		],
 	}
 
 

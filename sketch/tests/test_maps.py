@@ -746,6 +746,19 @@ class TestMapSecondPart(MapCase):
 		self.assertEqual({key for key in pics if key.startswith("var:")}, {"var:row-a1b2:card"})
 		self.assertEqual((pics["home"], pics["var:row-a1b2:card"]), ([0, 1], [3, 3]))
 
+	def test_an_option_that_is_back_has_the_picture_it_had(self):
+		self.first()
+		self.second(self.drawn())
+		for options in ([option("line")], [option("card"), option("line")]):
+			self.touch()
+			answer = recorded(sets=[variants(options=options)], pending=True)
+			with patch.object(checkd, "record", return_value={**answer, "plan": {"next": 3}}):
+				maps.record(self.doc.name)
+
+		pics = self.map()["pics"]
+		self.assertTrue({"var:row-a1b2:card", "var:row-a1b2:line"} <= set(pics))
+		self.assertEqual(self.map()["parts"].keys(), {"var:row-a1b2:card"})
+
 	def test_a_busy_service_is_asked_again_for_the_second_part_only(self):
 		stamp = self.first()
 		self.assertEqual(self.second({"status": "busy", "errors": []}), "")

@@ -23,6 +23,12 @@ URL = "http://127.0.0.1:8010/check"
 #: checkd gives a recording four minutes, and it may wait for the one before it. Only a background job waits this long.
 RECORD_TIMEOUT = 540
 
+#: The longest the second part of a recording takes in checkd, and a little.
+VIEWS_TIMEOUT = 400
+
+#: How often, in seconds, the job that waits for it looks whether somebody else needs the worker.
+VIEWS_LOOK = 3
+
 #: checkd hard-timeouts a check at 30 s. Wait just past that, then give up. The
 #: caller is a web worker, so every extra second is a worker another request
 #: cannot have.
@@ -194,3 +200,42 @@ def record(doc, only: str = "all") -> dict:
 		# A checkd from before recordings. It is updated by hand, after the app (sketch-checkd.service).
 		return {"status": "busy", "errors": []}
 	return answer if isinstance(answer, dict) else {"status": "busy", "errors": []}
+
+
+def record_views(doc, plan: dict, wanted) -> dict:
+	"""The second part of a recording: a picture of every option and demo state, from the `plan` the first one left.
+
+	Like `record`, it never raises. It takes minutes on a worker others need,
+	so `wanted` is asked every few seconds, and once it says no the connection
+	is closed, which stops checkd, and the status is "stopped".
+	"""
+	import http.client
+	import json
+	import select
+	from urllib.parse import urlsplit
+
+	body = {
+		"url": viewer_url(doc, ttl=VIEWS_TIMEOUT + signature.DEFAULT_TTL),
+		"host": frappe.local.site,
+		"only": "views",
+		"plan": plan,
+	}
+	connection = http.client.HTTPConnection(urlsplit(URL).netloc, timeout=VIEWS_TIMEOUT)
+	try:
+		connection.request("POST", "/record", json.dumps(body), {"Content-Type": "application/json"})
+		for _ in range(VIEWS_TIMEOUT // VIEWS_LOOK):
+			if select.select([connection.sock], [], [], VIEWS_LOOK)[0]:
+				response = connection.getresponse()
+				answer = json.loads(response.read())
+				return (
+					answer
+					if response.status == 200 and isinstance(answer, dict)
+					else {"status": "busy", "errors": []}
+				)
+			if not wanted():
+				return {"status": "stopped", "errors": []}
+		return {"status": "late", "errors": []}
+	except (OSError, http.client.HTTPException, ValueError):
+		return {"status": "busy", "errors": []}
+	finally:
+		connection.close()

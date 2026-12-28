@@ -16,6 +16,10 @@ written to a folder of its own and `meta.json` is moved into place last, so a
 reader sees the whole old map or the whole new one. The map before it stays
 until the next, because a page that is open still asks for its pictures.
 
+It is made in two parts. The screens and flows are stored and shown first,
+`pending`; the options of its `<Variants>` and its demo states follow in a job
+of their own (`sketch/map_views.py`) and replace it with the whole map.
+
 What it holds is data from a page that ran a stranger's code, so `clean` builds
 the map again from what it recognises, and a picture is kept only when it is a
 WebP. Nothing here is reachable over HTTP but through `sketch/map_file.py`,
@@ -38,12 +42,14 @@ ROOT = ("private", "files", "sketch-maps")
 
 META = "meta.json"
 MAP = "map.json"
+#: What the second part of a recording needs from the first. It is never served (`file_path`).
+PLAN = "plan.json"
 #: Empty. Its mtime is when somebody last opened the map. A file of its own, so a reader never writes `meta.json`
 #: while a recording does.
 OPENED = "opened"
 
 #: Counted up when the recorder learns to do better, so maps made before are made again when they are next opened.
-RECORDER = 2
+RECORDER = 3
 
 #: The most recordings one account may queue in a window. One takes checkd's recording lane for a minute or more.
 RECORDINGS_PER_ACCOUNT = 12
@@ -67,9 +73,15 @@ MAX_PICTURES = 60_000_000
 MAX_SCREENS = 300
 MAX_FLOWS = 60
 MAX_STEPS = 60
+MAX_SETS = 200
+MAX_OPTIONS = 100
+MAX_STATES = 1000
+MAX_PLAN = 3_000_000
 
 ID = re.compile(r"[a-z0-9][a-z0-9-]{0,159}")
-PICTURE = re.compile(r"\d{1,4}-[slt]")
+PICTURE = re.compile(r"\d{1,4}-[sltp]")
+SET_ID = re.compile(r"var:[a-z0-9-]{1,80}")
+VIEW = re.compile(r"(?:var|st):[a-z0-9:-]{1,390}")
 STAMP = re.compile(r"\d{10,20}")
 
 
@@ -91,6 +103,7 @@ def meta(name: str) -> dict:
 	`failed` is the tree the last recording failed on, with `error` for the
 	reader, and `failed_by` and `failed_at` say which recorder and when.
 	`unfinished` is when a map the time ran out on was made, 0 for a whole one.
+	`pending` says that its options and states are still to come.
 	"""
 	try:
 		with open(os.path.join(map_dir(name), META), encoding="utf-8") as handle:
@@ -262,19 +275,83 @@ def _flows(raw: dict, known: set[str]) -> list[dict]:
 	return list(flows.values())
 
 
-def _pics(raw: dict, screens: list[dict], flows: list[dict], files: dict) -> dict:
-	"""Which picture shows a screen (its id) or a step (`flow:<id>:<n>`): the numbers of the light and the dark one."""
-	keys = [s["id"] for s in screens] + [f"flow:{f['id']}:{i}" for f in flows for i in range(len(f["steps"]))]
-	given = raw.get("pics") if isinstance(raw.get("pics"), dict) else {}
-	pics = {}
-	for key in keys:
+def _view(entry: dict, taken: set[str]) -> dict | None:
+	"""What an option and a demo state have in common. None without a picture key of its own."""
+	pic = entry.get("pic")
+	if not isinstance(pic, str) or not VIEW.fullmatch(pic) or pic in taken:
+		return None
+
+	taken.add(pic)
+	why = _text(entry.get("why"), 300)
+	return {"pic": pic, "path": _text(entry.get("path"), 500), **({"why": why} if why else {})}
+
+
+def _sets(raw: dict, known: set[str]) -> list[dict]:
+	"""Every `<Variants>` set with its options, those without a picture too."""
+	sets, taken = {}, set()
+	for entry in _dicts(raw.get("sets"), MAX_SETS):
+		key = entry.get("id")
+		if not isinstance(key, str) or not SET_ID.fullmatch(key) or key in sets:
+			continue
+
+		options = []
+		for option in _dicts(entry.get("options"), MAX_OPTIONS):
+			view = _view(option, taken)
+			if view and view["pic"].startswith(f"{key}:"):
+				texts = {name: _text(option.get(name), 160) for name in ("value", "label", "author", "from")}
+				options.append({**texts, "isDefault": option.get("isDefault") is True, **view})
+		screen = _id(entry.get("screen"))
+		sets[key] = {
+			"id": key,
+			"key": _text(entry.get("key"), 160),
+			"name": _text(entry.get("name"), 160),
+			"file": _text(entry.get("file"), 300),
+			"page": _text(entry.get("page"), 300),
+			"screen": screen if screen in known else "",
+			"under": _text(entry.get("under"), 300),
+			"part": _box(entry.get("part")),
+			"options": options,
+		}
+	return [one for one in sets.values() if one["options"]]
+
+
+def _states(raw: dict, known: set[str], sets: list[dict]) -> list[dict]:
+	"""Every other look of a screen, or of one option of a set."""
+	owners = {(one["id"], option["value"]) for one in sets for option in one["options"]}
+	states, taken = [], set()
+	for entry in _dicts(raw.get("states"), MAX_STATES):
+		view = _view(entry, taken)
+		if not view or not view["pic"].startswith("st:"):
+			continue
+
+		screen = _id(entry.get("screen"))
+		state = {
+			"screen": screen if screen in known else "",
+			"kind": "role" if entry.get("kind") == "role" else "state",
+			**{name: _text(entry.get(name), 160) for name in ("name", "key", "option")},
+			"app": entry.get("app") is True,
+			**view,
+		}
+		if entry.get("set") is not None:
+			owner = (_text(entry.get("set"), 90), _text(entry.get("of"), 160))
+			if owner not in owners:
+				continue
+			state |= {"set": owner[0], "of": owner[1]}
+		states.append(state)
+	return states
+
+
+def _pairs(given, keys: list[str], files: dict, *sizes: str) -> dict:
+	"""Per key, the numbers of the light and the dark picture, when every size of both was sent."""
+	pairs = {}
+	for key in keys if isinstance(given, dict) else ():
 		pair = given.get(key)
 		if not isinstance(pair, list) or len(pair) != 2:
 			continue
 		numbers = [_whole(number, 9999) for number in pair]
-		if all(n is not None and f"{n}-s" in files and f"{n}-l" in files for n in numbers):
-			pics[key] = numbers
-	return pics
+		if all(n is not None and f"{n}-{size}" in files for n in numbers for size in sizes):
+			pairs[key] = numbers
+	return pairs
 
 
 def _box(raw) -> list[int] | None:
@@ -330,7 +407,20 @@ def clean(raw: dict, files: dict) -> dict:
 		for pair in (raw.get("links") if isinstance(raw.get("links"), list) else [])[:4000]
 		if isinstance(pair, list) and len(pair) == 2 and all(isinstance(i, str) and i in known for i in pair)
 	]
-	pics = _pics(raw, screens, flows, files)
+	sets = _sets(raw, known)
+	states = _states(raw, known, sets)
+	views = [option for one in sets for option in one["options"]] + states
+	# A screen by its id, a step as `flow:<id>:<n>`, an option and a state by the key they name.
+	steps = [f"flow:{flow['id']}:{i}" for flow in flows for i in range(len(flow["steps"]))]
+	pics = _pairs(
+		raw.get("pics"), [s["id"] for s in screens] + steps + [view["pic"] for view in views], files, "s", "l"
+	)
+	pending = raw.get("pending") is True
+	for view in views:
+		if view["pic"] in pics:
+			view.pop("why", None)
+		elif not pending:
+			view.setdefault("why", frappe._("There was no time left to draw it."))
 	size = raw.get("size") if isinstance(raw.get("size"), dict) else {}
 	home = _id(raw.get("home"))
 	return {
@@ -343,11 +433,15 @@ def clean(raw: dict, files: dict) -> dict:
 		"areas": [area for area in areas if area["ids"]],
 		"links": links,
 		"flows": flows,
+		"sets": sets,
+		"states": states,
 		"problems": [_text(p, 500) for p in raw["problems"][:60] if isinstance(p, str)]
 		if isinstance(raw.get("problems"), list)
 		else [],
 		"pics": pics,
+		"parts": _pairs(raw.get("parts"), [view["pic"] for view in views if view["pic"] in pics], files, "p"),
 		"tall": _tall(raw, pics, files),
+		**({"pending": True} if pending else {}),
 	}
 
 
@@ -374,46 +468,80 @@ def pictures(raw) -> dict[str, bytes]:
 	return kept
 
 
-def store(name: str, answer: dict, rev: str) -> str:
+def store(name: str, answer: dict, rev: str, had: dict[str, str] | None = None) -> str:
 	"""Keep a recording as the current map of a Prototype. Returns its stamp, or "" when it shows nothing.
 
 	`rev` is the tree the recording was made of, read before it started, so a
 	file written meanwhile leaves the map stale (as in `thumbnails.store`).
+	`had` is the pictures of an earlier recording this one still shows, by path.
 	"""
-	files = pictures(answer.get("files"))
+	files = {**pictures(answer.get("files")), **(had or {})}
 	recording = clean(answer.get("map") if isinstance(answer.get("map"), dict) else {}, files)
 	if not recording["screens"]:
 		return ""
 
+	plan = json.dumps(answer.get("plan")) if recording.get("pending") else ""
+	if len(plan) > MAX_PLAN:
+		recording, plan = clean({**recording, "pending": False}, files), ""
+
+	stamp = str(time.time_ns())
+	folder = os.path.join(map_dir(name), stamp)
+	os.makedirs(folder)
+	try:
+		for picture in _used(recording):
+			_keep(files[picture], os.path.join(folder, f"{picture}.webp"))
+		with open(os.path.join(folder, MAP), "w", encoding="utf-8") as handle:
+			json.dump(recording, handle, ensure_ascii=False, separators=(",", ":"))
+		if plan:
+			with open(os.path.join(folder, PLAN), "w", encoding="utf-8") as handle:
+				handle.write(plan)
+	except Exception:
+		shutil.rmtree(folder, ignore_errors=True)
+		raise
+
+	stored = meta(name)
+	before = stored.get("stamp")
+	unfinished = int(time.time()) if answer["map"].get("unfinished") is True else 0
+	_save_meta(
+		name,
+		stamp=stamp,
+		before=before,
+		rev=rev,
+		recorder=RECORDER,
+		pending=bool(plan),
+		unfinished=unfinished,
+		failed="",
+		error="",
+	)
+	# A page may still show the map before the one that was pending.
+	kept = (stamp, before, stored.get("before") if stored.get("pending") else None)
+	for entry in os.listdir(map_dir(name)):
+		if STAMP.fullmatch(entry) and entry not in kept:
+			shutil.rmtree(os.path.join(map_dir(name), entry), ignore_errors=True)
+	return stamp
+
+
+def _used(recording: dict) -> set[str]:
 	used = {
 		f"{number}-{size}" for pair in recording["pics"].values() for number in pair for size in ("s", "l")
 	}
-	used |= {
+	used |= {f"{number}-p" for pair in recording["parts"].values() for number in pair}
+	return used | {
 		f"{number}-t"
 		for tall in recording["tall"].values()
 		for part in tall["parts"]
 		for number in part["pics"]
 	}
-	stamp = str(time.time_ns())
-	folder = os.path.join(map_dir(name), stamp)
-	os.makedirs(folder)
-	try:
-		for picture in used:
-			with open(os.path.join(folder, f"{picture}.webp"), "wb") as handle:
-				handle.write(files[picture])
-		with open(os.path.join(folder, MAP), "w", encoding="utf-8") as handle:
-			json.dump(recording, handle, ensure_ascii=False, separators=(",", ":"))
-	except Exception:
-		shutil.rmtree(folder, ignore_errors=True)
-		raise
 
-	before = meta(name).get("stamp")
-	unfinished = int(time.time()) if answer["map"].get("unfinished") is True else 0
-	_save_meta(name, stamp=stamp, rev=rev, recorder=RECORDER, unfinished=unfinished, failed="", error="")
-	for entry in os.listdir(map_dir(name)):
-		if STAMP.fullmatch(entry) and entry not in (stamp, before):
-			shutil.rmtree(os.path.join(map_dir(name), entry), ignore_errors=True)
-	return stamp
+
+def _keep(picture: bytes | str, path: str) -> None:
+	"""Write one picture, or give the file of one that is there already a second name."""
+	if isinstance(picture, str):
+		os.link(picture, path)
+		return
+
+	with open(path, "wb") as handle:
+		handle.write(picture)
 
 
 # ------------------------------------------------------------ when it is due
@@ -458,10 +586,15 @@ def recording(name: str) -> bool:
 def state(name: str) -> dict:
 	"""What a page needs to know: `state`, `stamp`, `recording` and `error`.
 
+	`recording` is true with "fresh" while the map on show has its screens and
+	flows, and its options and states are still being drawn.
+
 	"fresh" and "stale" have a map to show (`stamp`). "missing" has none yet.
 	"failed" could not be recorded as the tree is now, and may still have an
 	older map to show.
 	"""
+	from sketch import map_views
+
 	stored = meta(name)
 	current = revision(name)
 	stamp = stored.get("stamp") or ""
@@ -469,7 +602,16 @@ def state(name: str) -> dict:
 		stamp = ""
 	since = stored.get("unfinished") or 0
 	whole = not since or time.time() - since < UNFINISHED_FOR
-	if stamp and whole and stored.get("rev") == current and stored.get("recorder") == RECORDER:
+	# The rest of it is on its way, or was and got lost.
+	more = bool(stamp and stored.get("pending"))
+	coming = more and map_views.recording(name)
+	if (
+		stamp
+		and whole
+		and stored.get("rev") == current
+		and stored.get("recorder") == RECORDER
+		and more == coming
+	):
 		status = "fresh"
 	elif current and _still_failed(stored, current):
 		status = "failed"
@@ -478,7 +620,7 @@ def state(name: str) -> dict:
 	return {
 		"state": status,
 		"stamp": stamp,
-		"recording": status != "fresh" and recording(name),
+		"recording": coming if status == "fresh" else recording(name),
 		"error": stored.get("error", "") if status == "failed" else "",
 	}
 
@@ -510,7 +652,7 @@ def record(name: str) -> str:
 
 
 def _record(doc) -> str:
-	from sketch import checkd
+	from sketch import checkd, map_views
 
 	name = doc.name
 	# Read before the recording, never after. See `store`.
@@ -536,6 +678,8 @@ def _record(doc) -> str:
 	if not stamp:
 		# Remembered with the tree it failed on, so a tree that does not open is not tried again by every reader.
 		_save_meta(name, failed=rev, failed_by=RECORDER, failed_at=int(time.time()), error=failure(answer))
+	elif meta(name).get("pending"):
+		map_views.queue(name)
 	return stamp
 
 
@@ -559,11 +703,13 @@ def request_refresh(name: str, *, after_commit: bool = True) -> bool:
 
 	`after_commit=False` is for a page load, which Frappe never commits.
 	"""
-	from sketch import throttle
+	from sketch import map_views, throttle
 
 	try:
 		if recording(name):
 			return True
+		if map_views.due(name):
+			return map_views.queue(name)
 
 		owner = frappe.db.get_value("Sketch Prototype", name, "owner")
 		other = frappe.cache().get_value(_owner_key(owner))

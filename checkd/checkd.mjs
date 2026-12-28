@@ -7,14 +7,17 @@
 import { createServer } from 'node:http'
 import { chromium } from 'playwright'
 import { CHECK_TIMEOUT_MS, hostRewrite, runCheck, validateCheckOptions } from './check-lib.mjs'
-import { RECORD_TIMEOUT_MS, runRecord } from './record-lib.mjs'
+import { RECORD_TIMEOUT_MS, runRecord, runViews, VIEWS_TIMEOUT_MS } from './record-lib.mjs'
 
 const PORT = Number(process.env.SKETCH_CHECKD_PORT || 8010)
 const HOST = process.env.SKETCH_CHECKD_HOST || '127.0.0.1'
 const CONCURRENCY = Number(process.env.SKETCH_CHECKD_CONCURRENCY || 4)
 const TIMEOUT_MS = Number(process.env.SKETCH_CHECKD_TIMEOUT_MS || CHECK_TIMEOUT_MS)
 const RECORD_MS = Number(process.env.SKETCH_CHECKD_RECORD_TIMEOUT_MS || RECORD_TIMEOUT_MS)
+const VIEWS_MS = Number(process.env.SKETCH_CHECKD_VIEWS_TIMEOUT_MS || VIEWS_TIMEOUT_MS)
 const MAX_BODY = 64 * 1024
+// The second part of a recording is asked for with what the first one left (`plan`).
+const MAX_PLAN = 4 * 1024 * 1024
 
 // ------------------------------------------------------------ the browsers
 // One browser per host rewrite rule. A resolver rule is a launch argument, so
@@ -63,6 +66,8 @@ const checks = lane(CONCURRENCY, 32)
 // waits for one. Its callers are background jobs, which come back later when the line is full. One may wait: each holds
 // a worker of the site while it does.
 const records = lane(1, 1)
+// Its second part, the options and states, never keeps a first part waiting.
+const views = lane(1, 0)
 
 // ------------------------------------------------------------- the answer
 // checkd's own failure is still an answer. The agent gets HTTP 200 and one
@@ -134,11 +139,12 @@ async function queued(browser, url, options, cancelled) {
 }
 
 // The time starts when the recording does: a job may wait for the one before it. `only: 'flows'` is an agent asking
-// whether the flows it wrote work, so it is a check: it has a check's lane and a check's time.
+// whether the flows it wrote work, so it is a check: it has a check's lane and a check's time. `only: 'views'` is the
+// second part, from the `plan` in the answer to the first.
 async function record(request, cancelled) {
 	const { url, rule } = hostRewrite(request.url, request.host)
-	const only = request.only === 'flows' ? 'flows' : 'all'
-	const [line, ms] = only === 'flows' ? [checks, TIMEOUT_MS] : [records, RECORD_MS]
+	const only = ['flows', 'views'].includes(request.only) ? request.only : 'all'
+	const [line, ms] = { flows: [checks, TIMEOUT_MS], views: [views, VIEWS_MS], all: [records, RECORD_MS] }[only]
 	try {
 		await line.acquire()
 	} catch {
@@ -153,7 +159,8 @@ async function record(request, cancelled) {
 			// This service's own trouble. What goes wrong from here on is told as the Prototype's.
 			return { status: 'busy', errors: [] }
 		}
-		const run = runRecord(browser, { url, only, timeoutMs: ms, onContext: (context) => (cancelled.context = context) })
+		const options = { url, timeoutMs: ms, onContext: (context) => (cancelled.context = context) }
+		const run = only === 'views' ? runViews(browser, { ...options, plan: request.plan }) : runRecord(browser, { ...options, only })
 		return await deadline(run, ms + (only === 'flows' ? 0 : 15000), cancelled)
 	} finally {
 		line.release()
@@ -161,12 +168,12 @@ async function record(request, cancelled) {
 }
 
 // --------------------------------------------------------------- the wire
-function readBody(req) {
+function readBody(req, most) {
 	return new Promise((resolve, reject) => {
 		let raw = ''
 		req.on('data', (chunk) => {
 			raw += chunk
-			if (raw.length > MAX_BODY) reject(new Error('the request body is too large'))
+			if (raw.length > most) reject(new Error('the request body is too large'))
 		})
 		req.on('end', () => resolve(raw))
 		req.on('error', reject)
@@ -211,7 +218,7 @@ const server = createServer(async (req, res) => {
 
 	let request = null
 	try {
-		request = parse(await readBody(req))
+		request = parse(await readBody(req, route === record ? MAX_PLAN : MAX_BODY))
 	} catch (e) {
 		return send(res, 400, { error: String(e?.message || e) })
 	}

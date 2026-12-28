@@ -20,7 +20,7 @@ import frappe
 from frappe.tests import IntegrationTestCase, set_user
 from PIL import Image
 
-from sketch import checkd, maps, prototype_files, versions, viewer_api
+from sketch import checkd, map_views, maps, prototype_files, versions, viewer_api
 from sketch.mcp import tools
 from sketch.tests import utils
 
@@ -89,6 +89,37 @@ def recorded(**more) -> dict:
 			**more,
 		},
 	}
+
+
+def option(value: str, at: str = "var:row-a1b2", **more) -> dict:
+	texts = {"value": value, "label": value.title(), "author": "", "isDefault": value == "card", "from": ""}
+	return {**texts, "pic": f"{at}:{value}", "path": f"/home?v=row.{value}", **more}
+
+
+def variants(**more) -> dict:
+	"""A set, as the recorder lists it."""
+	about = {
+		"id": "var:row-a1b2",
+		"key": "row",
+		"name": "Row",
+		"file": "src/Row.vue",
+		"page": "/home",
+		"screen": "home",
+		"under": "",
+	}
+	return {**about, "part": [244, 159, 636, 167], "options": [option("card"), option("line")], **more}
+
+
+def look(value: str, at: str = "home", **more) -> dict:
+	about = {
+		"screen": at,
+		"kind": "state",
+		"name": "Data",
+		"key": "data",
+		"option": value.title(),
+		"app": False,
+	}
+	return {**about, "pic": f"st:{at}:data:{value}", "path": f"/{at}?s=data.{value}", **more}
 
 
 class TestMapClean(IntegrationTestCase):
@@ -197,6 +228,87 @@ class TestMapClean(IntegrationTestCase):
 			},
 		)
 
+	def test_options_and_states_come_through_with_their_pictures_or_with_a_reason(self):
+		of = look("empty", pic="st:row-a1b2:line:data:empty", set="var:row-a1b2", of="line")
+		kept = maps.clean(
+			{
+				**recorded()["map"],
+				"sets": [variants()],
+				"states": [
+					look("empty", kind="role", app=True),
+					look("late", why="Looks the same as the default"),
+					of,
+				],
+				"pics": {"home": [0, 1], "var:row-a1b2:card": [2, 2], "st:home:data:empty": [0, 1]},
+				"parts": {"var:row-a1b2:card": [2, 2], "var:row-a1b2:line": [2, 2], "home": [2, 2]},
+			},
+			{**maps.pictures(FILES), "2-p": WEBP},
+		)
+
+		(row,) = kept["sets"]
+		self.assertEqual((row["screen"], row["part"]), ("home", [244, 159, 636, 167]))
+		self.assertEqual([o.get("why") for o in row["options"]], [None, "There was no time left to draw it."])
+		self.assertEqual(
+			[s.get("why") for s in kept["states"]],
+			[None, "Looks the same as the default", "There was no time left to draw it."],
+		)
+		self.assertEqual((kept["states"][0]["kind"], kept["states"][0]["app"]), ("role", True))
+		self.assertEqual((kept["states"][2]["set"], kept["states"][2]["of"]), ("var:row-a1b2", "line"))
+		self.assertEqual(kept["parts"], {"var:row-a1b2:card": [2, 2]})
+		self.assertEqual(maps.clean({**kept, "v": 1}, {**maps.pictures(FILES), "2-p": WEBP}), kept)
+
+	def test_what_is_still_to_come_has_no_reason_yet(self):
+		kept = self.clean(sets=[variants()], pending=True)
+
+		self.assertTrue(kept["pending"])
+		self.assertNotIn("why", kept["sets"][0]["options"][0])
+		self.assertNotIn("pending", self.clean(sets=[variants()], pending="yes"))
+
+	def test_a_set_or_a_state_that_is_not_one_is_dropped(self):
+		sets = [
+			variants(id="var:../x"),
+			variants(id=["var:row-a1b2"]),
+			variants(
+				options=[
+					option("card", at="home"),
+					option("card", at="var:other"),
+					option("line", pic=7),
+					option("line", onclick="x"),
+					option("line"),
+				]
+			),
+			variants(),
+			variants(id="var:none-a1b2", options="x"),
+			variants(
+				id="var:wide-a1b2",
+				screen="gone",
+				part=[0, 0, -4, 9],
+				options=[option("card", at="var:wide-a1b2", why=5)],
+			),
+			4,
+		]
+		states = [
+			look("empty"),
+			look("empty"),
+			look("a", pic="home"),
+			look("b", pic="st:<script>"),
+			look("c", "gone"),
+			look("d", set="var:row-a1b2", of="gone"),
+			look("e", set={}, of=[]),
+			None,
+		]
+		kept = self.clean(sets=sets, states=states, parts=[1], html="<b>")
+
+		self.assertEqual([one["id"] for one in kept["sets"]], ["var:row-a1b2", "var:wide-a1b2"])
+		self.assertEqual([o["value"] for o in kept["sets"][0]["options"]], ["line"])
+		self.assertNotIn("onclick", kept["sets"][0]["options"][0])
+		self.assertEqual((kept["sets"][1]["screen"], kept["sets"][1]["part"]), ("", None))
+		self.assertEqual(
+			[(s["pic"], s["screen"]) for s in kept["states"]],
+			[("st:home:data:empty", "home"), ("st:gone:data:c", "")],
+		)
+		self.assertEqual(kept["parts"], {})
+
 	def test_nonsense_of_every_shape_is_an_empty_map(self):
 		for raw in (
 			{},
@@ -208,9 +320,13 @@ class TestMapClean(IntegrationTestCase):
 				"pics": [],
 				"problems": {},
 				"size": [],
+				"sets": 3,
+				"states": {},
+				"parts": 1,
 			},
 		):
 			kept = maps.clean(raw, {})
+			self.assertEqual((kept["sets"], kept["states"], kept["parts"]), ([], [], {}))
 			self.assertEqual((kept["screens"], kept["flows"], kept["links"], kept["pics"]), ([], [], [], {}))
 
 	def test_half_an_emoji_is_dropped(self):
@@ -293,6 +409,7 @@ class TestMapStore(MapCase):
 			("..", "map.json"),
 			("1" * 19, "meta.json"),
 			("1" * 19, "../meta.json"),
+			("1" * 19, "plan.json"),
 			("1" * 19, "1-x.webp"),
 			("1" * 19, "1-s.png"),
 		):
@@ -508,6 +625,144 @@ class TestMapState(MapCase):
 		self.assertEqual((now["state"], now["recording"]), ("missing", True))
 
 
+class TestMapSecondPart(MapCase):
+	"""The options and states of a map, which follow its screens and flows."""
+
+	suffix = "mapviews"
+
+	def setUp(self):
+		super().setUp()
+		self.addCleanup(frappe.cache().delete_value, map_views._key(self.doc.name))
+		queued = patch.object(frappe, "enqueue")
+		self.enqueue = queued.start()
+		self.addCleanup(queued.stop)
+
+	def first(self) -> str:
+		answer = {**recorded(sets=[variants()], states=[look("empty")], pending=True), "plan": {"next": 3}}
+		with patch.object(checkd, "record", return_value=answer):
+			return maps.record(self.doc.name)
+
+	def second(self, answer: dict) -> str:
+		with patch.object(checkd, "record_views", return_value=answer) as ask:
+			stamp = map_views.record(self.doc.name)
+		self.asked = ask.call_args
+		return stamp
+
+	def drawn(self, **more) -> dict:
+		found = {
+			"sets": [variants()],
+			"states": [look("empty")],
+			"pics": {"var:row-a1b2:card": [3, 3], "var:row-a1b2:line": [3, 3], "home": [3, 3]},
+			"parts": {"var:row-a1b2:card": [3, 3]},
+		}
+		return {
+			"status": "ok",
+			"errors": [],
+			"map": {**found, **more},
+			"files": {"3-s": PICTURE, "3-l": PICTURE, "3-p": PICTURE},
+		}
+
+	def map(self) -> dict:
+		with open(
+			maps.file_path(self.doc.name, maps.meta(self.doc.name)["stamp"], maps.MAP), encoding="utf-8"
+		) as handle:
+			return json.load(handle)
+
+	def seen(self) -> tuple:
+		now = maps.state(self.doc.name)
+		return now["state"], now["recording"]
+
+	def test_the_first_part_is_on_show_while_the_second_is_made(self):
+		stamp = self.first()
+
+		self.assertTrue(self.map()["pending"])
+		self.assertEqual(self.seen(), ("fresh", True))
+		self.assertEqual(self.enqueue.call_args.args, ("sketch.map_views.record",))
+		self.assertIsNone(maps.file_path(self.doc.name, stamp, maps.PLAN))
+
+		whole = self.second(self.drawn())
+		self.assertEqual(self.asked.args[1], {"next": 3})
+		self.assertNotEqual(whole, stamp)
+		self.assertEqual(
+			maps.state(self.doc.name), {"state": "fresh", "stamp": whole, "recording": False, "error": ""}
+		)
+		kept = self.map()
+		self.assertNotIn("pending", kept)
+		# What the first part drew is still what it drew.
+		self.assertEqual(kept["pics"]["home"], [0, 1])
+		self.assertEqual(
+			(kept["pics"]["var:row-a1b2:line"], kept["parts"]), ([3, 3], {"var:row-a1b2:card": [3, 3]})
+		)
+		self.assertEqual(len(kept["flows"]), 1)
+		for picture in ("0-s", "1-l", "3-p"):
+			self.assertTrue(os.path.isfile(maps.file_path(self.doc.name, whole, f"{picture}.webp")))
+		self.assertTrue(os.path.isfile(maps.file_path(self.doc.name, stamp, "0-s.webp")))
+
+	def test_one_that_fails_costs_the_first_part_nothing(self):
+		self.first()
+		self.assertTrue(self.second({"status": "boot-failed", "errors": []}))
+
+		kept = self.map()
+		self.assertEqual((len(kept["screens"]), len(kept["flows"]), kept["pics"]["home"]), (2, 1, [0, 1]))
+		self.assertTrue(all(o["why"] for o in kept["sets"][0]["options"]))
+		self.assertEqual(self.seen(), ("fresh", False))
+		maps._save_meta(self.doc.name, unfinished=int(time.time()) - maps.UNFINISHED_FOR - 1)
+		self.assertEqual(self.seen(), ("stale", False))
+
+	def test_a_busy_service_is_asked_again_for_the_second_part_only(self):
+		stamp = self.first()
+		self.assertEqual(self.second({"status": "busy", "errors": []}), "")
+		self.assertEqual(self.seen(), ("fresh", True))
+
+		frappe.cache().delete_value(map_views._key(self.doc.name))
+		self.assertEqual((self.seen(), maps.meta(self.doc.name)["stamp"]), (("stale", False), stamp))
+		self.enqueue.reset_mock()
+		self.assertTrue(maps.opened(self.doc.name, may_refresh=True)["recording"])
+		self.assertEqual(self.enqueue.call_args.args, ("sketch.map_views.record",))
+
+	def test_it_steps_aside_for_the_others_and_is_queued_behind_them(self):
+		self.first()
+		self.enqueue.reset_mock()
+		self.assertEqual(self.second({"status": "stopped", "errors": []}), "")
+		self.assertEqual(self.enqueue.call_args.kwargs["aside"], 1)
+		self.assertEqual(self.seen(), ("fresh", True))
+
+		wanted = self.asked.args[2]
+		with patch.object(map_views, "_others_wait", return_value=False):
+			self.assertTrue(wanted())
+		with patch.object(map_views, "_others_wait", return_value=True):
+			self.assertFalse(wanted())
+
+	def test_a_commit_ends_it_and_is_recorded_from_the_start(self):
+		stamp = self.first()
+
+		def slow(doc, plan, wanted):
+			self.touch()
+			self.assertFalse(wanted())
+			return self.drawn()
+
+		self.enqueue.reset_mock()
+		with patch.object(checkd, "record_views", side_effect=slow):
+			self.assertEqual(map_views.record(self.doc.name), "")
+		self.assertEqual(maps.meta(self.doc.name)["stamp"], stamp)
+		self.enqueue.assert_not_called()
+		maps.opened(self.doc.name, may_refresh=True)
+		self.assertEqual(self.enqueue.call_args.args, ("sketch.maps.record",))
+		self.addCleanup(frappe.cache().delete_value, maps._owner_key(self.doc.owner))
+
+	def test_a_service_that_is_down_is_busy(self):
+		with patch.object(checkd, "URL", "http://127.0.0.1:1/check"):
+			self.assertEqual(checkd.record_views(self.doc, {}, lambda: True)["status"], "busy")
+
+	def test_the_map_from_before_both_parts_stays_for_the_pages_that_show_it(self):
+		before = self.store()
+		first = self.first()
+		whole = self.second(self.drawn())
+
+		folders = [entry for entry in os.listdir(maps.map_dir(self.doc.name)) if entry.isdigit()]
+		self.assertEqual(sorted(folders), [before, first, whole])
+
+
 class TestMapAccess(IntegrationTestCase):
 	"""`/m/…` and `?map=1` on the live server, with the Viewer's own ladder."""
 
@@ -667,6 +922,41 @@ ODD = """export default [
 """
 
 
+def variants_of(name: str, *slots: tuple[str, str], default: str = "") -> str:
+	filled = "".join(f"<template #{slot}>{body}</template>" for slot, body in slots)
+	return f"<Variants name='{name}'{f' default={chr(39)}{default}{chr(39)}' if default else ''}>{filled}</Variants>"
+
+
+def bar(color: str, width: int = 200) -> str:
+	return f"<div style='width:{width}px;height:100px;background:{color}'></div>"
+
+
+USES = "import { ref } from 'vue'\nimport { Dialog } from 'frappe-ui'\nimport { Variants, useDemoState } from 'sketch:variants'\n"
+
+# A set in every place one can be: on the page, in an option of another, in a closed dialog, behind a button, for one role
+# only, as a whole page, and in a file no page uses.
+PLACES = {
+	"src/App.vue": f"<script setup lang='ts'>\n{USES}const role = useDemoState('Role', ['Employee', 'Manager'])\n</script>\n"
+	f"<template><RouterView />{variants_of('Team', ('one', '<p>One</p>'), ('two', '<p>Two</p>')).replace('<Variants', '<Variants v-if="role === `Manager`"')}</template>\n",
+	"src/router.ts": (
+		"import Home from './pages/Home.vue'\nimport Whole from './pages/Whole.vue'\n"
+		"export default [{ path: '/', component: Home }, { path: '/whole', component: Whole }]\n"
+	),
+	"src/components/Row.vue": f"<script setup lang='ts'>\n{USES}const load = useDemoState('Load', ['Ready', 'Busy'], {{ of: 'Row/Card' }})\n</script>\n"
+	f"<template>{variants_of('Row', ('card', '<b v-if="load === `Busy`">Busy</b>' + bar('#000')), ('line', '<Inner />'))}</template>\n".replace(
+		"const load", "import Inner from './Inner.vue'\nconst load"
+	),
+	"src/components/Inner.vue": f"<script setup lang='ts'>\n{USES}</script>\n<template>{variants_of('Inner', ('dark', bar('#000', 300)), ('light', bar('#fff', 300)))}</template>\n",
+	"src/components/Lost.vue": f"<script setup lang='ts'>\n{USES}</script>\n<template>{variants_of('Lost', ('a', 'A'), ('b', 'B'))}</template>\n",
+	"src/pages/Home.vue": f"<script setup lang='ts'>\n{USES}import Row from '../components/Row.vue'\nconst data = useDemoState('Data', ['Filled', 'Empty', 'Full'])\nconst ask = ref(false)\nconst more = ref(false)\n</script>\n"
+	"<template><main style='padding:40px;background:#fff'><Row /><p>{{ data === 'Empty' ? 'Nothing' : 'Asha' }}</p><router-link to='/whole'>Whole</router-link>"
+	f"<button @click='more = !more'>More</button><div v-if='more'>{variants_of('Panel', ('top', '<p>Top</p>'), ('side', '<p>Side</p>'), default='side')}</div>"
+	f"<Dialog v-model:open='ask' title='Ask'>{variants_of('Form', ('short', '<p>Short</p>'), ('long', '<p>Long</p>'))}</Dialog></main></template>\n",
+	"src/pages/Whole.vue": f"<script setup lang='ts'>\n{USES}</script>\n<template>{variants_of('Whole', ('plain', '<h1>Plain</h1>'), ('dark', '<div style=`height:800px;background:#000`></div>'.replace('`', chr(34))))}</template>\n",
+	"src/variants/@d2tmaplive/wide.vue": "<variant set='Row' name='Wide' />\n<template><div style='width:400px;height:100px;background:#000'></div></template>\n",
+}
+
+
 class TestMapRecording(MapCase):
 	"""Real recordings, in checkd's browser."""
 
@@ -683,10 +973,30 @@ class TestMapRecording(MapCase):
 			self.doc.name, [{"path": path, "content": content} for path, content in files.items()]
 		)
 		frappe.db.commit()
-		stamp = maps.record(self.doc.name)
+		with patch.object(map_views, "queue"):
+			stamp = maps.record(self.doc.name)
 		self.assertTrue(stamp, maps.meta(self.doc.name))
 		with open(maps.file_path(self.doc.name, stamp, "map.json"), encoding="utf-8") as handle:
 			return json.load(handle)
+
+	def viewed(self, files: dict) -> tuple[dict, dict, dict]:
+		"""The whole map, its options by `<set>/<option>` and its states by `<screen or set>/<state>`."""
+		self.assertTrue(self.recorded(files)["pending"])
+		stamp = map_views.record(self.doc.name)
+		self.assertTrue(stamp)
+		with open(maps.file_path(self.doc.name, stamp, "map.json"), encoding="utf-8") as handle:
+			found = json.load(handle)
+		options = {
+			f"{one['name']}/{o['label']}": {**o, "in": one} for one in found["sets"] for o in one["options"]
+		}
+		return found, options, {f"{s.get('set', s['screen'])}/{s['option']}": s for s in found["states"]}
+
+	def shade(self, picture: str, at: tuple[int, int]) -> int:
+		"""How light a stored picture is at a place on it, 0 to 255."""
+		with Image.open(
+			maps.file_path(self.doc.name, maps.meta(self.doc.name)["stamp"], f"{picture}.webp")
+		) as opened:
+			return opened.convert("L").getpixel(at)
 
 	def test_the_screens_the_links_and_both_ways_of_a_decision_are_found(self):
 		found = self.recorded(LIVE)
@@ -856,6 +1166,61 @@ class TestMapRecording(MapCase):
 		self.assertGreater(seen.getpixel((640 * scale, 30 * scale)), 200)
 		self.assertLess(seen.getpixel((50 * scale, 150 * scale)), 60)
 		self.assertIn([440, 250, 400, 300], found["tall"]["flow:ask:1"]["over"])
+
+	def test_every_option_has_a_picture_wherever_its_set_is(self):
+		found, options, _states = self.viewed(PLACES)
+
+		self.assertEqual(len(options), 15, list(options))
+		missing = {name: o["why"] for name, o in options.items() if o["pic"] not in found["pics"]}
+		self.assertEqual(
+			missing,
+			{"Lost/A": "No page of the prototype uses it.", "Lost/B": "No page of the prototype uses it."},
+		)
+		under = {o["in"]["name"]: (o["in"]["screen"], o["in"]["under"]) for o in options.values()}
+		self.assertEqual(
+			under,
+			{
+				"Row": ("home", ""),
+				"Inner": ("home", "In Line"),
+				"Panel": ("home", "After More"),
+				"Form": ("home", "In Ask"),
+				"Team": ("home", "Seen as Manager"),
+				"Whole": ("whole", ""),
+				"Lost": ("", ""),
+			},
+		)
+		self.assertTrue(options["Panel/Side"]["isDefault"])
+		self.assertEqual(options["Row/Line"]["path"], "/?v=row.line")
+		self.assertEqual(
+			(options["Row/Wide"]["author"], options["Row/Wide"]["value"]), ("d2tmaplive", "@d2tmaplive/wide")
+		)
+
+		# One box for all three, as wide as the widest, with 24 pixels of the page around it at two to one.
+		self.assertEqual(options["Row/Card"]["in"]["part"], [40, 40, 400, 100])
+		card, wide = (f"{found['parts'][options[name]['pic']][0]}-p" for name in ("Row/Card", "Row/Wide"))
+		self.assertLess(self.shade(card, (300, 150)), 60)
+		self.assertGreater(self.shade(card, (700, 150)), 200)
+		self.assertLess(self.shade(wide, (700, 150)), 60)
+		self.assertGreater(self.shade(wide, (20, 150)), 200)
+
+		self.assertIsNone(options["Whole/Dark"]["in"]["part"])
+		self.assertNotIn(options["Whole/Dark"]["pic"], found["parts"])
+		self.assertLess(self.shade(f"{found['pics'][options['Whole/Dark']['pic']][0]}-s", (320, 200)), 60)
+
+	def test_a_state_a_role_and_a_state_of_an_option_have_a_picture_where_they_differ(self):
+		found, options, states = self.viewed(PLACES)
+
+		self.assertEqual(
+			{(s["name"], s["option"]) for s in states.values()},
+			{("Data", "Empty"), ("Data", "Full"), ("Role", "Manager"), ("Load", "Busy")},
+		)
+		self.assertIn(states["home/Empty"]["pic"], found["pics"])
+		self.assertNotIn(states["home/Full"]["pic"], found["pics"])
+		self.assertEqual(states["home/Full"]["why"], "Looks the same as the default")
+		self.assertEqual((states["home/Manager"]["kind"], states["home/Manager"]["app"]), ("role", True))
+		self.assertIn(states["home/Manager"]["pic"], found["pics"])
+		of = states[f"{options['Row/Card']['in']['id']}/Busy"]
+		self.assertEqual((of["of"], of["pic"] in found["pics"]), ("card", True))
 
 	def test_the_theme_a_prototype_starts_in_is_not_the_only_one_it_has(self):
 		def app(script: str) -> dict:

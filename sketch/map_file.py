@@ -4,8 +4,8 @@
 """The page_renderer for the files of a map, on /m/<username>/<slug>/.
 
     state.json               what `maps.state` says now, never cached. A page that waits for a recording reads it
-    <stamp>/map.json         the screens and flows of one recording
-    <stamp>/<n>-<s|l>.webp   one picture of it, small or large
+    <stamp>/map.json         the screens, flows, options and states of one recording
+    <stamp>/<n>-<x>.webp     one picture of it: small (s), large (l), all of what scrolls (t), or an option's part (p)
 
 The one door to `sketch/maps.py`'s private files, with the thumbnail's access
 rule (`sketch/thumbnail.py`): the map of a Prototype is for whoever may open

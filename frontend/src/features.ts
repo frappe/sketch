@@ -22,7 +22,7 @@ export interface Feature {
 }
 
 /** Bump when a picture is recaptured under the same name. Assets are cached for 12 hours. */
-const IMAGES_VERSION = '2026-12-15'
+const IMAGES_VERSION = '2026-12-29'
 
 export function imageUrl(name: string, theme: 'light' | 'dark'): string {
   return `/assets/sketch/images/features/${name}-${theme}.webp?v=${IMAGES_VERSION}`
@@ -36,28 +36,54 @@ export const features: Feature[] = [
     shots: [{ name: 'live', alt: 'A live prototype of a sales pipeline', width: 1588, height: 1026 }],
   },
   {
-    id: 'variants',
-    title: 'Variants and canvas',
-    line: 'Ask for several options of one component, branch more from the one you like, and see the whole tree side by side on a canvas.',
+    id: 'canvas',
+    title: 'Canvas',
+    line: 'See a whole prototype from above: every screen on one map, drawn from its own links, a click away from the live page.',
     shots: [
       {
         name: 'canvas',
+        alt: 'Every screen of a CRM prototype on the canvas, joined by lines from the Deals page down to each list and its detail',
+        width: 1588,
+        height: 1026,
+      },
+    ],
+  },
+  {
+    id: 'flows',
+    title: 'User flows',
+    line: 'Follow each job step by step, with a branch at every decision. Your agent writes the flows, or Sketch finds them by pressing the buttons.',
+    shots: [
+      {
+        name: 'flows',
+        alt: 'A user flow on the canvas: qualifying a lead, which branches into converting it to a deal or closing it with a reason',
+        width: 1588,
+        height: 1026,
+      },
+    ],
+  },
+  {
+    id: 'variants',
+    title: 'Variants',
+    line: 'Ask for several options of one component, branch more from the one you like, then compare two side by side and make one the default.',
+    shots: [
+      {
+        name: 'variants',
         alt: 'A tree of deal card options on the canvas, with Compact and Owner first branching into more options',
         width: 1588,
-        height: 454,
+        height: 1026,
       },
     ],
   },
   {
     id: 'states',
     title: 'States',
-    line: "Your agent draws a component's Loading, Empty and Error states side by side on the canvas, and a page-wide state switches from the Demo pill, without asking again.",
+    line: 'See a page with no data, no results, many items or long text side by side on the canvas, and switch between them on the live page from the Demo pill.',
     shots: [
       {
         name: 'states',
-        alt: "A component's Default, Loading, Empty and Error states side by side on the canvas",
+        alt: 'The default, first use, no results, many items and long text states of a deals page side by side on the canvas',
         width: 1588,
-        height: 1209,
+        height: 1026,
       },
     ],
   },

@@ -3,14 +3,15 @@
 // What a drawing brings up that nothing had shown before (a set inside an option, a state only a manager has) joins the
 // list, until all of it is drawn or looked for.
 import type { Declared } from '../variants/recorder'
-import { paintOf, zoomOf, type Paint } from '../variants/zoom'
-import { act, layer } from './act'
+import { paintOf, type Paint } from '../variants/zoom'
+import { act, labelFor, layer, popups, visible } from './act'
+import { boxOf, isWhole, partOf, scrollTo } from './boxes'
 import { still } from './capture'
 import { specOf, titleOf } from './explore'
 import { through } from './gate'
 import { signature } from './look'
 import { firstOf, isPlain, linkTo, lookAt, looksOf, Moments, NO_TIME, words, type Chosen, type Known, type LookWork, type Moment, type SetWork } from './moments'
-import { locate, pressable, type Site } from './sitemap'
+import { locate, NAV, pressable, type Site } from './sitemap'
 import type { Do, OptionSet, Rect4, Snap, StateLook } from './types'
 import { open, settled, type Env, type World } from './worlds'
 
@@ -28,13 +29,14 @@ export type Plan = {
   looks: LookWork[]
 }
 
-// A set that covers more of the window than this is the page.
-const WHOLE = 0.45
 // Where a set nothing has shown yet is looked for.
 const MAX_PLACES = 24
 // Most of the time a set is found within seconds, and one that is not cannot be: the prototype never draws it.
-const SEARCH = 60_000
+const SEARCH = 90_000
 const MAX_BESIDE = 20
+const MAX_DIALOGS = 12
+// How many presses after each other lead to one.
+const DEEP = 2
 const LOST = 'No page, click, dialog, role or other option that was tried shows it.'
 const BARE = 'It is on the page, but nothing on the page changes with it.'
 const UNUSED = 'No page of the prototype uses it.'
@@ -51,7 +53,8 @@ export class Views {
   private moments: Moment[]
   private site!: { at: (route: any) => string }
   private error = ''
-  private signs = new Map<Moment, number>()
+  // How each moment looks as it is, and the states it has.
+  private bases = new Map<Moment, { sign: number; states: Declared[] }>()
   private drawn = new Set<string>()
   unfinished = false
 
@@ -88,14 +91,11 @@ export class Views {
       yield* this.looks()
       yield* this.tours()
       yield* this.found()
-      for (const search of [this.dialogs, this.presses]) {
-        for (let was = -1; was !== this.waiting().length && this.waiting().length; ) {
-          was = this.waiting().length
-          const from = performance.now()
-          await search.call(this, from + SEARCH - this.searched)
-          this.searched += performance.now() - from
-          yield* this.found()
-        }
+      const until = performance.now() + SEARCH
+      for (let was = -1; was !== this.waiting().length && this.waiting().length; ) {
+        was = this.waiting().length
+        await this.search(until)
+        yield* this.found()
       }
       yield* this.looks()
       yield* this.dull()
@@ -163,6 +163,11 @@ export class Views {
     })
     this.site ??= locate(world)
     try {
+      // Some prototypes send whoever comes in to one page, and let them go where they like from there.
+      if (this.site.at(world.router.resolve(world.start)) !== this.site.at(world.route())) {
+        await world.router.push(world.start)
+        await settled(this.env, 900)
+      }
       for (const a of m.did) {
         await act(a, world)
         await settled(this.env, 900)
@@ -203,7 +208,7 @@ export class Views {
     const boxes = () => [...shots.values()].flatMap((s) => (s.box ? [s.box] : []))
     // Below the fold, or part of it is: every option again, scrolled so that the tallest shows, and all to one height. One
     // that is the page stays at the top of it, unless none of it shows there: its tall picture has the rest.
-    const page = known.page || boxes().some((b) => b[2] * b[3] > WHOLE * innerWidth * innerHeight)
+    const page = known.page || boxes().some((b) => isWhole(b[2], b[3]))
     const cutOff = boxes().some((b) => b[1] < 0 || b[1] + b[3] > innerHeight) && boxes().some((b) => b[1] > (page ? 0.8 * innerHeight : 80))
     const tallest = Math.max(0, ...boxes().map((b) => b[3]))
     if (cutOff) await shoot(tallest > innerHeight - 160 ? 72 : Math.round((innerHeight - tallest) / 2))
@@ -252,7 +257,7 @@ export class Views {
       const failed = document.querySelector<HTMLElement>('[data-variant-failed]')
       if (failed?.dataset.variantFailed === value) why = failed.innerText.trim()
       if (set && top !== null) scrollTo(set.elements, top)
-      const box = set ? boxOf(set.elements) : null
+      const box = set ? boxOf([...set.elements, ...(m.pressed ? popups() : [])]) : null
       const error = world.error() === this.error ? '' : world.error()
       if (!why && error && !box && !document.getElementById('app')!.firstElementChild) why = `It has an error: ${error}`
       this.note(world, m, chosen)
@@ -285,29 +290,34 @@ export class Views {
       yield
     }
   }
-  private async drawLook({ id, moment: m, look }: LookWork) {
-    const owner = look.set ? this.plan.sets.find((w) => w.set.id === look.set) : undefined
+  private async drawLook(w: LookWork) {
+    const { moment: m, look } = w
+    const owner = look.set ? this.plan.sets.find((o) => o.set.id === look.set) : undefined
     // One of an option: where that option is drawn.
     const at = owner ? this.optionAt(owner, look.of!, m) : m
-    const chosen = { values: { [id]: look.option }, under: inState(look) }
-    const now = () => this.env.variants!.states().find((o) => o.id === id)?.value
+    const v = this.env.variants!
     let world: World | null = null
     try {
-      const base = this.signs.get(at) ?? (await this.signOf(at))
-      this.signs.set(at, base)
-      world = await this.stage(at, chosen).catch((e) => {
-        if (e instanceof Late) throw e
-        return null
-      })
-      if (!world) {
+      const base = this.bases.get(at) ?? (await this.baseOf(at))
+      this.bases.set(at, base)
+      // Come upon from another page, it was that page's: opened by its own address it has one of its own.
+      const { key } = this.seen.states[w.id]
+      if (!base.states.some((s) => s.id === w.id)) w.id = base.states.find((s) => s.key === key)?.id ?? w.id
+      this.seen.states[w.id] ??= base.states.find((s) => s.id === w.id)!
+      const chosen = { values: { [w.id]: look.option }, under: inState(look) }
+      world = await this.stage(at, chosen).catch(late)
+      // Some pages only hear of it when it changes, as it does when a person picks it.
+      if (!world || signature() === base.sign) {
+        world?.end()
         world = await this.stage(at)
-        this.env.variants!.set(id, look.option)
+        v.set(w.id, look.option)
         await settled(this.env)
+        w.live = signature() !== base.sign
       }
       this.env.quiet()
-      look.path = now() === undefined ? look.path : world.path()
-      if (look.set && owner) look.screen = owner.set.screen
-      if (signature() === base) look.why = SAME
+      look.path = v.states().some((s) => s.id === w.id) ? world.path() : look.path
+      if (owner) look.screen = owner.set.screen
+      if (signature() === base.sign) look.why = SAME
       else this.snaps[look.pic] = await still(this.env)
       this.note(world, at, chosen)
     } catch (e: any) {
@@ -320,10 +330,10 @@ export class Views {
   private optionAt({ row }: SetWork, value: string, m: Moment): Moment {
     return { ...m, picks: { ...m.picks, [row]: value } }
   }
-  private async signOf(m: Moment, bars = true) {
+  private async baseOf(m: Moment) {
     const world = await this.stage(m)
     try {
-      return signature(bars)
+      return { sign: signature(), states: this.env.variants!.states() }
     } finally {
       world.end()
     }
@@ -341,32 +351,37 @@ export class Views {
       for (const option of s.options) {
         if (option === s.value) continue
         const made: LookWork[] = []
+        const own = this.plan.looks.find((o) => o.id === id && o.look.option === option)!
         await this.tour({ [id]: option }, async (screen, world) => {
           if (screen === look.screen || signature(false) === base.get(screen)) return
           const at = this.plan.screens.find((o) => o.id === screen)!
           const m = { screen, start: at.path, did: [], picks: {}, values: {}, dialog: -1, under: '', rows: [], bare: [], states: [] }
-          const w = lookAt(m, s, true, option, `st:${screen}:${look.pic.split(':')[2]}:${this.plan.looks.find((o) => o.id === id && o.look.option === option)!.look.pic.split(':')[3]}`)
+          const w = lookAt(m, s, true, option, `st:${screen}:${own.look.pic.split(':').slice(2).join(':')}`)
           w.look.path = world.path()
           this.snaps[w.look.pic] = await still(this.env)
           this.drawn.add(w.look.pic)
           this.note(world, m, { values: { [id]: option }, under: inState(w.look) })
           made.push(w)
-        })
+        }, own.live)
         this.plan.looks.push(...made)
         yield
       }
     }
   }
-  private async tour(values: Record<string, string>, see: (screen: string, world: World) => void | Promise<void>) {
+  private async tour(values: Record<string, string>, see: (screen: string, world: World) => void | Promise<void>, live = false) {
     let world: World | null = null
+    const choose = () => Object.entries(values).forEach((v) => this.env.variants!.set(...v))
     try {
       for (const s of this.plan.screens) {
         const [id, path] = [s.id, this.without(s.path, values)]
         if (performance.now() > this.end) throw new Late()
         // Something left open covers the next page.
         if (world && layer()) world = (world.end(), null)
-        if (!world) world = await open(this.env, path, () => Object.entries(values).forEach((v) => this.env.variants!.set(...v)))
-        else {
+        if (!world) {
+          world = await open(this.env, path, live ? undefined : choose)
+          if (live) choose()
+          if (live) await settled(this.env)
+        } else {
           await world.router.push(path)
           await settled(this.env, 900)
         }
@@ -382,61 +397,69 @@ export class Views {
 
   // ---- Looking for what no moment has
   private tried = new Set<string>()
-  private searched = 0
   // True when this was done before.
   private once(what: string, mark = true) {
     const was = this.tried.has(what)
     if (mark) this.tried.add(what)
     return was
   }
-  // Each page that can draw it, with each of its closed dialogs held open in turn.
-  private async dialogs(until: number) {
-    for (const m of this.places()) {
-      if (this.once(`dialogs ${keyOf(m)}`)) continue
-      let count = 1
-      for (let i = 0; i < count && performance.now() < until && this.missing(m).length; i++) {
-        const world = await this.stage(m).catch(late)
-        if (!world) break
-        try {
-          const all = this.env.variants!.dialogs()
-          count = Math.min(all.length, 12)
-          if (!all[i]) break
-          all[i]()
-          await settled(this.env)
-          const title = layer() && titleOf(layer()!)
-          this.note(world, m, { dialog: i, under: title ? `In ${title}` : '' })
-        } finally {
-          world.end()
-        }
+  // Each page that can draw it, first with its closed dialogs held open, then with what is on it pressed. Then what that
+  // brought up, with what is new there: a row that opens a record, and a tab of it.
+  private async search(until: number) {
+    const places = this.places()
+    for (const m of places) {
+      if (performance.now() > until) return
+      if (this.once(`search ${keyOf(m)}`)) continue
+      if (!m.did.length) await this.dialogs(m, until)
+      places.push(...(await this.presses(m, until)))
+    }
+  }
+  private async dialogs(m: Moment, until: number) {
+    let count = 1
+    for (let i = 0; i < count && performance.now() < until && this.missing(m).length; i++) {
+      const world = await this.stage(m).catch(late)
+      if (!world) break
+      try {
+        const all = this.env.variants!.dialogs()
+        count = Math.min(all.length, MAX_DIALOGS)
+        if (!all[i]) break
+        all[i]()
+        await settled(this.env)
+        const title = layer() && titleOf(layer()!)
+        this.note(world, m, { dialog: i, under: title ? `In ${title}` : '' })
+      } finally {
+        world.end()
       }
     }
   }
-  // Each page that can draw it, with each thing on it pressed: a tab, a menu, a button.
-  private async presses(until: number) {
-    for (const m of this.places()) {
-      if (this.once(`presses ${keyOf(m)}`)) continue
-      let world: World | null = null
-      let [look, count] = [0, 1]
-      try {
-        for (let i = 0; i < count && performance.now() < until && this.missing(m).length; i++) {
-          world ??= await this.stage(m).catch(late)
-          if (!world) break
-          look ||= signature()
-          const all = pressable(document.body, 80, 4, true)
-          count = all.length
-          const spec = all[i] && !all[i].closest('a[href]') && specOf(all[i])
-          if (!spec) continue
-          await act(spec, world).catch(() => {})
-          await settled(this.env, 900)
-          this.note(world, m, {})
-          // One that changed nothing leaves the page as good as new.
-          if (signature() === look) world.did = [...m.did]
-          else [world, look] = [(world.end(), null), 0]
+  // Every tab, and each kind of other thing (a menu, a button), once for a screen. Gives the places it led to.
+  private async presses(m: Moment, until: number): Promise<Moment[]> {
+    const led: Moment[] = []
+    let world: World | null = null
+    let [look, count] = [0, 1]
+    try {
+      for (let i = 0; i < count && performance.now() < until && this.missing(m).length; i++) {
+        world ??= await this.stage(m).catch(late)
+        if (!world) break
+        look ||= signature()
+        const all = [...[...document.querySelectorAll<HTMLElement>('[role=tab]')].filter(visible), ...pressable(document.body, 80, 4, true)]
+        count = all.length
+        const spec = all[i] && !all[i].closest('a[href]') && specOf(all[i])
+        if (!spec || this.once(`press ${all[i].closest(NAV) ? '' : m.screen} ${JSON.stringify(spec)}`)) continue
+        await act(spec, world).catch(() => {})
+        await settled(this.env, 900)
+        this.note(world, m, {})
+        // One that changed nothing leaves the page as good as new.
+        if (signature() === look) world.did = [...m.did]
+        else {
+          if (m.did.length < DEEP) led.push({ ...m, screen: this.site.at(world.route()), did: [...world.did] })
+          ;[world, look] = [(world.end(), null), 0]
         }
-      } finally {
-        world?.end()
       }
+    } finally {
+      world?.end()
     }
+    return led
   }
   // The pages as they open that can draw something still missing, then the same in each of their states and as each role.
   // The first of every set, then the second of every set: one that nothing shows does not use up the time of the rest.
@@ -457,17 +480,18 @@ export class Views {
     return [...values.values()].map(({ id, look }) => ({ ...m, values: { ...m.values, [id]: look.option }, under: words(m.under, inState(look)) }))
   }
   private missing = (m: Moment) =>
-    this.waiting().filter((w) => !this.moments.some((o) => o.rows.includes(w.row) || o.bare.includes(w.row)) && (this.inApp(w.set.file) || this.hosts(w.set.file).some((s) => s.id === m.screen)))
+    this.waiting().filter((w) => !this.moments.some((o) => o.rows.includes(w.row)) && (this.inApp(w.set.file) || this.hosts(w.set.file).some((s) => s.id === m.screen)))
 
-  // Sets whose options all look the same where they are: once more where something else is on the page, then in each state
-  // and beside each option of the other sets there (what one changes may only show to a manager, or in one layout).
+  // Sets whose options all look the same where they are: once more with the set itself pressed (a button and its menu) or,
+  // where none of it shows, a dialog of the page open (it may be that dialog), then where something else is on the page,
+  // then in each state and beside each option of the other sets there (what one changes may only show to a manager).
   private async *dull() {
     const { moments } = this
     const bare = this.waiting().filter((w) => moments.some((m) => m.bare.includes(w.row)))
     for (const w of [...this.plain, ...bare]) {
       const at = firstOf(w.row, moments, this.plan.screens) ?? firstOf(w.row, moments, this.plan.screens, 'bare')!
       const others = moments.filter((m) => m !== at && (m.rows.includes(w.row) || m.bare.includes(w.row))).slice(0, 3)
-      for (const m of [...others, ...this.beside(w, at)].slice(0, MAX_BESIDE)) {
+      for (const m of [...(await this.opened(w, at)), ...others, ...this.beside(w, at)].slice(0, MAX_BESIDE)) {
         if ((await this.drawSet(w, m, true)) !== 'good') continue
         this.drawn.add(w.set.id)
         break
@@ -475,6 +499,20 @@ export class Views {
       yield
     }
     for (const w of bare) if (!this.drawn.has(w.set.id)) this.say(w.set, BARE)
+  }
+  private async opened({ row }: SetWork, at: Moment): Promise<Moment[]> {
+    const world = await this.stage(at).catch(late)
+    if (!world) return []
+    try {
+      const v = this.env.variants!
+      const own = v.mounted().filter((s) => s.row === row && s.shows).flatMap((s) => s.elements)
+      if (!own.length) return v.dialogs().slice(0, MAX_DIALOGS).map((_, dialog) => ({ ...at, dialog }))
+      const all = own.flatMap((e) => [...(e.matches('button,[role=button]') ? [e as HTMLElement] : []), ...pressable(e, 3)])
+      const specs = all.flatMap((e) => (e.closest('a[href]') ? [] : (specOf(e) ?? []))).slice(0, 3)
+      return specs.map((spec) => ({ ...at, pressed: true, did: [...at.did, spec], under: words(at.under, labelFor([spec]) && `After ${labelFor([spec])}`) }))
+    } finally {
+      world.end()
+    }
   }
   private beside(w: SetWork, at: Moment): Moment[] {
     const there = new Set([...at.rows, ...at.bare, ...this.moments.filter((m) => m.start === at.start && !m.did.length).flatMap((m) => [...m.rows, ...m.bare])])
@@ -486,53 +524,8 @@ export class Views {
 }
 
 const inState = (look: StateLook) => (look.kind === 'role' ? `Seen as ${look.option}` : `${look.name}: ${look.option}`)
-const keyOf = (m: Moment) => JSON.stringify([m.start, m.values])
+const keyOf = (m: Moment) => JSON.stringify([m.start, m.values, m.did])
 const late = (e: unknown) => {
   if (e instanceof Late) throw e
   return null
-}
-
-// ---- Boxes, in the window's own pixels
-type Side = { left: number; top: number; right: number; bottom: number }
-function boxOf(els: Element[]): Rect4 | null {
-  const rects = els.flatMap(boxesOf)
-  if (!rects.length) return null
-  const [x, y] = [Math.min(...rects.map((r) => r.left)), Math.min(...rects.map((r) => r.top))]
-  return [Math.floor(x), Math.floor(y), Math.ceil(Math.max(...rects.map((r) => r.right)) - x), Math.ceil(Math.max(...rects.map((r) => r.bottom)) - y)]
-}
-
-// One without a box of its own (display: contents) is as large as what is in it.
-function boxesOf(e: Element): Side[] {
-  const r = e.getBoundingClientRect()
-  return r.width && r.height ? [r] : [...e.children].flatMap(boxesOf)
-}
-
-// Scrolls what it is in so that the top of it is `top` from the window's.
-function scrollTo(els: Element[], top: number) {
-  const box = boxOf(els)
-  const e = els.find((o) => boxesOf(o).length)
-  if (!box || !e) return
-  let by = box[1] - top
-  for (let a = e.parentElement; a && Math.abs(by) > 1; a = a.parentElement) {
-    if (a !== document.scrollingElement && !/auto|scroll/.test(getComputedStyle(a).overflowY)) continue
-    const was = a.scrollTop
-    a.scrollTop += by
-    by -= a.scrollTop - was
-  }
-}
-
-// The one box all options are compared in: what any of them takes. Where none takes any, or all are alike in their own box,
-// what they change elsewhere on the page (variants/zoom.ts).
-function partOf(boxes: Rect4[], paints: Paint[]): Rect4 | null {
-  const cut = (x0: number, y0: number, x1: number, y1: number): Rect4 | null => {
-    const [l, t, r, b] = [Math.max(0, x0), Math.max(0, y0), Math.min(innerWidth, x1), Math.min(innerHeight, y1)]
-    return r - l < 4 || b - t < 4 || (r - l) * (b - t) > WHOLE * innerWidth * innerHeight ? null : [l, t, r - l, b - t]
-  }
-  const zoom = paints.length > 1 && zoomOf(paints, paints[0])
-  if (zoom) {
-    const page = document.documentElement.getBoundingClientRect()
-    return cut(zoom.x, zoom.y + page.top, zoom.x + zoom.w, zoom.y + page.top + zoom.h)
-  }
-  if (!boxes.length) return null
-  return cut(Math.min(...boxes.map((b) => b[0])), Math.min(...boxes.map((b) => b[1])), Math.max(...boxes.map((b) => b[0] + b[2])), Math.max(...boxes.map((b) => b[1] + b[3])))
 }

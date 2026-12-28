@@ -21,11 +21,14 @@ export type Moment = {
   rows: string[]
   // Sets that are there and show nothing: an option may be to leave the thing out, or it is for a phone.
   bare: string[]
+  // The last thing done was to press the set itself: what that opened is part of it.
+  pressed?: boolean
   states: string[]
 }
 export type Known = Pick<Mounted, 'key' | 'path' | 'name' | 'file' | 'page' | 'options'>
 export type Chosen = Partial<Pick<Moment, 'picks' | 'values' | 'dialog' | 'under'>>
 
+const FEW = 3
 export const isPlain = (m: Moment) => !m.did.length && m.dialog < 0 && !Object.keys(m.picks).length && !Object.keys(m.values).length
 export const words = (...parts: string[]) => [...new Set(parts.flatMap((p) => p.split(' · ')).filter(Boolean))].join(' · ')
 
@@ -33,27 +36,30 @@ export class Moments {
   list: (Omit<Moment, 'screen'> & { route: any })[] = []
   sets: Record<string, Known> = {}
   states: Record<string, Declared> = {}
-  private showed = new Set<string>()
+  // How many moments had each set: a few, as it may only be there in part in the first.
+  private showed = new Map<string, number>()
   constructor(
     private env: Env,
     before: Moment[] = [],
   ) {
-    for (const m of before) for (const row of m.rows) this.showed.add(row)
+    for (const m of before) this.count(m.rows)
   }
 
-  // A page as it opens notes all it has; any other place only what no moment had before it.
+  private count = (rows: string[]) => rows.forEach((row) => this.showed.set(row, (this.showed.get(row) ?? 0) + 1))
+
+  // A page as it opens notes all it has; any other place only what few moments had before it.
   note = (world: World, chosen: Chosen = {}) => {
     const v = this.env.variants
     if (!v) return
     const plain = !world.did.length && !chosen.picks
     const mounted = v.mounted()
     const states = v.states()
-    const rows = [...new Set(mounted.filter((s) => s.shows).map((s) => s.row))].filter((row) => plain || !this.showed.has(row))
+    const rows = [...new Set(mounted.filter((s) => s.shows).map((s) => s.row))].filter((row) => plain || (this.showed.get(row) ?? 0) < FEW)
     const bare = [...new Set(mounted.map((s) => s.row))].filter((row) => !rows.includes(row) && !this.sets[row])
     const ids = states.map((s) => s.id).filter((id) => plain || !this.states[id])
     for (const { row, key, path, name, file, page, options } of mounted) this.sets[row] ??= { key, path, name, file, page, options }
     for (const s of states) this.states[s.id] ??= s
-    for (const row of rows) this.showed.add(row)
+    this.count(rows)
     if (!rows.length && !bare.length && !ids.length) return
     const did = [...world.did]
     this.list.push({ route: world.route(), start: world.start, did, picks: {}, values: {}, dialog: -1, under: after(did), rows, bare, states: ids, ...chosen, ...(chosen.under === undefined ? {} : { under: words(chosen.under, after(did)) }) })
@@ -72,7 +78,8 @@ function after(did: Do[]) {
 
 // ---- All there is, before any of it is drawn
 export type SetWork = { row: string; set: OptionSet }
-export type LookWork = { id: string; moment: Moment; look: StateLook }
+// `live`: it takes a change on the page as it is.
+export type LookWork = { id: string; moment: Moment; look: StateLook; live?: boolean }
 export const NO_TIME = 'There was no time left to draw it.'
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')

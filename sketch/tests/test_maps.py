@@ -956,6 +956,21 @@ PLACES = {
 	"src/variants/@d2tmaplive/wide.vue": "<variant set='Row' name='Wide' />\n<template><div style='width:400px;height:100px;background:#000'></div></template>\n",
 }
 
+# Sets with nothing to see before something is pressed: in a sheet under the edge of the window, two presses away, and a
+# button whose options are the menus it opens. The page hears of its state only when that changes.
+PRESSED = {
+	"src/App.vue": "<template><RouterView /></template>\n",
+	"src/router.ts": "import Home from './pages/Home.vue'\nexport default [{ path: '/', component: Home }]\n",
+	"src/components/Menu.vue": "<script setup lang='ts'>\nimport { ref } from 'vue'\nconst open = ref(false)\ndefineProps<{ item: string }>()\n</script>\n"
+	"<template><button @click='open = !open'>Options</button><div v-if='open' role='menu' style='position:fixed;left:300px;top:100px;width:200px;height:100px'>{{ item }}</div></template>\n",
+	"src/pages/Home.vue": f"<script setup lang='ts'>\n{USES}import {{ watch }} from 'vue'\nimport Menu from '../components/Menu.vue'\n"
+	"const up = ref(false)\nconst tab = ref('all')\nconst phase = ref('Start')\nwatch(useDemoState('Phase', ['Start', 'Done']), (value) => (phase.value = value))\n</script>\n"
+	f"<template><main style='padding:40px'><h1>{{{{ phase }}}}</h1>{variants_of('Actions', ('few', '<Menu item="Edit" />'), ('many', '<Menu item="Delete" />'))}"
+	"<button @click='up = true'>Details</button>"
+	f"<section :style=\"{{ position: 'fixed', left: 0, top: up ? '400px' : '900px', width: '600px', height: '300px' }}\">{variants_of('Sheet', ('rows', '<p>Rows</p>'), ('cards', '<p>Cards</p>'))}"
+	f"<div v-if='up'><button role='tab' @click='tab = &quot;notes&quot;'>Notes</button><div v-if='tab === &quot;notes&quot;'>{variants_of('Notes', ('list', '<p>List</p>'), ('wall', '<p>Wall</p>'))}</div></div></section></main></template>\n",
+}
+
 
 class TestMapRecording(MapCase):
 	"""Real recordings, in checkd's browser."""
@@ -1206,6 +1221,20 @@ class TestMapRecording(MapCase):
 		self.assertIsNone(options["Whole/Dark"]["in"]["part"])
 		self.assertNotIn(options["Whole/Dark"]["pic"], found["parts"])
 		self.assertLess(self.shade(f"{found['pics'][options['Whole/Dark']['pic']][0]}-s", (320, 200)), 60)
+
+	def test_a_set_that_shows_nothing_yet_is_drawn_after_what_opens_it(self):
+		found, options, states = self.viewed(PRESSED)
+
+		self.assertEqual({name for name, o in options.items() if o["pic"] not in found["pics"]}, set())
+		self.assertEqual(
+			{o["in"]["name"]: o["in"]["under"] for o in options.values()},
+			{"Actions": "After Options", "Sheet": "After Details", "Notes": "After Notes"},
+		)
+		# The button with the menu it opened.
+		x, y, wide, high = options["Actions/Few"]["in"]["part"]
+		self.assertLess(x, 100)
+		self.assertGreaterEqual((x + wide, y + high), (500, 200))
+		self.assertIn(states["home/Done"]["pic"], found["pics"])
 
 	def test_a_state_a_role_and_a_state_of_an_option_have_a_picture_where_they_differ(self):
 		found, options, states = self.viewed(PLACES)

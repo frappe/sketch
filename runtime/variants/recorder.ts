@@ -4,6 +4,7 @@ import type { VNode } from 'vue'
 import { closedDialogs, holdOpen } from './dialogs'
 import { extras, mergeOptions } from './extras'
 import { reach, tagsNow } from './hosts'
+import { shows } from './shows'
 import { choices, currentOf, forced, humanise, idOf, ofStates, rowOf, sets, slugOf, stateOf, states, stateValues, type DState, type Opt, type VSet } from './state'
 
 // `row` is the set, however many pages draw it (state.ts rowOf). `name` is null for one bound to a name only a render knows.
@@ -22,8 +23,6 @@ const declared = (s: DState, value: string): Declared => ({ id: idOf(s.path, s.k
 
 // Of a tag drawn many times, the first copy that shows: a page may hold one for a phone too, hidden.
 const shown = (s: VSet) => s.copies.map((c) => c()).find((els) => els.some(shows)) ?? s.elements()
-// One without a box of its own (display: contents) shows when something in it does.
-export const shows = (e: Element): boolean => e.getClientRects().length > 0 || [...e.children].some(shows)
 
 const root = () => (document.getElementById('app') as unknown as { _vnode?: VNode } | null)?._vnode
 

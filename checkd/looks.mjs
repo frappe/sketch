@@ -113,7 +113,7 @@ export function measureLooks() {
 	if (width >= 1024 && content.length && listed < 6 && !document.querySelector('[data-short],[role="dialog"]')) {
 		const end = Math.max(...content.map((r) => r.box.bottom)) / innerHeight
 		if (end < 0.5)
-			add('half-empty', `the content stops ${Math.round(end * 100)}% of the way down and the rest is blank: show more records of the same kind (a whole week, not one day), or make the main thing larger. Do not add a chart, figures or another topic to fill it`)
+			add('half-empty', `the content stops ${Math.round(end * 100)}% of the way down and the rest is blank: show more records of the same kind (a whole week, not one day), or make the main thing larger. If nothing leads the page, open it with a \`Lead\`. Do not add figures or another topic to fill it`)
 	}
 
 	const block = (el) => (getComputedStyle(el).display.startsWith('inline') ? block(el.parentElement) : el)
@@ -241,7 +241,7 @@ export function measureLooks() {
 
 	// Columns side by side end near each other, or the page looks unfinished on one side.
 	for (const el of width >= 1024 ? document.body.querySelectorAll('div,main,section') : []) {
-		if (!/grid|flex/.test(getComputedStyle(el).display) || el.children.length < 2 || el.children.length > 3 || el.closest('nav,aside,header,[role="dialog"]')) continue
+		if (!/grid|flex/.test(getComputedStyle(el).display) || el.children.length < 2 || el.children.length > 3 || el.querySelector(':scope > [data-beside]') || el.closest('nav,aside,header,[role="dialog"]')) continue
 		const columns = [...el.children].map((c) => ({ c, box: c.getBoundingClientRect() })).filter(({ box }) => box.width > 200)
 		if (columns.length !== el.children.length || columns.some(({ c, box }) => Math.abs(box.top - columns[0].box.top) > 4 || c.matches('aside,nav') || [c, ...c.querySelectorAll('*')].some((e) => e.clientHeight > 300 && ['auto', 'scroll'].includes(getComputedStyle(e).overflowY)))) continue
 		const ends = columns.map(({ c, box }) => ({ c, end: drawn(c) ? box.bottom : Math.max(box.top, ...[...c.querySelectorAll('div,section,article,a,li')].filter(drawn).map((d) => d.getBoundingClientRect().bottom), held(c)?.bottom ?? 0), top: box.top })).sort((a, b) => a.end - b.end)
@@ -274,6 +274,15 @@ export function measureLooks() {
 	// One list is the page: it needs no card around it.
 	const frames = outlined.filter((el) => el.matches('section') && el.querySelector('[data-rows],[data-table]'))
 	if (outlined.length === 1 && frames.length === 1 && !document.querySelector('[data-record-header]')) add('list-boxed', `the list ${quote(frames[0].innerText)} is alone on the page in a card: take the Panel away and let the rows stand on the page (\`Panel bare\` keeps the title)`)
+
+	// A small app that opens on a title over rows has nothing to look at first. Three parts are plenty.
+	const seen1st = (part) => [...document.querySelectorAll(part)].some((el) => el.checkVisibility())
+	if (width >= 1024 && !location.hash.replace(/^#?\/?/, '') && seen1st('[data-page] [data-rows], [data-page][data-rows]') && !seen1st('[data-lead],[data-dial],[data-canvas],[data-chart],[data-stats],[data-table],[data-side],[data-panel-body],[role="dialog"]'))
+		add('list-bare', 'the page is a title over a plain list, so nothing is seen first: open it with a `Lead`, holding the one that comes first with its button, or how far along they are')
+	const loose = [...document.querySelectorAll('[data-column] > [data-rows], [data-column] > :not(section) [data-rows]')].find((el) => width >= 1024 && el.checkVisibility() && !el.closest('[data-panel-body]'))
+	if (loose) add('list-in-columns', 'a plain list stands in `Columns` next to cards: write the list on the page, and put one card in the slot `#beside` of `Page`')
+	const aside = [...document.querySelectorAll('[data-beside]')].find((el) => el.checkVisibility())
+	if (aside && aside.children.length > 1) add('beside-full', `${aside.children.length} cards stand beside the list: keep the one that says how it is going, and give the rest their own page`)
 
 	// A group's heading that every row under it says again.
 	for (const band of document.querySelectorAll('[data-rows] > section')) {

@@ -80,7 +80,7 @@ class TestLooks(IntegrationTestCase):
 
 	def test_the_example_app_renders_with_no_fault(self):
 		files = example_app()
-		routes = ["/", "/invoices", "/clients/1", "/desks", "/projects", "/workshops", "/reports", "/inbox", "/assistant"]
+		routes = ["/", "/invoices", "/clients/1", "/returns", "/desks", "/projects", "/workshops", "/reports", "/inbox", "/assistant"]
 		self.assertEqual(len([f for f in files if f.startswith("src/pages/")]), len(routes))
 		for name, viewport in (("desktop", {"width": 1280, "height": 800}), ("phone", {"width": 390, "height": 844})):
 			with self.subTest(viewport=name):
@@ -168,7 +168,30 @@ class TestLooks(IntegrationTestCase):
 		script = "import { Page, Panel, Row, Rows } from 'sketch:ui'"
 		rows = "<Rows :items='[1, 2, 3, 4, 5, 6, 7]' #default='{ item }'><Row :title='`Plant ${item}`' sub='Kitchen' icon='lucide-sprout' /></Rows>"
 		self.assertIn("list-boxed", self.page("d2t-looks-boxed", f"<Page title='Plants'><Panel title='Water today' flush>{rows}</Panel></Page>", script))
-		self.assertEqual([], self.page("d2t-looks-unboxed", f"<Page title='Plants'>{rows}</Page>", script))
+		self.assertNotIn("list-boxed", self.page("d2t-looks-unboxed", f"<Page title='Plants'>{rows}</Page>", script))
+
+	def test_a_title_over_a_plain_list_is_reported(self):
+		script = "import { Chart, Lead, Page, Row, Rows } from 'sketch:ui'\nconst week = [{ day: 'Mon', n: 2 }, { day: 'Tue', n: 4 }]"
+		rows = "<Rows :items='[1, 2, 3, 4, 5, 6, 7]' #default='{ item }'><Row :title='`Plant ${item}`' sub='Kitchen' icon='lucide-sprout' /></Rows>"
+		lead = "<Lead label='Water first' title='Monstera' sub='2 days late' />"
+		chart = "<Chart title='%s' kind='bar' :data='week' x='day' y='n' />"
+		self.assertEqual(["list-bare"], self.page("d2t-looks-bare", f"<Page title='Plants'>{rows}</Page>", script))
+		self.assertEqual([], self.page("d2t-looks-led", f"<Page title='Plants'>{lead}{rows}</Page>", script))
+		two = f"<Page title='Plants'>{lead}{rows}<template #beside>{chart % 'This week'}{chart % 'Last week'}</template></Page>"
+		self.assertIn("beside-full", self.page("d2t-looks-full", two, script))
+
+	def test_a_plain_list_in_columns_of_cards_is_reported(self):
+		script = "import { Chart, Columns, Page, Panel, Row, Rows } from 'sketch:ui'\nconst week = [{ day: 'Mon', n: 2 }, { day: 'Tue', n: 4 }]"
+		rows = "<Rows :items='[1, 2, 3, 4, 5, 6, 7]' #default='{ item }'><Row :title='`Person ${item}`' sub='Design' icon='lucide-user' /></Rows>"
+		page = "<Page title='Team'><Columns>%s<template #side><Chart title='This week' kind='bar' :data='week' x='day' y='n' /></template></Columns></Page>"
+		self.assertIn("list-in-columns", self.page("d2t-looks-loose", page % rows, script))
+		self.assertNotIn("list-in-columns", self.page("d2t-looks-framed", page % f"<Panel title='In today' flush>{rows}</Panel>", script))
+
+	def test_bars_of_one_length_are_reported(self):
+		script = "import { Bars } from 'sketch:ui'"
+		bars = "<Bars :items='[2, 2, %s].map((value, i) => ({ label: `Agent ${i}`, value }))' />"
+		self.assertIn("figures-off", self.page("d2t-looks-even", bars % 2, script))
+		self.assertNotIn("figures-off", self.page("d2t-looks-ranked", bars % 5, script))
 
 	def test_a_column_of_dashes_is_reported(self):
 		script = "import { DataTable } from 'sketch:ui'\nconst rows = Array.from({ length: 10 }, (_, id) => ({ id, name: `Person ${id}`, team: 'Design', back: id ? '' : 'Monday' }))"
@@ -180,7 +203,7 @@ class TestLooks(IntegrationTestCase):
 		script = "import { Page, Row, Rows } from 'sketch:ui'\nconst plants = [1, 2, 3, 4, 5, 6, 7].map((id) => ({ id, when: 'Today', room: `Room ${id}` }))"
 		page = "<Page title='Plants'><Rows :items='plants' group-by='when' #default='{ item }'><Row :title='`Plant ${item.id}`' :sub='%s' icon='lucide-sprout' /></Rows></Page>"
 		self.assertIn("heading-twice", self.page("d2t-looks-said", page % "item.when", script))
-		self.assertEqual([], self.page("d2t-looks-unsaid", page % "item.room", script))
+		self.assertNotIn("heading-twice", self.page("d2t-looks-unsaid", page % "item.room", script))
 
 	def test_the_same_black_button_on_every_card_is_reported(self):
 		script = "import { Button } from 'frappe-ui'"

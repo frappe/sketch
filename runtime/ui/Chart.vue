@@ -2,7 +2,9 @@
 // Every chart, framed: a frappe-ui chart in a Panel, with the figure it explains above it. One prop, `kind`, picks
 // the chart, in frappe-ui's own colours; `x` is always the column that names things and `y` the one that counts them. Data given as
 // { '3M': rows, '1Y': rows } draws the period tabs too.
-import { computed, defineAsyncComponent, ref } from 'vue'
+import { computed, defineAsyncComponent, ref, useTemplateRef } from 'vue'
+import { useElementSize } from '@vueuse/core'
+import dayjs from 'dayjs'
 import { TabButtons } from 'frappe-ui'
 import Panel from './Panel.vue'
 import Delta from './Delta.vue'
@@ -53,6 +55,16 @@ const series = computed(() => Object.fromEntries(ys.value.map((k) => [k, {
 }])))
 const goal = computed(() => (props.target === undefined ? undefined : [{ value: props.target, label: `Goal ${long.value(props.target)}`, axis: 'y' }]))
 const tall = computed(() => (props.kind === 'share' ? 'h-3' : props.height) ?? { donut: 'h-40', funnel: 'h-60', year: 'h-40' }[props.kind as string] ?? 'h-56')
+// A year of days needs a wide card. In a narrow one the latest weeks are drawn, at a size that can be read.
+const { width } = useElementSize(useTemplateRef<HTMLElement>('plot'))
+const days = computed<Rows>(() => {
+  if (props.kind !== 'year' || !width.value || width.value > 560) return rows.value
+  const end = rows.value.reduce((m, r) => (r[props.x] > m ? r[props.x] : m), '')
+  const from = dayjs(end).subtract(Math.floor((width.value - 36) / 16) * 7, 'day').format('YYYY-MM-DD')
+  return rows.value.filter((r) => r[props.x] >= from)
+})
+// Weekdays stay level: seven short names fit in any card.
+const level = computed(() => (rows.value.length <= 7 && rows.value.every((r) => String(r[props.x]).length < 6) ? { axisLabel: { rotate: 0, interval: 0 } } : {}))
 const total = computed(() => rows.value.reduce((n, r) => n + (r[y.value] ?? 0), 0))
 </script>
 
@@ -66,15 +78,15 @@ const total = computed(() => rows.value.reduce((n, r) => n + (r[y.value] ?? 0), 
       <Delta v-if="delta" :value="delta" :up-is-good="upIsGood" />
       <span v-if="caption" class="text-base text-ink-gray-5">{{ caption }}</span>
     </div>
-    <div class="min-h-0 shrink-0 grow" :class="[tall, kind === 'funnel' && '-mx-4 -mb-4 ps-4', kind === 'share' && '!grow-0', kind === 'donut' && 'my-auto max-h-48']">
+    <div ref="plot" class="min-h-0 shrink-0 grow" :class="[tall, kind === 'funnel' && '-mx-4 -mb-4 ps-4', kind === 'share' && '!grow-0', kind === 'donut' && 'my-auto max-h-48']">
       <component
         :is="AXIS[kind]" v-if="AXIS[kind]" :data="rows" :x="x" :y="y === undefined ? [] : ys" :series-config="series" :stacked="stacked" :reference-lines="goal"
-        v-bind="kind === 'bar' ? { horizontal: across } : { xAxis: { echartOptions: { boundaryGap: false } } }" :y-axis="{ format: short }" class="h-full"
+        v-bind="kind === 'bar' ? { horizontal: across, ...(!across && { xAxis: { echartOptions: level } }) } : { xAxis: { echartOptions: { boundaryGap: false, ...level } } }" :y-axis="{ format: short }" class="h-full"
       />
       <Donut v-else-if="kind === 'donut'" :data="parts" :category="x" :value="y" :center-label="caption && figure === undefined ? caption : 'Total'" :format="long" order="rows" class="h-full [&_[data-slot=chart-legend]]:hidden" />
       <Funnel v-else-if="kind === 'funnel'" :data="rows" :category="x" :value="y" :format="long" class="h-full" />
       <Heat v-else-if="kind === 'heat'" :data="rows" :x="x" :y="row" :value="y" :format="short" class="h-full" />
-      <Year v-else-if="kind === 'year'" :data="rows" :date="x" :value="y" :format="long" class="h-full" />
+      <Year v-else-if="kind === 'year'" :data="days" :date="x" :value="y" :format="long" class="h-full" />
       <Share v-else :data="parts" :category="x" :value="y" :format="long" order="rows" class="h-full [&_[data-slot=chart-legend]]:hidden" />
     </div>
     <!-- Shares are read by their list: name, value and share, one line each. -->

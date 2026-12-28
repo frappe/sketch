@@ -1,7 +1,7 @@
 # More screens of the same app
 
 The rest of the app in `example.md`: its data, a record page, a board, a card
-grid, a reports page and a split view.
+grid, a reports page, a split view and a floor plan.
 
 ## Contents
 
@@ -11,6 +11,7 @@ grid, a reports page and a split view.
 - `src/pages/Workshops.vue`
 - `src/pages/Reports.vue`
 - `src/pages/Inbox.vue`
+- `src/pages/Desks.vue`
 
 ## src/data.ts
 
@@ -244,6 +245,33 @@ const current = computed(() => invoices.find((i) => i.id === id.value)!)
       <Panel class="mt-4" title="History"><Timeline :items="[{ person: current.owner, title: 'sent this for approval', time: '2h ago', text: 'Final invoice for the first phase. Matches the signed quote.' }, { icon: 'lucide-circle-check', tone: 'green', title: 'Within the monthly budget', time: '2h ago' }]" /></Panel>
       <template #footer><Textarea placeholder="Add a comment" :rows="2" /></template>
     </Split>
+  </Page>
+</template>
+```
+
+## src/pages/Desks.vue
+
+```vue
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { Button } from 'frappe-ui'
+import { Canvas, CanvasItem, Lead, Page } from 'sketch:ui'
+import { team } from '../data'
+const picked = ref(4)
+const desks = Array.from({ length: 20 }, (_, i) => ({ id: i + 1, who: i % 3 === 2 ? '' : team[(i * 5) % 8] }))
+const now = computed(() => desks[picked.value - 1])
+const taken = desks.filter((d) => d.who).length
+</script>
+
+<template>
+  <Page title="Desks">
+    <template #actions><Button label="Find a desk" icon-left="lucide-search" /></template>
+    <Canvas :legend="[{ label: 'Free', count: 20 - taken }, { label: 'Taken', tone: 'blue', count: taken }]">
+      <div class="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-5">
+        <CanvasItem v-for="d in desks" :key="d.id" class="min-h-20" :title="`${d.id}`" :sub="d.who || 'Free'" :tone="d.who ? 'blue' : undefined" :selected="picked === d.id" @click="picked = d.id" />
+      </div>
+    </Canvas>
+    <template #panel><Lead :label="`Desk ${now.id}`" :title="now.who || 'Free all day'" :person="now.who || undefined" sub="By the window, two screens"><template #actions><Button :variant="now.who ? 'subtle' : 'solid'" :label="now.who ? 'Free it up' : 'Book it'" /></template></Lead></template>
   </Page>
 </template>
 ```

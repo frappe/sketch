@@ -18,7 +18,7 @@ const ACCENTS = Object.entries(HUES).map(([name, hue]) => `[data-accent=${name}]
 
 // Blocks stacked on a page keep a gap when the page forgot to give one. Any class on the block wins over it.
 // (A button is named again because the reset takes its margin.)
-const GAPS = ':where([data-page] > * + *){margin-top:1rem}:where([data-page] > *) + button{margin-top:1rem}'
+const GAPS = ':where([data-page] > * + *){margin-top:1rem}:where([data-page] > *) + button{margin-top:1rem}:where([data-page],[data-side]) > :where([data-lead] + *){margin-top:1.75rem}'
 
 // A part also narrows with the column it is in, not only with the screen: four figures in a slim column sit two by
 // two, and a task in a side column gives its room to the title.

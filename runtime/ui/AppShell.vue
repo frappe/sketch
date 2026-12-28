@@ -29,7 +29,9 @@ const props = defineProps<{
   /** Recolours the charts, for a user who asked for a colour. Left out, they keep frappe-ui's own. */
   accent?: Tone
 }>()
-provide('sketch-ui-top', computed(() => props.layout === 'top'))
+// One page needs no sidebar to reach it.
+const top = computed(() => (props.layout ? props.layout === 'top' : props.nav.length < 2 && !props.bottom?.length))
+provide('sketch-ui-top', top)
 // The bar shares the page's width when there is one page. With several it keeps one width, so the logo stays put.
 const pageWidth = ref('')
 provide('sketch-ui-top-width', { alone: () => groups.value[0].items.length < 2, set: (name: string) => { pageWidth.value = name } })
@@ -70,7 +72,7 @@ addStyles()
 
 <template>
   <div :data-accent="accent" class="h-dvh w-full overflow-hidden bg-surface-base text-ink-gray-9">
-    <div v-if="desktop && layout === 'top'" class="flex h-full flex-col">
+    <div v-if="desktop && top" class="flex h-full flex-col">
       <header class="flex h-14 shrink-0 items-center border-b border-outline-gray-1 px-5">
         <div class="mx-auto flex w-full items-center gap-8 px-3" :class="pageWidth || 'max-w-[72rem]'">
           <RouterLink to="/" class="flex items-center gap-2.5"><Mark :company="props.logo ? undefined : name" :image="props.logo" size="md" class="!size-7" /><span class="text-lg-semibold text-ink-gray-9">{{ name }}</span></RouterLink>
@@ -119,7 +121,8 @@ addStyles()
 
     <MobileShell v-else>
       <div class="flex h-full flex-col"><RouterView /></div>
-      <template #nav>
+      <!-- One page has no other to go to. -->
+      <template v-if="all.length > 1" #nav>
         <MobileNav>
           <MobileNavItem v-for="n in tabs" :key="n.to" :label="n.label" :icon="n.icon ?? 'lucide-circle'" :route="n.to" :active="isActive(n)" />
           <MobileNavItem label="Menu" icon="lucide-menu" :active="menu" @click="menu = true" />

@@ -32,16 +32,14 @@ Two quick questions before I build:
 Or say "just build it" and I'll go with my recommendations.
 ```
 
-Ask a second time only when a decision that changes the screens is still open
-(one screen or a flow, who approves, what the main unit is). Never a third.
+Ask a second time only when a decision that changes the screens is still open.
 
 ## Then build
 
 Don't ask for approval. State what you assumed in one line and start:
 
-> Building a class-booking app for gym members, built around booking tonight's
-> class: schedule plus class detail, phone first, with First use and Many items
-> as demo states.
+> Building a class-booking app for gym members: schedule plus class detail,
+> phone first, with First use and Many items as demo states.
 
 Defaults when the person doesn't care: the likeliest user and job; a main screen
 plus one detail view; desktop with the phone layout checked (phone first when

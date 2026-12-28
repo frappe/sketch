@@ -37,6 +37,7 @@ const check = useCall<Organisation, { email: string; code: string }>({
 
 const focusField = () => nextTick(() => form.value?.querySelector('input')?.focus())
 onMounted(focusField)
+defineExpose({ focusField })
 onBeforeUnmount(() => window.clearInterval(timer))
 
 watch(email, () => (problem.value = ''))

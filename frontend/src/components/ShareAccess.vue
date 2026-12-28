@@ -19,6 +19,9 @@ const emit = defineEmits<{ saved: [state: ShareState] }>()
 /** The level just chosen, until the server has answered. */
 const saving = ref<Access | null>(null)
 const confirming = ref(false)
+const step = ref<InstanceType<typeof WorkEmail> | null>(null)
+/** The confirm step just opened, and the select's list has not closed yet. */
+let opening = false
 
 const save = useCall<ShareState, { slug: string; level: Access }>({
   url: method('set_access'),
@@ -34,8 +37,15 @@ const loseAccess = computed(() => (confirming.value ? '' : loseAccessLine(props.
 
 function choose(level: Access): void {
   if (save.loading || level === shown.value) return
-  confirming.value = level === 'domain' && !props.state.domain
+  confirming.value = opening = level === 'domain' && !props.state.domain
   if (!confirming.value && level !== props.state.access) void submit(level)
+}
+
+/** The select takes focus back as its list closes, after the email field had it. Give it to the field again, once. */
+function keepFocusInStep(event: FocusEvent): void {
+  if (!opening || !(event.target as Element).matches('[data-slot="trigger"]')) return
+  opening = false
+  void step.value?.focusField()
 }
 
 async function submit(level: Access): Promise<void> {
@@ -58,7 +68,7 @@ function confirmed(organisation: Organisation): void {
 </script>
 
 <template>
-  <div class="flex flex-col gap-3">
+  <div class="flex flex-col gap-3" @focusin="keepFocusInStep">
     <!-- `side` opens the list under the field: over it, the first choices would cover the people above. -->
     <Select
       class="w-full"
@@ -70,7 +80,7 @@ function confirmed(organisation: Organisation): void {
       :options="options"
       @update:model-value="choose($event as Access)"
     />
-    <WorkEmail v-if="confirming" @cancel="confirming = false" @confirmed="confirmed" />
+    <WorkEmail v-if="confirming" ref="step" @cancel="confirming = false" @confirmed="confirmed" />
     <p v-if="loseAccess" class="text-p-sm text-ink-gray-6" role="status">{{ loseAccess }}</p>
   </div>
 </template>

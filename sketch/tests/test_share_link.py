@@ -127,3 +127,23 @@ class TestShareLink(IntegrationTestCase):
 		self.assertNotIn(self.doc.link_key, str(answer.headers))
 		self.assertEqual(share_link.without_key(back), f"{PATH}?canvas=1&commenting=1#/deals")
 		self.assertEqual(share_link.without_key("/u/a/b?x"), "/u/a/b?x")
+
+	def test_a_new_account_sent_to_pick_a_username_keeps_the_way_in_but_not_the_secret(self):
+		from sketch import welcome
+		from sketch.tests.test_mcp_token_only import open_session
+
+		visitor = utils.make_user("link-visitor", "d2tlinkvisitor")
+		self.addCleanup(utils.drop_user, visitor)
+		sid = open_session(visitor)
+		frappe.db.set_value("User", visitor, welcome.FIELD, 1)
+		frappe.db.commit()
+
+		held = utils.request("GET", f"{PATH}?key={self.doc.link_key}&canvas=1", cookies={"sid": sid})
+		self.assertEqual((held.status_code, held.headers["Location"]), (302, welcome.PATH))
+		self.assertNotIn(self.doc.link_key, str(held.headers))
+		self.assertIn("canvas", held.cookies["sketch_after_login"])
+
+		frappe.db.set_value("User", visitor, welcome.FIELD, 0)
+		frappe.db.commit()
+		cookies = {"sid": sid, **{k: v for k, v in held.cookies.items() if k.startswith(share_link.COOKIE)}}
+		self.assertEqual(utils.request("GET", PATH, cookies=cookies).status_code, 200)

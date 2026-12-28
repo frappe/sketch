@@ -268,8 +268,9 @@ class SketchViewerRenderer(BaseRenderer):
 		"""The shell, or the pinned Runtime document with the tree in the data slot."""
 		if self.mode == "shell" and welcome.pending(frappe.session.user):
 			# Comments are stored by username, so a new account picks one before it reads anything here,
-			# and comes back to this page after.
-			sketch_page._remember_path(frappe.request.full_path.rstrip("?"))
+			# and comes back to this page after. Without a link's secret: that cookie can be read by scripts, and
+			# this browser is already let in.
+			sketch_page._remember_path(share_link.without_key(frappe.request.full_path.rstrip("?")))
 			return self.build_response("", 302, {"Location": welcome.PATH})
 
 		if self.former_commenter:

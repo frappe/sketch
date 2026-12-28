@@ -277,5 +277,5 @@ def address(username: str, doc) -> str:
 
 
 def robots(doc) -> dict:
-	"""The header that keeps a page or picture out of search engines, for every level but public."""
-	return {} if doc.access == access.PUBLIC else {"X-Robots-Tag": "noindex"}
+	"""The header that keeps a page or picture out of search engines, for every level but public. No `doc`: kept out."""
+	return {} if doc and doc.access == access.PUBLIC else {"X-Robots-Tag": "noindex"}

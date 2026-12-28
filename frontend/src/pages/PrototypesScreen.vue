@@ -194,7 +194,7 @@ function changed(): void {
 }
 
 /**
- * True until the first list lands. It latches, and it is not a computed over
+ * True once the first list lands. It latches, and it is not a computed over
  * `prototypes.loading`.
  *
  * `reload()` is `useFetch.execute`, which sets `isFetching` back to true and
@@ -204,13 +204,6 @@ function changed(): void {
  * every card action.
  */
 const settled = ref(false)
-const firstLoad = computed(
-  () =>
-    !settled.value ||
-    !sharedSettled.value ||
-    !sessionSettled.value ||
-    (Boolean(domain.value) && !organisationSettled.value),
-)
 
 /**
  * The first answer of all three lists, not only the owned one: the tabs and the grid's first row both depend on what
@@ -221,6 +214,23 @@ watch(
   () => [sharedPrototypes.isFinished, conversationPrototypes.isFinished],
   ([invited, talked]) => {
     if (invited && talked) sharedSettled.value = true
+  },
+  { immediate: true },
+)
+
+/**
+ * Every list the first render needs has landed. It latches too: an organisation can appear later, when the person
+ * confirms a work email in the Share dialog, and the grid, with that dialog in it, must stay while its list is read.
+ */
+const firstLoad = ref(true)
+watch(
+  () =>
+    settled.value &&
+    sharedSettled.value &&
+    sessionSettled.value &&
+    (!domain.value || organisationSettled.value),
+  (landed) => {
+    if (landed) firstLoad.value = false
   },
   { immediate: true },
 )
@@ -456,7 +466,16 @@ onMounted(() => {
       and first use has no toolbar: its column is the whole page.
     -->
     <div v-if="!firstLoad && showTabs && !firstUse" class="mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-      <TabButtons v-model="tabModel" :options="tabs" size="sm">
+      <!--
+        A domain can be long, so its label is cut short: TabButtons truncates a label once it has a widest size. When
+        the row is still wider than a phone, it scrolls sideways, out to the screen's edges.
+      -->
+      <TabButtons
+        v-model="tabModel"
+        class="-mx-3 -my-1 overflow-x-auto px-3 py-1 [scrollbar-width:none] sm:mx-0 sm:px-0 [&_.truncate]:max-w-24 sm:[&_.truncate]:max-w-60"
+        :options="tabs"
+        size="sm"
+      >
         <template #suffix="{ button }">
           <span class="ml-1 tabular-nums text-ink-gray-5">{{ counts[button.value as Tab] }}</span>
         </template>

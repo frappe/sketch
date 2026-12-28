@@ -19,7 +19,7 @@ function confirmed(): void {
     <div class="flex items-center justify-between gap-4">
       <div class="min-w-0">
         <p class="text-base-medium text-ink-gray-8">Work email</p>
-        <p class="mt-1 truncate text-p-sm text-ink-gray-5" :title="organisation?.email">
+        <p class="mt-1 text-p-sm text-ink-gray-5" :class="organisation && 'truncate'" :title="organisation?.email">
           {{ organisation?.email ?? 'Share prototypes with everyone at your organisation.' }}
         </p>
       </div>

@@ -144,6 +144,62 @@ try {
 	await sleep(2000)
 	answer.notes = (await call(owner, 'load_annotations')).annotations.notes
 
+	// ---- A tweak for the agent: listed on the canvas, and opened on the live page it was made on
+	const saved = (await call(owner, 'load_annotations'))
+	const tweak = { id: 'tw1', route: '/two', selector: 'p', component: '', file: 'src/pages/Two.vue', path: [], kind: '', element: 'p', text: 'compact here', viewport: '1280x800', original: { classes: [], props: {} }, classes: ['text-ink-red-7'], props: {} }
+	await call(owner, 'save_annotations', { data: JSON.stringify({ ...saved.annotations, tweaks: [tweak], prompt: '' }), epoch: String(saved.epoch ?? 0) })
+	await canvas(owner)
+	await owner.getByRole('button', { name: /^Tweaks/ }).click()
+	await sleep(400)
+	answer.tweaks = { list: (await owner.getByRole('region', { name: 'Two' }).innerText()).replace(/\s+/g, ' ') }
+	await owner.screenshot({ path: `${shots}/tweaks.png` })
+	await owner.getByText('compact here').click()
+	await owner.waitForURL((u) => !u.searchParams.has('map') && !u.searchParams.has('tweak'), { timeout: BOOT_MS })
+	// Its element is selected, with the panel beside it.
+	await owner.getByText('Padding and gap').waitFor({ timeout: BOOT_MS })
+	answer.tweaks.opened = new URL(owner.url()).hash
+
+	// ---- The enlarged steps of a flow: the control that glows goes on, in a part of the page that scrolls and outside one
+	await canvas(owner, '&view=flows')
+	await owner.locator('[data-tile-id="step-0"]').dblclick()
+	answer.glow = []
+	for (let i = 0; i < 3; i++) {
+		await sleep(700)
+		answer.glow.push(await owner.getByRole('dialog').getAttribute('aria-label'))
+		if (i < 2) await owner.getByRole('button', { name: /^Next: / }).click()
+	}
+	await owner.keyboard.press('Escape')
+
+	// ---- An enlarged option is the prototype's own page, unless something has to be pressed first
+	const enlarged = async (option) => {
+		await canvas(owner, SPEND)
+		await owner.locator(tileOf(option)).dblclick()
+		const live = owner.getByText('Live', { exact: true })
+		const is = await live.waitFor({ timeout: option === 'bars' ? BOOT_MS : 4000 }).then(() => true, () => false)
+		const words = is ? await owner.frameLocator('[role=dialog] iframe').locator('#app').innerText() : ''
+		await owner.screenshot({ path: `${shots}/live-${option}.png` })
+		return { is, words: words.trim(), frames: await owner.locator('iframe').count() }
+	}
+	answer.live = { bars: await enlarged('bars'), table: await enlarged('table') }
+	await owner.locator('[role=dialog]').press('Escape')
+
+	// ---- A set that is only left in the code
+	await canvas(owner, '&view=variants')
+	const group = owner.getByRole('button', { name: /^Not used on any page/ })
+	const oldCard = owner.locator('.map-row', { hasText: 'Old card' })
+	const oldTiles = owner.locator('[data-tile-id^="var:old-card"]')
+	answer.unused = {
+		all: (await owner.locator('.map-row', { hasText: 'All variants' }).innerText()).replace(/\D+/g, ''),
+		tiles: await oldTiles.count(),
+		folded: !(await oldCard.isVisible()),
+	}
+	await group.click()
+	await owner.screenshot({ path: `${shots}/unused.png` })
+	answer.unused.opened = [(await group.innerText()).trim(), (await oldCard.innerText()).split('\n')[0].trim()]
+	await oldCard.click()
+	await sleep(SETTLE_MS)
+	answer.unused.picked = await oldTiles.count()
+
 	// ---- What the owner can do with an option
 	await canvas(owner, SPEND)
 	answer.menus.owner = await menu(owner, 'bars')

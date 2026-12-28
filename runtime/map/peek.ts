@@ -15,8 +15,9 @@ import { picUrl } from './recording'
 // `next`: the steps a step of a flow goes on to, more than one at a decision. `at`: where on this page that is pressed;
 // a step the flow goes back to has none, for its own place is on another page.
 export type NextStep = { key: string; name: string; at?: Spot }
-// `part`: the part of the page the tile was about.
-export type PeekItem = { key: string; name: string; pic: string; problem: string; next: NextStep[]; part?: Rect }
+// `part`: the part of the page the tile was about. `live`: the address of the page itself, when that alone shows what is on the
+// picture. What is behind a click or in a dialog stays a picture.
+export type PeekItem = { key: string; name: string; pic: string; problem: string; next: NextStep[]; part?: Rect; live?: string }
 
 export const peek = ref<string | null>(null)
 
@@ -32,7 +33,8 @@ export const peekItems = computed<PeekItem[]>(() => {
 			const info = tileInfo(key)
 			const at = state.view === 'variants' ? optionAt(key) : undefined
 			const part = at?.option.part ?? at?.set.part
-			return info && picUrl(info.pic, 's') ? [{ key, name: info.where, pic: info.pic, problem: '', next: [], part: part ? onPage(part) : undefined }] : []
+			const live = (at?.option ?? stateAt(key)?.tile)?.live
+			return info && picUrl(info.pic, 's') ? [{ key, name: info.where, pic: info.pic, problem: '', next: [], part: part ? onPage(part) : undefined, live: live ? info.path : undefined }] : []
 		})
 	const flow = pickedFlow.value
 	if (!flow) return []

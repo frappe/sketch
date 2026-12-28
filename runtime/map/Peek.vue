@@ -1,10 +1,11 @@
 <script setup lang="ts">
 // One tile grown to the middle of the window, so its page can be looked at in full without leaving the canvas. The map is
 // dimmed, blurred and out of reach. Left and right step to the tile before and after; on a step of a flow the control that
-// leads on glows, and a click on it goes there. A page that scrolls in the prototype scrolls here too.
+// leads on glows, and a click on it goes there. A page that scrolls in the prototype scrolls here too. An option or a state
+// becomes the prototype's own page a moment after it opens, where its address alone shows it.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useWindowSize } from '@vueuse/core'
-import { Button, Tooltip } from 'frappe-ui'
+import { Badge, Button, Tooltip } from 'frappe-ui'
 import type { Spot } from '../record/types'
 import { tileEl } from './keys'
 import { PAGE } from './layout'
@@ -12,6 +13,7 @@ import { bar, canvasColours, surface } from './look'
 import { openPrototype } from './menu'
 import { peek, peekBefore, peekGo, peekIndex, peekItem, peekItems, peekNext, peekTo } from './peek'
 import { narrow, state } from './store'
+import Live from './Live.vue'
 import Pic from './Pic.vue'
 import ProblemMark from './ProblemMark.vue'
 import Scrolls from './Scrolls.vue'
@@ -60,6 +62,9 @@ function fly(out: boolean) {
 	return shade.value!.animate(steps({ opacity: 0 }, { opacity: 1 }), MOTION).finished
 }
 const closing = ref(false)
+// The page that can be used, and is no picture any more.
+const liveKey = ref('')
+watch(peek, () => (liveKey.value = ''))
 const go = (step: () => void) => closing.value || step()
 async function close() {
 	if (closing.value) return
@@ -141,6 +146,7 @@ const ROUND =
 					<Pic :key="peekItem.key" :pic="peekItem.pic" :name="peekItem.name" :problem="peekItem.problem" sharp />
 				</div>
 				<Scrolls :key="peekItem.key" ref="scrolls" :pic="peekItem.pic" :scale="scale" :glows="glows" :beat="beat" @page="onPage" @next="(key: string) => go(() => peekTo(key))" />
+				<Live v-if="peekItem.live && !narrow && !closing" :key="`${peekItem.key} live`" :path="peekItem.live" :name="peekItem.name" :scale="scale" @ready="liveKey = peekItem.key" @close="close" />
 				<!-- The part the tile was about, for a moment: from there the eye takes in the rest of the page. -->
 				<div v-if="outline" :key="`${peekItem.key} part`" class="peek-part pointer-events-none absolute rounded-[8px] border-2 border-outline-blue-6" :style="outline" aria-hidden="true" />
 			</template>
@@ -172,6 +178,9 @@ const ROUND =
 			<span class="min-w-0 max-w-[22rem] truncate text-base-medium text-ink-gray-8" :title="peekItem.name">{{ peekItem.name }}</span>
 			<!-- The name of a step has its number. -->
 			<span v-if="state.view !== 'flows'" class="shrink-0 whitespace-nowrap text-base tabular-nums text-ink-gray-5">{{ peekIndex + 1 }} / {{ peekItems.length }}</span>
+			<Tooltip v-if="liveKey === peekItem.key" text="This is the real page. Click around in it.">
+				<Badge class="shrink-0" theme="green" variant="subtle" label="Live" />
+			</Tooltip>
 			<Button class="shrink-0" variant="subtle" label="Open" @click="openPrototype(peekItem.key)" />
 			<Tooltip text="Close">
 				<Button class="shrink-0" variant="ghost" icon="lucide-x" aria-label="Close" @click="close" />

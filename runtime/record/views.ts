@@ -37,13 +37,13 @@ const MAX_BESIDE = 20
 const MAX_DIALOGS = 12
 // How many presses after each other lead to one.
 const DEEP = 2
-const LOST = 'No page, click, dialog, role or other option that was tried shows it.'
+const LOST = 'No page shows it. It may be switched off, or only left in the code.'
 const BARE = 'It is on the page, but nothing on the page changes with it.'
 const UNUSED = 'No page of the prototype uses it.'
 const SAME = 'Looks the same as the default'
 
 class Late extends Error {}
-type Shot = { snap: Snap; box: Rect4 | null; paint: Paint; sign: number; path: string; top: number; why?: string }
+type Shot = { snap: Snap; box: Rect4 | null; paint: Paint; sign: number; path: string; live: boolean; top: number; why?: string }
 
 export class Views {
   snaps: Record<string, Snap> = {}
@@ -225,6 +225,7 @@ export class Views {
       delete this.snaps[o.pic]
       delete this.crops[o.pic]
       if (s.path) o.path = s.path
+      o.live = s.live
       if (s.why) {
         o.why = s.why
         continue
@@ -253,7 +254,9 @@ export class Views {
         if (e instanceof Late) throw e
         return null
       })
+      let live = byAddress(m)
       if (!world || on()?.current !== value) {
+        live = false
         // With the option there from the start the way to it is another one. So it is picked once there.
         world?.end()
         world = await this.stage(m)
@@ -274,10 +277,10 @@ export class Views {
       this.note(world, m, chosen)
       this.env.quiet()
       const [paint, sign] = [paintOf(document.documentElement, set?.elements ?? []), signature()]
-      return { snap: await still(this.env), box, paint, sign, path: this.address(world, { ...m.picks, ...chosen.picks }), top: scrollY, ...(why ? { why } : {}) }
+      return { snap: await still(this.env), box, paint, sign, path: this.address(world, { ...m.picks, ...chosen.picks }), live, top: scrollY, ...(why ? { why } : {}) }
     } catch (e: any) {
       if (e instanceof Late) throw e
-      return { snap: { html: '', scroll: [] }, box: null, paint: { w: 0, h: 0, items: [], own: 0 }, sign: 0, path: '', top: 0, why: `It could not be drawn: ${e?.message ?? e}` }
+      return { snap: { html: '', scroll: [] }, box: null, paint: { w: 0, h: 0, items: [], own: 0 }, sign: 0, path: '', live: false, top: 0, why: `It could not be drawn: ${e?.message ?? e}` }
     } finally {
       this.error = world?.error() ?? this.error
       world?.end()
@@ -317,6 +320,7 @@ export class Views {
       this.seen.states[w.id] ??= base.states.find((s) => s.id === w.id)!
       const chosen = { values: { [w.id]: look.option }, under: inState(look) }
       world = await this.stage(at, chosen).catch(late)
+      look.live = byAddress(at)
       // Some pages only hear of it when it changes, as it does when a person picks it.
       if (!world || signature() === base.sign) {
         world?.end()
@@ -324,9 +328,11 @@ export class Views {
         v.set(w.id, look.option)
         await settled(this.env)
         w.live = signature() !== base.sign
+        look.live = false
       }
       this.env.quiet()
-      look.path = v.states().some((s) => s.id === w.id) ? world.path() : look.path
+      look.path = v.states().some((s) => s.id === w.id) ? this.address(world, at.picks) : look.path
+      if (!/[?&]s=/.test(look.path)) look.live = false
       if (owner) look.screen = owner.set.screen
       if (signature() === base.sign) look.why = SAME
       else this.snaps[look.pic] = await still(this.env)
@@ -534,6 +540,8 @@ export class Views {
   }
 }
 
+// Nothing was pressed or opened on the way there. The options and the states chosen are in the address.
+const byAddress = (m: Moment) => !m.did.length && m.dialog < 0
 const inState = (look: StateLook) => (look.kind === 'role' ? `Seen as ${look.option}` : `${look.name}: ${look.option}`)
 const keyOf = (m: Moment) => JSON.stringify([m.start, m.values, m.did])
 const late = (e: unknown) => {

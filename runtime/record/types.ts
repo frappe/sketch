@@ -88,8 +88,8 @@ export type Rect4 = [number, number, number, number]
 export type Crop = { at: Rect4; size?: [number, number] }
 export type Tall = { over: Rect4[]; parts: { at: Rect4; top: number; full: number; pics: [number, number] }[] }
 // One option of a <Variants> set. `pic` is its key in `pics`; no picture under that key means it could not be drawn, and `why` says so in words.
-// `part`: its own box on its picture, when it has one (OptionSet.part).
-export type SetOption = { value: string; label: string; author: string; isDefault: boolean; from: string; pic: string; path: string; part?: Rect4; why?: string }
+// `part`: its own box on its picture, when it has one (OptionSet.part). `live`: its address alone shows it, with nothing to press first.
+export type SetOption = { value: string; label: string; author: string; isDefault: boolean; from: string; pic: string; path: string; live?: boolean; part?: Rect4; why?: string }
 // `screen`: the screen it is drawn on ('' when none). `under`: what had to be chosen or done first, in words ("Seen as Manager", "In New lead").
 // `part`: null when the set is the page. With a `part` on its options, its size is that of the largest of them, and each has a picture of
 // that size with nothing but itself on it. Without, it is the one box all of them share on the page: the options change something around
@@ -97,7 +97,7 @@ export type SetOption = { value: string; label: string; author: string; isDefaul
 export type OptionSet = { id: string; key: string; name: string; file: string; page: string; screen: string; under: string; part: Rect4 | null; options: SetOption[] }
 // One other look of a screen. `kind`: a condition of the page, or a person it is seen as. `app`: declared for the whole app.
 // `set` and `of` when the state belongs to one option of a set (useDemoState's `of`).
-export type StateLook = { screen: string; kind: 'state' | 'role'; name: string; key: string; option: string; app: boolean; pic: string; path: string; why?: string; set?: string; of?: string }
+export type StateLook = { screen: string; kind: 'state' | 'role'; name: string; key: string; option: string; app: boolean; pic: string; path: string; live?: boolean; why?: string; set?: string; of?: string }
 export type Recording = {
   v: number
   size: { w: number; h: number }

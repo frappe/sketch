@@ -24,7 +24,7 @@ import { optionAt, stateAreas } from './model'
 import { enlarge } from './peek'
 import { recording } from './recording'
 import { layoutSitemap } from './sitemap'
-import { arrivedAt, connectionsOf, model, narrow, pickedFlow, pickedSet, pickedStates, selectTile, shownSets, shownStates, state, tileInfo } from './store'
+import { arrivedAt, leadsTo, model, narrow, pickedFlow, pickedSet, pickedStates, selectTile, shownSets, shownStates, state, tileInfo } from './store'
 import { clickOutside, placeOn } from './talk'
 
 const root = ref<HTMLElement>()
@@ -44,7 +44,7 @@ const layout = computed(() => ({ screens: map, flows: flow, variants, states })[
 // The selected screen, the ones it leads to, and the ones it hangs under up to the first: where it goes, and where it sits.
 const lit = computed(() => {
 	if (!onMap.value || !state.selected) return null
-	const ids = new Set([state.selected, ...connectionsOf(state.selected).leadsTo.map((s) => s.id)])
+	const ids = new Set([state.selected, ...leadsTo(state.selected)])
 	const { screens, home } = model.value
 	const above = new Set<string>()
 	for (let at = screens.get(state.selected)?.parent; at && screens.has(at) && !above.has(at); at = screens.get(at)!.parent) above.add(at)

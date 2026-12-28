@@ -2,23 +2,25 @@
 import { computed, reactive, watch } from 'vue'
 import { useWindowSize } from '@vueuse/core'
 import { savedLink, type Place, type View } from './link'
-import { defaultOf, hasStates, model, optionAt, pending, sets, stateAreas, stateAt, stateLines, stateScreenOf, type MapFlow } from './model'
+import { defaultOf, hasStates, isUnused, model, optionAt, pending, sets, stateAreas, stateAt, stateLines, stateScreenOf, type MapFlow } from './model'
 import { recording } from './recording'
 
 export type Tool = 'select' | 'comment' | 'note'
 // What the panel lists beside the views (TalkPanel.vue).
-export type Talk = '' | 'comments' | 'notes'
+export type Talk = '' | 'comments' | 'notes' | 'tweaks'
 
 export const saved = savedLink()
 const pickOf = (view: View) => (saved.view === view ? saved.pick : '')
 
+// The section of the panel with the sets no page has: folded until it is asked for.
+export const UNUSED = 'unused'
 export const state = reactive({
 	view: saved.view as View,
 	// On a phone the panel is a sheet that always starts closed; `panelPref` is how it was left on a computer.
 	panelOpen: false,
 	panelPref: saved.panel,
 	query: { screens: '', flows: '', variants: '', states: '' } as Record<View, string>,
-	collapsed: {} as Record<string, boolean>,
+	collapsed: { [UNUSED]: true } as Record<string, boolean>,
 	flowId: pickOf('flows'),
 	// The set of variants, and the screen whose states, are open on their own. '' for all of them.
 	setId: pickOf('variants'),
@@ -89,7 +91,12 @@ export const setRows = computed(() => {
 	const q = queryOf('variants')
 	return sets.value.filter((s) => matches(s.name, q) || matches(s.where, q) || s.options.some((o) => matches(o.label, q)))
 })
-export const shownSets = computed(() => (setRows.value.length ? setRows.value : sets.value))
+export const usedSets = computed(() => sets.value.filter((s) => !isUnused(s)))
+export const shownSets = computed(() => {
+	const found = setRows.value.filter((s) => !isUnused(s))
+	// With nothing else to show, the ones no page has.
+	return [found, state.query.variants.trim() ? setRows.value : [], usedSets.value].find((all) => all.length) ?? sets.value
+})
 export const stateRows = computed(() => {
 	const q = queryOf('states')
 	return stateAreas.value
@@ -98,15 +105,10 @@ export const stateRows = computed(() => {
 })
 export const shownStates = computed(() => (stateRows.value.length ? stateRows.value : stateAreas.value))
 
-// Where a screen leads, what leads to it, and the flows with a step on it, each once and in the recording's order.
-export function connectionsOf(id: string) {
-	const { screens, links, flows } = model.value
-	const names = (ids: string[]) => [...new Set(ids)].filter((x) => x !== id && screens.has(x)).map((x) => screens.get(x)!)
-	return {
-		leadsTo: names(links.filter((l) => l[0] === id).map((l) => l[1])),
-		reachedFrom: names(links.filter((l) => l[1] === id).map((l) => l[0])),
-		flows: flows.filter((f) => f.steps.some((s) => s.screen === id)),
-	}
+// The screens a screen leads to, each once.
+export function leadsTo(id: string) {
+	const { screens, links } = model.value
+	return [...new Set(links.filter((l) => l[0] === id).map((l) => l[1]))].filter((x) => x !== id && screens.has(x))
 }
 
 // ---- Selecting

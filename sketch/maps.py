@@ -49,7 +49,7 @@ PLAN = "plan.json"
 OPENED = "opened"
 
 #: Counted up when the recorder learns to do better, so maps made before are made again when they are next opened.
-RECORDER = 3
+RECORDER = 4
 
 #: The most recordings one account may queue in a window. One takes checkd's recording lane for a minute or more.
 RECORDINGS_PER_ACCOUNT = 12
@@ -283,7 +283,8 @@ def _view(entry: dict, taken: set[str]) -> dict | None:
 
 	taken.add(pic)
 	why = _text(entry.get("why"), 300)
-	return {"pic": pic, "path": _text(entry.get("path"), 500), **({"why": why} if why else {})}
+	live = {"live": True} if entry.get("live") is True else {}
+	return {"pic": pic, "path": _text(entry.get("path"), 500), **live, **({"why": why} if why else {})}
 
 
 def _sets(raw: dict, known: set[str]) -> list[dict]:

@@ -24,7 +24,7 @@ from frappe.tests import IntegrationTestCase, set_user
 
 from sketch import api, maps, versions
 from sketch.tests import utils
-from sketch.tests.test_maps import PICTURE, screen
+from sketch.tests.test_maps import PICTURE, screen, step
 from sketch.tests.test_viewer_api import open_session
 from sketch.viewer import MAP_HTML
 
@@ -99,6 +99,8 @@ def option_set(
 				"from": (takes or {}).get(o, ""),
 				"pic": f"var:{key}-{mark}:{o}",
 				"path": route if i == 0 else f"{route}?v={key}.{o}",
+				# `table` stands for one that is only there after a click.
+				**({"live": True} if o != "table" else {}),
 			}
 			for i, o in enumerate(options)
 		],
@@ -117,7 +119,10 @@ SETS = [
 		{"timeline": "bars"},
 	),
 	option_set("layout", "ijc3", "Layout", "two", "src/pages/Two.vue", "/two", LAYOUT),
+	option_set("old-card", "zz9a", "Old card", "home", "src/components/Old.vue", "/", ["plain", "boxed"]),
 ]
+for left_over in SETS[-1]["options"]:
+	left_over["why"] = "No page of the prototype uses it."
 STATES = [
 	{
 		"screen": "leads",
@@ -132,12 +137,28 @@ STATES = [
 ]
 
 
+#: The first step is a page that scrolls, with the control that leads on in the part that does. The second is not.
+FLOW = {
+	"id": "go",
+	"name": "Go",
+	"source": "found",
+	"main": 3,
+	"steps": [
+		step("One"),
+		step("Two", "two") | {"at": {"x": 500, "y": 300, "w": 120, "h": 32, "r": 8}},
+		step("Three", "leads") | {"at": {"x": 40, "y": 40, "w": 120, "h": 32, "r": 8}},
+	],
+	"forks": [],
+}
+TALL = {"flow:go:0": {"over": [], "parts": [{"at": [200, 60, 1000, 700], "top": 0, "full": 1800, "pics": [0, 0]}]}}
+
+
 def record(name: str) -> None:
 	"""A recording of TREE as it is now, on disk as checkd's would be."""
 	screens = [screen("home", route="/", path="/"), screen("two"), screen("leads")]
-	pics = {s["id"]: [0, 0] for s in screens}
+	pics = {s["id"]: [0, 0] for s in screens} | {f"flow:go:{i}": [0, 0] for i in range(3)}
 	answer = {
-		"files": {"0-s": PICTURE, "0-l": PICTURE},
+		"files": {"0-s": PICTURE, "0-l": PICTURE, "0-t": PICTURE},
 		"map": {
 			"v": 1,
 			"size": {"w": 1280, "h": 800},
@@ -145,7 +166,8 @@ def record(name: str) -> None:
 			"screens": screens,
 			"areas": [{"name": "All", "ids": [s["id"] for s in screens]}],
 			"links": [],
-			"flows": [],
+			"flows": [FLOW],
+			"tall": TALL,
 			"pics": pics,
 		},
 	}
@@ -155,7 +177,7 @@ def record(name: str) -> None:
 		kept = json.load(handle)
 	kept.update(sets=SETS, states=STATES)
 	kept["pics"].update(
-		{o["pic"]: [0, 0] for s in SETS for o in s["options"]} | {s["pic"]: [0, 0] for s in STATES}
+		{o["pic"]: [0, 0] for s in SETS for o in s["options"] if "why" not in o} | {s["pic"]: [0, 0] for s in STATES}
 	)
 	with open(path, "w", encoding="utf-8") as handle:
 		json.dump(kept, handle)
@@ -302,6 +324,36 @@ class TestCanvas(IntegrationTestCase):
 		notes = self.answer["notes"]
 		self.assertEqual([n["note"] for n in notes], ["Shorter rows please"], self.say())
 		self.assertEqual(notes[0]["tile"]["option"], "roomy", self.say())
+
+	def test_the_control_that_glows_goes_to_the_next_step(self):
+		self.assertEqual(
+			self.answer["glow"],
+			["Preview of 1 · One", "Preview of 2 · Two", "Preview of 3 · Three"],
+			self.say(),
+		)
+
+	def test_an_enlarged_option_is_the_page_itself(self):
+		self.assertEqual(self.answer["live"]["bars"], {"is": True, "words": "bars here", "frames": 1}, self.say())
+
+	def test_an_option_behind_a_click_stays_a_picture(self):
+		self.assertEqual(self.answer["live"]["table"], {"is": False, "words": "", "frames": 0}, self.say())
+
+	def test_a_set_no_page_has_is_off_the_canvas_and_at_the_end_of_the_list(self):
+		self.assertEqual(
+			self.answer["unused"],
+			{
+				"all": "2",
+				"tiles": 0,
+				"folded": True,
+				"opened": ["Not used on any page · 1", "Old card"],
+				"picked": 2,
+			},
+			self.say(),
+		)
+
+	def test_a_tweak_is_listed_and_opens_on_its_page(self):
+		self.assertIn("compact here", self.answer["tweaks"]["list"], self.say())
+		self.assertEqual(self.answer["tweaks"]["opened"], "#/two", self.say())
 
 	def test_no_page_threw(self):
 		self.assertEqual(self.answer["errors"], [], self.say())

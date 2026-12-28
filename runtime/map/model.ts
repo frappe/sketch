@@ -69,6 +69,10 @@ export const sets = computed<MapSet[]>(() =>
 		.map((s) => ({ ...s, options: inOrder(s.options), where: model.value.screens.get(s.screen)?.name ?? s.page, frame: frameOf(s), isPart: !!s.part }))
 		.sort((a, b) => rankOf(a.screen) - rankOf(b.screen) || 0),
 )
+// None of its options is on a page (runtime/record/views.ts): a leftover of the code, or for a page that is switched off. It
+// is named at the end of the list and takes no room on the canvas. An option that could not be drawn is another matter.
+const ON_NO_PAGE = /^No page/
+export const isUnused = (set: OptionSet) => !pending.value && set.options.every((o) => ON_NO_PAGE.test(o.why ?? ''))
 export type OptionAt = { set: MapSet; option: SetOption }
 const options = computed(() => new Map<string, OptionAt>(sets.value.flatMap((set) => set.options.map((option) => [option.pic, { set, option }] as const))))
 export const optionAt = (key: string | null) => options.value.get(key ?? '')
@@ -83,7 +87,7 @@ function groupBy<T>(all: T[], key: (x: T) => string) {
 
 // ---- States
 // `of`: the switch it is an option of, when the screen has more than one. `note`: it is only asked for, in this note.
-export type StateTile = { key: string; line: string; name: string; of: string; pic: string; path: string; why: string; look?: StateLook; note?: string }
+export type StateTile = { key: string; line: string; name: string; of: string; pic: string; path: string; live?: boolean; why: string; look?: StateLook; note?: string }
 // The states of one screen, or of one option of a set on it, its default first. `same`: the ones that look like the default,
 // which have no tile. `missing`: declared, but the recorder could not draw them.
 export type StateLine = { id: string; screen: Screen; title: string; option?: OptionAt; tiles: StateTile[]; same: StateLook[] }
@@ -102,7 +106,7 @@ function lineOf(id: string, screen: Screen, title: string, first: Omit<StateTile
 		option,
 		tiles: [
 			{ ...first, line: id, of: '' },
-			...drawn.map((l) => ({ key: l.pic, line: id, name: stateName(l), of: several && l.kind === 'state' ? l.name : '', pic: l.pic, path: l.path, why: l.why ?? '', look: l })),
+			...drawn.map((l) => ({ key: l.pic, line: id, name: stateName(l), of: several && l.kind === 'state' ? l.name : '', pic: l.pic, path: l.path, live: l.live, why: l.why ?? '', look: l })),
 			...asked.map((a) => ({ key: askKey(screen.id, a.state), line: id, name: a.state, of: '', pic: '', path: '', why: '', note: a.note })),
 		],
 		same,
@@ -114,13 +118,13 @@ export const stateLines = computed<StateLine[]>(() => {
 	const byOption = groupBy(looks.filter((l) => l.set), (l) => `${l.screen} ${l.set} ${l.of}`)
 	const lines: StateLine[] = []
 	for (const screen of model.value.areas.flatMap((a) => a.ids).map((id) => model.value.screens.get(id)!)) {
-		lines.push(lineOf(screen.id, screen, screen.name, { key: `st:${screen.id}`, name: 'Default', pic: screen.id, path: screen.path, why: screen.problem ?? '' }, own.get(screen.id) ?? []))
+		lines.push(lineOf(screen.id, screen, screen.name, { key: `st:${screen.id}`, name: 'Default', pic: screen.id, path: screen.path, live: true, why: screen.problem ?? '' }, own.get(screen.id) ?? []))
 		for (const group of byOption.values()) {
 			if (group[0].screen !== screen.id) continue
 			const set = findSet(group[0].set!)
 			const option = set?.options.find((o) => o.value === group[0].of || slug(o.label) === slug(group[0].of ?? ''))
 			if (!set || !option) continue
-			const first = { key: `st:${option.pic}`, name: 'Default', pic: option.pic, path: option.path, why: option.why ?? '' }
+			const first = { key: `st:${option.pic}`, name: 'Default', pic: option.pic, path: option.path, live: option.live, why: option.why ?? '' }
 			lines.push(lineOf(`${set.id} ${option.value}`, screen, `${set.name} · ${option.label}`, first, group, { set, option }))
 		}
 	}

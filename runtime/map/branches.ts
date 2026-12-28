@@ -7,6 +7,8 @@ import type { SetOption } from '../record/types'
 
 // On screen at the scale it opens at. `round`: from a tile down to the names of what branches from it.
 const GAP = { family: 48, round: 44, line: 4, corner: 8 }
+// The narrowest a tile gets for the whole tree to show.
+const LEAST = 150
 
 type Node = { o: SetOption; kids: Node[] }
 // The options at the top. Of two that name each other neither is under the other.
@@ -64,7 +66,7 @@ export function layoutTree(set: MapSet, box: Box): Layout | null {
 	let cols = rest.length && 1
 	for (let c = 2; c <= rest.length; c++) if (sizeAt(c) > sizeAt(cols) + 0.5) cols = c
 	// One that is too large for that opens at its top left, at a size its options can be read at.
-	const k = Math.max(sizeAt(cols), Math.min(W.whole, most)) / TILE_W
+	const k = Math.max(sizeAt(cols), Math.min(LEAST, most)) / TILE_W
 	const u = (px: number) => px / k
 	const h = TILE_W * ratio
 

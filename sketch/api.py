@@ -337,52 +337,30 @@ def automated_visit() -> None:
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
-def sign_in_url(place: str = "") -> str | None:
-	"""Where signing in goes, when the site has exactly one way in.
+def sign_in_pressed(place: str = "") -> None:
+	"""A Sign in button that leads to /login was pressed: count it before the browser leaves.
 
-	`place` names the button that was pressed (`sketch.visits.SIGN_IN_PLACES`).
-	The SPA always sends it, so this is where a press is counted, before the
-	browser leaves; the server's own calls send none and count nothing.
-
-	The provider's authorize URL, the one /login prints on its button. Every
-	Sign in button and the feed's "Continue with GitHub" skip the login page
-	with it, and so does a Guest bounced off a private page (sketch/www/sketch.py).
-	None when the site has no provider or several, and the caller falls back to
-	/login, which lists them.
-
-	`allow_guest`, because the caller is signed out by definition. The URL holds a
-	single-use state token and no secret: it is the link the login page would
-	have handed the same visitor. It carries no `redirect-to`, as /login's own
-	button here does not: the path to come back to rides in a cookie
-	(`sketch/www/sketch.py`).
+	`place` names the button (`sketch.visits.SIGN_IN_PLACES`).
 	"""
-	from frappe.utils.oauth import get_oauth2_authorize_url
+	from sketch import visits
 
-	if place:
-		from sketch import visits
-
-		visits.sign_in_clicked(place)
-
-	providers = _social_logins()
-	if len(providers) != 1:
-		return None
-	return get_oauth2_authorize_url(providers[0], "")
+	visits.sign_in_clicked(place)
 
 
 @frappe.whitelist(allow_guest=True, methods=["GET"])
-def continue_sign_in(provider: str = "") -> None:
-	"""/login's "Continue with GitHub": count the press, then go to the provider.
+def continue_sign_in(provider: str = "", place: str = "login") -> None:
+	"""A "Continue with GitHub" button, /login's or the feed's: count the press, then go to the provider.
 
-	The button used to link straight to the provider's authorize URL, so a press
-	there left no trace. It links here instead, and this answers with the same
-	URL core would have printed (no `redirect-to`, as before). A provider the
-	site does not offer goes back to /login.
+	`place` names the button (`sketch.visits.SIGN_IN_PLACES`). The answer is the
+	authorize URL core would have printed, with no `redirect-to`: the path to come
+	back to rides in a cookie (`sketch/www/sketch.py`). A provider the site does not
+	offer goes to /login, which lists what there is.
 	"""
 	from frappe.utils.oauth import get_oauth2_authorize_url
 
 	from sketch import visits
 
-	visits.sign_in_clicked("login")
+	visits.sign_in_clicked(place)
 	location = "/login"
 	if provider in _social_logins():
 		location = get_oauth2_authorize_url(provider, "")
@@ -844,19 +822,17 @@ def sign_in_to_comment(back: str = "/") -> None:
 	into a Prototype is remembered; anything else is dropped and the visitor
 	lands where login normally sends them.
 
-	It goes where every other Sign in goes: the provider's own page when the
-	site has one, else /login (`_sign_in_location`, with its loop guard).
+	It goes where every other Sign in goes: /login.
 	"""
-	from sketch.www import sketch as sketch_page
-
 	from sketch import visits
+	from sketch.www import sketch as sketch_page
 
 	visits.sign_in_clicked("comment")
 	if back.startswith("/u/") and sketch_page.is_safe_path(back):
 		sketch_page._remember_path(back)
 
 	frappe.local.response["type"] = "redirect"
-	frappe.local.response["location"] = sketch_page._sign_in_location(frappe.local.request)
+	frappe.local.response["location"] = sketch_page.LOGIN_PATH
 
 
 @frappe.whitelist(allow_guest=True)

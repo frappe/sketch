@@ -48,6 +48,7 @@ from sketch import (
 	welcome,
 )
 from sketch.install import ICON_LINK
+from sketch.www import sketch as sketch_page
 
 #: The literal build.sh stamps into each per-Pin viewer.html (contract 4).
 SLOT = "SKETCH_DATA"
@@ -260,7 +261,9 @@ class SketchViewerRenderer(BaseRenderer):
 	def render(self):
 		"""The shell, or the pinned Runtime document with the tree in the data slot."""
 		if self.mode == "shell" and welcome.pending(frappe.session.user):
-			# Comments are stored by username, so a new account picks one before it reads anything here.
+			# Comments are stored by username, so a new account picks one before it reads anything here,
+			# and comes back to this page after.
+			sketch_page._remember_path(frappe.request.full_path.rstrip("?"))
 			return self.build_response("", 302, {"Location": welcome.PATH})
 
 		if self.former_commenter:

@@ -3,7 +3,7 @@
  * The front door on /feed, for a signed-out visitor only: what Sketch is, a way in, and what it does.
  *
  * Centred, short, and over the grid, so the prototypes stay the point of the page. Sign in covers sign-up too: it goes
- * to /login, like the bar's, and comes back here. On a phone the two buttons stack, full width.
+ * to /login, like the bar's. On a phone the two buttons stack, full width.
  *
  * The agent apps' logos drift beside the text from 768px, so the hero says "your agent" with the agents a visitor
  * knows. Under 768px there is no room beside it, so the same logos sit in a still row under the buttons. They are

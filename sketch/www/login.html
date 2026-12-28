@@ -431,6 +431,9 @@
 		boxes.push(box);
 	}
 
+	/* A refused code moves the focus here, which can cut the alert off: the box reads the error out too. */
+	boxes[0].setAttribute("aria-describedby", "code-error");
+
 	function code() { return boxes.map(function (b) { return b.value; }).join(""); }
 
 	function focusBox(index) {
@@ -457,7 +460,7 @@
 	boxes.forEach(function (box, index) {
 		box.addEventListener("input", function () {
 			var digits = box.value.replace(/\D/g, "");
-			if (!digits) { box.value = ""; codeProblem(""); return; }
+			if (!digits) { box.value = ""; return; }
 			box.value = "";
 			fill(index, digits.length > 1 ? digits : digits.slice(-1));
 		});
@@ -465,7 +468,6 @@
 			if (event.key === "Backspace" && !box.value && index > 0) {
 				event.preventDefault();
 				boxes[index - 1].value = "";
-				codeProblem("");
 				focusBox(index - 1);
 			} else if (event.key === "ArrowLeft") {
 				event.preventDefault(); focusBox(index - 1);
@@ -499,8 +501,10 @@
 			busy = false;
 			setBoxesDisabled(false);
 			codeStatus.hidden = true;
+			/* The next digit starts a new code. The error stays until it is typed. */
+			boxes.forEach(function (b) { b.value = ""; });
 			codeProblem(result.ok ? GENERIC_ERROR : result.message);
-			focusBox(LENGTH - 1);
+			focusBox(0);
 		});
 	}
 

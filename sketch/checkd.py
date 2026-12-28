@@ -81,9 +81,7 @@ def claim_slot() -> None:
 		return
 
 	if not claimed:
-		frappe.throw(
-			frappe._("A check is already running for your account. Try again in a few seconds.")
-		)
+		frappe.throw(frappe._("A check is already running for your account. Try again in a few seconds."))
 
 	# Only the request that took the claim may give it back. A background
 	# thumbnail job for the same user calls `run` without claiming, and must
@@ -181,7 +179,11 @@ def record(doc, only: str = "all") -> dict:
 
 	timeout = TIMEOUT if only == "flows" else RECORD_TIMEOUT
 
-	body = {"url": viewer_url(doc, ttl=timeout + signature.DEFAULT_TTL), "host": frappe.local.site, "only": only}
+	body = {
+		"url": viewer_url(doc, ttl=timeout + signature.DEFAULT_TTL),
+		"host": frappe.local.site,
+		"only": only,
+	}
 	try:
 		response = requests.post(URL.rsplit("/", 1)[0] + "/record", json=body, timeout=timeout)
 		answer = response.json()

@@ -58,7 +58,9 @@ class SketchMapRenderer(BaseRenderer):
 		"""The file, or a 404 with nothing in it: the callers are `fetch` and `<img>`."""
 		if not self.file:
 			body = json.dumps(maps.opened(self.doc.name, may_refresh=may_refresh(self.doc.name)))
-			return self.build_response(body, 200, self.headers_for("application/json; charset=utf-8", "no-store"))
+			return self.build_response(
+				body, 200, self.headers_for("application/json; charset=utf-8", "no-store")
+			)
 
 		try:
 			with open(self.file, "rb") as handle:
@@ -66,7 +68,9 @@ class SketchMapRenderer(BaseRenderer):
 		except OSError:
 			return self.build_response(b"", 404, {"Cache-Control": "no-store"})
 
-		kind = "image/webp" if os.path.splitext(self.file)[1] == ".webp" else "application/json; charset=utf-8"
+		kind = (
+			"image/webp" if os.path.splitext(self.file)[1] == ".webp" else "application/json; charset=utf-8"
+		)
 		cache = f"public, {PUBLIC_MAX_AGE}" if self.doc.is_public else f"private, {IMMUTABLE}"
 		return self.build_response(data, 200, self.headers_for(kind, cache))
 

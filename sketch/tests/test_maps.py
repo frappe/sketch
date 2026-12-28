@@ -32,7 +32,16 @@ TREE = {"src/App.vue": "<template><h1>hello</h1></template>\n"}
 
 
 def screen(key: str, **more) -> dict:
-	return {"id": key, "name": key.title(), "route": f"/{key}", "path": f"/{key}", "area": "", "parent": "", "linked": True, **more}
+	return {
+		"id": key,
+		"name": key.title(),
+		"route": f"/{key}",
+		"path": f"/{key}",
+		"area": "",
+		"parent": "",
+		"linked": True,
+		**more,
+	}
 
 
 def step(name: str, at: str = "home", **more) -> dict:
@@ -60,9 +69,18 @@ def recorded(**more) -> dict:
 					"name": "Answer a request",
 					"source": "found",
 					"main": 2,
-					"steps": [step("Opens it"), step("Approved", at="request"), step("Rejected", at="request")],
+					"steps": [
+						step("Opens it"),
+						step("Approved", at="request"),
+						step("Rejected", at="request"),
+					],
 					"forks": [
-						{"after": 0, "question": "Approve or reject?", "first": "Approve", "paths": [{"label": "Reject", "from": 2, "count": 1}]}
+						{
+							"after": 0,
+							"question": "Approve or reject?",
+							"first": "Approve",
+							"paths": [{"label": "Reject", "from": 2, "count": 1}],
+						}
 					],
 				}
 			],
@@ -108,7 +126,10 @@ class TestMapClean(IntegrationTestCase):
 		self.assertEqual(kept["areas"], [{"name": "A", "ids": ["home"]}])
 
 	def test_a_fork_that_points_outside_its_steps_is_dropped(self):
-		bad = [{"after": 0, "paths": [{"label": "x", "from": start, "count": count}]} for start, count in ((2, 9), (0, 1), (-1, 1), (3, 1))]
+		bad = [
+			{"after": 0, "paths": [{"label": "x", "from": start, "count": count}]}
+			for start, count in ((2, 9), (0, 1), (-1, 1), (3, 1))
+		]
 		bad.append({"after": 7, "paths": [{"label": "x", "from": 2, "count": 1}]})
 		flow = {**recorded()["map"]["flows"][0], "forks": bad}
 
@@ -120,13 +141,22 @@ class TestMapClean(IntegrationTestCase):
 		self.assertEqual(len(kept["forks"]), 1)
 
 	def test_a_way_that_only_goes_back_has_no_steps(self):
-		fork = {"after": 1, "question": "Sure?", "first": "Yes", "paths": [{"label": "No", "from": 3, "count": 0, "back": 0}]}
+		fork = {
+			"after": 1,
+			"question": "Sure?",
+			"first": "Yes",
+			"paths": [{"label": "No", "from": 3, "count": 0, "back": 0}],
+		}
 		flow = {**recorded()["map"]["flows"][0], "forks": [fork]}
 
 		self.assertEqual(self.clean(flows=[flow])["flows"][0]["forks"][0]["paths"][0]["back"], 0)
 
 	def test_the_place_to_press_is_five_whole_numbers_or_nothing(self):
-		steps = [step("a", at=None) | {"at": {"x": 1.6, "y": 2, "w": 3, "h": 4, "r": 5}}, step("b") | {"at": {"x": "1"}}, step("c") | {"at": 7}]
+		steps = [
+			step("a", at=None) | {"at": {"x": 1.6, "y": 2, "w": 3, "h": 4, "r": 5}},
+			step("b") | {"at": {"x": "1"}},
+			step("c") | {"at": 7},
+		]
 		flow = {**recorded()["map"]["flows"][0], "steps": steps, "main": 3, "forks": []}
 		kept = self.clean(flows=[flow])["flows"][0]["steps"]
 
@@ -135,21 +165,51 @@ class TestMapClean(IntegrationTestCase):
 		self.assertNotIn("at", kept[2])
 
 	def test_a_picture_nobody_sent_is_not_named(self):
-		kept = self.clean(pics={"home": [0, 9], "request": [True, 1], "flow:answer:0": [0, 1], "other": [0, 1]})
+		kept = self.clean(
+			pics={"home": [0, 9], "request": [True, 1], "flow:answer:0": [0, 1], "other": [0, 1]}
+		)
 
 		self.assertEqual(kept["pics"], {"flow:answer:0": [0, 1]})
 
 	def test_what_scrolls_is_kept_only_with_its_picture(self):
 		part = {"at": [0, 48, 1280, 752], "top": 0, "full": 2000, "pics": [0, 1], "html": "<b>"}
 		kept = maps.clean(
-			{**recorded()["map"], "tall": {"home": {"parts": [part, {**part, "pics": [0, 7]}, {**part, "at": [0, 0, 0, 9]}], "over": [[0, 0, 9, 9], "x"]}, "gone": {"parts": [part]}}},
+			{
+				**recorded()["map"],
+				"tall": {
+					"home": {
+						"parts": [part, {**part, "pics": [0, 7]}, {**part, "at": [0, 0, 0, 9]}],
+						"over": [[0, 0, 9, 9], "x"],
+					},
+					"gone": {"parts": [part]},
+				},
+			},
 			{key: WEBP for key in ("0-s", "0-l", "1-s", "1-l", "2-s", "2-l", "0-t", "1-t")},
 		)
 
-		self.assertEqual(kept["tall"], {"home": {"over": [[0, 0, 9, 9]], "parts": [{key: part[key] for key in ("at", "top", "full", "pics")}]}})
+		self.assertEqual(
+			kept["tall"],
+			{
+				"home": {
+					"over": [[0, 0, 9, 9]],
+					"parts": [{key: part[key] for key in ("at", "top", "full", "pics")}],
+				}
+			},
+		)
 
 	def test_nonsense_of_every_shape_is_an_empty_map(self):
-		for raw in ({}, {"screens": "x", "areas": 4, "links": {}, "flows": [1, None], "pics": [], "problems": {}, "size": []}):
+		for raw in (
+			{},
+			{
+				"screens": "x",
+				"areas": 4,
+				"links": {},
+				"flows": [1, None],
+				"pics": [],
+				"problems": {},
+				"size": [],
+			},
+		):
 			kept = maps.clean(raw, {})
 			self.assertEqual((kept["screens"], kept["flows"], kept["links"], kept["pics"]), ([], [], [], {}))
 
@@ -165,7 +225,14 @@ class TestMapClean(IntegrationTestCase):
 
 	def test_only_a_webp_is_a_picture(self):
 		page = base64.b64encode(b"<script>alert(1)</script>").decode()
-		given = {"0-s": PICTURE, "1-s": page, "2-s": "not base64!", "../x-s": PICTURE, "3-m": PICTURE, "4-s": 5}
+		given = {
+			"0-s": PICTURE,
+			"1-s": page,
+			"2-s": "not base64!",
+			"../x-s": PICTURE,
+			"3-m": PICTURE,
+			"4-s": 5,
+		}
 
 		self.assertEqual(maps.pictures(given), {"0-s": WEBP})
 		self.assertEqual(maps.pictures([1]), {})
@@ -192,7 +259,9 @@ class MapCase(IntegrationTestCase):
 		return maps.store(self.doc.name, recorded(), maps.revision(self.doc.name))
 
 	def touch(self) -> None:
-		prototype_files.write_files(self.doc.name, [{"path": "src/App.vue", "content": f"<!-- {time.time_ns()} -->"}])
+		prototype_files.write_files(
+			self.doc.name, [{"path": "src/App.vue", "content": f"<!-- {time.time_ns()} -->"}]
+		)
 
 
 class TestMapStore(MapCase):
@@ -219,7 +288,14 @@ class TestMapStore(MapCase):
 		self.assertEqual(maps.meta(self.doc.name), {})
 
 	def test_only_the_names_it_writes_are_files(self):
-		for stamp, name in (("1", "map.json"), ("..", "map.json"), ("1" * 19, "meta.json"), ("1" * 19, "../meta.json"), ("1" * 19, "1-x.webp"), ("1" * 19, "1-s.png")):
+		for stamp, name in (
+			("1", "map.json"),
+			("..", "map.json"),
+			("1" * 19, "meta.json"),
+			("1" * 19, "../meta.json"),
+			("1" * 19, "1-x.webp"),
+			("1" * 19, "1-s.png"),
+		):
 			self.assertIsNone(maps.file_path(self.doc.name, stamp, name))
 
 	def test_a_deleted_prototype_takes_its_map_along(self):
@@ -259,7 +335,9 @@ class TestMapState(MapCase):
 		return maps.state(self.doc.name)
 
 	def test_a_prototype_that_does_not_open_failed_until_it_changes(self):
-		now = self.record({"status": "compile-failed", "errors": [{"file": "src/App.vue", "message": "no closing tag"}]})
+		now = self.record(
+			{"status": "compile-failed", "errors": [{"file": "src/App.vue", "message": "no closing tag"}]}
+		)
 		self.assertEqual((now["state"], now["error"]), ("failed", "src/App.vue: no closing tag"))
 
 		self.touch()
@@ -297,7 +375,10 @@ class TestMapState(MapCase):
 		self.assertEqual(maps.meta(self.doc.name)["unfinished"], 0)
 
 	def test_a_map_that_cannot_be_saved_says_so_and_leaves_nothing(self):
-		with patch.object(json, "dump", side_effect=OSError("disk full")), patch.object(maps, "_save_meta") as save:
+		with (
+			patch.object(json, "dump", side_effect=OSError("disk full")),
+			patch.object(maps, "_save_meta") as save,
+		):
 			with patch.object(checkd, "record", return_value=recorded()):
 				self.assertEqual(maps.record(self.doc.name), "")
 		self.assertIn("could not be saved", save.call_args.kwargs["error"])
@@ -341,7 +422,10 @@ class TestMapState(MapCase):
 	def test_an_account_has_one_recording_at_a_time(self):
 		other = utils.make_prototype(self.user, "d2t-map-second", files=TREE)
 		self.addCleanup(utils.drop_prototype, other.name)
-		with patch.object(maps, "recording", side_effect=lambda name: name == self.doc.name), patch.object(frappe, "enqueue") as enqueue:
+		with (
+			patch.object(maps, "recording", side_effect=lambda name: name == self.doc.name),
+			patch.object(frappe, "enqueue") as enqueue,
+		):
 			frappe.cache().set_value(maps._owner_key(self.doc.owner), self.doc.name, expires_in_sec=60)
 			self.addCleanup(frappe.cache().delete_value, maps._owner_key(self.doc.owner))
 			self.assertTrue(maps.request_refresh(other.name))
@@ -392,7 +476,9 @@ class TestMapState(MapCase):
 			self.assertEqual(ask.call_count, 1)
 
 	def test_a_commit_with_written_flows_records_before_anyone_looks(self):
-		prototype_files.write_files(self.doc.name, [{"path": "src/flows/ask.ts", "content": "export default {}"}])
+		prototype_files.write_files(
+			self.doc.name, [{"path": "src/flows/ask.ts", "content": "export default {}"}]
+		)
 		with patch.object(maps, "request_refresh") as ask:
 			maps.changed(self.doc.name)
 		ask.assert_called_once_with(self.doc.name)
@@ -461,7 +547,13 @@ class TestMapAccess(IntegrationTestCase):
 
 	def test_the_sidecar_and_odd_names_are_not_there(self):
 		stamp = self.docs["d2t-map-public"]
-		for path in ("meta.json", f"{stamp}/meta.json", f"{stamp}/9-s.webp", "x/map.json", f"{stamp}/..%2Fmeta.json"):
+		for path in (
+			"meta.json",
+			f"{stamp}/meta.json",
+			f"{stamp}/9-s.webp",
+			"x/map.json",
+			f"{stamp}/..%2Fmeta.json",
+		):
 			self.assertEqual(self.get(f"/m/d2tmapdoor/d2t-map-public/{path}").status_code, 404)
 
 	def test_the_map_page_carries_no_source_and_is_not_framed(self):
@@ -471,7 +563,10 @@ class TestMapAccess(IntegrationTestCase):
 		self.assertNotIn(TREE["src/App.vue"].strip(), answer.text)
 		self.assertIn("frame-ancestors 'none'", answer.headers["content-security-policy"])
 		boot = utils.shell_slot(answer.text)
-		self.assertEqual((boot["role"], boot["base"], boot["map"]["state"]), ("guest", "/m/d2tmapdoor/d2t-map-public/", "fresh"))
+		self.assertEqual(
+			(boot["role"], boot["base"], boot["map"]["state"]),
+			("guest", "/m/d2tmapdoor/d2t-map-public/", "fresh"),
+		)
 		self.assertEqual(boot["csrf_token"], "")
 		self.assertEqual(self.get("/u/d2tmapdoor/d2t-map-private?map=1").status_code, 404)
 
@@ -584,7 +679,9 @@ class TestMapRecording(MapCase):
 		super().setUp()
 
 	def recorded(self, files: dict) -> dict:
-		prototype_files.write_files(self.doc.name, [{"path": path, "content": content} for path, content in files.items()])
+		prototype_files.write_files(
+			self.doc.name, [{"path": path, "content": content} for path, content in files.items()]
+		)
 		frappe.db.commit()
 		stamp = maps.record(self.doc.name)
 		self.assertTrue(stamp, maps.meta(self.doc.name))
@@ -605,27 +702,44 @@ class TestMapRecording(MapCase):
 		found = self.recorded({**LIVE, "src/flows/answer.ts": FLOW})
 
 		(flow,) = found["flows"]
-		self.assertEqual((flow["name"], flow["source"], flow["main"]), ("Answer a leave request", "written", 3))
+		self.assertEqual(
+			(flow["name"], flow["source"], flow["main"]), ("Answer a leave request", "written", 3)
+		)
 		self.assertEqual([s["name"] for s in flow["steps"]][2:], ["Leave approved", "Leave rejected"])
 		self.assertEqual(flow["forks"][0]["question"], "Approve the leave?")
 		self.assertTrue(all("at" in s for s in flow["steps"][1:]))
 		self.assertEqual(found["problems"], [])
 
 	def test_a_file_of_nonsense_costs_its_own_steps_and_not_the_map(self):
-		found = self.recorded({**LIVE, "src/flows/answer.ts": FLOW, "src/flows/odd.ts": ODD, "src/flows/none.ts": "export default [null, 7, { name: 1, steps: [null] }]"})
+		found = self.recorded(
+			{
+				**LIVE,
+				"src/flows/answer.ts": FLOW,
+				"src/flows/odd.ts": ODD,
+				"src/flows/none.ts": "export default [null, 7, { name: 1, steps: [null] }]",
+			}
+		)
 
 		self.assertEqual(len(found["screens"]), 2)
 		flows = {flow["id"]: flow for flow in found["flows"]}
 		self.assertFalse(any(s["problem"] for s in flows["answer"]["steps"]))
 		said = "\n".join(found["problems"])
-		for words in ("type takes text", "do takes go, click", "[[[", "the first, which carries on", "right after another one"):
+		for words in (
+			"type takes text",
+			"do takes go, click",
+			"[[[",
+			"the first, which carries on",
+			"right after another one",
+		):
 			self.assertIn(words, said)
 
 	def test_a_picture_has_the_styles_of_the_page_and_is_taken_after_its_transition(self):
 		found = self.recorded(DARK_PAGE)
 
 		number = found["pics"][found["home"]][0]
-		with Image.open(maps.file_path(self.doc.name, maps.state(self.doc.name)["stamp"], f"{number}-s.webp")) as picture:
+		with Image.open(
+			maps.file_path(self.doc.name, maps.state(self.doc.name)["stamp"], f"{number}-s.webp")
+		) as picture:
 			# The Runtime's own stylesheet makes this page dark. It is out of a sandboxed page's reach, and the
 			# page is white until the transition is over.
 			self.assertLess(picture.convert("L").getpixel((320, 200)), 60)
@@ -638,7 +752,9 @@ class TestMapRecording(MapCase):
 		dark = []
 		for number in (1, len(flow["steps"]) - 1):
 			picture = f"{found['pics'][f'flow:{flow["id"]}:{number}'][0]}-s.webp"
-			with Image.open(maps.file_path(self.doc.name, maps.state(self.doc.name)["stamp"], picture)) as opened:
+			with Image.open(
+				maps.file_path(self.doc.name, maps.state(self.doc.name)["stamp"], picture)
+			) as opened:
 				grey = opened.convert("L")
 				dark.append([grey.getpixel(at) < 60 for at in ((20, 10), (320, 200), (20, 75), (20, 200))])
 		# The bar at the top and the dialog in the middle are there on both, and the mark on the page only when it is
@@ -662,7 +778,13 @@ class TestMapRecording(MapCase):
 			"import Home from './pages/Home.vue'\nimport Person from './pages/Person.vue'\n"
 			"export default [{ path: '/', component: Home }, { path: '/people/:id', component: Person }]\n"
 		)
-		files = {**SCROLLED, "src/data.ts": people, "src/router.ts": router, "src/pages/Home.vue": "<template><h1>Home</h1></template>\n", "src/pages/Person.vue": person}
+		files = {
+			**SCROLLED,
+			"src/data.ts": people,
+			"src/router.ts": router,
+			"src/pages/Home.vue": "<template><h1>Home</h1></template>\n",
+			"src/pages/Person.vue": person,
+		}
 		del files["src/flows/ask.ts"]
 
 		(shown,) = [s for s in self.recorded(files)["screens"] if s["route"] == "/people/:id"]
@@ -676,11 +798,21 @@ class TestMapRecording(MapCase):
 			"<Button label='Send invite' @click='send' /><Button label='Continue with Google' /><Button label='Add row' />",
 		)
 		start = "<template><Button variant='solid' label='New invite' @click='open = true' /><div v-if='open' role='dialog'>"
-		page = page.replace("<template>", start, 1).replace("</template>", "</div></template>").replace("const said =", "const open = ref(false)\nconst said =")
+		page = (
+			page.replace("<template>", start, 1)
+			.replace("</template>", "</div></template>")
+			.replace("const said =", "const open = ref(false)\nconst said =")
+		)
 
-		(flow,) = [f for f in self.recorded({**ASKING, "src/pages/Home.vue": page})["flows"] if f["steps"][1]["label"] == "New invite"]
+		(flow,) = [
+			f
+			for f in self.recorded({**ASKING, "src/pages/Home.vue": page})["flows"]
+			if f["steps"][1]["label"] == "New invite"
+		]
 
-		self.assertEqual([step["label"] for step in flow["steps"]], ["", "New invite", "Fill in", "Send invite"])
+		self.assertEqual(
+			[step["label"] for step in flow["steps"]], ["", "New invite", "Fill in", "Send invite"]
+		)
 
 	def test_a_form_of_several_pages_is_followed_to_its_end(self):
 		"""Every page has the same button, at one address."""
@@ -691,13 +823,21 @@ class TestMapRecording(MapCase):
 			"<template><h1>{{ titles[at] }}</h1><FormControl :key='at' v-model='given[at]' :label='titles[at]' required />"
 			"<Button variant='solid' :label=\"at === 2 ? 'Create event' : 'Continue'\" @click='next' /></template>\n"
 		)
-		router = ASKING["src/router.ts"].replace("export default [", "import Form from './pages/Form.vue'\nexport default [{ path: '/new', component: Form }, ")
+		router = ASKING["src/router.ts"].replace(
+			"export default [",
+			"import Form from './pages/Form.vue'\nexport default [{ path: '/new', component: Form }, ",
+		)
 		home = "<template><h1>Events</h1><router-link to='/new'>New event</router-link></template>\n"
 
-		flows = self.recorded({**ASKING, "src/router.ts": router, "src/pages/Home.vue": home, "src/pages/Form.vue": page})["flows"]
+		flows = self.recorded(
+			{**ASKING, "src/router.ts": router, "src/pages/Home.vue": home, "src/pages/Form.vue": page}
+		)["flows"]
 
 		(flow,) = [f for f in flows if f["steps"][0]["screen"] == "home"]
-		self.assertEqual([step["label"] for step in flow["steps"]], ["", "New event", "Fill in", "Continue", "Fill in", "Continue", "Create event"])
+		self.assertEqual(
+			[step["label"] for step in flow["steps"]],
+			["", "New event", "Fill in", "Continue", "Fill in", "Continue", "Create event"],
+		)
 		self.assertEqual(flow["steps"][3]["name"], "Venue")
 		self.assertEqual(flow["steps"][-1]["screen"], "sent")
 
@@ -708,7 +848,9 @@ class TestMapRecording(MapCase):
 		(part,) = tall["parts"]
 		self.assertEqual((part["at"], part["top"], part["full"]), ([0, 0, 1280, 800], 0, 3000))
 		self.assertEqual(tall["over"], [[0, 0, 1280, 60]])
-		with Image.open(maps.file_path(self.doc.name, maps.meta(self.doc.name)["stamp"], f"{part['pics'][0]}-t.webp")) as picture:
+		with Image.open(
+			maps.file_path(self.doc.name, maps.meta(self.doc.name)["stamp"], f"{part['pics'][0]}-t.webp")
+		) as picture:
 			seen = picture.convert("L")
 		scale = seen.height / part["full"]
 		self.assertGreater(seen.getpixel((640 * scale, 30 * scale)), 200)
@@ -726,7 +868,9 @@ class TestMapRecording(MapCase):
 		self.assertEqual(self.recorded(app(holds))["theme"], "light")
 
 	def check_flows(self, files: dict) -> dict:
-		prototype_files.write_files(self.doc.name, [{"path": path, "content": content} for path, content in files.items()])
+		prototype_files.write_files(
+			self.doc.name, [{"path": path, "content": content} for path, content in files.items()]
+		)
 		frappe.db.commit()
 		with set_user(self.doc.owner):
 			return tools.do_check({"prototype": self.doc.slug, "flows": True})
@@ -742,7 +886,13 @@ class TestMapRecording(MapCase):
 		self.assertIn("flows: 1 played, 0 problem(s)", answer.text)
 
 	def test_an_agent_is_told_which_step_broke_and_what_is_on_the_page(self):
-		answer = self.check_flows({**LIVE, "src/flows/answer.ts": FLOW.replace("click: 'Reject'", "click: 'Refuse'"), "src/flows/none.ts": "throw new Error('no flow here')"})
+		answer = self.check_flows(
+			{
+				**LIVE,
+				"src/flows/answer.ts": FLOW.replace("click: 'Reject'", "click: 'Refuse'"),
+				"src/flows/none.ts": "throw new Error('no flow here')",
+			}
+		)
 
 		self.assertEqual(answer.structured["status"], "errors")
 		(broken, silent) = answer.structured["flow_problems"]
@@ -754,11 +904,20 @@ class TestMapRecording(MapCase):
 	def test_a_check_of_flows_gives_the_browser_slot_back(self):
 		with patch.object(checkd, "record", return_value={"status": "busy", "errors": []}):
 			for _ in range(2):
-				with set_user(self.doc.owner), self.assertRaisesRegex(frappe.ValidationError, "could not be played"):
+				with (
+					set_user(self.doc.owner),
+					self.assertRaisesRegex(frappe.ValidationError, "could not be played"),
+				):
 					tools.do_check({"prototype": self.doc.slug, "flows": True})
 
 	def test_a_tree_that_does_not_open_says_why(self):
-		prototype_files.write_files(self.doc.name, [{"path": "src/App.vue", "content": "<template><div></template>"}, {"path": "src/router.ts", "content": "export default []"}])
+		prototype_files.write_files(
+			self.doc.name,
+			[
+				{"path": "src/App.vue", "content": "<template><div></template>"},
+				{"path": "src/router.ts", "content": "export default []"},
+			],
+		)
 		frappe.db.commit()
 
 		self.assertEqual(maps.record(self.doc.name), "")

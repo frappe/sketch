@@ -290,10 +290,20 @@ def _tall(raw: dict, pics: dict, files: dict) -> dict:
 		entry = given.get(key) if isinstance(given.get(key), dict) else {}
 		parts = []
 		for part in _dicts(entry.get("parts"), 3):
-			at, top, full = _box(part.get("at")), _whole(part.get("top"), 100_000), _whole(part.get("full"), 4000)
+			at, top, full = (
+				_box(part.get("at")),
+				_whole(part.get("top"), 100_000),
+				_whole(part.get("full"), 4000),
+			)
 			pair = part.get("pics") if isinstance(part.get("pics"), list) else []
 			numbers = [_whole(number, 9999) for number in pair]
-			if at and top is not None and full and len(numbers) == 2 and all(f"{n}-t" in files for n in numbers):
+			if (
+				at
+				and top is not None
+				and full
+				and len(numbers) == 2
+				and all(f"{n}-t" in files for n in numbers)
+			):
 				parts.append({"at": at, "top": top, "full": full, "pics": numbers})
 		if parts:
 			over = entry.get("over") if isinstance(entry.get("over"), list) else []
@@ -353,7 +363,12 @@ def pictures(raw) -> dict[str, bytes]:
 		except ValueError:
 			continue
 		total += len(picture)
-		if picture[:4] != b"RIFF" or picture[8:12] != b"WEBP" or len(picture) > MAX_PICTURE or total > MAX_PICTURES:
+		if (
+			picture[:4] != b"RIFF"
+			or picture[8:12] != b"WEBP"
+			or len(picture) > MAX_PICTURE
+			or total > MAX_PICTURES
+		):
 			continue
 		kept[key] = picture
 	return kept
@@ -370,8 +385,15 @@ def store(name: str, answer: dict, rev: str) -> str:
 	if not recording["screens"]:
 		return ""
 
-	used = {f"{number}-{size}" for pair in recording["pics"].values() for number in pair for size in ("s", "l")}
-	used |= {f"{number}-t" for tall in recording["tall"].values() for part in tall["parts"] for number in part["pics"]}
+	used = {
+		f"{number}-{size}" for pair in recording["pics"].values() for number in pair for size in ("s", "l")
+	}
+	used |= {
+		f"{number}-t"
+		for tall in recording["tall"].values()
+		for part in tall["parts"]
+		for number in part["pics"]
+	}
 	stamp = str(time.time_ns())
 	folder = os.path.join(map_dir(name), stamp)
 	os.makedirs(folder)

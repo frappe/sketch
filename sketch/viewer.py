@@ -135,6 +135,15 @@ def runtime_html_path(pin: str) -> str | None:
 	return frappe.get_app_path("sketch", "public", "runtimes", pin, "viewer.html")
 
 
+def remember_page() -> None:
+	"""Bring this visitor back here once they have signed in.
+
+	Without `?key=`: the cookie that remembers the page can be read by scripts. A good secret has already let this
+	browser in, and one that opened nothing is not worth keeping.
+	"""
+	sketch_page._remember_path(share_link.without_key(frappe.request.full_path.rstrip("?")))
+
+
 def url_theme() -> str | None:
 	"""The theme URL parameter, when it is light or dark.
 
@@ -284,9 +293,8 @@ class SketchViewerRenderer(BaseRenderer):
 		"""The shell, or the pinned Runtime document with the tree in the data slot."""
 		if self.mode == "shell" and welcome.pending(frappe.session.user):
 			# Comments are stored by username, so a new account picks one before it reads anything here,
-			# and comes back to this page after. Without a link's secret: that cookie can be read by scripts, and
-			# this browser is already let in.
-			sketch_page._remember_path(share_link.without_key(frappe.request.full_path.rstrip("?")))
+			# and comes back to this page after.
+			remember_page()
 			return self.build_response("", 302, {"Location": welcome.PATH})
 
 		if self.former_commenter:
@@ -294,7 +302,7 @@ class SketchViewerRenderer(BaseRenderer):
 			return self.build_response(private_html(self.doc.owner), 403, dict(HEADERS))
 
 		if self.sign_in:
-			sketch_page._remember_path(frappe.request.full_path.rstrip("?"))
+			remember_page()
 			return self.build_response(
 				"", 302, {"Location": sketch_page.LOGIN_PATH, "Cache-Control": "no-store"}
 			)

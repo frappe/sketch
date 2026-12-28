@@ -45,7 +45,12 @@ class TestShareLink(IntegrationTestCase):
 		for key in keys:
 			self.assertGreaterEqual(len(base64.urlsafe_b64decode(key + "==")) * 8, 128)
 
-	def test_a_missing_wrong_or_nearly_right_secret_answers_like_a_private_prototype(self):
+	def refused(self, answer) -> None:
+		"""Signed out, a page that will not open goes to /login, the same as one that is not there."""
+		self.assertEqual((answer.status_code, answer.headers["Location"]), (302, "/login"))
+		self.assertFalse([name for name in answer.cookies.keys() if name.startswith(share_link.COOKIE)])
+
+	def test_a_missing_wrong_or_nearly_right_secret_answers_like_a_prototype_that_is_not_there(self):
 		key = self.doc.link_key
 		for query in (
 			"",
@@ -57,9 +62,17 @@ class TestShareLink(IntegrationTestCase):
 			"?key=%C3%A9",
 		):
 			with self.subTest(query=query):
-				answer = utils.request("GET", PATH + query)
-				self.assertEqual(answer.status_code, 404)
-				self.assertNotIn(share_link.COOKIE + self.doc.name, answer.cookies)
+				answer, nothing = (
+					utils.request("GET", PATH + query),
+					utils.request("GET", f"{PATH}-no{query}"),
+				)
+				self.refused(answer)
+				self.refused(nothing)
+				self.assertEqual(set(answer.headers), set(nothing.headers))
+				self.assertEqual(answer.text, nothing.text)
+				# What sign-in brings them back to: the page, and never a secret, dead or guessed.
+				self.assertIn("d2t-link", answer.cookies["sketch_after_login"])
+				self.assertNotIn("key", answer.cookies["sketch_after_login"])
 
 	def test_the_right_secret_opens_the_page_and_then_everything_it_loads(self):
 		opened = self.open_link(self.doc.link_key)
@@ -92,7 +105,7 @@ class TestShareLink(IntegrationTestCase):
 			new = self.set_level(level)
 			with self.subTest(level=level):
 				self.assertNotEqual(new, old)
-				self.assertEqual(self.open_link(old).status_code, 404)
+				self.refused(self.open_link(old))
 				self.assertEqual(utils.request("GET", FRAME, cookies=opened.cookies).status_code, 404)
 		self.assertEqual(self.open_link(new).status_code, 200)
 
@@ -113,13 +126,18 @@ class TestShareLink(IntegrationTestCase):
 		other = utils.make_prototype(self.owner, "d2t-link-two", access=access.LINK)
 		self.addCleanup(utils.drop_prototype, other.name)
 		opened = self.open_link(self.doc.link_key)
-		self.assertEqual(
-			utils.request("GET", "/u/d2tlinkowner/d2t-link-two", cookies=opened.cookies).status_code, 404
-		)
+		self.refused(utils.request("GET", "/u/d2tlinkowner/d2t-link-two", cookies=opened.cookies))
 		forged = {share_link.COOKIE + other.name: opened.cookies[share_link.COOKIE + self.doc.name]}
-		self.assertEqual(
-			utils.request("GET", "/u/d2tlinkowner/d2t-link-two", cookies=forged).status_code, 404
-		)
+		self.refused(utils.request("GET", "/u/d2tlinkowner/d2t-link-two", cookies=forged))
+
+	def test_the_way_in_survives_signing_in(self):
+		from sketch.tests.test_mcp_token_only import open_session
+
+		visitor = utils.make_user("link-signs-in", "d2tlinksignsin")
+		self.addCleanup(utils.drop_user, visitor)
+		cookies = {**self.open_link(self.doc.link_key).cookies.get_dict(), "sid": open_session(visitor)}
+		self.assertEqual(utils.request("GET", PATH, cookies=cookies).status_code, 200)
+		self.assertEqual(utils.request("GET", PATH, cookies={"sid": cookies["sid"]}).status_code, 404)
 
 	def test_signing_in_to_comment_drops_the_secret_and_keeps_the_rest(self):
 		back = f"{PATH}?key={self.doc.link_key}&canvas=1&commenting=1#/deals"

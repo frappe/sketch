@@ -127,8 +127,11 @@ class TestLevels(IntegrationTestCase):
 
 		for door, status in refused.items():
 			# A person who commented before is told it was made private. Nobody else learns it exists.
-			former = door == "shell" and who != GUEST
-			expected = {403, 404} if former or door in (*COMMENT, "fork", "like") else {404}
+			# Signed out, the page itself goes to /login, whether or not it is there (`viewer.needs_sign_in`).
+			if door == "shell":
+				expected = {403, 404} if who in SIGNED_IN else {302}
+			else:
+				expected = {403, 404} if door in (*COMMENT, "fork", "like") else {404}
 			self.assertIn(status, expected, f"{who} at {door}")
 		return opened
 

@@ -1,0 +1,229 @@
+// Comments and notes on the canvas's tiles: the tool in hand, the box that is open beside a pin, and the way to a thread or a
+// note from a list or a link. What a thread and a note are, the calls and the boxes themselves are the viewer's
+// (runtime/shell/comments.ts, annotate.ts, notes.ts).
+import { computed, nextTick, ref, shallowRef, watch } from 'vue'
+import { addNote, notes, removeNote, updateNote, type Note } from '../shell/annotate'
+import { heldDrafts, load, openThread, read, spotOfThread, startListening, stopListening, threadById, type Anchor, type Thread } from '../shell/comments'
+import { host } from '../shell/host'
+import { restoreNotes, refreshNotes, startSaving } from '../shell/notes'
+import { initBadges } from '../shell/badges'
+import { tileAnchor } from '../shell/tiles'
+import { tileLabel, type TileSpot } from '../shared/tiles'
+import { askKey, asks } from './asks'
+import { boot, canComment, canNote, prototypeUrl } from './boot'
+import { layout, showTile } from './camera'
+import { pending } from './model'
+import { recording } from './recording'
+import { spotOf, tilesOf } from './spots'
+import { goTo, leaveSheet, pickedFlow, saved, setPanel, state, type Talk, type Tool } from './store'
+
+// ---- Who is here (Shell.vue does the same on the prototype's own page)
+export function initTalk() {
+	Object.assign(host, { name: boot.name, title: boot.title.trim(), role: canNote ? boot.role : canComment ? 'reader' : 'guest', me: boot.me?.username ?? '', openCount: Number(boot.comments_open) || 0 })
+	initBadges(boot.badges, canComment)
+	if (canNote) {
+		restoreNotes(boot.annotations, boot.annotations_epoch)
+		startSaving()
+		// The agent has written to the prototype, and may have applied the notes and cleared them.
+		watch(
+			() => recording.value?.stamp,
+			(_, was) => was && refreshNotes(),
+		)
+	}
+	// How many threads are open is known once they are read: the server cannot know whose tile has gone.
+	if (canComment) void load(true)
+}
+
+// ---- The tools, and the two lists of the panel
+export const pinsOf = computed<'comment' | 'note' | ''>(() => {
+	if (state.tool !== 'select') return state.tool
+	return state.talk === 'comments' ? 'comment' : state.talk === 'notes' ? 'note' : ''
+})
+watch(
+	() => pinsOf.value === 'comment',
+	(on) => canComment && (on ? startListening() : stopListening()),
+)
+export const toolsFor = computed<Tool[]>(() => ['select', ...(canComment ? ['comment' as const] : []), ...(canNote ? ['note' as const] : [])])
+export function pickTool(tool: Tool) {
+	if (!toolsFor.value.includes(tool) || state.tool === tool) return
+	close()
+	state.tool = tool
+	state.picking = false
+	state.second = null
+}
+// The list and its tool come together: a click on a tile then adds to what is listed. Another view of the panel puts the tool down.
+export function openTalk(talk: Talk) {
+	setPanel(true)
+	if (state.talk === talk) return
+	state.talk = talk
+	pickTool(talk === 'comments' ? 'comment' : 'note')
+}
+watch(
+	() => state.talk,
+	(now, was) => !now && was && pickTool('select'),
+	{ flush: 'sync' },
+)
+
+// ---- The box
+// `key`, `fx`, `fy`: the place on a tile it stands at. `at`: a place on the screen instead, for a thread whose tile has gone.
+export type Box = { kind: 'comment' | 'note'; key: string; fx: number; fy: number; at?: { x: number; y: number }; place: string; anchor?: Anchor; thread?: string; note?: string }
+export const box = shallowRef<Box | null>(null)
+export const words = ref('')
+// A box of its own each time, so nothing of the last one is left in it.
+export const boxTurn = ref(0)
+export const boxThread = computed(() => threadById(box.value?.thread))
+function show(next: Box, text = '') {
+	close()
+	box.value = next
+	words.value = text
+	boxTurn.value++
+}
+// A new comment with words in it is kept as a Draft pin, whatever closed it.
+export function close() {
+	const b = box.value
+	if (b?.kind === 'comment' && b.anchor && words.value.trim()) heldDrafts.value = [...heldDrafts.value, { id: `draft-${Date.now()}`, anchor: b.anchor, text: words.value, state: null }]
+	box.value = null
+	words.value = ''
+}
+const unsaved = (b: Box) => b.kind === 'note' && (b.note ? words.value !== notes.value.find((n) => n.id === b.note)?.note : !!words.value.trim())
+// The first click outside a box only closes it; a note with words that are not saved stays open. True when the click was that.
+export function clickOutside() {
+	if (!box.value) return false
+	if (!unsaved(box.value)) close()
+	return true
+}
+watch(
+	() => [box.value?.thread, box.value?.note] as const,
+	([thread]) => {
+		openThread.value = thread ?? null
+		if (thread) read(thread)
+	},
+)
+// The thread that is open was deleted, here or by somebody else.
+watch(boxThread, (now, was) => was && !now && box.value?.thread === was.id && close())
+
+// A click on a tile with a tool in hand.
+export function placeOn(key: string, fx: number, fy: number) {
+	if (clickOutside() || state.tool === 'select') return
+	const spot = spotOf(key)
+	if (spot) show({ kind: state.tool, key, fx, fy, place: tileLabel(spot.tile), anchor: tileAnchor(spot, { fx, fy }) })
+}
+export function leaveOn(tool: 'comment' | 'note', key: string) {
+	pickTool(tool)
+	placeOn(key, 0.5, 0.4)
+}
+export function saveNote() {
+	const b = box.value
+	const note = words.value.trim()
+	if (!b || !note) return
+	if (b.note) updateNote(b.note, note)
+	else addNote({ ...b.anchor!, note })
+	box.value = null
+	words.value = ''
+}
+export function deleteNote() {
+	if (box.value?.note) removeNote(box.value.note)
+	box.value = null
+}
+// A thread just started stays open, as itself.
+export function onCreated(t: Thread) {
+	words.value = ''
+	if (box.value) box.value = { ...box.value, anchor: undefined, thread: t.id }
+}
+// "Add to notes" on a thread: the note box opens on its words, in the same place. Nothing is saved until the person does.
+export function toNote(d: { note: string; anchor: Anchor }) {
+	const b = box.value
+	if (!b) return
+	pickTool('note')
+	const { picks: _, ...anchor } = d.anchor
+	show({ ...b, kind: 'note', thread: undefined, anchor, place: anchor.tile ? tileLabel(anchor.tile) : b.place }, d.note)
+}
+
+// ---- Pins
+// The tile of the view on show that a pin is on. A state that is asked for has a tile of its own.
+export function tileHere(spot: TileSpot, note?: string): string | null {
+	const tiles = layout.value?.tiles
+	if (!tiles) return null
+	const ask = note && asks.value.find((a) => a.note === note)
+	if (ask) for (const at of tilesOf(spot)) if (tiles.has(askKey(at.pick, ask.state))) return askKey(at.pick, ask.state)
+	return tilesOf(spot).find((at) => at.view === state.view && (at.view !== 'flows' || at.pick === pickedFlow.value?.id) && tiles.has(at.key))?.key ?? null
+}
+export function openThreadAt(t: Thread, key: string) {
+	show({ kind: 'comment', key, fx: t.anchor.offset.x, fy: t.anchor.offset.y, place: '', thread: t.id })
+}
+export function openNoteAt(n: Note, key: string) {
+	show({ kind: 'note', key, fx: n.offset.x, fy: n.offset.y, place: n.tile ? tileLabel(n.tile) : '', note: n.id }, n.note)
+}
+export function openDraft(id: string, key: string) {
+	const d = heldDrafts.value.find((h) => h.id === id)
+	if (!d) return
+	show({ kind: 'comment', key, fx: d.anchor.offset.x, fy: d.anchor.offset.y, place: '', anchor: d.anchor }, d.text)
+	heldDrafts.value = heldDrafts.value.filter((h) => h.id !== id)
+}
+
+// ---- From a list or a link
+// The tile a spot is on, brought into view: where the person is when it is there, else its own view. Null when it has gone.
+async function reach(spot: TileSpot, note?: string) {
+	leaveSheet()
+	let key = tileHere(spot, note)
+	if (!key) {
+		const at = tilesOf(spot)[0]
+		if (!at) return null
+		goTo({ view: at.view, pick: at.pick, at: null }, true)
+		await nextTick()
+		key = tileHere(spot, note)
+	}
+	if (key) showTile(key)
+	return key
+}
+const beside = (row?: HTMLElement) => {
+	const r = row?.getBoundingClientRect()
+	return r?.width ? { x: r.right, y: r.top } : { x: innerWidth / 2, y: innerHeight / 3 }
+}
+// A thread on the live page opens there.
+export async function chooseThread(t: Thread, row?: HTMLElement) {
+	const spot = spotOfThread(t)
+	if (!spot) return location.assign(prototypeUrl(t.anchor.route, t.id))
+	const at = beside(row)
+	const key = await reach(spot)
+	if (key) openThreadAt(t, key)
+	else show({ kind: 'comment', key: '', fx: 0, fy: 0, at, place: '', thread: t.id })
+}
+export async function chooseNote(n: Note, row?: HTMLElement) {
+	if (!n.tile) return location.assign(prototypeUrl(n.route))
+	const at = beside(row)
+	const key = await reach({ route: n.route, tile: n.tile }, n.id)
+	if (key) openNoteAt(n, key)
+	else show({ kind: 'note', key: '', fx: 0, fy: 0, at, place: tileLabel(n.tile), note: n.id }, n.note)
+}
+// `?comment=<id>` from a mail or a badge, `?note=<id>` from the prototype's own list: used once, when the canvas and the pin
+// are both there. Its option may still be on its way.
+export function openLinked() {
+	const { comment, note } = saved
+	if (!(comment && canComment) && !(note && canNote)) return
+	const stop = watch(
+		[() => (comment ? threadById(comment) : null), () => notes.value.find((n) => n.id === note), () => layout.value, pending],
+		([t, n, l, waiting]) => {
+			if ((!t && !n) || !l || l.kind === 'empty') return
+			const spot = t ? spotOfThread(t) : n!.tile ? { route: n!.route, tile: n!.tile } : null
+			if (spot && !tilesOf(spot).length && waiting) return
+			void nextTick(() => stop())
+			openTalk(t ? 'comments' : 'notes')
+			void nextTick(() => (t ? chooseThread(t) : chooseNote(n!)))
+		},
+		{ immediate: true },
+	)
+}
+// Back from signing in to comment: the tool is in hand.
+export function signIn() {
+	const here = new URL(location.href)
+	here.searchParams.set('commenting', '1')
+	location.assign(`/api/method/sketch.api.sign_in_to_comment?back=${encodeURIComponent(here.pathname + here.search + here.hash)}`)
+}
+export function openCommenting() {
+	const url = new URL(location.href)
+	if (url.searchParams.get('commenting') !== '1') return
+	url.searchParams.delete('commenting')
+	history.replaceState(history.state, '', url)
+	if (canComment) pickTool('comment')
+}

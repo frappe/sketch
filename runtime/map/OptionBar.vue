@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // The bar for the option that is selected: look at it beside another, or make it the default. With two selected, or one
-// still to pick, it says so and offers only that.
+// still to pick, it says so and offers only that. The name of the option stands by its tile, not here, where it would read as
+// a third button.
 import { computed } from 'vue'
 import { Button, Tooltip } from 'frappe-ui'
 import { boot } from './boot'
@@ -20,8 +21,8 @@ const bottom = computed(() => (toolsFor.value.length > 1 || boot.sign_in || narr
 <template>
 	<div
 		v-if="at"
-		class="absolute z-20 flex items-center gap-1 p-1 pl-3"
-		:class="bar"
+		class="absolute z-20 flex items-center gap-1 p-1"
+		:class="[bar, (state.picking || state.second) && 'pl-3']"
 		:style="[centred, { bottom, maxWidth: `calc(100% - ${inset + 24}px)` }]"
 		role="toolbar"
 		:aria-label="at.option.label"
@@ -36,7 +37,6 @@ const bottom = computed(() => (toolsFor.value.length > 1 || boot.sign_in || narr
 			<Tooltip text="Clear"><Button class="shrink-0" variant="ghost" icon="lucide-x" aria-label="Clear" @click="selectTile(null)" /></Tooltip>
 		</template>
 		<template v-else>
-			<span class="min-w-0 truncate pr-2 text-base-medium text-ink-gray-8" :title="at.option.label">{{ at.option.label }}</span>
 			<Button class="shrink-0" variant="ghost" label="Open" @click="openPrototype(at.option.pic)" />
 			<Button v-if="at.set.options.length > 1" class="shrink-0" variant="ghost" label="Compare" @click="compareFrom(at.option.pic)" />
 			<Button v-if="canMakeDefault(at.option.pic)" class="ml-1 shrink-0" variant="solid" label="Make default" :loading="busy === at.option.pic" @click="setDefault(at.option.pic)" />

@@ -37,7 +37,8 @@ function hashStr(s: string, h = FNV) {
   return h >>> 0
 }
 
-const clear = (c: string) => c === 'transparent' || /(,|\/)\s*0(\.0+)?\s*\)$/.test(c)
+// `rgb(255, 0, 0)` ends in a zero too, which is no alpha.
+const clear = (c: string) => c === 'transparent' || /^rgba\(.*,\s*0(\.0+)?\s*\)$|\/\s*0(\.0+)?\s*\)$/.test(c)
 const opaque = (c: string) => !clear(c) && !/(,|\/)\s*0?\.\d+\s*\)$/.test(c)
 const SIDES = ['Top', 'Right', 'Bottom', 'Left'] as const
 const LEAF = new Set(['svg', 'img', 'input', 'textarea', 'select', 'canvas', 'video', 'iframe', 'picture'])

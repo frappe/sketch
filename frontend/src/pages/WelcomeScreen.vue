@@ -7,7 +7,6 @@
  * provider gave). The username is checked as it is typed, after a pause. A taken one says so and offers suggestions
  * right below it. The username cannot be changed later, because it is in every public link.
  */
-import { useMediaQuery } from '@vueuse/core'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Alert, Avatar, Button, FileUploadHandler, Spinner, TextInput, call, frappeRequest } from 'frappe-ui'
 import AuthPage from '../components/AuthPage.vue'
@@ -45,10 +44,6 @@ const CHECK_DELAY_MS = 300
 function read<T>(name: string, params: Record<string, string> = {}): Promise<T> {
   return frappeRequest<T>({ url: `/api/method/sketch.sign_in.${name}`, method: 'GET', params })
 }
-
-// Buttons are frappe-ui's default size on a desktop and large on a phone, as on /login.
-const wide = useMediaQuery('(min-width: 768px)')
-const size = computed(() => (wide.value ? 'sm' : 'lg'))
 
 const loaded = ref(false)
 const loadError = ref('')
@@ -193,7 +188,7 @@ async function upload(file: File): Promise<void> {
   <AuthPage title="Pick your username" subtitle="It is used in all your links and can't be changed.">
     <div v-if="loadError" class="space-y-3">
       <Alert theme="red" :title="loadError" />
-      <Button class="w-full" label="Try again" :size="size" theme="gray" variant="subtle" @click="load" />
+      <Button class="w-full" label="Try again" theme="gray" variant="subtle" @click="load" />
     </div>
 
     <div v-else-if="!loaded" class="flex h-40 items-center justify-center text-ink-gray-5">
@@ -220,7 +215,6 @@ async function upload(file: File): Promise<void> {
             class="shrink-0"
             :disabled="changingPhoto"
             label="Change photo"
-            :size="size"
             theme="gray"
             variant="subtle"
             @click="openPicker"
@@ -269,7 +263,6 @@ async function upload(file: File): Promise<void> {
                 v-for="one in suggestions"
                 :key="one"
                 :label="one"
-                :size="size"
                 theme="gray"
                 variant="subtle"
                 @click="username = one"
@@ -289,7 +282,6 @@ async function upload(file: File): Promise<void> {
           label="Continue"
           :disabled="status !== 'available'"
           :loading="saving"
-          :size="size"
           theme="gray"
           variant="solid"
           @click="proceed"

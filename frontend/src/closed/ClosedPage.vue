@@ -81,11 +81,11 @@ async function stopAdding(): Promise<void> {
       </p>
 
       <div class="mt-5 flex flex-wrap justify-center gap-2">
-        <Button v-if="!boot.me" label="Sign in" size="md" variant="solid" @click="signIn" />
+        <Button v-if="!boot.me" label="Sign in" variant="solid" @click="signIn" />
         <template v-else>
           <!-- `href` opens a new tab unless told otherwise. -->
-          <Button href="/" label="Go to My prototypes" size="md" target="_self" variant="solid" />
-          <Button label="Switch account" :loading="leaving" size="md" variant="subtle" @click="switchAccount" />
+          <Button href="/" label="Go to My prototypes" target="_self" variant="solid" />
+          <Button label="Switch account" :loading="leaving" variant="subtle" @click="switchAccount" />
         </template>
       </div>
 

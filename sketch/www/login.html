@@ -116,7 +116,7 @@
 
 	.auth-error { margin-top: calc(var(--spacing) * 2); color: var(--ink-red-7); overflow-wrap: anywhere; }
 
-	/* frappe-ui Button: size sm = 28px rounded-4 text-base, lg = 40px rounded-5 text-lg-medium. */
+	/* frappe-ui Button at its default size: 28px, rounded-4, text-base. */
 	.auth-btn {
 		display: inline-flex;
 		width: 100%;
@@ -206,17 +206,7 @@
 
 	@media (max-width: 767px) {
 		.auth { padding-top: calc(var(--spacing) * 16); }
-		.auth-btn {
-			height: calc(var(--spacing) * 10);
-			padding: 0 calc(var(--spacing) * 3);
-			border-radius: var(--radius-5);
-			font-size: var(--text-lg);
-			font-weight: var(--font-weight-medium);
-			letter-spacing: 0.015em;
-		}
-		.auth-btn--ghost { padding: 0 calc(var(--spacing) * 3); }
 		.auth-code .auth-input { flex: 1; width: auto; min-width: 0; }
-		.auth-spin { width: calc(var(--spacing) * 5); height: calc(var(--spacing) * 5); }
 	}
 </style>
 {% endblock %}

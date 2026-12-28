@@ -54,20 +54,24 @@ async function stopAdding(): Promise<void> {
 <template>
   <ToastProvider />
   <div class="flex min-h-dvh flex-col bg-surface-base text-ink-gray-8">
-    <header class="flex h-12 shrink-0 items-center" :class="boot.me && 'border-b border-outline-gray-1'">
+    <header v-if="boot.me" class="flex h-12 shrink-0 items-center border-b border-outline-gray-1">
       <div class="mx-auto flex w-full max-w-[1240px] items-center justify-between px-3 sm:px-5">
         <a
-          :aria-label="boot.me ? 'My prototypes' : 'Public prototypes'"
+          aria-label="My prototypes"
           class="-mx-1 rounded-4 p-1 focus-visible:ring-0 focus-visible:focus-ring"
-          :href="boot.me ? '/' : '/feed'"
+          href="/"
         >
           <SketchLogo class="size-6" />
         </a>
-        <Avatar v-if="boot.me" :image="boot.me.user_image" :label="boot.me.full_name" size="md" />
+        <Avatar :image="boot.me.user_image" :label="boot.me.full_name" size="md" />
       </div>
     </header>
 
-    <main class="mx-auto w-full max-w-[27rem] px-5 pb-16 pt-[12vh] text-center">
+    <!-- Signed out there is no 48px bar, so the padding makes up for it and both pages start at the same height. -->
+    <main
+      class="mx-auto w-full max-w-[27rem] px-5 pb-16 text-center"
+      :class="boot.me ? 'pt-[12vh]' : 'pt-[calc(12vh+3rem)]'"
+    >
       <LockedPrototype class="mx-auto mb-3.5" />
       <h1 class="text-balance text-xl-semibold text-ink-gray-9 [overflow-wrap:anywhere]">{{ boot.heading }}</h1>
       <p class="mx-auto mt-1.5 max-w-[38ch] text-balance text-p-base text-ink-gray-6 [overflow-wrap:anywhere]">
@@ -109,5 +113,16 @@ async function stopAdding(): Promise<void> {
         </p>
       </template>
     </main>
+
+    <!-- Signed out there is no top bar, so this tells a stranger with a link whose page they are on. -->
+    <footer v-if="!boot.me" class="mb-8 mt-auto flex justify-center">
+      <a
+        class="flex items-center gap-2 rounded-4 p-1 text-base-semibold text-ink-gray-8 focus-visible:ring-0 focus-visible:focus-ring"
+        href="/feed"
+      >
+        <SketchLogo class="size-6" />
+        Frappe Sketch
+      </a>
+    </footer>
   </div>
 </template>

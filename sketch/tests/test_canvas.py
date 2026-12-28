@@ -1,0 +1,242 @@
+# Copyright (c) 2026, Faris Ansari and contributors
+# For license information, please see license.txt
+
+"""The Canvas on a real site, in a real browser: the ways into it, and what people do there that is saved.
+
+`canvas.mjs` drives the owner, an invited editor, a reader and a Guest. The recording the canvas shows is written here
+(checkd's own are in `test_maps.py`), so the options have one grey picture each. What is checked is everything after
+that: the links of the first canvas and the Demo card land on the right thing; Make default, Keep only this and Delete
+variant ask what they should, change the file and are undone; nobody is offered what they may not do; and a comment and
+a note stay on the tile they were left on.
+
+Screenshots go to `SKETCH_SHOTS` when it is set. Skips when node, Playwright, the web server or the built frontend is
+absent. A skip is not a pass.
+"""
+
+import json
+import os
+import tempfile
+import unittest
+
+import frappe
+from frappe.sessions import delete_session
+from frappe.tests import IntegrationTestCase, set_user
+
+from sketch import api, maps, versions
+from sketch.tests import utils
+from sketch.tests.test_maps import PICTURE, screen
+from sketch.tests.test_viewer_api import open_session
+from sketch.viewer import MAP_HTML
+
+SCRIPT = "canvas.mjs"
+
+
+def page(name: str, slots: list[str], more: str = "") -> str:
+	templates = "".join(f"      <template #{key}><p>{key} here</p></template>\n" for key in slots)
+	return (
+		"<script setup>\nimport { Variants } from 'sketch:variants'\n</script>\n\n<template>\n  <div class='p-8'>\n"
+		f"    <Variants name='{name}'{more}>\n{templates}    </Variants>\n  </div>\n</template>\n"
+	)
+
+
+SPEND = ["totals", "bars", "timeline", "table"]
+LAYOUT = ["compact", "roomy"]
+HOME = page("Spend summary", SPEND, " branches='bars > timeline'")
+TWO = page("Layout", LAYOUT)
+LEADS = (
+	"<script setup>\nimport { useDemoState } from 'sketch:variants'\n"
+	"const data = useDemoState('Data', ['Full', 'Empty'])\n</script>\n\n"
+	"<template>\n  <h1 class='p-8'>Leads: {{ data }}</h1>\n</template>\n"
+)
+ROUTES = [("/", "Home"), ("/two", "Two"), ("/leads", "Leads")]
+TREE = {
+	"src/App.vue": "<script setup>\nimport { RouterView } from 'vue-router'\n</script>\n\n<template>\n  <RouterView />\n</template>\n",
+	"src/pages/Home.vue": HOME,
+	"src/pages/Two.vue": TWO,
+	"src/pages/Leads.vue": LEADS,
+	"src/router.ts": (
+		"import type { RouteRecordRaw } from 'vue-router'\n"
+		+ "".join(f"import {t} from './pages/{t}.vue'\n" for _, t in ROUTES)
+		+ "\nconst routes: RouteRecordRaw[] = [\n"
+		+ "".join(f"  {{ path: '{p}', name: '{t}', component: {t}, meta: {{ title: '{t}' }} }},\n" for p, t in ROUTES)
+		+ "]\n\nexport default routes\n"
+	),
+}
+
+
+def option_set(key: str, name: str, at: str, file: str, route: str, options: list[str], takes: dict | None = None) -> dict:
+	"""A set as the recorder writes it (runtime/record/types.ts OptionSet)."""
+	return {
+		"id": f"var:{key}",
+		"key": key,
+		"name": name,
+		"file": file,
+		"page": route,
+		"screen": at,
+		"under": "",
+		"part": None,
+		"options": [
+			{
+				"value": o,
+				"label": o.title(),
+				"author": "",
+				"isDefault": i == 0,
+				"from": (takes or {}).get(o, ""),
+				"pic": f"var:{key}:{o}",
+				"path": route if i == 0 else f"{route}?v={key}.{o}",
+			}
+			for i, o in enumerate(options)
+		],
+	}
+
+
+SETS = [
+	option_set("spend-summary", "Spend summary", "home", "src/pages/Home.vue", "/", SPEND, {"timeline": "bars"}),
+	option_set("layout", "Layout", "two", "src/pages/Two.vue", "/two", LAYOUT),
+]
+STATES = [
+	{
+		"screen": "leads",
+		"kind": "state",
+		"name": "Data",
+		"key": "data",
+		"option": "Empty",
+		"app": False,
+		"pic": "st:leads:data:empty",
+		"path": "/leads?s=data.empty",
+	}
+]
+
+
+def record(name: str) -> None:
+	"""A recording of TREE as it is now, on disk as checkd's would be."""
+	screens = [screen("home", route="/", path="/"), screen("two"), screen("leads")]
+	pics = {s["id"]: [0, 0] for s in screens}
+	answer = {
+		"files": {"0-s": PICTURE, "0-l": PICTURE},
+		"map": {"v": 1, "size": {"w": 1280, "h": 800}, "home": "home", "screens": screens, "areas": [{"name": "All", "ids": [s["id"] for s in screens]}], "links": [], "flows": [], "pics": pics},
+	}
+	stamp = maps.store(name, answer, maps.revision(name))
+	path = os.path.join(maps.map_dir(name), stamp, maps.MAP)
+	with open(path, encoding="utf-8") as handle:
+		kept = json.load(handle)
+	kept.update(sets=SETS, states=STATES)
+	kept["pics"].update({o["pic"]: [0, 0] for s in SETS for o in s["options"]} | {s["pic"]: [0, 0] for s in STATES})
+	with open(path, "w", encoding="utf-8") as handle:
+		json.dump(kept, handle)
+
+
+class TestCanvas(IntegrationTestCase):
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+
+		reason = utils.node_reason() or utils.webserver_reason()
+		if not reason and not os.path.isfile(frappe.get_app_path("sketch", *MAP_HTML)):
+			reason = "the frontend is not built, so there is no canvas page"
+		if reason:
+			raise unittest.SkipTest(reason)
+
+		people = {who: utils.make_user(f"cnv{who}", f"d2tcnv{who}") for who in ("owner", "editor", "reader")}
+		for user in people.values():
+			cls.addClassCleanup(utils.drop_user, user)
+		cls.doc = utils.make_prototype(people["owner"], "d2t-canvas", files=TREE, is_public=True)
+		cls.addClassCleanup(utils.drop_prototype, cls.doc.name)
+		versions.record_created(cls.doc, "Created")
+		with set_user(people["owner"]):
+			api.invite_editor(cls.doc.slug, utils.username_of(people["editor"]))
+		record(cls.doc.name)
+		frappe.db.commit()
+
+		sids = {}
+		for who, user in people.items():
+			sids[who], token = open_session(user)
+			cls.addClassCleanup(delete_session, sids[who])
+			if who == "owner":
+				csrf = token
+		shots = os.environ.get("SKETCH_SHOTS") or tempfile.mkdtemp(prefix="sketch-canvas-")
+		os.makedirs(shots, exist_ok=True)
+		about = {
+			"host": utils.site_host(),
+			"port": utils.webserver_port(),
+			"viewer": f"/u/{utils.username_of(people['owner'])}/{cls.doc.slug}",
+			"slug": cls.doc.slug,
+			"name": cls.doc.name,
+			"sids": sids,
+			"csrf": csrf,
+			"shots": shots,
+		}
+		run = utils.run_node(SCRIPT, f"{utils.playwright_root()}/playwright/index.mjs", json.dumps(about))
+		if run.returncode != 0:
+			raise AssertionError(f"{SCRIPT} failed:\n{run.stdout[-4000:]}\n{run.stderr[-4000:]}")
+		cls.answer = json.loads(run.stdout)
+		if cls.answer.get("fatal"):
+			raise AssertionError(f"{SCRIPT} stopped:\n{json.dumps(cls.answer, indent=1)[-6000:]}")
+
+	def say(self) -> str:
+		return json.dumps(self.answer, indent=1)[:6000]
+
+	def test_every_way_in_lands_on_the_thing_it_names(self):
+		"""view, pick and tile of the canvas's address after each link."""
+		for link, expected in {
+			"set": ["variants", "var:layout", None],
+			"option": ["variants", "var:spend-summary", "var:spend-summary:bars"],
+			"page": ["states", "leads", None],
+			"typed": ["variants", "var:layout", None],
+			"demo": ["variants", "var:spend-summary", None],
+			"demoStates": ["states", "leads", None],
+			"pill": [None, None, "two"],
+		}.items():
+			with self.subTest(link=link):
+				self.assertEqual(self.answer["links"][link], expected, self.say())
+
+	def test_a_prototypes_own_canvas_in_its_address_is_left_alone(self):
+		self.assertIn("#/two?canvas=blue", self.answer["ownCanvas"], self.say())
+
+	def test_back_goes_to_the_option_that_is_selected(self):
+		self.assertTrue(self.answer["back"].endswith("#/?v=spend-summary.bars"), self.say())
+
+	def test_make_default_is_written_and_undone(self):
+		self.assertEqual(self.answer["madeDefault"]["badge"], ["Bars"], self.say())
+		self.assertNotEqual(self.answer["madeDefault"]["source"], HOME, self.say())
+		self.assertEqual(self.answer["defaultUndone"], {"badge": ["Totals"], "source": HOME}, self.say())
+
+	def test_delete_asks_and_is_undone(self):
+		d = self.answer["delete"]
+		self.assertEqual(d["title"], "Delete “Bars”?", self.say())
+		self.assertIn("This removes it from Spend summary. You can undo right after. 1 comment on Bars will be marked resolved.", d["words"], self.say())
+		self.assertIn("Its branch stays and moves up a level.", d["words"], self.say())
+		self.assertEqual(d["focused"], "Cancel", self.say())
+		self.assertTrue(d["escapeCancels"], self.say())
+		self.assertEqual(self.answer["deleted"]["tiles"], ["Totals", "Timeline", "Table"], self.say())
+		self.assertNotIn("#bars", self.answer["deleted"]["source"], self.say())
+		self.assertEqual(self.answer["deleteUndone"], {"tiles": ["Totals", "Bars", "Timeline", "Table"], "source": HOME}, self.say())
+
+	def test_keep_only_this_asks_and_is_undone(self):
+		k = self.answer["keep"]
+		self.assertEqual(k["title"], "Keep only “Totals”?", self.say())
+		self.assertIn("This removes the other 3 options from Spend summary. You can undo right after. 1 comment on Bars will be marked resolved.", k["words"], self.say())
+		self.assertEqual(self.answer["kept"]["tiles"], ["Totals"], self.say())
+		self.assertEqual(self.answer["keepUndone"], {"tiles": ["Totals", "Bars", "Timeline", "Table"], "source": HOME}, self.say())
+
+	def test_nobody_is_offered_what_they_may_not_do(self):
+		change = {"Make default", "Keep only this", "Delete variant"}
+		self.assertTrue(change <= set(self.answer["menus"]["owner"]), self.say())
+		for who, tools in {"editor": ["Select", "Comment", "Note"], "reader": ["Select", "Comment"], "guest": []}.items():
+			with self.subTest(who=who):
+				self.assertFalse(change & set(self.answer["menus"][who]), self.say())
+				self.assertEqual(self.answer["tools"][who], tools, self.say())
+
+	def test_a_comment_stays_on_its_tile_and_its_link_opens_it(self):
+		anchor = self.answer["thread"]["anchor"]
+		self.assertEqual((anchor["tile"]["kind"], anchor["tile"]["groupKey"], anchor["tile"]["option"]), ("set", "spend-summary", "bars"), self.say())
+		self.assertEqual(self.answer["commentLink"]["place"], ["variants", "var:spend-summary", None], self.say())
+		self.assertIn("Too busy for a summary", self.answer["commentLink"]["box"], self.say())
+
+	def test_a_note_is_saved_for_the_agent(self):
+		notes = self.answer["notes"]
+		self.assertEqual([n["note"] for n in notes], ["Shorter rows please"], self.say())
+		self.assertEqual(notes[0]["tile"]["option"], "roomy", self.say())
+
+	def test_no_page_threw(self):
+		self.assertEqual(self.answer["errors"], [], self.say())

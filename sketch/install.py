@@ -25,6 +25,19 @@ def after_install() -> None:
 	setup_profile_fields()
 	setup_source_field()
 	setup_welcome_field()
+	lock_social_logins()
+
+
+#: On a field that only Sketch and core write. Everyone can save their own User row over REST, and `read_only` is for
+#: the form alone. Code that saves with `ignore_permissions` still writes it.
+LOCKED = {"read_only": 1, "permlevel": 1}
+
+
+def lock_social_logins() -> None:
+	"""Close `User.social_logins`, which says who signs in to the account (`sketch.github_sign_in`). Safe to run again."""
+	from frappe.custom.doctype.property_setter.property_setter import make_property_setter
+
+	make_property_setter("User", "social_logins", "permlevel", 1, "Int", validate_fields_for_doctype=False)
 
 
 def setup_welcome_field() -> None:
@@ -45,7 +58,7 @@ def setup_welcome_field() -> None:
 					"fieldtype": "Check",
 					"default": "0",
 					"insert_after": visits.SOURCE_FIELD,
-					"read_only": 1,
+					**LOCKED,
 				}
 			]
 		}
@@ -69,7 +82,7 @@ def setup_source_field() -> None:
 					"label": "Sketch Source",
 					"fieldtype": "Data",
 					"insert_after": profile.PHOTO_SOURCE_FIELD,
-					"read_only": 1,
+					**LOCKED,
 				}
 			]
 		}
@@ -96,7 +109,7 @@ def setup_profile_fields() -> None:
 					"options": f"{profile.GITHUB}\n{profile.UPLOAD}",
 					"default": profile.GITHUB,
 					"insert_after": "user_image",
-					"read_only": 1,
+					**LOCKED,
 				}
 			]
 		}

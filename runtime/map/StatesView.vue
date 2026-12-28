@@ -28,6 +28,7 @@ const areaHeads = computed(() => {
 	const areas = new Set(stateAreas.value.filter((a) => a.screens.some((s) => s.lines.some(isNear))).map((a) => a.name))
 	return wrap.value.heads.filter((h) => areas.has(h.id))
 })
+const firstOf = (area: string) => stateAreas.value.find((a) => a.name === area)?.screens[0]?.lines[0]?.tiles[0]?.key
 // The line the pointer is over, for its "+".
 const over = computed(() => stateAt(state.hovered)?.line.id)
 const slot = computed(() => wrap.value.slot)
@@ -41,7 +42,7 @@ useOverview('states', () => (state.screen ? `st:${state.screen}` : undefined), b
 <template>
 	<template v-if="wrap.overview">
 		<!-- An area's name: a click zooms to it (MapCanvas.vue), as on the map. -->
-		<SectionHead v-for="h in areaHeads" :key="h.id" :at="h" :open-k="wrap.openK" :foot="h.own && view.names ? FOOT.own : FOOT.area" :least="view.names ? 24 : 0">
+		<SectionHead v-for="h in areaHeads" :key="h.id" :of="firstOf(h.id)" :at="h" :open-k="wrap.openK" :foot="h.own && view.names ? FOOT.own : FOOT.area" :least="view.names ? 24 : 0">
 			<h3 v-if="!h.own || !view.names" :data-section="h.id" class="min-w-0 cursor-pointer text-base font-semibold leading-[1.35] text-ink-gray-9"><TruncText :text="h.id" /></h3>
 		</SectionHead>
 		<template v-if="view.names">

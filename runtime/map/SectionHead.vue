@@ -7,8 +7,8 @@ import { vSized } from './camera'
 import type { Head } from './layout'
 
 // `foot`: from the tiles up to the name, on screen at `openK`. `least`: never less than this, where something else stands
-// between the two.
-const props = defineProps<{ at: Head; openK: number; foot: number; least?: number }>()
+// between the two. `of`: the first tile under it.
+const props = defineProps<{ at: Head; openK: number; foot: number; least?: number; of?: string }>()
 const clamp = (lo: number, n: number, hi: number) => Math.min(hi, Math.max(lo, n))
 const sized = (k: number) => {
 	const zoom = k / props.openK
@@ -19,5 +19,5 @@ const sized = (k: number) => {
 </script>
 
 <template>
-	<div v-sized="sized" class="absolute flex origin-bottom-left items-baseline gap-1.5 border-t border-outline-gray-2" :style="{ left: `${at.x}px`, top: `${at.y}px` }"><slot /></div>
+	<div v-sized="sized" :data-head-of="of" class="absolute flex origin-bottom-left items-baseline gap-1.5 border-t border-outline-gray-2" :style="{ left: `${at.x}px`, top: `${at.y}px` }"><slot /></div>
 </template>

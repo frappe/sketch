@@ -12,7 +12,7 @@ import TileDots from './TileDots.vue'
 import VariantsView from './VariantsView.vue'
 import { badges, lookAt } from '../shell/badges'
 import { askableOn } from './ask'
-import { enterLayout, mountCanvas, packBox, setViewport, showTile, vSized, zoomToArea } from './camera'
+import { enterLayout, mountCanvas, near, packBox, setViewport, showTile, vSized, zoomToArea } from './camera'
 import { clickToCompare } from './compare'
 import { layoutFlow } from './flow'
 import { hold, useGestures } from './gestures'
@@ -208,9 +208,10 @@ onBeforeUnmount(() => resized.disconnect())
 					:style="{ left: `${g.rect.x}px`, top: `${g.rect.y}px`, width: `${g.rect.w}px`, height: `${g.rect.h}px` }"
 				>
 					<div
-						v-if="g.area"
+						v-if="g.area && g.ids.some((id) => near.has(id))"
 						v-sized="heading(g)"
 						:data-area="n"
+						:data-head-of="g.ids[0]"
 						class="absolute left-0 origin-top-left cursor-pointer truncate text-[14px] font-medium leading-tight text-ink-gray-7 transition-opacity duration-150 hover:text-ink-gray-9"
 					>
 						{{ g.area }}

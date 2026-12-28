@@ -49,9 +49,11 @@ export function onMove(f: () => void) {
 // of 39 screens. Never with a transition on the same style: it would start again at each step.
 type Sized = (k: number) => Partial<Record<'width' | 'height' | 'maxWidth' | 'flex' | 'inset' | 'top' | 'bottom' | 'marginLeft' | 'paddingTop' | 'transform' | 'opacity' | 'borderRadius' | 'boxShadow' | 'strokeWidth', string>>
 type Styled = HTMLElement | SVGElement
-const sized = new Map<Styled, Sized>()
+// `key`: the tile it is on, or the first one under it when it is a name over some (`data-head-of`), looked up when it is first
+// needed. The rest have ''.
+const sized = new Map<Styled, { value: Sized; key?: string }>()
 function size(el: Styled, { value }: { value: Sized }) {
-	sized.set(el, value)
+	sized.set(el, { value })
 	Object.assign(el.style, value(v.k))
 }
 export const vSized: ObjectDirective<Styled, Sized> = {
@@ -59,26 +61,33 @@ export const vSized: ObjectDirective<Styled, Sized> = {
 	updated: size,
 	beforeUnmount: (el) => void sized.delete(el),
 }
-// All of them take longer than a frame on a slow machine. While it is zoomed each step does a share, in turn, so a size is a
-// step or two behind (six at most, of hundreds), and all are right when it stops. `turn` is gone in between: a half read list keeps
-// every element that was in it.
+// All of them take longer than a frame on a slow machine. While it is zoomed only what is in the window is sized, and when
+// that is still a lot (zoomed far out) each step does a share, in turn, so a size is a step or two behind (three at most).
+// All are right when it stops.
 const SHARE = 60
-let turn: ReturnType<typeof sized.entries> | null = null
+let turn = 0
 let behind = false
 let sizedAt = 0
 function sizeAll() {
 	behind = false
-	turn = null
 	sizedAt = v.k
-	for (const [el, value] of sized) Object.assign(el.style, value(v.k))
+	for (const [el, { value }] of sized) Object.assign(el.style, value(v.k))
 }
 function sizeSome() {
 	behind = true
-	turn ??= sized.entries()
-	for (let left = Math.max(SHARE, sized.size / 7); left > 0; left--) {
-		const next = turn.next()
-		if (next.done) return void (turn = null)
-		const [el, value] = next.value
+	const shows = new Map<string, boolean>([['', true]])
+	const seen: [Styled, Sized][] = []
+	for (const [el, s] of sized) {
+		if (s.key === undefined) {
+			const at = el.closest<HTMLElement>('[data-tile-id], [data-head-of]')?.dataset
+			s.key = at?.tileId ?? at?.headOf ?? ''
+		}
+		if (!shows.has(s.key)) shows.set(s.key, !!layout.value?.tiles.has(s.key) && awayFrom(s.key) < 0.15)
+		if (shows.get(s.key)) seen.push([el, s.value])
+	}
+	const share = Math.min(seen.length, Math.max(SHARE, Math.ceil(seen.length / 4)))
+	for (let n = 0; n < share; n++) {
+		const [el, value] = seen[turn++ % seen.length]
 		Object.assign(el.style, value(v.k))
 	}
 }

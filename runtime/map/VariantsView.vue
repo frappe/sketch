@@ -37,7 +37,7 @@ useOverview('variants', () => {
 
 <template>
 	<WrapTitle v-if="wrap.title && pickedSet" :at="wrap.title" :title="pickedSet.name" :sub="[optionsText(pickedSet), where(pickedSet)].filter(Boolean).join(' ')" :more="pickedSet.under || undefined" />
-	<SectionHead v-for="h in named" :key="h.id" :at="h" :open-k="wrap.openK" :foot="FOOT.set" class="transition-opacity duration-150" :style="{ opacity: fade(h.id) }">
+	<SectionHead v-for="h in named" :key="h.id" :of="byId.get(h.id)?.options[0]?.pic" :at="h" :open-k="wrap.openK" :foot="FOOT.set" class="transition-opacity duration-150" :style="{ opacity: fade(h.id) }">
 		<template v-if="byId.get(h.id)">
 			<button
 				type="button"

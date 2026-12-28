@@ -36,6 +36,7 @@ const sized = (k: number) => {
 <template>
 	<div
 		v-sized="sized"
+		:data-head-of="line.tiles[0]?.key"
 		class="absolute flex origin-bottom-left items-center gap-1.5 text-sm leading-[1.35]"
 		:style="{ left: `${at.x}px`, top: `${at.y}px` }"
 		@focusin="focused = ($event.target as HTMLElement).matches(':focus-visible')"

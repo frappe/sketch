@@ -34,6 +34,8 @@ async function open(hash, width = 1280, errors = answer.errors, { theme = 'light
 	await page.goto(`${ORIGIN}${viewerPath}?frame=1&theme=${theme}${hash}`, { waitUntil: 'load', timeout: BOOT_MS })
 	await page.waitForFunction(() => window.__sketch?.status, null, { timeout: BOOT_MS })
 	await page.waitForTimeout(SETTLE_MS)
+	// A busy machine fetches the fonts later than that.
+	await page.evaluate(() => document.fonts.ready.then(() => null))
 	return page
 }
 

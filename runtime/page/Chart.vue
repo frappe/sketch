@@ -3,8 +3,8 @@ import { useElementSize } from '@vueuse/core'
 import { computed, onMounted, shallowRef, useTemplateRef } from 'vue'
 
 // Numbers over days, weeks or months, drawn by frappe-ui's own charts. `mark` turns a point red and `marked` says what
-// the red ones are. `null` is a day with no number.
-type Point = { label: string; value: number | null; mark?: boolean }
+// the red ones are. A point with no value is a day with no number.
+type Point = { label: string; value?: number | null; mark?: boolean }
 const props = defineProps<{ points: Point[]; kind?: 'bar' | 'line'; marked?: string; unit?: string }>()
 
 // The charts are 1 MB, so only a page with a chart on it asks for them. The box has its height from the start.
@@ -27,14 +27,14 @@ const keys = computed(() => (marks.value ? ['blue', 'red'] : ['blue']))
 const inside = computed(() => {
   const most = Math.max(...props.points.map((p) => Math.abs(p.value ?? 0)))
   const bar = Math.min(32, ((width.value - 40) / props.points.length) * 0.62)
-  return props.points.every(({ value }) => value === null || (Math.abs(value) >= most / 10 && print(value).length * 7 <= bar))
+  return props.points.every(({ value }) => value == null || (Math.abs(value) >= most / 10 && print(value).length * 7 <= bar))
 })
 const above = { label: { position: 'top', color: 'var(--ink-gray-6)' } }
 // On a line only the red points carry a number, over a peak and under a dip. ECharts drops points on a narrow line, and
 // a red one has to stay.
 const dips = computed(() => {
   const at = (i: number) => props.points[i]?.value ?? -Infinity
-  return props.points.every((p, i) => !p.mark || (p.value !== null && p.value < Math.max(at(i - 1), at(i + 1))))
+  return props.points.every((p, i) => !p.mark || (p.value != null && p.value < Math.max(at(i - 1), at(i + 1))))
 })
 const point = computed(() => ({ showAllSymbol: true, label: { position: dips.value ? 'bottom' : 'top' } }))
 const series = computed(() => {
@@ -54,7 +54,7 @@ const options = {
 }
 
 const text = (p: Point) =>
-  `${p.label}: ${p.value === null ? 'no number' : [print(p.value), props.unit].filter(Boolean).join(' ')}${p.mark && props.marked ? ` (${props.marked})` : ''}`
+  `${p.label}: ${p.value == null ? 'no number' : [print(p.value), props.unit].filter(Boolean).join(' ')}${p.mark && props.marked ? ` (${props.marked})` : ''}`
 
 // A check takes its picture once the bars or the line are there.
 async function drawn() {

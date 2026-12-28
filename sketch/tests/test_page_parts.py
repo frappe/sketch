@@ -88,7 +88,7 @@ const twelve = Array.from({ length: 12 }, (_, i) => i)
 CHART = """<script setup lang="ts">
 import { Chart, PageLayout } from 'sketch:page'
 const names = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
-const points = (count: number) => Array.from({ length: count }, (_, i) => ({ label: names[i % 7], value: i === 5 ? null : 10 + i, mark: i === 2 }))
+const points = (count: number) => Array.from({ length: count }, (_, i) => ({ label: names[i % 7], value: i === 5 ? undefined : 10 + i, mark: i === 2 }))
 </script>
 
 <template>

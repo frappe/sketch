@@ -308,7 +308,7 @@ async function copyLink(): Promise<void> {
               :open-on-click="false"
               class="min-w-0 flex-1"
               label="Invite people"
-              placeholder="GitHub username"
+              placeholder="Username"
               autocapitalize="off"
               spellcheck="false"
               @update:open="listOpen = $event"

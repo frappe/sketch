@@ -45,6 +45,7 @@ from sketch import (
 	thumbnail,
 	thumbnails,
 	variant_order,
+	welcome,
 )
 from sketch.install import ICON_LINK
 
@@ -216,7 +217,9 @@ class SketchViewerRenderer(BaseRenderer):
 			return False
 
 		username = sharing.username_of(frappe.session.user)
-		return bool(username) and bool(frappe.db.exists(comments.COMMENT, {"prototype": self.doc.name, "author": username}))
+		return bool(username) and bool(
+			frappe.db.exists(comments.COMMENT, {"prototype": self.doc.name, "author": username})
+		)
 
 	def response_headers(self) -> dict:
 		"""The response headers for this caller. can_render() ran first.
@@ -252,12 +255,14 @@ class SketchViewerRenderer(BaseRenderer):
 		Every caller reads the Runtime this way, because every caller is
 		sandboxed (`response_headers`).
 		"""
-		return document.replace(
-			f"{ASSET_PREFIX}{self.doc.pin}/", runtime_assets.url_prefix(self.doc.pin)
-		)
+		return document.replace(f"{ASSET_PREFIX}{self.doc.pin}/", runtime_assets.url_prefix(self.doc.pin))
 
 	def render(self):
 		"""The shell, or the pinned Runtime document with the tree in the data slot."""
+		if self.mode == "shell" and welcome.pending(frappe.session.user):
+			# Comments are stored by username, so a new account picks one before it reads anything here.
+			return self.build_response("", 302, {"Location": welcome.PATH})
+
 		if self.former_commenter:
 			# No Prototype source here, so no sandbox: the page loads core's own styles and font.
 			return self.build_response(private_html(self.doc.owner), 403, dict(HEADERS))

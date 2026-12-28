@@ -1,87 +1,580 @@
 {#
   /login for Sketch.
 
-  One line about the product, then one button. Core's page opened with "Sign In.
-  Welcome! Please sign in to continue." over a "Login with GitHub" button, and
-  never said that the same button also makes the account (problem 8.2).
+  A standard sign-in on a white page: Sketch's mark, one heading, an email
+  field that sends a 6-digit code, then Google and GitHub. Everything on the
+  page is Sketch's own markup. Core's template (password form, forgot-password
+  panel, email-link panel, signup panel) and `login.js` are not used.
 
-  Everything core's template draws for a password site is gone: the email and
-  password form, the forgot-password panel, the email-link panel and the signup
-  panel. Sketch signs people in with GitHub only (`disable_user_pass_login` is 1
-  once the GitHub key is enabled, `sketch/install.py`), and the
-  signup panel printed a "Signups have been disabled" line that is not true of
-  the GitHub button (problem 8.2). `templates/includes/login/login.js` went with
-  them: it exists to switch between those panels on the URL hash, and there is
-  one panel here.
+  The code step is the second state of this same page. `sketch.sign_in.send_code`
+  and `verify_code` do the work (`sketch/sign_in.py`); a good code answers with
+  the path to go to.
 
-  The button label is "Continue with {provider}", not "Login with {provider}".
-  It signs an existing account in and creates a new one, and "Login" is not a
-  verb in this app: the account menu says "Log out" (problem 8.3).
+  The buttons are "Continue with {provider}", not "Login with {provider}": each
+  one signs an existing account in and makes a new one (problem 8.3). A provider
+  shows only when its Social Login Key is enabled and complete, which is what
+  core's `get_context` already filters into `provider_logins`.
+
+  Sizes follow the approved prototype (Sketch slug `sign-in`), frappe-ui's
+  default size on desktop and `lg` on a phone. The website bundle carries the
+  Espresso tokens but no Tailwind utilities, so the few rules are written here
+  against tokens, and the one place frappe-ui's own look is copied is named.
 #}
-{% extends "sketch/templates/sketch_page.html" %}
+{% extends "templates/base.html" %}
 
-{% block sketch_content %}
-<section class="sk-narrow">
-	<h1 class="text-2xl-semibold">{{ (reason or "Sign in") | e }}</h1>
-	<p class="sk-mt-1 text-p-sm sk-ink-7">
-		Sketch renders frappe-ui prototypes that your own agent writes over MCP.
-	</p>
+{% block banner %}{% endblock %}
+{% block navbar %}{% endblock %}
+{% block footer %}{% endblock %}
 
-	{% if provider_logins %}
-	<div class="sk-mt-4 sk-card">
-		{% for provider in provider_logins %}
-		<a
-			class="sk-btn sk-btn--full text-base-medium {{ 'sk-mt-2' if not loop.first else '' }}"
-			href="/api/method/sketch.api.continue_sign_in?provider={{ provider.name | urlencode }}"
-		>
-			{{ provider.icon or "" }}
-			Continue with {{ provider.provider_name }}
-		</a>
-		{% endfor %}
-		<p class="sk-mt-3 text-p-xs sk-ink-5">
-			This button signs you in. The first time, it also makes your Sketch
-			account. Sketch reads your GitHub name and email, and nothing else.
-		</p>
-	</div>
-	{% else %}
-	{#
-	  The honest state for a site with no credentials. Core's `get_context`
-	  drops a provider whose client id or client secret is blank
-	  (`frappe/www/login.py:70-92`), and `sketch/install.py` creates the GitHub
-	  key disabled and never writes a credential, so this is the state a fresh
-	  install is in. An empty card would read as a loading failure.
+{% block style %}
+<script>
+	/* The theme the SPA saved (frappe-ui writes localStorage["theme"] and
+	   <html data-theme>). Set before the first paint so a dark page never
+	   flashes white. With no saved choice it follows the system. */
+	(function () {
+		var saved = null;
+		try { saved = localStorage.getItem("theme"); } catch (e) {}
+		var dark = saved === "dark" || (saved !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+		document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+	})();
+</script>
+<style>
+	@font-face {
+		font-family: InterVar;
+		font-style: normal;
+		font-weight: 100 900;
+		font-display: swap;
+		src: url("/assets/frappe/css/fonts/inter/InterVariable.woff2") format("woff2");
+	}
 
-	  The tinted block from TOKENS, the same one the Settings warning uses. It
-	  is the only tinted block on this page.
-	#}
-	<div class="sk-mt-4 sk-note">
-		<svg
-			aria-hidden="true"
-			class="sk-note-icon"
-			fill="none"
-			stroke="currentColor"
-			stroke-linecap="round"
-			stroke-linejoin="round"
-			stroke-width="2"
-			viewBox="0 0 24 24"
-			xmlns="http://www.w3.org/2000/svg"
-		>
-			<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/>
-			<path d="M12 9v4"/>
-			<path d="M12 17h.01"/>
-		</svg>
-		<div>
-			<p class="text-base-medium">Sign-in is not set up yet</p>
-			<p class="sk-mt-1 text-p-sm">
-				This site holds no GitHub credentials, so there is no way in. The site
-				owner adds them to the GitHub Social Login Key.
-			</p>
+	html { color-scheme: light; }
+	html[data-theme="dark"] { color-scheme: dark; }
+
+	.auth {
+		min-height: 100dvh;
+		padding: calc(var(--spacing) * 36) calc(var(--spacing) * 4) calc(var(--spacing) * 10);
+		background-color: var(--surface-base);
+		color: var(--ink-gray-8);
+		font-family: InterVar, var(--font-stack);
+		font-optical-sizing: auto;
+		font-variation-settings: "opsz" 24, "cv11" 1;
+		-webkit-font-smoothing: antialiased;
+	}
+
+	.auth :where(h1, p, form, ul) { margin: 0; padding: 0; }
+	.auth :focus-visible { outline: var(--focus-outline-default); outline-offset: 0; }
+
+	.auth-col { width: 100%; max-width: calc(var(--spacing) * 88); margin-inline: auto; }
+	.auth-logo { display: block; width: calc(var(--spacing) * 10); height: calc(var(--spacing) * 10); }
+
+	.auth-title {
+		margin-top: calc(var(--spacing) * 3);
+		font-size: var(--text-3xl);
+		line-height: 1.35;
+		font-weight: var(--font-weight-semibold);
+		letter-spacing: 0.005em;
+		color: var(--ink-gray-9);
+	}
+
+	.auth-sub {
+		margin-top: calc(var(--spacing) * 1.5);
+		letter-spacing: 0.02em;
+		overflow-wrap: anywhere;
+		color: var(--ink-gray-6);
+	}
+
+	.auth-body { margin-top: calc(var(--spacing) * 6); }
+	.auth [hidden] { display: none !important; }
+
+	.auth-stack > * + * { margin-top: calc(var(--spacing) * 3); }
+	.auth-label { display: block; margin-bottom: calc(var(--spacing) * 1.5); color: var(--ink-gray-6); }
+
+	/* frappe-ui TextInput, subtle, size sm: 28px, text-base, rounded-4. */
+	.auth-input {
+		display: block;
+		width: 100%;
+		height: calc(var(--spacing) * 7);
+		padding: calc(var(--spacing) * 1.5) calc(var(--spacing) * 2);
+		border: 1px solid var(--surface-gray-2);
+		border-radius: var(--radius-4);
+		background-color: var(--surface-gray-2);
+		color: var(--ink-gray-8);
+		font-family: inherit;
+		font-size: var(--text-base);
+		font-weight: var(--font-weight-regular);
+		line-height: 1.15;
+		letter-spacing: 0.02em;
+		box-shadow: none;
+		transition: background-color 150ms, border-color 150ms;
+	}
+	.auth-input::placeholder { color: var(--ink-gray-4); }
+	.auth-input:hover { border-color: var(--outline-elevation-2); background-color: var(--surface-gray-3); }
+	.auth-input:focus { border-color: var(--outline-gray-4); background-color: var(--surface-base); box-shadow: var(--shadow-sm, none); outline: none; }
+	.auth-input:focus-visible { outline: none; }
+	.auth-input[aria-invalid="true"] { border-color: var(--outline-red-5); }
+	.auth-input:disabled { border-color: transparent; background-color: var(--surface-gray-1); color: var(--ink-gray-5); }
+
+	.auth-error { margin-top: calc(var(--spacing) * 2); color: var(--ink-red-5); overflow-wrap: anywhere; }
+
+	/* frappe-ui Button: size sm = 28px rounded-4 text-base, lg = 40px rounded-5 text-lg-medium. */
+	.auth-btn {
+		display: inline-flex;
+		width: 100%;
+		height: calc(var(--spacing) * 7);
+		flex-shrink: 0;
+		align-items: center;
+		justify-content: center;
+		gap: calc(var(--spacing) * 2);
+		padding: 0 calc(var(--spacing) * 2);
+		border: 0;
+		border-radius: var(--radius-4);
+		font-family: inherit;
+		font-size: var(--text-base);
+		font-weight: var(--font-weight-regular);
+		line-height: 1.35;
+		letter-spacing: 0.02em;
+		text-decoration: none;
+		cursor: pointer;
+		transition: background-color 150ms, border-color 150ms;
+	}
+	.auth-btn:hover { text-decoration: none; }
+	.auth-btn[aria-busy="true"] { pointer-events: none; }
+	.auth-btn:disabled { pointer-events: none; }
+
+	.auth-btn--solid { background-color: var(--surface-gray-10); color: var(--ink-base); }
+	.auth-btn--solid:hover { background-color: var(--surface-gray-9); color: var(--ink-base); }
+	.auth-btn--solid:active { background-color: var(--surface-gray-8); }
+
+	.auth-btn--outline { border: 1px solid var(--outline-gray-2); background-color: var(--surface-base); color: var(--ink-gray-8); }
+	.auth-btn--outline:hover { border-color: var(--outline-gray-3); color: var(--ink-gray-8); }
+	.auth-btn--outline:active { border-color: var(--outline-gray-3); background-color: var(--surface-gray-4); }
+
+	.auth-btn--ghost { width: auto; background-color: transparent; color: var(--ink-gray-8); }
+	.auth-btn--ghost:hover { background-color: var(--surface-gray-3); color: var(--ink-gray-8); }
+	.auth-btn--ghost:active { background-color: var(--surface-gray-4); }
+	.auth-btn--ghost:disabled { color: var(--ink-gray-4); background-color: transparent; }
+
+	.auth-btn svg { width: calc(var(--spacing) * 4); height: calc(var(--spacing) * 4); flex-shrink: 0; }
+	.auth-btn-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+	/* The spinner takes the place of the icon and follows the text colour. */
+	.auth-spin {
+		display: inline-block;
+		width: calc(var(--spacing) * 4);
+		height: calc(var(--spacing) * 4);
+		flex-shrink: 0;
+		border: 2px solid currentColor;
+		border-right-color: transparent;
+		border-radius: var(--radius-full);
+		animation: auth-spin 700ms linear infinite;
+	}
+	@keyframes auth-spin { to { transform: rotate(360deg); } }
+	@media (prefers-reduced-motion: reduce) { .auth-spin { animation-duration: 2s; } }
+
+	.auth-or {
+		display: flex;
+		align-items: center;
+		gap: calc(var(--spacing) * 3);
+		margin-block: calc(var(--spacing) * 5);
+		color: var(--ink-gray-5);
+	}
+	.auth-or::before, .auth-or::after { content: ""; flex: 1; height: 1px; background-color: var(--outline-gray-1); }
+
+	.auth-providers > * + * { margin-top: calc(var(--spacing) * 2); }
+
+	.auth-legal { margin-top: calc(var(--spacing) * 6); color: var(--ink-gray-5); letter-spacing: 0.015em; }
+	.auth-legal a { color: var(--ink-gray-7); text-decoration: none; }
+	.auth-legal a:hover { color: var(--ink-gray-9); text-decoration: none; }
+
+	/* Six boxes: 40 by 44 on a wide screen, an even share of the column on a phone. */
+	.auth-code { display: flex; gap: calc(var(--spacing) * 2); }
+	.auth-code .auth-input {
+		width: calc(var(--spacing) * 10);
+		height: calc(var(--spacing) * 11);
+		padding: 0;
+		font-size: var(--text-lg);
+		text-align: center;
+		font-variant-numeric: tabular-nums;
+	}
+	.auth-status { display: flex; align-items: center; gap: calc(var(--spacing) * 1.5); margin-top: calc(var(--spacing) * 2); color: var(--ink-gray-5); }
+	.auth-status .auth-spin { width: calc(var(--spacing) * 3.5); height: calc(var(--spacing) * 3.5); }
+
+	.auth-code-actions { display: flex; align-items: center; gap: calc(var(--spacing) * 1); margin-top: calc(var(--spacing) * 4); }
+	.auth-code-actions .auth-btn:first-child { margin-left: calc(var(--spacing) * -2); }
+
+	.auth-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+	@media (max-width: 767px) {
+		.auth { padding-top: calc(var(--spacing) * 16); }
+		.auth-btn {
+			height: calc(var(--spacing) * 10);
+			padding: 0 calc(var(--spacing) * 3);
+			border-radius: var(--radius-5);
+			font-size: var(--text-lg);
+			font-weight: var(--font-weight-medium);
+			letter-spacing: 0.015em;
+		}
+		.auth-btn--ghost { padding: 0 calc(var(--spacing) * 3); }
+		.auth-code .auth-input { flex: 1; width: auto; min-width: 0; }
+		.auth-spin { width: calc(var(--spacing) * 5); height: calc(var(--spacing) * 5); }
+	}
+</style>
+{% endblock %}
+
+{% block content %}
+{% set providers = [] %}
+{% for provider in provider_logins %}
+	{% set key = provider.name | lower %}
+	{% if key == "google" %}{% set _ = providers.insert(0, provider) %}{% else %}{% set _ = providers.append(provider) %}{% endif %}
+{% endfor %}
+
+<main class="auth">
+	<div class="auth-col">
+		<img class="auth-logo" src="/assets/sketch/images/sketch-logo.svg" alt="Sketch">
+		<h1 class="auth-title" id="auth-title">{{ (reason or "Sign in to Sketch") | e }}</h1>
+		<p class="auth-sub text-p-base" id="auth-sub">We'll email you a code. No password needed.</p>
+
+		<div class="auth-body">
+			<section id="step-email">
+				<form class="auth-stack" id="email-form" novalidate>
+					<div>
+						<label class="auth-label text-sm" for="email">Email</label>
+						<input
+							class="auth-input"
+							id="email"
+							name="email"
+							type="email"
+							autocomplete="email"
+							autocapitalize="off"
+							spellcheck="false"
+							placeholder="you@company.com"
+							aria-describedby="email-error"
+						>
+						<p class="auth-error text-p-sm" id="email-error" role="alert" hidden></p>
+					</div>
+					<button class="auth-btn auth-btn--solid" id="email-submit" type="submit">
+						<span class="auth-btn-label">Continue</span>
+					</button>
+				</form>
+
+				{% if providers %}
+				<div class="auth-or text-p-sm" role="separator"><span>or</span></div>
+
+				<div class="auth-providers">
+					{% for provider in providers %}
+					<a
+						class="auth-btn auth-btn--outline"
+						data-provider
+						href="/api/method/sketch.api.continue_sign_in?provider={{ provider.name | urlencode }}"
+					>
+						{% if provider.name | lower == "google" %}
+						<svg viewBox="0 0 24 24" aria-hidden="true">
+							<path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+							<path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+							<path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
+							<path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
+						</svg>
+						{% else %}
+						<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+							<path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/>
+						</svg>
+						{% endif %}
+						<span class="auth-btn-label">Continue with {{ provider.provider_name | e }}</span>
+					</a>
+					{% endfor %}
+				</div>
+				{% endif %}
+
+				<p class="auth-legal text-p-sm">
+					By continuing, you agree to Sketch's
+					<a href="https://frappe.io/terms" target="_blank" rel="noopener">Terms</a>
+					and
+					<a href="https://frappe.io/privacy" target="_blank" rel="noopener">Privacy Policy</a>.
+				</p>
+			</section>
+
+			<section id="step-code" hidden>
+				<div class="auth-code" id="code" role="group" aria-label="6-digit code"></div>
+				<p class="auth-error text-p-sm" id="code-error" role="alert" hidden></p>
+				<p class="auth-status text-p-sm" id="code-status" role="status" hidden>
+					<span class="auth-spin" aria-hidden="true"></span> Verifying…
+				</p>
+				<div class="auth-code-actions">
+					<button class="auth-btn auth-btn--ghost" id="resend" type="button" disabled>
+						<span class="auth-btn-label">Resend in 30s</span>
+					</button>
+					<button class="auth-btn auth-btn--ghost" id="change-email" type="button">
+						<span class="auth-btn-label">Change email</span>
+					</button>
+				</div>
+			</section>
 		</div>
 	</div>
-	{% endif %}
+</main>
+{% endblock %}
 
-	<p class="sk-mt-4 text-p-sm sk-ink-7">
-		<a class="sk-link" href="/">What is Sketch?</a>
-	</p>
-</section>
+{% block script %}
+<script>
+(function () {
+	var LENGTH = 6;
+	var RESEND_SECONDS = 30;
+	var NETWORK_ERROR = "Couldn't reach Sketch. Check your connection and try again.";
+	var GENERIC_ERROR = "Something went wrong. Try again.";
+
+	var $ = function (id) { return document.getElementById(id); };
+	var title = $("auth-title"), sub = $("auth-sub");
+	var emailStep = $("step-email"), codeStep = $("step-code");
+	var emailForm = $("email-form"), emailInput = $("email"), emailError = $("email-error"), emailSubmit = $("email-submit");
+	var codeBox = $("code"), codeError = $("code-error"), codeStatus = $("code-status");
+	var resend = $("resend"), changeEmail = $("change-email");
+
+	var first = { title: title.textContent, sub: sub.textContent };
+	var address = "";
+	var busy = false;
+	var timer = null;
+
+	/* A POST to a whitelisted method. Resolves to {ok, message}: the method's
+	   answer, or the words to show when it refused. */
+	function call(method, args) {
+		var token = (window.frappe && frappe.boot && frappe.boot.csrf_token) || "";
+		return fetch("/api/method/" + method, {
+			method: "POST",
+			credentials: "same-origin",
+			headers: { "Content-Type": "application/json", "Accept": "application/json", "X-Frappe-CSRF-Token": token },
+			body: JSON.stringify(args)
+		}).then(function (response) {
+			return response.json().catch(function () { return {}; }).then(function (body) {
+				if (response.ok && !body.exc && !body._server_messages) return { ok: true, message: body.message };
+				return { ok: false, message: serverText(body) };
+			});
+		}, function () { return { ok: false, message: NETWORK_ERROR }; });
+	}
+
+	function serverText(body) {
+		try {
+			var list = JSON.parse(body._server_messages || "[]");
+			for (var i = 0; i < list.length; i++) {
+				var text = plain(JSON.parse(list[i]).message);
+				if (text) return text;
+			}
+		} catch (e) {}
+		return GENERIC_ERROR;
+	}
+
+	function plain(html) {
+		var el = document.createElement("div");
+		el.innerHTML = html || "";
+		return (el.textContent || "").trim();
+	}
+
+	function setLoading(button, on, label) {
+		var spin = button.querySelector(".auth-spin");
+		button.setAttribute("aria-busy", on ? "true" : "false");
+		if (on && !spin) {
+			spin = document.createElement("span");
+			spin.className = "auth-spin";
+			spin.setAttribute("aria-hidden", "true");
+			button.insertBefore(spin, button.firstChild);
+			var icon = button.querySelector("svg");
+			if (icon) { icon.hidden = true; icon.dataset.hidden = "1"; icon.style.display = "none"; }
+		} else if (!on && spin) {
+			spin.remove();
+			var shown = button.querySelector("svg[data-hidden]");
+			if (shown) { shown.style.display = ""; shown.removeAttribute("data-hidden"); shown.hidden = false; }
+		}
+	}
+
+	function show(el, text) { el.textContent = text; el.hidden = !text; }
+
+	/* Email step */
+	var EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+	function emailProblem(text) {
+		show(emailError, text);
+		if (text) emailInput.setAttribute("aria-invalid", "true"); else emailInput.removeAttribute("aria-invalid");
+	}
+
+	emailInput.addEventListener("input", function () { emailProblem(""); });
+
+	emailForm.addEventListener("submit", function (event) {
+		event.preventDefault();
+		if (busy) return;
+		var value = emailInput.value.trim();
+		if (!EMAIL.test(value)) { emailProblem("Enter a valid email."); emailInput.focus(); return; }
+		address = value;
+		sendCode(emailSubmit, function () { openCode(true); }, emailProblem);
+	});
+
+	/* The same call serves the first send and Resend. */
+	function sendCode(button, done, fail) {
+		busy = true;
+		setLoading(button, true);
+		call("sketch.sign_in.send_code", { email: address }).then(function (result) {
+			busy = false;
+			setLoading(button, false);
+			if (result.ok) done(); else fail(result.message);
+		});
+	}
+
+	/* Code step */
+	var boxes = [];
+	for (var i = 0; i < LENGTH; i++) {
+		var box = document.createElement("input");
+		box.className = "auth-input";
+		box.type = "text";
+		box.inputMode = "numeric";
+		box.maxLength = 1;
+		box.autocomplete = i === 0 ? "one-time-code" : "off";
+		box.setAttribute("aria-label", "Digit " + (i + 1) + " of " + LENGTH);
+		box.dataset.index = i;
+		codeBox.appendChild(box);
+		boxes.push(box);
+	}
+
+	function code() { return boxes.map(function (b) { return b.value; }).join(""); }
+
+	function focusBox(index) {
+		var box = boxes[Math.max(0, Math.min(LENGTH - 1, index))];
+		box.focus();
+		box.select();
+	}
+
+	function codeProblem(text) {
+		show(codeError, text);
+		boxes.forEach(function (b) {
+			if (text) b.setAttribute("aria-invalid", "true"); else b.removeAttribute("aria-invalid");
+		});
+	}
+
+	/* Fill from a box with as many digits as there are. The sixth digit sends the code. */
+	function fill(start, digits) {
+		for (var k = 0; k < digits.length && start + k < LENGTH; k++) boxes[start + k].value = digits[k];
+		codeProblem("");
+		focusBox(start + digits.length);
+		if (code().length === LENGTH) verify();
+	}
+
+	boxes.forEach(function (box, index) {
+		box.addEventListener("input", function () {
+			var digits = box.value.replace(/\D/g, "");
+			if (!digits) { box.value = ""; codeProblem(""); return; }
+			box.value = "";
+			fill(index, digits.length > 1 ? digits : digits.slice(-1));
+		});
+		box.addEventListener("keydown", function (event) {
+			if (event.key === "Backspace" && !box.value && index > 0) {
+				event.preventDefault();
+				boxes[index - 1].value = "";
+				codeProblem("");
+				focusBox(index - 1);
+			} else if (event.key === "ArrowLeft") {
+				event.preventDefault(); focusBox(index - 1);
+			} else if (event.key === "ArrowRight") {
+				event.preventDefault(); focusBox(index + 1);
+			}
+		});
+		box.addEventListener("focus", function () { box.select(); });
+		/* A pasted code fills every box, whichever box it lands in. */
+		box.addEventListener("paste", function (event) {
+			var text = (event.clipboardData && event.clipboardData.getData("text")) || "";
+			var digits = text.replace(/\D/g, "").slice(0, LENGTH);
+			if (!digits) return;
+			event.preventDefault();
+			fill(0, digits);
+		});
+	});
+
+	function setBoxesDisabled(on) { boxes.forEach(function (b) { b.disabled = on; }); }
+
+	function verify() {
+		if (busy) return;
+		busy = true;
+		setBoxesDisabled(true);
+		codeStatus.hidden = false;
+		call("sketch.sign_in.verify_code", { email: address, code: code() }).then(function (result) {
+			if (result.ok && result.message && result.message.redirect) {
+				window.location.assign(result.message.redirect);
+				return;
+			}
+			busy = false;
+			setBoxesDisabled(false);
+			codeStatus.hidden = true;
+			codeProblem(result.ok ? GENERIC_ERROR : result.message);
+			focusBox(LENGTH - 1);
+		});
+	}
+
+	/* Resend is locked for 30 seconds after a code goes out. */
+	function startCountdown() {
+		var left = RESEND_SECONDS;
+		clearInterval(timer);
+		function paint() {
+			resend.disabled = left > 0;
+			resend.querySelector(".auth-btn-label").textContent = left > 0 ? "Resend in " + left + "s" : "Resend code";
+		}
+		paint();
+		timer = setInterval(function () {
+			left -= 1;
+			paint();
+			if (left <= 0) clearInterval(timer);
+		}, 1000);
+	}
+
+	resend.addEventListener("click", function () {
+		if (busy) return;
+		codeProblem("");
+		sendCode(resend, function () {
+			boxes.forEach(function (b) { b.value = ""; });
+			startCountdown();
+			focusBox(0);
+		}, function (message) { codeProblem(message); });
+	});
+
+	function openCode(push) {
+		title.textContent = "Check your email";
+		sub.textContent = "We sent a 6-digit code to " + address + ".";
+		emailStep.hidden = true;
+		codeStep.hidden = false;
+		boxes.forEach(function (b) { b.value = ""; });
+		codeProblem("");
+		codeStatus.hidden = true;
+		setBoxesDisabled(false);
+		startCountdown();
+		if (push) history.pushState({ step: "code" }, "", "#code");
+		focusBox(0);
+	}
+
+	function openEmail() {
+		clearInterval(timer);
+		busy = false;
+		title.textContent = first.title;
+		sub.textContent = first.sub;
+		codeStep.hidden = true;
+		emailStep.hidden = false;
+		emailInput.focus();
+	}
+
+	changeEmail.addEventListener("click", function () {
+		if (history.state && history.state.step === "code") history.back(); else openEmail();
+	});
+	window.addEventListener("popstate", function () { if (!codeStep.hidden) openEmail(); });
+	/* A reload on #code has lost the address, so it opens on the first step. */
+	if (location.hash === "#code") history.replaceState(null, "", location.pathname + location.search);
+
+	/* Google and GitHub leave the page: the pressed button shows it is working. */
+	var providerButtons = document.querySelectorAll("[data-provider]");
+	providerButtons.forEach(function (link) {
+		link.addEventListener("click", function () {
+			setLoading(link, true);
+			providerButtons.forEach(function (other) { if (other !== link) other.style.pointerEvents = "none"; });
+		});
+	});
+	window.addEventListener("pageshow", function (event) {
+		if (!event.persisted) return;
+		providerButtons.forEach(function (link) { setLoading(link, false); link.style.pointerEvents = ""; });
+		busy = false;
+		setLoading(emailSubmit, false);
+	});
+})();
+</script>
 {% endblock %}

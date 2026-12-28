@@ -103,6 +103,7 @@ website_route_rules = [
 	{"from_route": "/changelog", "to_route": "sketch"},
 	{"from_route": "/features", "to_route": "sketch"},
 	{"from_route": "/reports", "to_route": "sketch"},
+	{"from_route": "/welcome", "to_route": "sketch"},
 ]
 
 # The SPA answers the site root. `website_route_rules` cannot claim "/", because
@@ -254,6 +255,7 @@ doc_events = {
 		"before_insert": [
 			"sketch.oauth_hooks.set_username_for_social_signup",
 			"sketch.visits.stamp_signup",
+			"sketch.welcome.mark_signup",
 		],
 		"after_insert": "sketch.visits.record_signup",
 		"validate": "sketch.user_hooks.validate_username",
@@ -415,4 +417,3 @@ require_type_annotated_api_methods = True
 # ------------
 # List of apps whose translatable strings should be excluded from this app's translations.
 # ignore_translatable_strings_from = []
-

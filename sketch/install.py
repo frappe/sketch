@@ -24,6 +24,32 @@ def after_install() -> None:
 	setup_github_login()
 	setup_profile_fields()
 	setup_source_field()
+	setup_welcome_field()
+
+
+def setup_welcome_field() -> None:
+	"""Add `User.sketch_needs_welcome`: the username step at /welcome is still ahead (`sketch.welcome`).
+
+	Every account that exists when it is added holds 0, so nobody who signed up before it sees the step.
+	"""
+	from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
+
+	from sketch import visits, welcome
+
+	create_custom_fields(
+		{
+			"User": [
+				{
+					"fieldname": welcome.FIELD,
+					"label": "Sketch Needs Welcome",
+					"fieldtype": "Check",
+					"default": "0",
+					"insert_after": visits.SOURCE_FIELD,
+					"read_only": 1,
+				}
+			]
+		}
+	)
 
 
 def setup_source_field() -> None:

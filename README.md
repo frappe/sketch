@@ -112,7 +112,7 @@ Leave notes on elements for your agent, or select one with the Tweak tool and ch
 <br>
 
 **Sharing**<br>
-Invite editors by GitHub username, or turn on a public link that anyone can open read-only, without Sketch chrome.
+Invite editors by username, or turn on a public link that anyone can open read-only, without Sketch chrome.
 
 <div align="center">
 <picture>

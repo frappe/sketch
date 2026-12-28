@@ -1,0 +1,211 @@
+# Copyright (c) 2026, Faris Ansari and contributors
+# For license information, please see license.txt
+
+"""Sign in with a 6-digit email code, and the username step that follows any first sign-in.
+
+Frappe's own email login sends a link, and only to accounts that exist. Sketch
+sends a code to any address: a new address gets an account when its code is
+verified, the same kind of account a GitHub signup gets.
+
+The code lives in Redis, hashed, for 10 minutes. A new code replaces the old
+one. Sends are limited per address and per IP, and wrong guesses per code.
+The username step itself is `sketch.welcome`; this module is its API.
+"""
+
+import hashlib
+import hmac
+import secrets
+import time
+
+import frappe
+from frappe import _
+
+from sketch import throttle, welcome
+from sketch.user_hooks import SYSTEM_USERS, free_username, username_from_email
+
+CODE_LENGTH = 6
+CODE_SECONDS = 10 * 60
+#: The record outlives its code, so a late try reads "expired", not "didn't work".
+RECORD_SECONDS = 60 * 60
+#: Wrong guesses before the code is thrown away.
+MAX_TRIES = 5
+#: /login locks Resend for as long.
+RESEND_SECONDS = 30
+SENDS_PER_EMAIL_HOUR = 5
+SENDS_PER_IP_HOUR = 20
+VERIFIES_PER_IP_HOUR = 60
+
+HOUR = 60 * 60
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+def send_code(email: str) -> dict:
+	"""Email a fresh code to `email`, new or existing. Returns the address and the seconds until Resend."""
+	email = _clean_email(email)
+	_limit_sends(email)
+
+	code = f"{secrets.randbelow(10**CODE_LENGTH):0{CODE_LENGTH}d}"
+	frappe.cache.set_value(
+		_key("code", email),
+		{"hash": _hash(email, code), "expires": time.time() + CODE_SECONDS},
+		expires_in_sec=RECORD_SECONDS,
+	)
+	frappe.cache.delete_value(_key("tries", email))
+	try:
+		_send_email(email, code)
+	except frappe.OutgoingEmailError:
+		# The site has no outgoing email. Nothing was sent, so nothing waits for it.
+		frappe.cache.delete_value([_key("code", email), _key("wait", email)])
+		frappe.throw(_("Sketch can't send email right now. Try again later."), frappe.ValidationError)
+	return {"email": email, "resend_in": RESEND_SECONDS}
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+def verify_code(email: str, code: str) -> dict:
+	"""Sign in with the code from the email. Makes the account for a new address. Returns `{redirect}`."""
+	email = _clean_email(email)
+	if not throttle.allow(f"sign-in-verify-ip|{frappe.local.request_ip}", VERIFIES_PER_IP_HOUR, HOUR):
+		_refuse_rate(_("Too many tries. Wait a while and try again."))
+
+	_check_code(email, (code or "").strip())
+
+	user = frappe.db.get_value("User", {"email": email}, ["name", "enabled"], as_dict=True)
+	if user and (user.name in SYSTEM_USERS or not user.enabled):
+		frappe.throw(_("This account can't sign in here."), frappe.PermissionError)
+
+	name = user.name if user else _make_user(email)
+	frappe.local.login_manager.login_as(name)
+	return {"redirect": welcome.landing(name)}
+
+
+@frappe.whitelist(methods=["GET"])
+def get_welcome() -> dict:
+	"""What /welcome opens with: `{username, full_name, user_image, available, message, suggestions}`."""
+	return welcome.prefill(_signed_in_user())
+
+
+@frappe.whitelist(methods=["GET"])
+def check_username(username: str, full_name: str = "") -> dict:
+	"""`{available, message, suggestions}` for a username the signed-in person typed.
+
+	`full_name` is the name typed on the page, if any: suggestions start from it.
+	"""
+	user = _signed_in_user()
+	name = full_name.strip() or frappe.db.get_value("User", user, "full_name") or ""
+	return welcome.check(user, username, name)
+
+
+@frappe.whitelist(methods=["POST"])
+def finish_welcome(username: str, full_name: str, user_image: str = "") -> dict:
+	"""Save the username step. Returns `{redirect}`: My prototypes."""
+	return welcome.finish(_signed_in_user(), username, full_name, user_image)
+
+
+# ------------------------------------------------------------------ the code
+
+
+def _check_code(email: str, code: str) -> None:
+	"""Raise the message the page shows, unless `code` is this address's live code. A match uses it up."""
+	record = frappe.cache.get_value(_key("code", email))
+	if not record:
+		frappe.throw(_("That code didn't work"), frappe.ValidationError)
+
+	if time.time() > record["expires"]:
+		frappe.throw(_("That code expired"), frappe.ValidationError)
+
+	# One atomic count, so guesses sent at once cannot share a try.
+	tries_key = frappe.cache.make_key(_key("tries", email))
+	tries = frappe.cache.incrby(tries_key, 1)
+	frappe.cache.expire(tries_key, RECORD_SECONDS)
+	if tries > MAX_TRIES:
+		frappe.cache.delete_value(_key("code", email))
+		frappe.throw(_("Too many tries. Send a new code."), frappe.ValidationError)
+
+	if not hmac.compare_digest(record["hash"], _hash(email, code)):
+		frappe.throw(_("That code didn't work"), frappe.ValidationError)
+
+	frappe.cache.delete_value([_key("code", email), _key("tries", email)])
+
+
+def _limit_sends(email: str) -> None:
+	"""One send per address per RESEND_SECONDS, and hourly caps per address and per IP."""
+	if not throttle.allow(f"sign-in-send-ip|{frappe.local.request_ip}", SENDS_PER_IP_HOUR, HOUR):
+		_refuse_rate(_("Too many codes asked for. Try again later."))
+
+	wait = frappe.cache.make_key(_key("wait", email))
+	if not frappe.cache.set(wait, 1, ex=RESEND_SECONDS, nx=True):
+		_refuse_rate(_("Wait a few seconds before asking for another code."))
+
+	if not throttle.allow(f"sign-in-send|{email}", SENDS_PER_EMAIL_HOUR, HOUR):
+		_refuse_rate(_("Too many codes for this email. Try again in an hour."))
+
+
+def _send_email(email: str, code: str) -> None:
+	"""A short, plain email. Sent right after the commit, not on the queue's next run."""
+	minutes = CODE_SECONDS // 60
+	frappe.sendmail(
+		recipients=[email],
+		subject=_("{0} is your Sketch code").format(code),
+		message=_(
+			"<p>Your Sketch code is <b>{0}</b>.</p><p>It works for {1} minutes. If you didn't ask for it, ignore this email.</p>"
+		).format(code, minutes),
+		now=True,
+		add_unsubscribe_link=False,
+		# The code is a password for 10 minutes: no copy of it stays in Email Queue.
+		redact_message_after_send=True,
+	)
+
+
+def _make_user(email: str) -> str:
+	"""A new account for `email`, made the way a GitHub signup is (`frappe/utils/oauth.py`).
+
+	Core needs a first name, so it is the local part until the username step asks for one.
+	"""
+	username = free_username(username_from_email(email))
+	user = frappe.new_doc("User")
+	user.update(
+		{
+			"email": email,
+			"first_name": email.split("@", 1)[0],
+			"username": username,
+			"enabled": 1,
+			"new_password": frappe.generate_hash(),
+			"user_type": "Website User",
+			"send_welcome_email": 0,
+		}
+	)
+	if default_role := frappe.db.get_single_value("Portal Settings", "default_role"):
+		user.append("roles", {"role": default_role})
+	user.flags.ignore_permissions = True
+	user.flags.no_welcome_mail = True
+	user.insert()
+	return user.name
+
+
+# ------------------------------------------------------------------ helpers
+
+
+def _clean_email(email: str | None) -> str:
+	value = (email or "").strip().lower()
+	if not frappe.utils.validate_email_address(value):
+		frappe.throw(_("Enter a valid email address."), frappe.ValidationError)
+	return value
+
+
+def _hash(email: str, code: str) -> str:
+	return hashlib.sha256(f"{email}:{code}".encode()).hexdigest()
+
+
+def _key(kind: str, email: str) -> str:
+	return f"sketch-sign-in|{kind}|{email}"
+
+
+def _refuse_rate(message: str) -> None:
+	frappe.throw(message, frappe.RateLimitExceededError)
+
+
+def _signed_in_user() -> str:
+	user = frappe.session.user
+	if user == "Guest":
+		frappe.throw(_("Sign in to use Sketch"), frappe.PermissionError)
+	return user

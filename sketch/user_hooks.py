@@ -117,7 +117,7 @@ def validate_username(doc, method=None) -> None:
 	"""The `User.validate` hook. Sketch users only, see `in_scope`.
 
 	Four jobs:
-	1. Keep the username frozen after sign-up.
+	1. Keep the username frozen after sign-up, once the username step (`sketch.welcome`) is done.
 	2. Turn core's silent blanking of a colliding name into a readable throw.
 	3. Enforce the Sketch format.
 	4. Normalise the stored value to lowercase.
@@ -125,11 +125,15 @@ def validate_username(doc, method=None) -> None:
 	if not in_scope(doc):
 		return
 
+	from sketch import welcome
+
 	before = None if doc.is_new() else doc.get_doc_before_save()
+	# Until the username step at /welcome is done, the signup's username is a placeholder.
+	placeholder = before is not None and before.get(welcome.FIELD)
 
 	# 1. Frozen after sign-up. A collision on a later save also lands here,
 	# because core blanks the field and the value then differs.
-	if before is not None and before.get("username"):
+	if before is not None and before.get("username") and not placeholder:
 		if normalise(doc.username) != normalise(before.username):
 			frappe.throw(
 				_("The username {0} cannot be changed.").format(before.username),
@@ -140,7 +144,7 @@ def validate_username(doc, method=None) -> None:
 
 	# 2. Core blanked the value. For a Website User it says nothing at all.
 	if not doc.username:
-		if doc.is_new():
+		if doc.is_new() or placeholder:
 			frappe.throw(
 				_("A username is required, and it may already be taken."),
 				title=_("Invalid Username"),

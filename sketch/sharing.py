@@ -40,6 +40,8 @@ from datetime import datetime
 
 import frappe
 
+from sketch import welcome
+
 PROTOTYPE = "Sketch Prototype"
 EDITOR = "Sketch Prototype Editor"
 
@@ -151,7 +153,11 @@ def person(user: str) -> dict:
 def editors(name: str) -> list[dict]:
 	"""Everyone invited to this Prototype, in the order they were invited."""
 	users = frappe.get_all(
-		EDITOR, filters={"prototype": name}, pluck="user", order_by="creation asc, name asc", limit_page_length=0
+		EDITOR,
+		filters={"prototype": name},
+		pluck="user",
+		order_by="creation asc, name asc",
+		limit_page_length=0,
 	)
 	return [person(user) for user in users]
 
@@ -170,12 +176,15 @@ def shared_with(user: str) -> list[str]:
 
 
 def find_user(username: str) -> str | None:
-	"""The enabled user with exactly this Sketch username, or None. No partial match: `search` suggests, this decides."""
+	"""The enabled user with exactly this Sketch username, or None. No partial match: `search` suggests, this decides.
+
+	Someone still at the username step (`sketch.welcome`) holds a placeholder that may change, so is not found yet.
+	"""
 	username = (username or "").strip().lstrip("@").lower()
 	if not USERNAME.fullmatch(username):
 		return None
 
-	return frappe.db.get_value("User", {"username": username, "enabled": 1}, "name")
+	return frappe.db.get_value("User", {"username": username, "enabled": 1, welcome.FIELD: 0}, "name")
 
 
 #: True for someone the owner has worked with: an editor of one of their Prototypes, the owner of
@@ -203,7 +212,7 @@ def search(doc, query: str) -> list[dict]:
 	The exact username comes first, then people the owner already knows, then
 	other username matches, then name matches, each alphabetical by username.
 	The owner and the editors of `doc` are left out, so every row can be
-	invited. Never an email.
+	invited, and so is anyone `find_user` would not find. Never an email.
 	"""
 	query = (query or "").strip().lstrip("@").lower()[:MAX_QUERY]
 	if len(query) < MIN_QUERY:
@@ -214,7 +223,7 @@ def search(doc, query: str) -> list[dict]:
 		f"""
 		select u.username, u.full_name, u.user_image
 		from `tabUser` u
-		where u.enabled = 1 and cast(u.username as binary) regexp %(shape)s
+		where u.enabled = 1 and u.{welcome.FIELD} = 0 and cast(u.username as binary) regexp %(shape)s
 			and u.name not in ('Administrator', 'Guest', %(owner)s) and not {_INVITED}
 			and (u.username like %(prefix)s or u.full_name like %(prefix)s or u.full_name like %(word)s)
 		order by u.username = %(query)s desc, {_KNOWN} desc, u.username like %(prefix)s desc, u.username
@@ -266,9 +275,7 @@ def invite(doc, username: str) -> dict:
 
 	who = person(user)
 	if is_editor(doc.name, user):
-		frappe.throw(
-			frappe._("{0} is already an editor").format(who["full_name"]), frappe.ValidationError
-		)
+		frappe.throw(frappe._("{0} is already an editor").format(who["full_name"]), frappe.ValidationError)
 
 	versions.lock(doc.name)
 	frappe.db.savepoint("sketch_editor_seat")
@@ -402,7 +409,10 @@ def variant_meta(source: str) -> dict | None:
 	if not match:
 		return None
 
-	attrs = {m.group(1).lower(): (m.group(2) if m.group(2) is not None else m.group(3)).strip() for m in ATTR.finditer(match.group(1))}
+	attrs = {
+		m.group(1).lower(): (m.group(2) if m.group(2) is not None else m.group(3)).strip()
+		for m in ATTR.finditer(match.group(1))
+	}
 	name = attrs.get("name", "")
 	target_set = attrs.get("set", "")
 	component = attrs.get("component", "")
@@ -420,7 +430,9 @@ def variant_meta(source: str) -> dict | None:
 
 	if component and not (component.startswith("src/") and component.endswith(".vue")):
 		frappe.throw(
-			frappe._('<variant component="…"> is the full path of a .vue file, such as src/components/KpiStrip.vue.'),
+			frappe._(
+				'<variant component="…"> is the full path of a .vue file, such as src/components/KpiStrip.vue.'
+			),
 			frappe.ValidationError,
 		)
 
@@ -565,7 +577,9 @@ def holders(usernames) -> dict:
 	if not usernames:
 		return {}
 
-	rows = frappe.get_all("User", filters={"username": ["in", list(usernames)]}, fields=["username", "creation"])
+	rows = frappe.get_all(
+		"User", filters={"username": ["in", list(usernames)]}, fields=["username", "creation"]
+	)
 	return {row.username: row.creation for row in rows}
 
 
@@ -657,7 +671,9 @@ def surely_theirs(name: str, username: str, joined) -> bool:
 		return True
 
 	since = ["creation", ">=", joined]
-	if frappe.get_all(versions.VERSION, filters=[["prototype", "=", name], ["author", "=", username], since], limit=1):
+	if frappe.get_all(
+		versions.VERSION, filters=[["prototype", "=", name], ["author", "=", username], since], limit=1
+	):
 		return True
 
 	added = [["prototype", "=", name], ["path", "like", f"{folder(username)}%"], since]

@@ -28,8 +28,10 @@ from sketch.user_hooks import (
 	USERNAME_MAX_LENGTH,
 	USERNAME_MIN_LENGTH,
 	USERNAME_PATTERN,
+	free_username,
 	is_taken,
 	normalise,
+	username_from_email,
 )
 
 #: The name for a login that holds no usable character at all.
@@ -137,12 +139,19 @@ def set_username_for_social_signup(doc, method=None) -> None:
 	GitHub puts the account login in the row's `username` field
 	(`frappe/utils/oauth.py:332`). That login is the best seed. The display
 	name is the fallback, because a provider can send no login at all.
+
+	Google sends no login, so a Google signup takes the email's local part, the
+	same way an email-code signup does (`sketch.sign_in`).
 	"""
 	if normalise(doc.get("username")):
 		return
 
 	row = social_login_row(doc)
 	if row is None:
+		return
+
+	if row.get("provider") == "google":
+		doc.username = free_username(username_from_email(doc.get("email")))
 		return
 
 	doc.username = unique_username(row.get("username") or doc.get("first_name"))

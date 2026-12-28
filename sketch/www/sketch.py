@@ -101,6 +101,7 @@ def get_context():
 		# Only a signed-in visitor proves the last trip to the provider worked.
 		# A Guest reading /feed has not, and the guard must outlive that visit.
 		_forget_sign_in_try()
+		_hold_at_welcome()
 
 	csrf_token = frappe.sessions.get_csrf_token()
 	frappe.db.commit()
@@ -135,6 +136,22 @@ def _track_visit() -> None:
 	if path == REPORTS_PATH:
 		return
 	visits.track(PAGE_KINDS.get(path, "app"))
+
+
+def _hold_at_welcome() -> None:
+	"""A new account sees /welcome and nothing else until the username step is done; anyone else never sees it.
+
+	302, like every redirect here: the answer changes the moment the step is done.
+	"""
+	from sketch import welcome
+
+	pending = welcome.pending(frappe.session.user)
+	at_welcome = _path() == welcome.PATH
+	if pending == at_welcome:
+		return
+
+	frappe.local.flags.redirect_location = welcome.PATH if pending else welcome.HOME
+	raise frappe.Redirect(302)
 
 
 def _redirect_guest() -> None:

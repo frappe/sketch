@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Variants on the canvas: every set as a section of its own, or one set as large as its options fit.
 import { computed } from 'vue'
-import { bringTile } from './camera'
+import { bringTile, tabStop } from './camera'
 import { pickedFrom } from './compare'
 import { FOOT } from './grid'
 import type { Layout } from './layout'
@@ -20,6 +20,8 @@ const wrap = computed(() => props.layout.wrap!)
 const byId = computed(() => new Map(sets.value.map((s) => [s.id, s])))
 const heads = computed(() => (wrap.value.overview ? wrap.value.heads : []))
 const shown = computed(() => (wrap.value.overview ? heads.value.flatMap((h) => byId.value.get(h.id) ?? []) : pickedSet.value ? [pickedSet.value] : []))
+// The keyboard comes to the name of the set it is in, not to every one on the canvas.
+const near = (s: MapSet) => s.options.some((o) => o.pic === tabStop.value)
 const where = (s: MapSet) => (s.where ? `on ${s.where}` : '')
 // While an option is picked to compare with, the other sets step back, as the tiles do on the map.
 const fade = (set: string) => (pickedFrom.value && pickedFrom.value !== set ? (dark.value ? 0.5 : 0.35) : undefined)
@@ -39,6 +41,7 @@ useOverview('variants', () => {
 				type="button"
 				data-no-pan
 				class="min-w-0 rounded-1 text-base font-semibold leading-[1.35] text-ink-gray-9 underline-offset-[3px] outline-none hover:underline focus-visible:ring-2 focus-visible:ring-outline-gray-4"
+				:tabindex="near(byId.get(h.id)!) ? 0 : -1"
 				:aria-label="`${byId.get(h.id)!.name}, ${optionsText(byId.get(h.id)!)}. Open the set`"
 				@click="pickSet(h.id)"
 			>

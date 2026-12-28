@@ -49,7 +49,8 @@ export function useKeys(openMenu: (key: string) => void) {
 			if (!e.defaultPrevented) escape(el, typing)
 			return
 		}
-		if (typing || e.metaKey || e.ctrlKey || e.altKey) return
+		// With a comment or a note open, keys are for its words, wherever the focus went.
+		if (typing || box.value || e.metaKey || e.ctrlKey || e.altKey) return
 		if (e.key === '/') {
 			e.preventDefault()
 			return search()

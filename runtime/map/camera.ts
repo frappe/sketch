@@ -264,6 +264,13 @@ function fromTop(l: Layout, k: number, animate: boolean) {
 	Object.assign(v, { k, x: Math.max(a.l, (a.l + a.r - b.w * k) / 2) - b.x * k, y: Math.max(a.t, (a.t + a.b - b.h * k) / 2) - b.y * k })
 	apply(animate)
 }
+// A search leaves few tiles, packed for a closer look than there may be now. False when it is close enough already.
+export function comeCloser() {
+	const l = layout.value
+	if (!l?.wrap || v.k >= l.wrap.openK * 0.9) return false
+	fromTop(l, l.wrap.openK, true)
+	return true
+}
 // A flow opens whole when it can still be read then (from 40%). A longer one opens at half size, on its first step.
 function openFlow(l: Layout) {
 	if (fitK(l) >= 0.4 * U) return fitWhole(l, false)

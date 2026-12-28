@@ -239,7 +239,7 @@ export function arrivedAt(shows: (key: string) => boolean): { key: string | null
 
 // A link of the first canvas, and the ways in from the prototype (runtime/shell/DemoPill.vue), name what they open as that
 // canvas did: a set of a page, one option of it (its states), a page (its states), or `auto`, the first thing there is
-// on the page. Null when the recording has no such thing.
+// on the page, or else in the prototype. A set that is gone is looked for among all of them. Null when the recording has nothing of it.
 export function placeOf(canvas: string, path: string): Omit<Place, 'panel'> | null {
 	const [kind, rest = ''] = [canvas.split(':')[0], canvas.slice(canvas.indexOf(':') + 1)]
 	const screen = screenAt(kind === 'page' ? rest : path)
@@ -248,16 +248,16 @@ export function placeOf(canvas: string, path: string): Omit<Place, 'panel'> | nu
 		const value = named.join('/')
 		const found = sets.value.filter((s) => s.key === key)
 		const set = found.find((s) => s.page.toLowerCase().replace(/[^a-z0-9]+/g, '-').includes(page)) ?? found[0]
-		if (!set) return null
+		if (!set) return pending.value || !sets.value.length ? null : { view: 'variants', pick: '', at: null }
 		const option = kind === 'opt' && set.options.find((o) => o.value === value)
 		if (!option) return { view: 'variants', pick: set.id, at: kind === 'set' ? null : defaultOf(set).pic }
 		const line = stateLines.value.find((l) => l.option?.option === option)
 		return line ? { view: 'states', pick: line.screen.id, at: line.tiles[0].key } : { view: 'variants', pick: set.id, at: option.pic }
 	}
-	if (!screen) return null
-	const set = kind === 'auto' && sets.value.find((s) => s.screen === screen.id)
+	const set = kind === 'auto' && screen && sets.value.find((s) => s.screen === screen.id)
 	if (set) return { view: 'variants', pick: set.id, at: null }
-	return stateLines.value.some((l) => l.screen === screen && hasStates(l)) ? { view: 'states', pick: screen.id, at: null } : null
+	if (screen && stateLines.value.some((l) => l.screen === screen && hasStates(l))) return { view: 'states', pick: screen.id, at: null }
+	return kind === 'auto' && !pending.value && (sets.value.length || stateAreas.value.length) ? { view: sets.value.length ? 'variants' : 'states', pick: '', at: null } : null
 }
 // `keepTalk`: a list of the panel led here, and stays.
 export function goTo({ view, pick, at }: Omit<Place, 'panel'>, keepTalk = false) {

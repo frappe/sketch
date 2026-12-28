@@ -109,7 +109,7 @@ and record where each came from in `branches`, `child: parent`:
 <Variants name="Deal card" default="compact" branches="with-avatars: compact, one-line: compact">
 ```
 
-The canvas draws them as that option's branches. An option that is not a take
+The canvas puts each one right after the option it came from. An option that is not a take
 on an existing one gets no entry. Never invent lineage for old options. In a
 later round, refine the chosen direction; don't start a new one.
 

@@ -384,11 +384,12 @@ function setUp({ css, fonts, pictures, box: names, size }) {
 	// ---- One option of a set, without what is around it
 	const marked = (name) => root.querySelectorAll(`[${name}]`)
 	const nextFrame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
-	// The colour right behind the set goes under all of the picture. A picture behind it stays where it is.
+	// The colour right behind the set goes under all of the picture. What is behind it without words, a photo, stays.
 	window.__alone = ({ at: [x, y, w, h], fit, around }) => {
 		const own = [...marked('data-map-own')]
 		const holds = (e) => own.some((o) => e.contains(o))
 		const covers = (e) => {
+			if (e.textContent.trim()) return false
 			const r = e.getBoundingClientRect()
 			return r.left <= x && r.top <= y && r.right >= x + w && r.bottom >= y + h
 		}

@@ -8,7 +8,18 @@ from unittest.mock import patch
 import frappe
 from frappe.tests import set_user
 
-from sketch import access, account, api, comments, email_invites, organisation, sharing, sign_in, viewer_api
+from sketch import (
+	access,
+	account,
+	api,
+	comments,
+	email_invites,
+	organisation,
+	sharing,
+	sign_in,
+	viewer_api,
+	welcome,
+)
 from sketch.mcp import tools
 from sketch.tests import utils
 from sketch.tests.test_comments import ANCHOR
@@ -229,6 +240,21 @@ class TestWhatTheOwnerLearns(InviteCase):
 			tools.call_tool("list_files", {"prototype": f"{utils.username_of(self.owner)}/{SLUG}"})
 		self.assertEqual(self.state()["editors"][0]["username"], utils.username_of(self.guest))
 
+	def test_nobody_is_named_before_they_pick_a_username(self):
+		"""An agent can work before its person has finished /welcome, and the username they have by then is made up."""
+		self.prove(self.guest)
+		waiting = self.invite(self.email)["editors"]
+		frappe.db.set_value("User", self.guest, welcome.FIELD, 1)
+		ref = f"{utils.username_of(self.owner)}/{SLUG}"
+		with set_user(self.guest):
+			self.assertFalse(tools.call_tool("list_files", {"prototype": ref})["isError"])
+		self.assertEqual(self.state()["editors"], waiting)
+		self.assertFalse(frappe.db.exists(sharing.EDITOR, {"prototype": self.doc.name, "user": self.guest}))
+
+		frappe.db.set_value("User", self.guest, welcome.FIELD, 0)
+		self.assertTrue(self.open_as(self.guest))
+		self.assertEqual([p["username"] for p in self.state()["editors"]], [utils.username_of(self.guest)])
+
 	def test_searching_by_an_address_finds_nobody(self):
 		frappe.db.set_value("User", self.guest, "full_name", self.email)
 		self.prove(self.guest)
@@ -390,6 +416,8 @@ class TestWhatIsTyped(InviteCase):
 			("cole@acme", "Enter a full email address."),
 			("cole @acme.example", "Enter a full email address."),
 			("a@acme.example, b@acme.example", "Enter a full email address."),
+			(self.email.replace("e", "\u00e9", 1), "Enter a full email address."),
+			(self.email.replace("@", "\x01@"), "Enter a full email address."),
 			(self.owner, "That's you"),
 			(self.work_address("ME"), "That's you"),
 			("nobody-here", "No Sketch user called “nobody-here”. Try their email instead."),

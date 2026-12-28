@@ -187,8 +187,8 @@ class TestPageParts(IntegrationTestCase):
 
 	def test_nothing_draws_no_bar(self):
 		for full in self.on_every_runtime("full"):
-			self.assertEqual(full["1280"]["zeroBar"], 0)
-			self.assertEqual(full["1280"]["bars"], [100, 0, 50])
+			self.assertEqual(full["1280"]["zeroBars"], 0)
+			self.assertEqual(full["1280"]["bars"], [100, 50])
 
 	def test_an_hour_before_the_start_stops_at_the_edge(self):
 		"""22:00 to 06:00 is eight hours: 21:00 to 23:00 draws the first, and 23:30 to 00:30 crosses midnight."""

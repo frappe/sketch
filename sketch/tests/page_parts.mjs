@@ -64,7 +64,7 @@ const parts = (page) =>
 			stepTop: document.querySelector('#six ol').getBoundingClientRect().top,
 			sixLefts: lefts('six'),
 			twelveLefts: lefts('twelve'),
-			zeroBar: document.querySelector('#zero [aria-hidden] > div').getBoundingClientRect().width,
+			zeroBars: document.querySelectorAll('#zero [aria-hidden]').length,
 			bars: [...document.querySelectorAll('#bars [aria-hidden] > div')].map((e) => share(e, 'width')),
 			spans: [...document.querySelectorAll('#spans [role=img] > span')].map((e) => `${share(e, 'left')}/${share(e, 'width')}`),
 		}

@@ -7,6 +7,11 @@ Every address and IP is new on each run: the send limits count in Redis for an
 hour, and a rerun must not meet the last run's counts.
 """
 
+import email
+import email.policy
+import html
+import re
+import struct
 import time
 from unittest.mock import MagicMock, patch
 from urllib.parse import unquote
@@ -14,7 +19,7 @@ from urllib.parse import unquote
 import frappe
 from frappe.tests import IntegrationTestCase
 
-from sketch import sharing, sign_in, welcome
+from sketch import prototype, sharing, sign_in, welcome
 from sketch.tests import utils
 
 GOOGLE_KEY = "google"
@@ -31,7 +36,7 @@ class SignInCase(IntegrationTestCase):
 	def setUp(self):
 		self.sent = {}
 		mail = patch.object(
-			sign_in, "_send_email", side_effect=lambda email, code: self.sent.update({email: code})
+			sign_in, "_send_email", side_effect=lambda email, code, words: self.sent.update({email: code})
 		)
 		mail.start()
 		self.addCleanup(mail.stop)
@@ -271,6 +276,77 @@ class TestCodeEmail(IntegrationTestCase):
 		self.assertIsNone(frappe.cache.get_value(sign_in._key("code", self.email)))
 		# They can try again at once: no email went out, so there is nothing to wait for.
 		self.assertIsNone(frappe.cache.get(frappe.cache.make_key(sign_in._key("wait", self.email))))
+
+	def email_for(self, holder: str = "") -> tuple[str, str, str]:
+		"""(code, html, text) of the email a code goes out in, as a mail server gets it."""
+		sent = []
+
+		def send(queue, *args, **kwargs):
+			sent.append(queue.message)
+			queue.update_status("Sent")
+
+		with patch("frappe.email.doctype.email_queue.email_queue.EmailQueue.send", send):
+			sign_in.issue_code(self.email, holder)
+		row = frappe.get_all("Email Queue Recipient", {"recipient": self.email}, pluck="parent")[0]
+		self.addCleanup(frappe.delete_doc, "Email Queue", row, force=True)
+		message = email.message_from_string(sent[0], policy=email.policy.default)
+		code = re.match(r"(\d{6}) is your Sketch code$", message["Subject"]).group(1)
+		bodies = {
+			part.get_content_type(): part.get_content() for part in message.walk() if not part.is_multipart()
+		}
+		self.assertEqual(set(bodies), {"text/html", "text/plain"})
+		return code, bodies["text/html"], bodies["text/plain"]
+
+	def test_each_email_says_what_its_code_is_for(self):
+		cases = {
+			"": (
+				"Your Sketch code",
+				"Enter it to sign in. It works for 10 minutes.",
+				"Didn't ask for a code? Ignore this email. Nobody can sign in without it.",
+			),
+			"Administrator": (
+				"Confirm your work email",
+				"Enter it in Sketch. It works for 10 minutes.",
+				"Didn't ask for this? Ignore this email. Nothing changes on any account.",
+			),
+		}
+		for holder, words in cases.items():
+			with self.subTest(holder=holder):
+				frappe.cache.delete_value(sign_in._key("wait", self.email))
+				code, page, text = self.email_for(holder)
+				for sentence in words:
+					self.assertIn(sentence, html.unescape(page))
+					self.assertIn(sentence, text)
+				self.assertIn(code, text.splitlines(), "a line of its own")
+
+	def test_a_double_click_takes_the_whole_code(self):
+		"""One run of digits, with nothing inside it and nothing beside it in its element."""
+		code, page, _text = self.email_for()
+		self.assertEqual(page.count(code), 1)
+		self.assertRegex(page, rf"<span[^>]*>{code}</span>")
+
+	def test_the_email_is_the_template_and_nothing_frappe_adds(self):
+		_code, page, text = self.email_for()
+		self.assertEqual(page.count("<html"), 1)
+		self.assertIn("prefers-color-scheme: dark", page)
+		self.assertNotIn("nsubscribe", page + text)
+		images = re.findall(r'<img[^>]*src="([^"]*)"', page)
+		self.assertEqual(
+			images, [prototype.site_url() + sign_in.LOGO], "the logo alone, and no tracking picture"
+		)
+		self.assertTrue(images[0].startswith("http"))
+		path = frappe.get_app_path("sketch", "public", *sign_in.LOGO.split("/")[3:])
+		with open(path, "rb") as logo:
+			head = logo.read(24)
+		self.assertEqual((head[:8], struct.unpack(">II", head[16:24])), (b"\x89PNG\r\n\x1a\n", (96, 96)))
+
+	def test_the_code_leaves_the_queue_once_sent(self):
+		self.assertTrue(self.redacts())
+
+	def redacts(self) -> bool:
+		with patch.object(frappe, "sendmail", wraps=frappe.sendmail) as sendmail:
+			self.email_for()
+		return sendmail.call_args.kwargs["redact_message_after_send"]
 
 
 class TestGoogle(SignInCase):

@@ -24,7 +24,7 @@ import frappe
 from frappe import _
 from frappe.utils import EMAIL_MATCH_PATTERN
 
-from sketch import organisation, throttle, welcome
+from sketch import organisation, prototype, throttle, welcome
 from sketch.user_hooks import SYSTEM_USERS, free_username, username_from_email
 
 CODE_LENGTH = 6
@@ -41,6 +41,9 @@ SENDS_PER_IP_HOUR = 100
 VERIFIES_PER_IP_HOUR = 300
 
 HOUR = 60 * 60
+
+#: A PNG of sketch-logo.svg at three times the size it shows at: Gmail shows no SVG.
+LOGO = "/assets/sketch/images/sketch-logo.png"
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
@@ -86,7 +89,7 @@ def issue_code(email: str, holder: str = "") -> dict:
 	)
 	frappe.cache.delete_value(_key("tries", slot))
 	try:
-		_send_email(email, code)
+		_send_email(email, code, code_words(confirming=bool(holder)))
 	except Exception:
 		# No outgoing email on the site, a wrong password, a mail server that is down. Nothing was sent, so nothing
 		# waits for it.
@@ -163,19 +166,38 @@ def _limit_sends(email: str) -> None:
 		_refuse_rate(_("Too many codes for this email. Try again in an hour."))
 
 
-def _send_email(email: str, code: str) -> None:
-	"""A short, plain email. Raises when it did not go out.
+def code_words(confirming: bool) -> dict:
+	"""What the email says around the code. `confirming`: a signed-in person adds a work email, so it signs nobody in."""
+	lasts = _("It works for {0} minutes.").format(CODE_SECONDS // 60)
+	if confirming:
+		return {
+			"heading": _("Confirm your work email"),
+			"detail": f"{_('Enter it in Sketch.')} {lasts}",
+			"foot": _("Didn't ask for this? Ignore this email. Nothing changes on any account."),
+			"lasts": lasts,
+		}
+	return {
+		"heading": _("Your Sketch code"),
+		"detail": f"{_('Enter it to sign in.')} {lasts}",
+		"foot": _("Didn't ask for a code? Ignore this email. Nobody can sign in without it."),
+		"lasts": lasts,
+	}
+
+
+def _send_email(email: str, code: str, words: dict) -> None:
+	"""The code in Sketch's own email (`templates/emails/sketch_code`). Raises when it did not go out.
 
 	Sent here, not by the queue or `now=True`: both try after the answer is settled, so the page would say "We sent a
 	code" about an email that never left.
 	"""
-	minutes = CODE_SECONDS // 60
 	queue = frappe.sendmail(
 		recipients=[email],
 		subject=_("{0} is your Sketch code").format(code),
-		message=_(
-			"<p>Your Sketch code is <b>{0}</b>.</p><p>It works for {1} minutes. If you didn't ask for it, ignore this email.</p>"
-		).format(code, minutes),
+		template="sketch_code",
+		args={**words, "code": code, "logo": prototype.site_url() + LOGO},
+		# The template is the whole page, so neither Frappe's frame nor its styles go around it.
+		raw_html=True,
+		add_css=False,
 		add_unsubscribe_link=False,
 		# The code is a password for 10 minutes. The body goes once sent; the subject stays, for admins only.
 		redact_message_after_send=True,

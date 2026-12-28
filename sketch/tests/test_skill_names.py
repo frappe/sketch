@@ -106,8 +106,8 @@ class TestSkillNames(unittest.TestCase):
 		cls.exports = {
 			specifier: bundle_exports(cls.runtime / filename)
 			for specifier, filename in cls.import_map.items()
-			# sketch:variants is the one Sketch bundle a Prototype imports.
-			if not specifier.startswith("sketch:") or specifier == "sketch:variants"
+			# The two Sketch bundles a Prototype imports.
+			if not specifier.startswith("sketch:") or specifier in ("sketch:variants", "sketch:page")
 		}
 		cls.files = skill_files()
 		cls.blocks = [
@@ -218,6 +218,15 @@ class TestSkillNames(unittest.TestCase):
 					known,
 					f"the skill names `{name}`, which no Runtime bundle exports",
 				)
+
+	def test_the_page_skill_names_every_part(self):
+		"""An agent reads only this skill for a page, so a part it does not name does not exist for it."""
+		parts = {name for name in self.exports["sketch:page"] if name[0].isupper()}
+		text = (SKILLS / "page" / "SKILL.md").read_text()
+		self.assertTrue(parts)
+		for name in parts:
+			with self.subTest(name=name):
+				self.assertIn(f"`{name}`" if name != "PageLayout" else f"<{name}", text)
 
 	def test_absent_names_really_are_absent(self):
 		"""If the Runtime gains one of these, the skill is now lying about it."""

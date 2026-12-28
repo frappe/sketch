@@ -1,0 +1,215 @@
+# Copyright (c) 2026, Faris Ansari and contributors
+# For license information, please see license.txt
+
+"""The parts of a Page (`sketch:page`, runtime/page/) in a real browser, on every Runtime a Prototype can pin.
+
+The Runtime makes a page's styles after it mounts, so everything on it moves once it is drawn. A link to a section must
+still land on it, and must keep the route and the query it was opened with. The parts must hold real content: long words,
+nothing, one, twelve.
+
+`page_parts.mjs` opens the pages below and reports what it saw.
+
+Skips when node, Playwright or the web server is absent. A skip is not a pass.
+"""
+
+import json
+import os
+import unittest
+
+import frappe
+from frappe.sessions import delete_session
+from frappe.tests import IntegrationTestCase
+
+from sketch import pages, prototype
+from sketch.tests import utils
+from sketch.tests.test_viewer_api import open_session
+
+SCRIPT = "page_parts.mjs"
+
+SECTIONS = ("answer", "causes", "stops", "next")
+
+LONG = """<script setup lang="ts">
+import { Heading, PageLayout } from 'sketch:page'
+const sections = [{ id: 'answer', label: 'Answer' }, { id: 'causes', label: 'Causes' }, { id: 'stops', label: 'Stops' }, { id: 'next', label: 'Next' }]
+</script>
+
+<template>
+  <PageLayout :sections="sections">
+    <template #header><Heading :level="1">Night buses</Heading><p>See <a href="#stops">every stop</a>.</p></template>
+    <section v-for="s in sections" :id="s.id" :key="s.id">
+      <Heading :level="2">{{ s.label }}</Heading>
+      <p v-for="n in 14" :key="n" class="mt-5 text-p-base">Line {{ n }} of {{ s.label }}, long enough to read.</p>
+    </section>
+  </PageLayout>
+</template>
+"""
+
+MISSING = """<script setup lang="ts">
+import { PageLayout } from 'sketch:page'
+</script>
+
+<template>
+  <PageLayout :sections="[{ id: 'here', label: 'Here' }, { id: 'gone', label: 'Gone' }]"><section id="here">Here</section></PageLayout>
+</template>
+"""
+
+FULL = """<script setup lang="ts">
+import { Bars, BigNumber, Cards, Facts, Fold, HandMark, Heading, PageLayout, PageTable, Rich, Rows, Spans, Steps } from 'sketch:page'
+const long = 'A label that goes on for much longer than anybody planned when they drew the first version'
+const word = 'src/components/settings/notifications/DeliveryPreferencesPanel.vue'
+const pen = 'this is where most people give up and call the help desk'
+const twelve = Array.from({ length: 12 }, (_, i) => i)
+</script>
+
+<template>
+  <PageLayout>
+    <template #header><Heading :level="1">Parts with {{ word }}</Heading></template>
+    <section class="space-y-6">
+      <BigNumber id="long-number" value="1,240,000" :text="long" :count="3" :of="1200" circle />
+      <BigNumber value="0" text="left" />
+      <Steps id="six" :steps="[{ title: 'One' }, ...twelve.slice(0, 5).map((i) => ({ title: `Internationalisation ${i}`, text: long }))]" :mark="5" :pen="pen" />
+      <Steps id="twelve" :steps="twelve.map((i) => ({ title: `Step ${i}` }))" :mark="0" :pen="pen" />
+      <Spans id="spans" from="22:00" to="06:00" :ticks="twelve.slice(0, 8).map((i) => `0${i}:00`.slice(-5))" :pen="pen" :rows="[{ label: long, text: long, spans: [{ from: '21:00', to: '23:00' }, { from: '23:30', to: '00:30', tone: 'red' }] }]" />
+      <Bars id="zero" :bars="[{ label: 'Nothing', value: 0 }]" />
+      <Bars id="bars" :bars="[{ label: long, value: 200, text: long }, { label: 'Nothing', value: 0 }, { label: 'Half', value: 100 }]" />
+      <Rows id="rows" :rows="[{ title: 'Two words', meta: ['Night operations desk', '16 December'], badge: 'Waiting for review' }, { title: long, note: word, meta: ['Depot'] }, { title: 'No facts' }]" />
+      <Facts :rows="[{ value: 0, label: 'lost' }, { value: 'Internationalisation', label: '`' + word + '`' }]" />
+      <Cards numbered :cards="[{ title: long, text: '`' + word + '`' }, { title: 'B', points: [word] }, { title: 'C' }]" />
+      <Cards :cards="[{ title: 'Alone' }]" />
+      <Fold :summary="long"><p id="folded"><Rich :text="`Inside ${word}`" /></p></Fold>
+      <p><HandMark>{{ long }}</HandMark></p>
+      <PageTable :columns="[{ label: 'Name', width: '2fr' }, { label: 'n', width: '1fr', number: true }]" :rows="[[long, 0], [long, 0]]" />
+    </section>
+  </PageLayout>
+</template>
+"""
+
+TREE = {
+	"src/App.vue": pages.SETUP["src/App.vue"],
+	"src/router.ts": (
+		"import Long from './pages/Long.vue'\nimport Missing from './pages/Missing.vue'\nimport Full from './pages/Full.vue'\n\n"
+		"export default [\n  { path: '/', component: Long },\n  { path: '/report/:year', component: Long },\n"
+		"  { path: '/missing', component: Missing },\n  { path: '/full', component: Full },\n]\n"
+	),
+	"src/pages/Long.vue": LONG,
+	"src/pages/Missing.vue": MISSING,
+	"src/pages/Full.vue": FULL,
+}
+
+
+class TestPageParts(IntegrationTestCase):
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		reason = utils.node_reason() or utils.webserver_reason()
+		if reason:
+			raise unittest.SkipTest(reason)
+
+		cls.owner = utils.make_user("parts", "d2tparts")
+		cls.addClassCleanup(utils.drop_user, cls.owner)
+		sid, _ = open_session(cls.owner)
+		cls.addClassCleanup(delete_session, sid)
+		cls.seen = {pin: cls.drive(pin, sid) for pin in prototype.available_pins()}
+
+	@classmethod
+	def drive(cls, pin: str, sid: str) -> dict:
+		doc = utils.make_prototype(cls.owner, f"d2t-parts-{pin.replace('.', '-')}", files=TREE)
+		frappe.db.set_value("Sketch Prototype", doc.name, "pin", pin)
+		frappe.db.commit()
+		entry = utils.playwright_entry(utils.playwright_root())
+		viewer = f"/u/{utils.username_of(cls.owner)}/{doc.slug}"
+		run = utils.run_node(SCRIPT, entry, utils.site_host(), str(utils.webserver_port()), viewer, sid)
+		if run.returncode:
+			raise AssertionError(f"{SCRIPT} failed on {pin}:\n{run.stdout[-2000:]}\n{run.stderr[-4000:]}")
+		return json.loads(run.stdout)
+
+	def on_every_runtime(self, key: str) -> list:
+		return [seen[key] for seen in self.seen.values()]
+
+	# ------------------------------------------------------- links to a section
+
+	def assert_landed(self, state: dict, section: str, address: str):
+		self.assertEqual(state["hash"], address, state)
+		self.assertEqual(state["marked"], section.capitalize(), state)
+		self.assertTrue(0 <= state["tops"][section] <= 80, state)
+
+	def test_an_address_with_a_query_and_a_section_lands_on_it(self):
+		for state in self.on_every_runtime("opened"):
+			self.assert_landed(state, "causes", "#/?day=2#causes")
+
+	def test_the_last_section_is_marked_though_it_cannot_reach_the_top(self):
+		for state in self.on_every_runtime("last"):
+			self.assertEqual((state["hash"], state["marked"]), ("#/?day=2#next", "Next"), state)
+
+	def test_the_contents_list_keeps_the_route_and_the_query(self):
+		for state in self.on_every_runtime("picked"):
+			self.assert_landed(state, "stops", "#/report/2026?day=2#stops")
+
+	def test_a_plain_link_in_the_text_stays_on_the_page(self):
+		"""The router reads `<a href="#stops">` as the route /stops, and the page would go empty."""
+		for state in self.on_every_runtime("followed"):
+			self.assert_landed(state, "stops", "#/report/2026?day=2#stops")
+
+	def test_the_mark_follows_the_reader(self):
+		for state in self.on_every_runtime("scrolled"):
+			self.assertEqual(state["marked"], "Answer", state)
+
+	def test_a_phone_lands_clear_of_the_row_of_links(self):
+		for state in self.on_every_runtime("phone"):
+			self.assertEqual(state["hash"], "#/?day=2#causes", state)
+			self.assertGreaterEqual(state["tops"]["causes"], state["navBottom"], state)
+
+	def test_a_section_that_is_not_there_is_reported(self):
+		for errors in self.on_every_runtime("missing"):
+			self.assertEqual(len(errors), 1, errors)
+			self.assertIn("no element of that id on the page: gone", errors[0])
+
+	# --------------------------------------------------------------- the parts
+
+	def test_nothing_runs_past_the_column(self):
+		for full in self.on_every_runtime("full"):
+			for width, state in full.items():
+				with self.subTest(width=width):
+					self.assertEqual(state["past"], [])
+					self.assertEqual(state["scrollWidth"], int(width))
+
+	def test_a_two_word_fact_stays_on_one_line(self):
+		for full in self.on_every_runtime("full"):
+			self.assertEqual(full["1280"]["factLines"], [1, 1], full["1280"])
+
+	def test_the_pen_covers_no_step(self):
+		for full in self.on_every_runtime("full"):
+			self.assertLessEqual(full["1280"]["penBottom"], full["1280"]["stepTop"], full["1280"])
+
+	def test_more_than_six_steps_go_down_the_page(self):
+		for full in self.on_every_runtime("full"):
+			self.assertEqual((full["1280"]["sixLefts"], full["1280"]["twelveLefts"]), (6, 1))
+
+	def test_nothing_draws_no_bar(self):
+		for full in self.on_every_runtime("full"):
+			self.assertEqual(full["1280"]["zeroBar"], 0)
+			self.assertEqual(full["1280"]["bars"], [100, 0, 50])
+
+	def test_an_hour_before_the_start_stops_at_the_edge(self):
+		"""22:00 to 06:00 is eight hours: 21:00 to 23:00 draws the first, and 23:30 to 00:30 crosses midnight."""
+		for full in self.on_every_runtime("full"):
+			self.assertEqual(full["1280"]["spans"], ["0/12", "19/12"])
+
+	def test_a_link_into_a_fold_opens_it(self):
+		for opened in self.on_every_runtime("foldOpened"):
+			self.assertTrue(opened)
+
+	# --------------------------------------------------------------- the fonts
+
+	def test_the_fonts_come_from_the_runtime_and_only_when_used(self):
+		for fonts in self.on_every_runtime("fonts"):
+			self.assertTrue(any("Newsreader" in f for f in fonts["long"]), fonts)
+			self.assertFalse(any("Caveat" in f for f in fonts["long"]), "no pen on that page")
+			self.assertTrue(any("Caveat" in f for f in fonts["full"]), fonts)
+			self.assertEqual(fonts["loaded"], ["Caveat", "Newsreader"])
+
+	def test_no_other_site_is_asked_and_nothing_throws(self):
+		for outside in self.on_every_runtime("outside"):
+			self.assertEqual(outside, [])
+		for errors in self.on_every_runtime("errors"):
+			self.assertEqual(errors, [])

@@ -9,6 +9,7 @@ hour, and a rerun must not meet the last run's counts.
 
 import time
 from unittest.mock import MagicMock, patch
+from urllib.parse import unquote
 
 import frappe
 from frappe.tests import IntegrationTestCase
@@ -181,6 +182,18 @@ class TestEmailCode(SignInCase):
 	def test_a_bad_address_is_refused(self):
 		self.assert_refused("Enter a valid email address", call=lambda: sign_in.send_code("not an email"))
 
+	def test_only_one_plain_address_is_taken(self):
+		"""MariaDB matches look-alike letters, so a code sent to one would open the real person's account."""
+		for address in (
+			"per\u017fon@example.com",
+			"person@m\u0130t.example.com",
+			"a@example.com, b@example.com",
+			"a@example.com\nb@example.com",
+			"Ada <ada@example.com>",
+		):
+			with self.subTest(address=address):
+				self.assert_refused("Enter a valid email address", call=lambda: sign_in.send_code(address))
+
 	def test_a_disabled_account_cannot_sign_in(self):
 		email = self.existing_user("off")
 		frappe.db.set_value("User", email, "enabled", 0)
@@ -200,6 +213,52 @@ class TestEmailCode(SignInCase):
 		self.assert_refused(
 			"can't sign in here", frappe.PermissionError, lambda: sign_in.verify_code(email, self.sent[email])
 		)
+
+	def test_a_github_users_email_lands_in_that_account(self):
+		"""One person, one account: the code finds the account GitHub made, and changes nothing on it."""
+		email = self.existing_user("gh")
+		frappe.set_user("Administrator")
+		github = frappe.get_doc("User", email)
+		github.set_social_login_userid("github", userid="777", username="octo")
+		github.save(ignore_permissions=True)
+		frappe.set_user("Guest")
+		sign_in.send_code(email.upper())
+
+		self.assertEqual(sign_in.verify_code(email, self.sent[email]), {"redirect": welcome.HOME})
+		self.assertEqual(self.signed_in(), email)
+		self.assertEqual(frappe.db.count("User", {"email": email}), 1)
+		user = frappe.get_doc("User", email)
+		self.assertEqual(user.username, github.username)
+		self.assertEqual({row.provider for row in user.social_logins} - {"frappe"}, {"github"})
+
+
+class TestCodeEmail(IntegrationTestCase):
+	"""The page says "We sent a code" only when one went out."""
+
+	def setUp(self):
+		self.email = fresh_email("mail")
+		self.addCleanup(
+			frappe.cache.delete_value, [sign_in._key(kind, self.email) for kind in ("code", "tries", "wait")]
+		)
+		before = getattr(frappe.local, "request_ip", None)
+		frappe.local.request_ip = f"test-{frappe.generate_hash(length=10)}"
+		self.addCleanup(setattr, frappe.local, "request_ip", before)
+
+	def test_a_mail_server_that_fails_says_so_and_is_not_retried(self):
+		queue = "frappe.email.doctype.email_queue.email_queue.EmailQueue.send"
+		with patch(queue, side_effect=OSError("connection refused")):
+			with self.assertRaises(frappe.ValidationError) as caught:
+				sign_in.send_code(self.email)
+
+		self.assertIn("Sketch can't send email right now", str(caught.exception))
+		row = frappe.get_all("Email Queue Recipient", {"recipient": self.email}, pluck="parent")[0]
+		self.addCleanup(frappe.delete_doc, "Email Queue", row, force=True)
+		self.assertEqual(
+			frappe.db.get_value("Email Queue", row, "status"), "Error", "the queue must not retry it"
+		)
+		self.assertIsNone(frappe.cache.get_value(sign_in._key("code", self.email)))
+		# They can try again at once: no email went out, so there is nothing to wait for.
+		self.assertIsNone(frappe.cache.get(frappe.cache.make_key(sign_in._key("wait", self.email))))
 
 
 class TestGoogle(SignInCase):
@@ -329,6 +388,14 @@ class TestWelcome(IntegrationTestCase):
 		with self.assertRaises(frappe.ValidationError):
 			doc.save(ignore_permissions=True)
 
+	def test_finishing_without_a_photo_works(self):
+		"""The page sends `user_image: null` for someone with no photo, which is every new email account."""
+		picked = f"si-p-{frappe.generate_hash(length=6)}"
+		with self.set_user(self.email):
+			result = sign_in.finish_welcome(username=picked, full_name="Ada", user_image=None)
+		self.assertEqual(result, {"redirect": "/"})
+		self.assertFalse(welcome.pending(self.email))
+
 	def test_finishing_twice_changes_nothing(self):
 		picked = f"si-p-{frappe.generate_hash(length=6)}"
 		welcome.finish(self.email, picked, "Grace", "")
@@ -421,9 +488,11 @@ class TestWelcomePages(IntegrationTestCase):
 		doc = utils.make_prototype(self.email, "si-view", is_public=True)
 		self.addCleanup(utils.drop_prototype, doc.name)
 
-		response = self.get(f"/u/{utils.username_of(self.email)}/si-view")
+		path = f"/u/{utils.username_of(self.email)}/si-view?commenting=1"
+		response = self.get(path)
 		self.assertEqual(response.status_code, 302)
 		self.assertEqual(response.headers["Location"], welcome.PATH)
+		self.assertEqual(unquote(response.cookies.get("sketch_after_login")).strip('"'), path)
 
 	def test_anyone_else_is_sent_home_from_welcome(self):
 		response = self.get(welcome.PATH)

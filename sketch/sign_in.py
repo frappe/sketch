@@ -19,6 +19,7 @@ import time
 
 import frappe
 from frappe import _
+from frappe.utils import EMAIL_MATCH_PATTERN
 
 from sketch import throttle, welcome
 from sketch.user_hooks import SYSTEM_USERS, free_username, username_from_email
@@ -53,9 +54,12 @@ def send_code(email: str) -> dict:
 	frappe.cache.delete_value(_key("tries", email))
 	try:
 		_send_email(email, code)
-	except frappe.OutgoingEmailError:
-		# The site has no outgoing email. Nothing was sent, so nothing waits for it.
+	except Exception:
+		# No outgoing email on the site, a wrong password, a mail server that is down. Nothing was sent, so nothing
+		# waits for it.
 		frappe.cache.delete_value([_key("code", email), _key("wait", email)])
+		# Core's own words, "Invalid Outgoing Mail Server", are for an admin: they stay on the Email Queue row.
+		frappe.clear_messages()
 		frappe.throw(_("Sketch can't send email right now. Try again later."), frappe.ValidationError)
 	return {"email": email, "resend_in": RESEND_SECONDS}
 
@@ -96,7 +100,7 @@ def check_username(username: str, full_name: str = "") -> dict:
 
 
 @frappe.whitelist(methods=["POST"])
-def finish_welcome(username: str, full_name: str, user_image: str = "") -> dict:
+def finish_welcome(username: str, full_name: str, user_image: str | None = None) -> dict:
 	"""Save the username step. Returns `{redirect}`: My prototypes."""
 	return welcome.finish(_signed_in_user(), username, full_name, user_image)
 
@@ -141,19 +145,30 @@ def _limit_sends(email: str) -> None:
 
 
 def _send_email(email: str, code: str) -> None:
-	"""A short, plain email. Sent right after the commit, not on the queue's next run."""
+	"""A short, plain email. Raises when it did not go out.
+
+	Sent here, not by the queue or `now=True`: both try after the answer is settled, so the page would say "We sent a
+	code" about an email that never left.
+	"""
 	minutes = CODE_SECONDS // 60
-	frappe.sendmail(
+	queue = frappe.sendmail(
 		recipients=[email],
 		subject=_("{0} is your Sketch code").format(code),
 		message=_(
 			"<p>Your Sketch code is <b>{0}</b>.</p><p>It works for {1} minutes. If you didn't ask for it, ignore this email.</p>"
 		).format(code, minutes),
-		now=True,
 		add_unsubscribe_link=False,
-		# The code is a password for 10 minutes: no copy of it stays in Email Queue.
+		# The code is a password for 10 minutes. The body goes once sent; the subject stays, for admins only.
 		redact_message_after_send=True,
 	)
+	try:
+		queue.send()
+		if queue.get_db_value("status") != "Sent":
+			raise frappe.OutgoingEmailError("Outgoing email is muted or suspended")
+	except Exception:
+		# Or the queue would retry it later, when the code is dead.
+		queue.update_status("Error", commit=True)
+		raise
 
 
 def _make_user(email: str) -> str:
@@ -186,8 +201,13 @@ def _make_user(email: str) -> str:
 
 
 def _clean_email(email: str | None) -> str:
+	"""One plain address, in lowercase: no list and no "Name <address>".
+
+	ASCII only. MariaDB matches look-alike letters (U+017F as `s`), so a code sent to a mailbox spelled with one would
+	open the real person's account.
+	"""
 	value = (email or "").strip().lower()
-	if not frappe.utils.validate_email_address(value):
+	if not value.isascii() or not EMAIL_MATCH_PATTERN.fullmatch(value):
 		frappe.throw(_("Enter a valid email address."), frappe.ValidationError)
 	return value
 

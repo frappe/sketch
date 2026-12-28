@@ -97,7 +97,7 @@ def check(user: str, value: str | None, full_name: str = "") -> dict:
 	return {"available": True, "message": _("{0} is available").format(value), "suggestions": []}
 
 
-def finish(user: str, username: str, full_name: str, user_image: str) -> dict:
+def finish(user: str, username: str, full_name: str, user_image: str | None) -> dict:
 	"""Save the step and clear the flag. Returns where to go next.
 
 	`user_image` is the photo to keep: the one the account holds now (a new

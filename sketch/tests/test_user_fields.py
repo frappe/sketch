@@ -108,7 +108,10 @@ class TestLockedUserFields(IntegrationTestCase):
 				self.assertEqual(utils.username_of(self.user), self.username)
 
 	def test_nobody_writes_the_other_fields_sketch_adds(self):
-		for field, value in ((profile.PHOTO_SOURCE_FIELD, profile.UPLOAD), (visits.SOURCE_FIELD, "elsewhere")):
+		for field, value in (
+			(profile.PHOTO_SOURCE_FIELD, profile.UPLOAD),
+			(visits.SOURCE_FIELD, "elsewhere"),
+		):
 			before = frappe.db.get_value("User", self.user, field)
 			for door in self.doors(**{field: value}):
 				with self.subTest(field=field, path=door[1]):

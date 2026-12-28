@@ -39,7 +39,7 @@ class TestWorkEmail(OrganisationCase):
 		self.assertEqual(self.confirm_as(user, email.upper()), {"email": email, "domain": self.domain})
 
 		frappe.set_user("Guest")
-		frappe.cache.delete_value(sign_in._key("wait", email))
+		frappe.cache.delete_value(sign_in._key("wait", sign_in._from_here(email)))
 		sign_in.send_code(email)
 		sign_in.verify_code(email, self.sent[email])
 		self.assertEqual(self.signed_in(), user)
@@ -59,7 +59,7 @@ class TestWorkEmail(OrganisationCase):
 		first, second = self.existing_user("first"), self.existing_user("second")
 		email = self.work_address()
 		self.confirm_as(first, email)
-		frappe.cache.delete_value(sign_in._key("wait", email))
+		frappe.cache.delete_value(sign_in._key("wait", sign_in._from_here(email)))
 		self.assert_refused(
 			"That email already has its own Sketch account.", call=lambda: self.confirm_as(second, email)
 		)
@@ -257,10 +257,15 @@ class TestProvider(OrganisationCase):
 		self.assertEqual(self.sign_in({"email": email, "email_verified": False}), email)
 
 	def test_an_address_that_only_looks_like_somebody_elses_is_refused(self):
-		"""The database takes some letters for each other, so core would find the other person's account."""
+		"""An address that is only nearly theirs is somebody else's."""
 		user = self.existing_user("alike")
 		self.assertTrue(frappe.db.exists("User", {"email": user.replace("e", "\u00e9")}))
-		for address in (user.replace("example", "\u00e9xample"), user.replace("s", "\u017f"), f"{user}\x01", f"{user} "):
+		for address in (
+			user.replace("example", "\u00e9xample"),
+			user.replace("s", "\u017f"),
+			f"{user}\x01",
+			f"{user} ",
+		):
 			for verified in (True, False):
 				with self.subTest(address=address, verified=verified):
 					self.assert_refused(

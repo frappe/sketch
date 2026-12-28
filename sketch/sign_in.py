@@ -8,7 +8,7 @@ sends a code to any address: a new address gets an account when its code is
 verified, the same kind of account a GitHub signup gets.
 
 The code lives in Redis, hashed, for 10 minutes. A new code replaces the old
-one. Sends are limited per address and per IP, and wrong guesses per code.
+one. Sends and guesses are limited per address and per IP, and wrong guesses per code too.
 The username step itself is `sketch.welcome`; this module is its API.
 
 `issue_code` and `use_code` are the code on its own. `sketch.work_email` confirms a second
@@ -22,7 +22,6 @@ import time
 
 import frappe
 from frappe import _
-from frappe.utils import EMAIL_MATCH_PATTERN
 
 from sketch import organisation, prototype, throttle, welcome
 from sketch.user_hooks import SYSTEM_USERS, free_username, username_from_email
@@ -35,7 +34,14 @@ RECORD_SECONDS = 60 * 60
 MAX_TRIES = 5
 #: /login locks Resend for as long.
 RESEND_SECONDS = 30
+#: To one address, for one connection. Somebody else asking for codes to it leaves these alone.
 SENDS_PER_EMAIL_HOUR = 5
+#: To one address, whoever asks.
+SENDS_PER_EMAIL_HOUR_ANYWHERE = 20
+#: Guesses at the codes of one address, whoever makes them: what five codes of `MAX_TRIES` allow. One connection gets
+#: fewer, so it cannot use up them all.
+GUESSES_PER_EMAIL_HOUR_ANYWHERE = 25
+GUESSES_PER_EMAIL_HOUR = 15
 #: An office shares one IP, so these stay far above what one person needs.
 SENDS_PER_IP_HOUR = 100
 VERIFIES_PER_IP_HOUR = 300
@@ -93,7 +99,7 @@ def issue_code(email: str, holder: str = "") -> dict:
 	except Exception:
 		# No outgoing email on the site, a wrong password, a mail server that is down. Nothing was sent, so nothing
 		# waits for it.
-		frappe.cache.delete_value([_key("code", slot), _key("wait", email)])
+		frappe.cache.delete_value([_key("code", slot), _key("wait", _from_here(email))])
 		# Core's own words, "Invalid Outgoing Mail Server", are for an admin: they stay on the Email Queue row.
 		frappe.clear_messages()
 		frappe.throw(_("Sketch can't send email right now. Try again later."), frappe.ValidationError)
@@ -139,6 +145,12 @@ def _check_code(email: str, code: str, slot: str) -> None:
 	if time.time() > record["expires"]:
 		frappe.throw(_("That code expired"), frappe.ValidationError)
 
+	if not (
+		throttle.allow(f"sign-in-guess|{_from_here(email)}", GUESSES_PER_EMAIL_HOUR, HOUR)
+		and throttle.allow(f"sign-in-guess|{email}", GUESSES_PER_EMAIL_HOUR_ANYWHERE, HOUR)
+	):
+		_refuse_rate(_("Too many tries. Wait a while and try again."))
+
 	# One atomic count, so guesses sent at once cannot share a try.
 	tries_key = frappe.cache.make_key(_key("tries", slot))
 	tries = frappe.cache.incrby(tries_key, 1)
@@ -154,15 +166,19 @@ def _check_code(email: str, code: str, slot: str) -> None:
 
 
 def _limit_sends(email: str) -> None:
-	"""One send per address per RESEND_SECONDS, and hourly caps per address and per IP."""
+	"""One send per address and IP per RESEND_SECONDS, and hourly caps for the two together and for each alone."""
 	if not throttle.allow(f"sign-in-send-ip|{frappe.local.request_ip}", SENDS_PER_IP_HOUR, HOUR):
 		_refuse_rate(_("Too many codes asked for. Try again later."))
 
-	wait = frappe.cache.make_key(_key("wait", email))
+	wait = frappe.cache.make_key(_key("wait", _from_here(email)))
 	if not frappe.cache.set(wait, 1, ex=RESEND_SECONDS, nx=True):
 		_refuse_rate(_("Wait a few seconds before asking for another code."))
 
-	if not throttle.allow(f"sign-in-send|{email}", SENDS_PER_EMAIL_HOUR, HOUR):
+	# Its own limit first: past it, a connection no longer counts towards everybody's.
+	if not (
+		throttle.allow(f"sign-in-send|{_from_here(email)}", SENDS_PER_EMAIL_HOUR, HOUR)
+		and throttle.allow(f"sign-in-send|{email}", SENDS_PER_EMAIL_HOUR_ANYWHERE, HOUR)
+	):
 		_refuse_rate(_("Too many codes for this email. Try again in an hour."))
 
 
@@ -246,11 +262,10 @@ def clean_email(email: str | None) -> str:
 
 	A list would send the code to every address in it, and whoever reads the first would prove the last.
 
-	ASCII only. MariaDB matches look-alike letters (U+017F as `s`), so a code sent to a mailbox spelled with one would
-	open the real person's account.
+	Plain only (`organisation.is_plain`), so a code never opens the account of a mailbox that is only spelled alike.
 	"""
 	value = (email or "").strip().lower()
-	if not value.isascii() or not EMAIL_MATCH_PATTERN.fullmatch(value):
+	if not organisation.is_plain(value):
 		frappe.throw(_("Enter a valid email address."), frappe.ValidationError)
 	return value
 
@@ -262,6 +277,11 @@ def _hash(email: str, code: str) -> str:
 def _slot(email: str, holder: str) -> str:
 	"""Where a code waits: under the address, and under the person too when they are confirming it."""
 	return f"{email}|{holder}" if holder else email
+
+
+def _from_here(email: str) -> str:
+	"""The address and the connection asking, for a limit that nobody else can use up."""
+	return f"{email}|{frappe.local.request_ip}"
 
 
 def _key(kind: str, email: str) -> str:

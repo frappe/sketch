@@ -60,7 +60,7 @@ class SignInCase(IntegrationTestCase):
 	def _drop(self, email: str) -> None:
 		frappe.set_user("Administrator")
 		utils.drop_user(email)
-		frappe.cache.delete_value([sign_in._key(kind, email) for kind in ("code", "tries", "wait")])
+		frappe.cache.delete_value([sign_in._key(kind, email) for kind in ("code", "tries")])
 
 	def existing_user(self, label: str) -> str:
 		"""An account made before this sign-in, as Desk makes one: no username step."""
@@ -150,7 +150,7 @@ class TestEmailCode(SignInCase):
 		email = self.new_address("resend")
 		sign_in.send_code(email)
 		old = self.sent[email]
-		frappe.cache.delete_value(sign_in._key("wait", email))
+		frappe.cache.delete_value(sign_in._key("wait", sign_in._from_here(email)))
 		sign_in.send_code(email)
 
 		if old != self.sent[email]:
@@ -168,13 +168,72 @@ class TestEmailCode(SignInCase):
 	def test_an_address_gets_five_codes_an_hour(self):
 		email = self.new_address("hourly")
 		for _ in range(sign_in.SENDS_PER_EMAIL_HOUR):
-			frappe.cache.delete_value(sign_in._key("wait", email))
+			frappe.cache.delete_value(sign_in._key("wait", sign_in._from_here(email)))
 			sign_in.send_code(email)
-		frappe.cache.delete_value(sign_in._key("wait", email))
+		frappe.cache.delete_value(sign_in._key("wait", sign_in._from_here(email)))
 
 		self.assert_refused(
 			"Try again in an hour", frappe.RateLimitExceededError, lambda: sign_in.send_code(email)
 		)
+
+	def from_elsewhere(self) -> None:
+		"""The next request comes from another connection."""
+		frappe.local.request_ip = f"test-{frappe.generate_hash(length=10)}"
+
+	def test_what_somebody_else_asks_for_leaves_a_person_their_own_codes(self):
+		email = self.new_address("shared")
+		for _ in range(sign_in.SENDS_PER_EMAIL_HOUR):
+			frappe.cache.delete_value(sign_in._key("wait", sign_in._from_here(email)))
+			sign_in.send_code(email)
+		self.assertRaises(frappe.RateLimitExceededError, sign_in.send_code, email)
+
+		self.from_elsewhere()
+		sign_in.send_code(email)
+		self.assertEqual(sign_in.verify_code(email, self.sent[email]), {"redirect": welcome.PATH})
+
+	def test_an_address_has_a_ceiling_whoever_asks(self):
+		email = self.new_address("ceiling")
+		for _ in range(sign_in.SENDS_PER_EMAIL_HOUR_ANYWHERE):
+			self.from_elsewhere()
+			sign_in.send_code(email)
+		self.from_elsewhere()
+		self.assert_refused(
+			"Try again in an hour", frappe.RateLimitExceededError, lambda: sign_in.send_code(email)
+		)
+
+	def test_more_codes_never_mean_more_guesses(self):
+		"""25 an hour for an address, from anywhere, as when it could get five codes of five tries."""
+		email = self.new_address("guesses")
+		refused = 0
+		for _ in range(sign_in.SENDS_PER_EMAIL_HOUR_ANYWHERE):
+			self.from_elsewhere()
+			sign_in.send_code(email)
+			wrong = f"{(int(self.sent[email]) + 1) % 10**6:06d}"
+			for _ in range(sign_in.MAX_TRIES):
+				try:
+					sign_in.verify_code(email, wrong)
+				except frappe.RateLimitExceededError:
+					refused += 1
+				except frappe.ValidationError:
+					pass
+		tried = sign_in.SENDS_PER_EMAIL_HOUR_ANYWHERE * sign_in.MAX_TRIES - refused
+		self.assertEqual(tried, 25)
+		self.assertRaises(frappe.RateLimitExceededError, sign_in.verify_code, email, self.sent[email])
+
+	def test_one_connection_cannot_use_up_an_addresss_guesses(self):
+		email = self.new_address("spent")
+		for _ in range(sign_in.SENDS_PER_EMAIL_HOUR):
+			frappe.cache.delete_value(sign_in._key("wait", sign_in._from_here(email)))
+			sign_in.send_code(email)
+			wrong = f"{(int(self.sent[email]) + 1) % 10**6:06d}"
+			for _ in range(sign_in.MAX_TRIES):
+				self.assertRaises(
+					(frappe.ValidationError, frappe.RateLimitExceededError), sign_in.verify_code, email, wrong
+				)
+
+		self.from_elsewhere()
+		sign_in.send_code(email)
+		self.assertEqual(sign_in.verify_code(email, self.sent[email]), {"redirect": welcome.PATH})
 
 	def test_an_ip_gets_a_hundred_codes_an_hour(self):
 		for n in range(100):
@@ -222,9 +281,7 @@ class TestEmailCode(SignInCase):
 
 	def test_administrator_cannot_sign_in_by_code(self):
 		email = frappe.db.get_value("User", "Administrator", "email")
-		self.addCleanup(
-			frappe.cache.delete_value, [sign_in._key(k, email) for k in ("code", "tries", "wait")]
-		)
+		self.addCleanup(frappe.cache.delete_value, [sign_in._key(k, email) for k in ("code", "tries")])
 		sign_in.send_code(email)
 
 		self.assert_refused(
@@ -255,7 +312,11 @@ class TestCodeEmail(IntegrationTestCase):
 	def setUp(self):
 		self.email = fresh_email("mail")
 		self.addCleanup(
-			frappe.cache.delete_value, [sign_in._key(kind, self.email) for kind in ("code", "tries", "wait")]
+			frappe.cache.delete_value,
+			[
+				*(sign_in._key(kind, self.email) for kind in ("code", "tries")),
+				sign_in._key("wait", sign_in._from_here(self.email)),
+			],
 		)
 		before = getattr(frappe.local, "request_ip", None)
 		frappe.local.request_ip = f"test-{frappe.generate_hash(length=10)}"
@@ -275,7 +336,9 @@ class TestCodeEmail(IntegrationTestCase):
 		)
 		self.assertIsNone(frappe.cache.get_value(sign_in._key("code", self.email)))
 		# They can try again at once: no email went out, so there is nothing to wait for.
-		self.assertIsNone(frappe.cache.get(frappe.cache.make_key(sign_in._key("wait", self.email))))
+		self.assertIsNone(
+			frappe.cache.get(frappe.cache.make_key(sign_in._key("wait", sign_in._from_here(self.email))))
+		)
 
 	def email_for(self, holder: str = "") -> tuple[str, str, str]:
 		"""(code, html, text) of the email a code goes out in, as a mail server gets it."""
@@ -312,7 +375,7 @@ class TestCodeEmail(IntegrationTestCase):
 		}
 		for holder, words in cases.items():
 			with self.subTest(holder=holder):
-				frappe.cache.delete_value(sign_in._key("wait", self.email))
+				frappe.cache.delete_value(sign_in._key("wait", sign_in._from_here(self.email)))
 				code, page, text = self.email_for(holder)
 				for sentence in words:
 					self.assertIn(sentence, html.unescape(page))
@@ -537,16 +600,30 @@ class TestGithubAccountId(SignInCase):
 		self.assertEqual(self.signed_in(), email)
 		self.assertEqual(self.stored(email), before)
 
-	def test_two_accounts_with_one_id_open_the_older_enabled_one(self):
-		"""The pairs made before this rule: the first account is the one people were invited on."""
+	def test_when_two_accounts_hold_one_id_the_verified_email_decides(self):
+		"""Neither the age of an account nor the id says which of them is theirs."""
 		newer = self.account("pairnew", self.github_id, creation="2026-02-01 00:00:00")
 		older = self.account("pairold", self.github_id, creation="2026-01-01 00:00:00")
-		self.github_sign_in(newer)
-		self.assertEqual(self.signed_in(), older)
+		for holder in (newer, older):
+			with self.subTest(holder=holder):
+				self.github_sign_in(holder)
+				self.assertEqual(self.signed_in(), holder)
 
-		frappe.db.set_value("User", older, "enabled", 0)
-		self.github_sign_in(newer)
-		self.assertEqual(self.signed_in(), newer)
+		moved = self.new_address("pairmoved")
+		self.github_sign_in(moved)
+		self.assertEqual(self.signed_in(), moved, "an account of their own, never one of the two")
+
+	def test_two_accounts_with_one_id_do_not_get_round_a_disabled_one(self):
+		one = self.account("pairone", self.github_id, enabled=0)
+		other = self.account("pairother", self.github_id)
+		self.github_sign_in(one)
+		self.login_manager.login_as.assert_not_called()
+
+		frappe.db.set_value("User", other, "enabled", 0)
+		new_email = self.new_address("pairoff")
+		self.github_sign_in(new_email)
+		self.login_manager.login_as.assert_not_called()
+		self.assertFalse(frappe.db.exists("User", {"email": new_email}))
 
 	def test_the_same_number_at_another_provider_is_someone_else(self):
 		email = self.existing_user("google")

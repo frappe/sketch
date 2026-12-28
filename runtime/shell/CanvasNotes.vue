@@ -10,7 +10,9 @@ import { pageNameOf } from './host'
 import { noteNumber, notes, type Note } from './annotate'
 
 // The canvas panel shows its own hide button by the tabs; the phone's list has only this one.
-withDefaults(defineProps<{ selected?: string; hideButton?: boolean }>(), { hideButton: true })
+// `width`: of the list, which the scroll area would size to its widest row. `here`: whether a note is on a tile in view, when
+// the canvas is not the frame's (runtime/map).
+const props = withDefaults(defineProps<{ selected?: string; hideButton?: boolean; width?: string; here?: (n: Note) => boolean }>(), { hideButton: true, width: '16.5rem' })
 const emit = defineEmits<{ choose: [note: Note, el: HTMLElement]; hide: [] }>()
 
 const query = ref('')
@@ -21,6 +23,7 @@ const matches = computed(() => {
 	return notes.value.filter((n) => !q || [n.note, n.component, n.tile?.optionLabel ?? '', n.tile?.group ?? ''].some((w) => w.toLowerCase().includes(q)))
 })
 const isHere = (n: Note) => {
+	if (props.here) return props.here(n)
 	const spot = spotOf(n)
 	return !!spot && !!findTile(canvas.tiles, spot)
 }
@@ -55,7 +58,7 @@ const titleOf = (n: Note, g: { key: string }) => (n.tile ? tileLabel(n.tile, g.k
 			</Tooltip>
 		</div>
 		<ScrollArea class="mt-1 min-h-0 shrink" style="max-height: calc(100dvh - 13rem)">
-			<div class="w-[16.5rem] min-w-0">
+			<div class="min-w-0" :style="{ width }">
 				<div v-if="!notes.length" class="px-2 py-3">
 					<p class="text-p-sm font-medium text-ink-gray-8">No notes yet</p>
 					<p class="mt-0.5 text-p-sm text-ink-gray-5">Click a tile to leave a note for your agent.</p>

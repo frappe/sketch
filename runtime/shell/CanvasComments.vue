@@ -7,7 +7,7 @@ import CommentsList from './CommentsList.vue'
 import ResolvedMenu from './ResolvedMenu.vue'
 
 // The canvas panel shows its own hide button by the tabs; the phone's list has only this one.
-withDefaults(defineProps<{ hideButton?: boolean }>(), { hideButton: true })
+withDefaults(defineProps<{ hideButton?: boolean; width?: string }>(), { hideButton: true, width: '16.5rem' })
 const emit = defineEmits<{ choose: [thread: Thread, el: HTMLElement]; hide: [] }>()
 </script>
 
@@ -25,6 +25,6 @@ const emit = defineEmits<{ choose: [thread: Thread, el: HTMLElement]; hide: [] }
 				<Button variant="ghost" icon="lucide-panel-right" aria-label="Hide panel" @click="emit('hide')" />
 			</Tooltip>
 		</div>
-		<CommentsList width="16.5rem" max="100%" @choose="(t, el) => emit('choose', t, el)" />
+		<CommentsList :width="width" max="100%" @choose="(t, el) => emit('choose', t, el)" />
 	</div>
 </template>

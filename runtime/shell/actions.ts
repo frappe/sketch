@@ -7,7 +7,7 @@
 // A write reloads the frame alone, so the toast and its Undo stay up through it: the shell never reloads. The owner's
 // live reload is held while a write is in flight, and its baseline moves to the revision the write left, so the
 // change is one reload, not two. The toast says what the server answered it did ({file, set, option, label}).
-import { ref } from 'vue'
+import { readonly, ref } from 'vue'
 import { toast } from 'frappe-ui'
 import { write } from './api'
 import { onFrame, post } from './frame'
@@ -17,13 +17,16 @@ import { onFrame, post } from './frame'
 export const UNDO_MS = 8000
 
 type Answer = { file: string; set: string; option: string; label: string; sequence?: number | null; removed?: number; replaced?: boolean }
+// What a write did to a set, for the canvas: it shows the change before a new recording is made (runtime/map/options.ts).
+// `was`: the option by the name it had before the write.
+export type Change = { did: 'default' | 'keep' | 'delete'; undone: boolean; file: string; set: string; option: string; was: string; label: string }
 
 const ctx = {
 	name: '',
 	slug: '',
 	role: '' as string,
 	me: '',
-	reload: () => {},
+	reload: (_change?: Change) => {},
 	// Holds the live reload; the release resolves once its baseline is the revision now.
 	hold: async () => async () => {},
 }
@@ -44,16 +47,19 @@ function busy(tileId: string | null) {
 	saving.value = tileId
 	post('display', { busyTile: tileId ?? '' })
 }
+// The page says the write is on show: the shell once its frame is back, the canvas at once.
+export const busyTile = readonly(saving)
+export const settled = () => (saving.value = null)
 // The option a write has just put in place: the frame's canvas rings its tile once it has reloaded and drawn it.
 let landing: { set: string; option: string } | null = null
 onFrame('ready', () => {
-	saving.value = null
+	settled()
 	if (landing) post('display', { landed: landing })
 	landing = null
 })
 
 // The write, with the live reload held around it; the frame reloads once it is saved. A refusal leaves the frame as it is.
-async function landed(call: () => Promise<Answer>, land?: (a: Answer) => { set: string; option: string } | null) {
+async function landed(call: () => Promise<Answer>, land: (a: Answer) => { set: string; option: string } | null, change: (a: Answer) => Change) {
 	const release = await ctx.hold()
 	let answer: Answer
 	try {
@@ -63,8 +69,8 @@ async function landed(call: () => Promise<Answer>, land?: (a: Answer) => { set: 
 		throw e
 	}
 	await release()
-	landing = land?.(answer) ?? null
-	ctx.reload()
+	landing = land(answer)
+	ctx.reload(change(answer))
 	return answer
 }
 
@@ -107,11 +113,13 @@ export const makeFailure = (e: Error) =>
 export async function makeDefault(set: Defaultable, option: string, tileId: string) {
 	if (saving.value) return
 	busy(tileId)
+	const changed = (undone: boolean) => (a: Answer): Change => ({ did: 'default', undone, file: set.file, set: set.name, option: a.option, was: option, label: a.label })
 	let done: Answer
 	try {
 		done = await landed(
 			() => write('sketch.api.set_variant_default', { slug: ctx.slug, file: set.file, name: set.name, option }),
 			(a) => ({ set: a.set, option: a.option }),
+			changed(false),
 		)
 	} catch (e) {
 		busy(null)
@@ -131,6 +139,7 @@ export async function makeDefault(set: Defaultable, option: string, tileId: stri
 					await landed(
 						() => write('sketch.api.undo_variant_default', { slug: ctx.slug, file: done.file, sequence: String(sequence), name: done.set, option: done.option }),
 						() => (back ? { set: done.set, option: back.value } : null),
+						changed(true),
 					)
 					toast.success('Default restored')
 				}
@@ -149,11 +158,13 @@ const others = (n = 0) => (n ? `, removed ${n} other${n === 1 ? '' : 's'}` : '')
 export async function keepOnly(set: { name: string; file: string }, option: string, tileId: string) {
 	if (saving.value) throw stillSaving()
 	busy(tileId)
+	const changed = (undone: boolean) => (a: Answer): Change => ({ did: 'keep', undone, file: set.file, set: set.name, option: a.option, was: option, label: a.label })
 	let done: Answer
 	try {
 		done = await landed(
 			() => write('sketch.api.keep_variant', { slug: ctx.slug, file: set.file, name: set.name, option }),
 			(a) => ({ set: a.set, option: a.option }),
+			changed(false),
 		)
 	} catch (e) {
 		busy(null)
@@ -167,6 +178,7 @@ export async function keepOnly(set: { name: string; file: string }, option: stri
 					await landed(
 						() => write('sketch.api.undo_keep_variant', { slug: ctx.slug, file: done.file, sequence: String(sequence), name: done.set, option: done.option }),
 						() => ({ set: done.set, option: done.option }),
+						changed(true),
 					)
 					toast.success('Options restored')
 				}
@@ -198,9 +210,10 @@ export async function deleteVariant(v: Deletable, tileId: string) {
 			}
 	busy(tileId)
 	const at = (option: string) => () => (v.set && option ? { set: v.set, option } : null)
+	const changed = (undone: boolean) => (a: Answer): Change => ({ did: 'delete', undone, file: v.file, set: v.set, option: v.option, was: v.option, label: a.label })
 	let done: Answer
 	try {
-		done = await landed(via.cut, at(v.next))
+		done = await landed(via.cut, at(v.next), changed(false))
 	} catch (e) {
 		busy(null)
 		throw e
@@ -210,7 +223,7 @@ export async function deleteVariant(v: Deletable, tileId: string) {
 		`Deleted ${done.label}`,
 		sequence
 			? async () => {
-					const back = await landed(() => via.undo(done, String(sequence)), at(v.option))
+					const back = await landed(() => via.undo(done, String(sequence)), at(v.option), changed(true))
 					toast.success(`Restored ${back.label || done.label}`)
 				}
 			: null,

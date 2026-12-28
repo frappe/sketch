@@ -34,7 +34,7 @@ const dots = ref<HTMLElement>()
 const map = computed(() => layoutSitemap(model.value.screens, model.value.areas, model.value.home, packBox.value))
 const flow = computed(() => (pickedFlow.value ? layoutFlow(pickedFlow.value, pickedFlow.value.shape) : noLayout('flow-none')))
 const onMap = computed(() => state.view === 'screens')
-const variants = computed(() => (pickedSet.value ? layoutSet(pickedSet.value, packBox.value, narrow.value) : layoutSets(shownSets.value, packBox.value, narrow.value)))
+const variants = computed(() => (pickedSet.value ? layoutSet(pickedSet.value, packBox.value, narrow.value) : layoutSets(shownSets.value, packBox.value)))
 const states = computed(() => {
 	const one = pickedStates.value
 	return one ? layoutScreen(one.screen.id, one.lines, packBox.value, narrow.value, askableOn(one.screen.id).length > 0) : layoutStates(shownStates.value, packBox.value, narrow.value)

@@ -11,8 +11,9 @@ const at = (x: number, y: number, w: number, h: number): Placed => ({ body: { x,
 // The name of a section stands over its first tiles, under a hairline (SectionHead.vue). Zoomed out it holds 11px, so an
 // overview keeps this much clear over its first one.
 const OVER = 20
-// The furthest out in a narrow window, where an overview is one long column: a tile of 56px.
-const NARROW_MIN = 56 / TILE_W
+// The furthest out where an overview is one long column (the sets, and everything in a narrow window): a tile of 56px. All of
+// it at once would be a sliver, with the names over the tiles.
+const COLUMN_MIN = 56 / TILE_W
 // From the tiles up to the name of what they are of, on screen.
 export const FOOT = { set: 26, screen: 20, area: 52, own: 42 }
 
@@ -30,7 +31,7 @@ function partSize({ frame }: MapSet, page: number): Box {
 	const size = h > most ? { w: most * ratio, h: most } : { w, h }
 	return { w: Math.max(LEAST_W, size.w), h: Math.max(32, size.h) }
 }
-export function layoutSets(sets: MapSet[], box: Box, narrow: boolean): Layout {
+export function layoutSets(sets: MapSet[], box: Box): Layout {
 	if (!sets.length) return noLayout('variants')
 	const size = (cols: number) => (box.w - (cols - 1) * S.gap) / cols
 	let cols = 6
@@ -61,7 +62,7 @@ export function layoutSets(sets: MapSet[], box: Box, narrow: boolean): Layout {
 	const heads: Head[] = rows.map((r) => ({ id: r.id, x: 0, y: r.y, w }))
 	return wrapLayout(`variants ${sets.map((s) => s.id).join()}`, tiles, { x: 0, y: -u(OVER), w, h: u(y - S.set + OVER) }, {
 		openK: k,
-		minK: narrow ? NARROW_MIN : undefined,
+		minK: COLUMN_MIN,
 		w: TILE_W,
 		overview: true,
 		heads,
@@ -249,7 +250,7 @@ export function layoutStates(areas: Area[], box: Box, narrow: boolean): Layout {
 		}
 	return wrapLayout(`states ${g.rows.map((r) => r.id).join()}`, g.tiles, { x: 0, y: -OVER / g.k, w: g.w, h: g.h + OVER / g.k }, {
 		openK: g.k,
-		minK: narrow ? NARROW_MIN : undefined,
+		minK: narrow ? COLUMN_MIN : undefined,
 		w: TILE_W,
 		overview: true,
 		heads: g.heads,

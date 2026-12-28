@@ -2,7 +2,7 @@
 // and each flow keeps the place it was left at, and nothing moves unless the person moves it: when the window or the panel
 // changes, the zoom and the middle of the free canvas stay.
 import { computed, nextTick, reactive, shallowReactive, shallowRef, watch, type ObjectDirective } from 'vue'
-import { PATHS_FROM, TILE_W, TYPE, U_FLOW, U_MAP, namesFit, worldFont, type Layout, type Placed, type Rect } from './layout'
+import { PATHS_FROM, TILE_W, TYPE, U_FLOW, U_MAP, namesFit, union, worldFont, type Layout, type Placed, type Rect } from './layout'
 import { flowBounds, flowLevel, flowRoom } from './flow'
 import { inset, leaveSheet, pickedFlow, pickedSet, pickedStates, selectTile, setView, state } from './store'
 
@@ -348,6 +348,13 @@ export function zoomStep(factor: number) {
 	const a = freeArea()
 	zoomAround(at && at.x > a.l && at.x < a.r && at.y > a.t && at.y < a.b ? at : middle(), k)
 	apply(true)
+}
+// 100%, around the same thing as a step.
+export const zoomFull = () => zoomStep(U / v.k)
+// A tile as large as it is at 100%, or as fits. Esc goes back, as from an area.
+export function zoomToTile(key: string) {
+	const cell = placed(key)?.cell
+	if (cell) zoomToArea(union([cell], 24))
 }
 let before = { x: 0, y: 0, k: 1 }
 export function zoomToArea(b: Rect) {

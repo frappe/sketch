@@ -21,12 +21,21 @@ function onFocus(e: FocusEvent, on: boolean) {
 	if (on && !button.matches(':focus-visible')) return
 	row.querySelector('[data-count]')?.dispatchEvent(new FocusEvent(on ? 'focus' : 'blur'))
 }
+// The up and down arrows go from row to row, and from the first one up to the search.
+function onArrow(e: KeyboardEvent, by: 1 | -1) {
+	const rows = [...(e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>('.map-row button, button.map-row')].filter((b) => b.offsetParent)
+	const at = rows.indexOf((e.target as HTMLElement).closest('button')!)
+	if (at < 0) return
+	e.preventDefault()
+	if (at + by < 0) document.querySelector<HTMLElement>('[data-search] input, input[data-search]')?.focus()
+	else rows[at + by]?.focus()
+}
 </script>
 
 <template>
 	<!-- With nothing to list, the canvas says so. -->
 	<p v-if="!none && !sections.length" class="px-2 py-8 text-center text-sm text-ink-gray-5">{{ noMatch }}</p>
-	<div v-else-if="!none" class="pt-2">
+	<div v-else-if="!none" class="pt-2" @keydown.down="onArrow($event, 1)" @keydown.up="onArrow($event, -1)">
 		<template v-for="(s, i) in sections" :key="s.key">
 			<div v-if="i" role="separator" class="mx-2 my-3 border-t border-outline-gray-1" />
 			<button

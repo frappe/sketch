@@ -1,6 +1,7 @@
 // The keys of the canvas. They work wherever the focus is, but for a field, an open menu, and a button that has the same key.
 import { nextTick, onBeforeUnmount, onMounted } from 'vue'
-import { fitAll, layout, leaveArea, nextTile, showTile, view, zoomStep } from './camera'
+import { zoomOfKey } from '../shared/zoom'
+import { fitAll, layout, leaveArea, nextTile, showTile, view, zoomFull, zoomStep, zoomToTile } from './camera'
 import { hold } from './gestures'
 import { enlarge, openPeek, peek } from './peek'
 import { pickSet, pickStates, selectTile, setPanel, state, type Tool } from './store'
@@ -49,6 +50,12 @@ export function useKeys(openMenu: (key: string) => void) {
 			if (!e.defaultPrevented) escape(el, typing)
 			return
 		}
+		// Cmd or Ctrl with + and - zooms the canvas, never the whole page, even from a field.
+		const to = zoomOfKey(e)
+		if (to && (e.metaKey || e.ctrlKey)) {
+			e.preventDefault()
+			return zoomStep(to === 'in' ? 1.3 : 1 / 1.3)
+		}
 		// With a comment or a note open, keys are for its words, wherever the focus went.
 		if (typing || box.value || e.metaKey || e.ctrlKey || e.altKey) return
 		if (e.key === '/') {
@@ -61,10 +68,13 @@ export function useKeys(openMenu: (key: string) => void) {
 			e.preventDefault()
 			return pickTool(tool)
 		}
-		const zoom = { '+': 1.3, '=': 1.3, '-': 1 / 1.3, _: 1 / 1.3 }[e.key]
-		if (zoom || e.key === '0' || (e.shiftKey && e.code === 'Digit1')) {
+		if (to || e.key === '0') {
 			e.preventDefault()
-			return void (zoom ? zoomStep(zoom) : fitAll())
+			if (to === 'in' || to === 'out') zoomStep(to === 'in' ? 1.3 : 1 / 1.3)
+			else if (to === 'selection') state.selected && zoomToTile(state.selected)
+			else if (to === '1') zoomFull()
+			else fitAll()
+			return
 		}
 		// A button, a link and a row of the panel have an Enter, a Space and arrows of their own.
 		if (el?.closest('button, a, [role=button], [role=toolbar]') && !el.closest(TILE)) return

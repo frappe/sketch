@@ -53,6 +53,12 @@ function pick(key: string) {
 	else if (onMap.value) pickScreen(key)
 	else pickFlow(key)
 }
+// From the search: Enter opens the first match, and the arrow goes down into the list.
+const toFirst = () => document.querySelector<HTMLElement>('.map-row button, button.map-row')?.focus()
+function pickFirst() {
+	const first = state.query[state.view].trim() && sections.value[0]?.rows[0]
+	if (first) pick(first.key)
+}
 const selected = computed(() => (onMap.value && state.selected ? model.value.screens.get(state.selected) : undefined))
 
 // What was picked on the canvas is in sight in the list too.
@@ -68,7 +74,7 @@ watch([() => state.selected, () => state.view, () => state.setId, () => state.st
 	</div>
 	<template v-else>
 		<div v-if="!none" class="px-2.5 pb-2.5">
-			<TextInput v-model="state.query[state.view]" data-search :placeholder="`Search ${what}`" :aria-label="`Search ${what}`">
+			<TextInput v-model="state.query[state.view]" data-search :placeholder="`Search ${what}`" :aria-label="`Search ${what}`" @keydown.enter.prevent="pickFirst" @keydown.down.prevent="toFirst">
 				<template #prefix><span class="lucide-search size-4 text-ink-gray-5" aria-hidden="true" /></template>
 			</TextInput>
 		</div>

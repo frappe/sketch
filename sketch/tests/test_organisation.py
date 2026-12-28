@@ -66,7 +66,10 @@ class TestWorkEmail(OrganisationCase):
 
 	def test_a_personal_address_is_refused_before_a_code_is_sent(self):
 		frappe.set_user(self.existing_user("personal"))
-		self.assert_refused("Use your work email.", call=lambda: work_email.send_code("someone@gmail.com"))
+		self.assert_refused(
+			"Use your work email. A personal address doesn't belong to an organisation.",
+			call=lambda: work_email.send_code("someone@gmail.com"),
+		)
 		self.assertEqual(self.sent, {})
 
 	def test_a_code_is_for_the_person_and_the_purpose_it_was_sent_for(self):
@@ -252,7 +255,7 @@ class TestGithub(OrganisationCase):
 
 		self.login_manager.login_as.side_effect = frappe.set_user
 		self._borrow("response", frappe._dict())
-		self._borrow("request", MagicMock(method="GET"))
+		self._borrow("request", MagicMock(method="GET", host="sketch.example"))
 		self._borrow("form_dict", frappe._dict(code="code", state=state or create_oauth_state(None)))
 		with patch("frappe.utils.oauth.get_oauth2_flow", return_value=flow):
 			execute_cmd(GITHUB_CALLBACK)

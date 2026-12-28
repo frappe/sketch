@@ -138,10 +138,10 @@ def runtime_html_path(pin: str) -> str | None:
 def remember_page() -> None:
 	"""Bring this visitor back here once they have signed in.
 
-	Without `?key=`: the cookie that remembers the page can be read by scripts. A good secret has already let this
-	browser in, and one that opened nothing is not worth keeping.
+	The cookie that remembers the page can be read by scripts, and `?key=` is out of the address by now
+	(`share_link.before_request`). A good secret has already let this browser in.
 	"""
-	sketch_page._remember_path(share_link.without_key(frappe.request.full_path.rstrip("?")))
+	sketch_page._remember_path(frappe.request.full_path.rstrip("?"))
 
 
 def url_theme() -> str | None:
@@ -221,7 +221,7 @@ class SketchViewerRenderer(BaseRenderer):
 		self.mode = self.request_mode()
 		if self.mode == "shell":
 			# The one place the secret is read. The frame and everything else come with the cookie it sets.
-			share_link.open_with(self.doc.name, self.doc.link_key, frappe.form_dict.get(share_link.PARAM))
+			share_link.open_with(self.doc.name, self.doc.link_key)
 		if sharing.can_view(self.doc.name, frappe.session.user):
 			return True
 

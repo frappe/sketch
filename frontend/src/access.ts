@@ -19,7 +19,7 @@ export function levelChoices(domain: string | null): LevelChoice[] {
       value: 'domain',
       label: domain ? `Anyone at ${domain}` : 'Anyone at your organisation',
       help: domain
-        ? `Anyone signed in with a ${domain} email can view and comment. Listed for everyone at ${domain}.`
+        ? `Anyone signed in with an email at ${domain} can view and comment. Listed for everyone at ${domain}.`
         : '',
     },
     { value: 'link', label: 'Anyone with the link', help: "No sign-in needed to view. It isn't listed anywhere." },

@@ -8,25 +8,28 @@
  * Tabs "All · Mine · Shared" show whenever there is at least one prototype, so
  * Shared is findable before anything is shared, and a search sits beside them
  * once the tab holds more than ten. The page opens on
- * Mine, unless the person has nothing of their own yet: then it opens on All, so
- * the shared ones show instead of an empty Mine.
+ * Mine, unless the person has nothing of their own yet: then it opens on the
+ * first tab that has something (`landingTab`).
  *
  * A person with a confirmed work email gets a fourth tab, named after its domain:
  * everything anyone there shared with it (`organisation.ts`). It is read in
  * batches and searched on the server, because it can hold hundreds, and All
- * leaves it out: All is what is the person's own or meant for them.
+ * leaves it out: All is what is the person's own or meant for them. With it the
+ * tabs always show, also in first use: most colleagues have nothing of their own.
  *
  * The screen also polls, because this is the screen a new user watches while
  * the agent writes its first Prototype. See the polling block below.
  *
  * First use takes the place of the grid (`FirstUseConnect.vue`): connect the
  * agent, wait for it, watch it build, then open what it built. See `firstUse`.
+ * Where the tabs show as well, it is what Mine and All hold.
  */
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Button, Skeleton, TabButtons, TextInput, useCall } from 'frappe-ui'
 import FirstUseConnect from '../components/FirstUseConnect.vue'
 import { useFirstUse } from '../firstUse'
+import { landingTab, type Tab } from '../galleryTabs'
 import NewPrototypeDialog from '../components/NewPrototypeDialog.vue'
 import PrototypeCard from '../components/PrototypeCard.vue'
 import FeedCardSkeleton from '../components/FeedCardSkeleton.vue'
@@ -80,8 +83,6 @@ const shared = computed(() => {
 /** The domain the person has a confirmed email at. No domain, no organisation tab. */
 const domain = computed(() => session.data?.organisation?.domain ?? '')
 
-type Tab = 'all' | 'mine' | 'shared' | 'organisation'
-
 const route = useRoute()
 const router = useRouter()
 
@@ -96,15 +97,14 @@ const requested = computed<Tab | null>(() => {
 })
 
 /**
- * The tab with no parameter: Mine, or All for a person with nothing of their own but something shared. Picked once,
- * when the first lists land (the tab row and the grid wait for them, see `firstLoad`), so it never flips under the
- * person, not even when their first own prototype arrives later.
+ * The tab with no parameter (`landingTab`). Picked once, when the first lists land (the tab row and the grid wait for
+ * them, see `firstLoad`), so it never flips under the person, not even when their first own prototype arrives later.
  */
 const landing = ref<Tab>('mine')
 
 /** There is no Shared tab to land on while there are no tabs, so a stale `?tab=shared` reads as Mine. */
 const tab = computed<Tab>(() => {
-  if ((requested.value === 'shared' || requested.value === 'organisation') && !showTabs.value) return 'mine'
+  if (requested.value === 'shared' && !showTabs.value) return 'mine'
   return requested.value ?? landing.value
 })
 
@@ -120,10 +120,8 @@ const tabModel = computed<Tab>({
 /** Nothing of the person's own and nothing shared: the gallery's first use. */
 const setup = computed(() => !items.value.length && !shared.value.length)
 
-/**
- * At least one prototype, of their own, shared, or their organisation's. An empty gallery has nothing to switch between.
- */
-const showTabs = computed(() => !setup.value || (Boolean(domain.value) && organisationTotal.value > 0))
+/** An empty gallery has nothing to switch between, unless the person has an organisation: that tab is always there. */
+const showTabs = computed(() => !setup.value || Boolean(domain.value))
 
 const counts = computed<Record<Tab, number>>(() => ({
   all: items.value.length + shared.value.length,
@@ -235,6 +233,18 @@ watch(
   { immediate: true },
 )
 
+// `flush: 'pre'` (the default) runs this before the first render of the loaded page, so the tab row and the grid
+// never show the other tab first. `firstLoad` turns false once and never back, so this picks once. It stays above
+// first use: the connect card mints a token as soon as it shows, so the tab has to be known before.
+watch(
+  firstLoad,
+  (loading) => {
+    if (loading) return
+    landing.value = landingTab(counts.value)
+  },
+  { immediate: true },
+)
+
 /**
  * True once an agent has called /mcp with a good token (plan v2, step 1.5).
  *
@@ -265,8 +275,8 @@ const waiting = ref(false)
  */
 const emptyTitle = computed(() => {
   if (tab.value === 'organisation') return `Nothing shared with ${domain.value} yet`
-  if (setup.value && connected.value) return 'Create your first prototype'
   if (tab.value === 'shared') return 'No shared prototypes yet'
+  if (setup.value && connected.value) return 'Create your first prototype'
   return tab.value === 'mine' && shared.value.length ? 'No prototypes of your own yet' : 'No prototypes yet'
 })
 const emptyBody = computed(() => {
@@ -288,7 +298,7 @@ const emptyHere = computed(
 const {
   step: firstUse,
   only,
-  cardShown,
+  cardShown: cardDue,
   open: openFirst,
   view: viewFirst,
 } = useFirstUse({
@@ -299,6 +309,12 @@ const {
   waiting,
   user: computed(() => session.data?.user ?? ''),
 })
+
+/** The column is the whole page, or with an organisation, what Mine and All hold: neither has a card to show yet. */
+const showFirstUse = computed(
+  () => Boolean(firstUse.value) && (!domain.value || tab.value === 'mine' || tab.value === 'all'),
+)
+const cardShown = computed(() => cardDue.value && showFirstUse.value)
 
 // The connect card needs the token for its prompt. Only while the card is on screen, so it is minted only there.
 watch(
@@ -406,17 +422,6 @@ watch(
   { immediate: true },
 )
 
-// `flush: 'pre'` (the default) runs this before the first render of the loaded page, so the tab row and the grid
-// never show the other tab first. `firstLoad` turns false once and never back, so this picks once.
-watch(
-  firstLoad,
-  (loading) => {
-    if (loading) return
-    landing.value = !items.value.length && shared.value.length ? 'all' : 'mine'
-  },
-  { immediate: true },
-)
-
 // The gallery never retires its poll: a Prototype can arrive at any moment,
 // including long after the first one. `poll.ts` owns the timer, the backoff
 // and the visibility rule.
@@ -458,14 +463,15 @@ onMounted(() => {
   <div class="px-3 pb-10 pt-6 sm:px-5">
     <!--
       One toolbar: the tabs on the left; the search (once the tab holds more than ten) and "New prototype" on the right
-      edge. All 28px, so the row is one height whatever is in it. With no prototype at all there are no tabs.
+      edge. All 28px, so the row is one height whatever is in it. With no prototype and no organisation there are no tabs.
 
       "New prototype" is the one action on this screen (DESIGN.md principle 3), and there is always exactly one: here,
       or in the empty state below while a connected person has nothing in the tab (`emptyHere`). An empty gallery then
       has no toolbar at all. It waits for the first list only so the row does not offer an action over skeleton cards,
-      and first use has no toolbar: its column is the whole page.
+      and first use has no toolbar: its column is the whole page. With an organisation, first use keeps the tabs and
+      still leaves "New prototype" out, because its column says the next step.
     -->
-    <div v-if="!firstLoad && showTabs && !firstUse" class="mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+    <div v-if="!firstLoad && showTabs && (!firstUse || domain)" class="mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
       <!--
         A domain can be long, so its label is cut short: TabButtons truncates a label once it has a widest size. When
         the row is still wider than a phone, it scrolls sideways, out to the screen's edges.
@@ -491,7 +497,7 @@ onMounted(() => {
           <template #prefix><span class="lucide-search size-4 text-ink-gray-5" aria-hidden="true" /></template>
         </TextInput>
         <Button
-          v-if="!emptyHere"
+          v-if="!emptyHere && !firstUse"
           icon-left="lucide-plus"
           label="New prototype"
           theme="gray"
@@ -522,7 +528,7 @@ onMounted(() => {
     </div>
 
     <FirstUseConnect
-      v-else-if="firstUse"
+      v-else-if="firstUse && showFirstUse"
       :prototype="only"
       :step="firstUse"
       @copy="waiting = true"
@@ -590,7 +596,7 @@ onMounted(() => {
       </template>
     </div>
 
-    <template v-if="!firstLoad && !firstUse && tab === 'organisation'">
+    <template v-if="!firstLoad && tab === 'organisation'">
       <div v-if="organisationError" class="flex items-center justify-center gap-3 py-8" role="status">
         <p class="text-p-sm text-ink-gray-5">{{ visible.length ? "Couldn't load more" : "Couldn't load these prototypes" }}</p>
         <Button label="Try again" theme="gray" variant="subtle" @click="tryOrganisationAgain" />

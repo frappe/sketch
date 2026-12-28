@@ -41,7 +41,7 @@ def _work_address(email: str) -> str:
 	value = sign_in.clean_email(email)
 	if personal_email.is_personal(value):
 		frappe.throw(
-			_("Use your work email. Personal addresses can't be shared with an organisation."),
+			_("Use your work email. A personal address doesn't belong to an organisation."),
 			frappe.ValidationError,
 		)
 	return value

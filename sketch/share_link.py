@@ -11,6 +11,10 @@ cannot read, and everything the page loads after that (the frame, comments, pict
 is let in by the cookie. So the secret stays out of the frame's URL, where the Prototype's
 own code could read it, and out of every other request's URL.
 
+That one request loses it before anything else looks (`before_request`), so Frappe's request
+log and its error reports record the address without it. The web server in front of Frappe
+writes its own access log, and still records it there.
+
 The cookie holds a digest of the key, never the key. A new key, or none, ends every
 cookie made from the old one at once, because each request compares it again (`held`).
 """
@@ -26,6 +30,9 @@ import frappe
 #: 192 bits.
 KEY_BYTES = 24
 
+#: What every secret starts with, so one can be known wherever it turns up (`sketch.error_reports`).
+KEY_MARK = "sklink_"
+
 #: The secret's name in the address.
 PARAM = "key"
 
@@ -37,12 +44,33 @@ MAX_COOKIES = 20
 
 
 def new_key() -> str:
-	return secrets.token_urlsafe(KEY_BYTES)
+	return KEY_MARK + secrets.token_urlsafe(KEY_BYTES)
 
 
-def open_with(name: str, key: str | None, given) -> None:
-	"""Let this browser in when `given`, from the address, is the Prototype's `key`."""
-	if not key or not isinstance(given, str) or not _same(given, key):
+def before_request() -> None:
+	"""Take the secret out of a shell's address, and keep it for `open_with`."""
+	request = frappe.local.request
+	if not request.path.startswith("/u/") or PARAM not in request.args:
+		return
+
+	frappe.local.sketch_link_given = request.args[PARAM]
+	frappe.form_dict.pop(PARAM, None)
+	query = without_key(f"?{request.query_string.decode('latin1')}").lstrip("?")
+	request.environ["QUERY_STRING"] = query
+	# The whole address, for whoever logs it after us: gunicorn does.
+	for whole in ("RAW_URI", "REQUEST_URI"):
+		if whole in request.environ:
+			request.environ[whole] = without_key(request.environ[whole])
+	request.query_string = query.encode("latin1")
+	# werkzeug works these out from the query once, and keeps them.
+	for kept in ("args", "full_path", "url"):
+		request.__dict__.pop(kept, None)
+
+
+def open_with(name: str, key: str | None) -> None:
+	"""Let this browser in when the secret in the address is the Prototype's `key`."""
+	given = getattr(frappe.local, "sketch_link_given", None)
+	if not key or not given or not _same(given, key):
 		return
 
 	grant = _digest(name, key)

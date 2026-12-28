@@ -349,7 +349,12 @@ ignore_links_on_delete = ["Sketch Event"]
 # or token Authorization scheme (frappe/auth.py:649-651, 734-738). This hook
 # runs inside init_request (frappe/app.py:183-184), ahead of all three. It
 # returns at once on every path but /mcp.
-before_request = ["sketch.mcp.http.before_request"]
+# The other two keep a shared link's secret out of logs and error reports.
+before_request = [
+	"sketch.mcp.http.before_request",
+	"sketch.error_reports.before_request",
+	"sketch.share_link.before_request",
+]
 
 # The one /mcp case that is decided before before_request itself. Core parses
 # the request body in make_form_dict (frappe/app.py:302-308) and throws its own

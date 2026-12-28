@@ -4,11 +4,14 @@
 """The secret of "Anyone with the link" (`sketch.share_link`): which one opens the door, and where it never goes."""
 
 import base64
+import json
 
 import frappe
 from frappe.tests import IntegrationTestCase, set_user
+from werkzeug.test import EnvironBuilder
+from werkzeug.wrappers import Request
 
-from sketch import access, api, share_link
+from sketch import access, api, error_reports, share_link
 from sketch.tests import utils
 
 PATH = "/u/d2tlinkowner/d2t-link"
@@ -43,7 +46,9 @@ class TestShareLink(IntegrationTestCase):
 		keys = {share_link.new_key() for _ in range(50)}
 		self.assertEqual(len(keys), 50)
 		for key in keys:
-			self.assertGreaterEqual(len(base64.urlsafe_b64decode(key + "==")) * 8, 128)
+			self.assertTrue(key.startswith(share_link.KEY_MARK))
+			random = key.removeprefix(share_link.KEY_MARK)
+			self.assertGreaterEqual(len(base64.urlsafe_b64decode(random + "==")) * 8, 128)
 
 	def refused(self, answer) -> None:
 		"""Signed out, a page that will not open goes to /login, the same as one that is not there."""
@@ -165,3 +170,69 @@ class TestShareLink(IntegrationTestCase):
 		frappe.db.commit()
 		cookies = {"sid": sid, **{k: v for k, v in held.cookies.items() if k.startswith(share_link.COOKIE)}}
 		self.assertEqual(utils.request("GET", PATH, cookies=cookies).status_code, 200)
+
+
+class TestSecretStaysOutOfLogs(IntegrationTestCase):
+	"""What Frappe writes about a request, and what Sentry is sent, once `before_request` has run."""
+
+	def setUp(self):
+		self.key = share_link.new_key()
+
+	def ask(self, path: str) -> Request:
+		"""The request as `frappe.app.init_request` leaves it, with everything werkzeug keeps already worked out."""
+		request = Request(EnvironBuilder(path=path).get_environ())
+		str(request), request.full_path
+		for name, value in (("request", request), ("form_dict", frappe._dict(request.args))):
+			before = getattr(frappe.local, name, None)
+			setattr(frappe.local, name, value)
+			self.addCleanup(setattr, frappe.local, name, before)
+		self.addCleanup(setattr, frappe.local, "sketch_link_given", None)
+		share_link.before_request()
+		return request
+
+	def test_the_address_loses_the_secret_and_keeps_the_rest(self):
+		request = self.ask(f"{PATH}?theme=dark&key={self.key}&canvas=1")
+		self.assertEqual(request.full_path, f"{PATH}?theme=dark&canvas=1")
+		self.assertEqual(dict(request.args), {"theme": "dark", "canvas": "1"})
+		self.assertEqual(frappe.form_dict, {"theme": "dark", "canvas": "1"})
+		for seen in (repr(request), request.url, str(request.environ), str(frappe.form_dict)):
+			self.assertNotIn(self.key, seen)
+		self.assertEqual(frappe.local.sketch_link_given, self.key)
+
+	def test_another_pages_key_is_left_alone(self):
+		self.assertEqual(self.ask("/api/method/x?key=abc").full_path, "/api/method/x?key=abc")
+		self.assertEqual(frappe.form_dict, {"key": "abc"})
+
+	def test_an_error_report_never_holds_the_secret(self):
+		"""A real Sentry client, set up as Frappe sets it up, with the timings on. Only the sending is replaced."""
+		import sentry_sdk
+		from sentry_sdk.integrations.wsgi import SentryWsgiMiddleware
+
+		sent = []
+
+		class Kept(sentry_sdk.transport.Transport):
+			def capture_envelope(self, envelope):
+				sent.extend(item.payload.json for item in envelope.items if item.payload.json)
+
+		client = sentry_sdk.Client(
+			dsn="https://x@sentry.example/1",
+			transport=Kept,
+			default_integrations=False,
+			traces_sample_rate=1.0,
+			before_send=lambda event, hint: event,
+		)
+		error_reports.guard(client.options)
+		error_reports.guard(client.options)
+
+		def app(environ, start_response):
+			row = {"nested": [{"link_key": self.key}]}
+			raise RuntimeError(f"could not open {environ['QUERY_STRING']} {len(row)}")
+
+		environ = EnvironBuilder(path=f"{PATH}?key={self.key}").get_environ()
+		with sentry_sdk.scope.use_scope(sentry_sdk.Scope(client=client)), self.assertRaises(RuntimeError):
+			SentryWsgiMiddleware(app)(environ, lambda *args: None)
+
+		self.assertEqual({event.get("type") for event in sent}, {None, "transaction"})
+		self.assertIn("could not open", json.dumps(sent))
+		self.assertIn(error_reports.HIDDEN, json.dumps(sent))
+		self.assertNotIn(self.key, json.dumps(sent))

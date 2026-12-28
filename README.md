@@ -159,7 +159,7 @@ There is no backend inside a prototype. Data lives in plain `ref`s in the files,
 
 ### How it works
 
-1. You sign in with GitHub. The same button creates your account.
+1. You sign in with a code sent to your email, or with GitHub. Either one creates your account.
 2. Settings holds a setup prompt with your token in it. Paste it into your agent.
 3. The agent writes Vue files into a prototype: `src/pages`, `src/components`, `src/App.vue`, `src/router.ts`.
 4. The agent checks rendering and interactions in your browser, or with the hosted `check`.
@@ -175,7 +175,7 @@ There is no backend inside a prototype. Data lives in plain `ref`s in the files,
 
 ### Hosted
 
-Sign in with GitHub at [sketch.frappe.io](https://sketch.frappe.io), then connect your agent.
+Sign in at [sketch.frappe.io](https://sketch.frappe.io) with your email or GitHub, then connect your agent.
 
 <a href="https://sketch.frappe.io">
     <picture>
@@ -255,7 +255,11 @@ bench install-app sketch
 
 Sketch needs Frappe 17 (`>=17.0.0-dev,<18.0.0`) and Python 3.14 or later.
 
-People sign in with GitHub. Install creates a disabled GitHub Social Login Key: put your GitHub OAuth App's client id and secret in it and enable it. Until then Administrator signs in with a password; once the key is enabled, password and email-link login turn off.
+People sign in with a 6-digit code sent to their email, or with GitHub.
+
+The code needs an outgoing email account: in Desk, add an Email Account with Enable Outgoing and Default Outgoing on. Without one, `/login` says that Sketch can't send email right now.
+
+For GitHub, install creates a disabled GitHub Social Login Key: put your GitHub OAuth App's client id and secret in it and enable it. Until then Administrator signs in with a password; once the key is enabled, password and email-link login turn off.
 
 The check step needs a browser. `checkd` is a small Node service that drives it; `checkd/sketch-checkd.service` is the systemd unit.
 

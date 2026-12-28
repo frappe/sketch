@@ -156,7 +156,8 @@ def set_branding() -> None:
 	run writes nothing. `WebsiteSettings.on_update` clears the cache
 	(`frappe/website/doctype/website_settings/website_settings.py:145`).
 
-	`disable_signup` stays 1. Sketch signs people in with GitHub only.
+	`disable_signup` stays 1. It closes core's own sign-up form: accounts come
+	from an email code (`sketch.sign_in`) or a provider.
 	"""
 	values = {
 		"app_name": APP_NAME,
@@ -179,8 +180,8 @@ def set_branding() -> None:
 def disable_email_login() -> None:
 	"""Hide the email and password form on `/login`, once GitHub can sign people in.
 
-	Sketch signs people in with GitHub only. System Settings
-	`disable_user_pass_login` hides the form (`frappe/www/login.html:9`) and
+	Sketch signs people in with an email code or a provider, never a password.
+	System Settings `disable_user_pass_login` hides the form (`frappe/www/login.html:9`) and
 	also refuses `/api/method/login` (`frappe/auth.py:151`).
 	`login_with_email_link` goes off with it, because that button carries its
 	own email field.

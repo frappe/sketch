@@ -105,7 +105,7 @@ defineExpose({ ask })
 <template>
   <div class="flex h-full min-h-0 w-full flex-1 flex-col" data-chat>
     <div ref="scroller" class="relative min-h-0 flex-1" :class="!empty && 'overflow-y-auto'" @scroll.passive="onScroll">
-      <div v-if="!empty" ref="list" class="relative mx-auto w-full max-w-[44rem] px-1 pt-4 pb-8" role="log">
+      <div v-if="!empty" ref="list" class="relative mx-auto w-full max-w-3xl px-1 pt-4 pb-8" role="log">
         <Button v-if="picked" label="Reply" icon-left="lucide-corner-down-right" variant="outline" class="ui-in !absolute z-[2] -translate-x-1/2 shadow-md" :style="{ left: `${picked.left}px`, top: `${picked.top}px` }" @pointerdown.stop.prevent @mousedown.prevent @pointerup.stop @click="reply" />
         <div class="space-y-6">
         <template v-for="(m, i) in messages" :key="i">
@@ -125,13 +125,13 @@ defineExpose({ ask })
       </div>
     </div>
 
-    <div class="relative mx-auto w-full max-w-[44rem] shrink-0" :class="empty ? 'pb-3' : 'pb-3 sm:pb-5'">
+    <div class="relative mx-auto w-full max-w-3xl shrink-0" :class="empty ? 'pb-3' : 'pb-3 sm:pb-5'">
       <Button v-if="down && !empty" icon="lucide-arrow-down" label="Go to the latest" variant="outline" class="ui-in !absolute -top-11 start-1/2 z-[1] -ms-4 !rounded-full shadow-sm" @click="toEnd(true)" />
-      <div v-if="empty" class="pb-7 text-center"><slot name="greeting"><h1 class="text-3xl-semibold text-ink-gray-9">{{ title }}</h1><p v-if="sub" class="mt-2.5 text-p-base text-ink-gray-6">{{ sub }}</p></slot></div>
+      <div v-if="empty" class="pb-7 text-center"><slot name="greeting"><h1 class="text-2xl-semibold text-ink-gray-9">{{ title }}</h1><p v-if="sub" class="mt-2.5 text-p-base text-ink-gray-6">{{ sub }}</p></slot></div>
       <Composer ref="box" v-model:quotes="quotes" v-bind="composer" :busy="at >= 0" @send="ask" @stop="stop" />
     </div>
     <div class="min-h-0 transition-[flex-grow] duration-500 ease-out motion-reduce:transition-none" :class="empty ? 'grow-[1.7]' : 'grow-0'" style="flex-basis: 0">
-      <ul v-if="empty && suggestions?.length" class="mx-auto grid w-full max-w-[44rem] gap-2 pt-1" :class="suggestions.length > 2 && suggestions.length !== 4 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'">
+      <ul v-if="empty && suggestions?.length" class="mx-auto grid w-full max-w-3xl gap-2 pt-1" :class="suggestions.length > 2 && suggestions.length !== 4 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'">
         <li v-for="s in suggestions" :key="s.label">
           <Button variant="ghost" class="!h-full w-full !justify-start !gap-2.5 !rounded-6 !p-3 text-start sm:flex-col sm:!items-start [&>span:last-child]:whitespace-normal" :class="[card, hover]" @click="ask(s.text ?? s.label)">
             <template #prefix><span :class="s.icon ?? 'lucide-message-circle'" class="size-4 shrink-0 text-ink-gray-6" aria-hidden="true" /></template>

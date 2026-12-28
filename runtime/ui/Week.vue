@@ -40,7 +40,7 @@ const place = (i: Slot & { lane: number; lanes: number }) => ({
 
 <template>
   <div ref="frame" class="-mx-3 -mt-4 min-h-0 flex-1 overflow-auto sm:-mx-5 max-md:hidden">
-    <div class="sticky top-0 z-20 grid border-b border-outline-gray-2 bg-surface-base" :style="{ gridTemplateColumns: `3.75rem ${tracks}` }">
+    <div class="sticky top-0 z-20 grid border-b border-outline-gray-1 bg-surface-base" :style="{ gridTemplateColumns: `3.75rem ${tracks}` }">
       <span />
       <div v-for="d in days" :key="d.label" class="flex h-11 items-center justify-center gap-1.5 border-s border-outline-gray-1 px-2.5 text-base">
         <span class="text-ink-gray-6">{{ d.label }}</span>

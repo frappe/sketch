@@ -1,8 +1,12 @@
 <script setup lang="ts">
 // The top of a record: a large mark, the name once, who or where, and its actions on the same line.
+import { inject } from 'vue'
 import Mark from './Mark.vue'
+import { IN_COLUMN, RECORD } from './surfaces'
 import type { Tone } from './tones'
 defineProps<{ title: string; sub?: string; person?: string; company?: string; icon?: string; image?: string; tone?: Tone; facts?: { icon: string; label: string }[] }>()
+// In a side column it heads what was picked there, and the page is still about the rest.
+if (!inject(IN_COLUMN, false)) inject<(() => void) | undefined>(RECORD, undefined)?.()
 </script>
 
 <template>

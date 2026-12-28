@@ -5,7 +5,8 @@ in `design/references/more-screens.md`.
 
 ## Contents
 
-App, Home, Invoices, and Returns: how a small app's page looks.
+App, Home (the whole picture), and two pages behind it: Invoices, and Returns, a
+page for one job.
 
 ## src/App.vue
 

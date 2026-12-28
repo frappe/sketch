@@ -28,7 +28,7 @@ const { drawn, card, hover } = useSurface()
       <div v-if="look === 'side' && lead" class="w-16 shrink-0 self-stretch border-e border-outline-gray-1 pe-3 text-end"><p class="text-lg-semibold tabular-nums text-ink-gray-9">{{ lead[0] }}</p><p v-if="lead[1]" class="mt-1 text-sm text-ink-gray-5">{{ lead[1] }}</p></div>
       <Mark v-else :person="person" :company="company" :icon="icon" :image="image" :tone="tone" :size="look === 'figure' ? 'md' : 'xl'" />
       <div v-if="look !== 'mark'" class="min-w-0 flex-1">
-        <h3 class="line-clamp-2 !leading-[1.35] text-ink-gray-9" :class="look === 'figure' ? 'text-base-medium' : 'text-lg-semibold'">{{ title }}</h3>
+        <h3 class="line-clamp-2 !leading-snug text-ink-gray-9" :class="look === 'figure' ? 'text-base-medium' : 'text-lg-semibold'">{{ title }}</h3>
         <p v-if="look === 'side' && text" class="mt-0.5 truncate text-base text-ink-gray-6">{{ text }}</p>
       </div>
       <div class="flex shrink-0 items-center gap-2"><slot name="end"><Status v-if="status" :label="status" :tone="statusTone" /></slot></div>
@@ -37,7 +37,7 @@ const { drawn, card, hover } = useSurface()
       <h3 class="mt-4 line-clamp-2 text-lg-semibold text-ink-gray-9">{{ title }}</h3>
       <p v-if="text" class="mt-1.5 line-clamp-2 text-p-sm text-ink-gray-6">{{ text }}</p>
     </template>
-    <div v-if="value" class="mt-4 flex items-baseline justify-between gap-3"><span class="tabular-nums text-ink-gray-9" :class="look === 'figure' ? 'text-3xl-semibold' : 'text-2xl-semibold'">{{ value }}</span><span v-if="note" class="truncate text-sm tabular-nums text-ink-gray-6">{{ note }}</span></div>
+    <div v-if="value" class="mt-4 flex items-baseline justify-between gap-3"><span class="tabular-nums text-ink-gray-9" :class="look === 'figure' ? 'text-2xl-semibold' : 'text-2xl-semibold'">{{ value }}</span><span v-if="note" class="truncate text-sm tabular-nums text-ink-gray-6">{{ note }}</span></div>
     <p v-if="look === 'figure' && text" class="mt-2 line-clamp-2 text-p-sm text-ink-gray-6">{{ text }}</p>
     <Facts v-if="facts?.length" :items="facts" class="mt-4" />
     <slot />

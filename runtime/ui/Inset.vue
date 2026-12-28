@@ -5,7 +5,7 @@ import Mark from './Mark.vue'
 import { useSurface } from './surfaces'
 import { INK, type Tone } from './tones'
 defineProps<{ title?: string; text?: string; label?: string; icon?: string; tone?: Tone; person?: string; company?: string }>()
-const { drawn, card } = useSurface('gray')
+const { drawn, card } = useSurface(() => 'gray')
 </script>
 
 <template>

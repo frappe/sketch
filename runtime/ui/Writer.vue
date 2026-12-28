@@ -10,7 +10,7 @@ const PLAIN = '!min-h-0 !p-0 resize-none overflow-hidden [field-sizing:content]'
 
 <template>
   <div data-writer class="flex min-w-0 flex-col gap-3">
-    <Textarea v-if="title !== undefined" v-model="title" variant="ghost" :rows="1" aria-label="Title" :placeholder="titlePlaceholder" :class="PLAIN" class="!text-3xl-semibold !text-ink-gray-9" @keydown.enter.prevent />
-    <Textarea v-model="text" variant="ghost" :rows="12" aria-label="Text" :placeholder="placeholder" :class="PLAIN" class="!min-h-[18rem] !text-p-base !text-ink-gray-8" />
+    <Textarea v-if="title !== undefined" v-model="title" variant="ghost" :rows="1" aria-label="Title" :placeholder="titlePlaceholder" :class="PLAIN" class="!text-2xl-semibold !text-ink-gray-9" @keydown.enter.prevent />
+    <Textarea v-model="text" variant="ghost" :rows="12" aria-label="Text" :placeholder="placeholder" :class="PLAIN" class="!min-h-72 !text-p-base !text-ink-gray-8" />
   </div>
 </template>

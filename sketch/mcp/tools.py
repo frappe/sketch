@@ -32,6 +32,7 @@ from sketch import (
 	build_state,
 	checkd,
 	comments,
+	custom_sizes,
 	events,
 	prototype,
 	prototype_files,
@@ -875,6 +876,7 @@ def do_check(args: dict) -> ToolResult:
 
 	shots = report.pop("screenshots", None) or []
 	report.pop("thumbnails", None)
+	report["looks"] = [*(report.get("looks") or []), *custom_sizes.looks(prototype_files.read_tree(doc.name))]
 
 	content = []
 	for shot in shots:
@@ -911,7 +913,7 @@ def check_text(report: dict, uncommitted: int = 0) -> str:
 		lines.append(f"warning {entry.get('kind')}: {entry.get('file')} {entry.get('message')}")
 	for entry in report.get("consoleErrors") or []:
 		lines.append(f"console: {entry}")
-	# Measured on the rendered page (checkd/looks.mjs). Not an error, so the status stays as it is.
+	# Measured on the rendered page (checkd/looks.mjs) and read in the source (custom_sizes.py). Not an error, so the status stays as it is.
 	for entry in report.get("looks") or []:
 		lines.append(f"looks off {entry.get('route')}: {entry.get('message')}")
 	if "visited" in report:

@@ -22,7 +22,7 @@ function drop(stage: string) {
   <div class="-mx-3 flex min-h-0 flex-1 overflow-x-auto px-3 pb-3 sm:-mx-5 sm:px-5 sm:pb-5" :class="columns === 'gray' ? 'gap-3' : 'gap-5'">
     <section
       v-for="c in stacks" :key="c.value" :data-ground="columns === 'gray' ? 'gray' : undefined"
-      class="flex min-w-[13rem] flex-1 flex-col rounded-6 transition-colors max-sm:min-w-[17rem]" :class="[columns === 'plain' && '-mx-2', over === c.value ? 'bg-surface-gray-2' : columns === 'gray' && 'bg-surface-gray-1']"
+      class="flex min-w-52 flex-1 flex-col rounded-6 transition-colors max-sm:min-w-68" :class="[columns === 'plain' && '-mx-2', over === c.value ? 'bg-surface-gray-2' : columns === 'gray' && 'bg-surface-gray-1']"
       @dragover.prevent="over = c.value" @dragleave.self="over = null" @drop="drop(c.value)"
     >
       <header class="flex h-10 shrink-0 items-center gap-2 ps-3.5 pe-2">
@@ -35,7 +35,7 @@ function drop(stage: string) {
       <ScrollArea class="min-h-0 flex-1" viewport-class="px-2 pt-1 pb-2">
         <div class="space-y-2">
           <div v-for="item in c.items" :key="item.id" draggable="true" :class="held?.id === item.id && 'opacity-40'" @dragstart="held = item" @dragend="held = null; over = null"><slot :item="item" /></div>
-          <p v-if="!c.items.length" class="grid h-20 place-items-center rounded-5 border border-dashed border-outline-gray-2 text-sm text-ink-gray-5">Nothing here</p>
+          <p v-if="!c.items.length" class="grid h-20 place-items-center rounded-5 border border-dashed border-outline-gray-1 text-sm text-ink-gray-5">Nothing here</p>
         </div>
       </ScrollArea>
     </section>

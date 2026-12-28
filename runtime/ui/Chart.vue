@@ -69,12 +69,12 @@ const total = computed(() => rows.value.reduce((n, r) => n + (r[y.value] ?? 0), 
 </script>
 
 <template>
-  <Panel :title="title" :sub="sub" :to="to" data-chart :data-short="kind === 'share' || undefined" :class="kind === 'funnel' && 'overflow-hidden'">
+  <Panel framed :title="title" :sub="sub" :to="to" data-chart :data-short="kind === 'share' || undefined" :class="kind === 'funnel' && 'overflow-hidden'">
     <template v-if="$slots.actions || periods.length" #actions>
       <slot name="actions" /><TabButtons v-if="periods.length" :model-value="period" :options="periods.map((p) => ({ label: p, value: p }))" @update:model-value="(v: any) => (picked = v)" />
     </template>
     <div v-if="figure !== undefined" class="mb-4 flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-      <span class="text-3xl-semibold tabular-nums text-ink-gray-9">{{ figure }}</span>
+      <span class="text-2xl-semibold tabular-nums text-ink-gray-9">{{ figure }}</span>
       <Delta v-if="delta" :value="delta" :up-is-good="upIsGood" />
       <span v-if="caption" class="text-base text-ink-gray-5">{{ caption }}</span>
     </div>

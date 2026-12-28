@@ -100,6 +100,34 @@ class TestLooks(IntegrationTestCase):
 	def test_a_page_wider_than_its_screen_is_reported(self):
 		self.assertIn("page-too-wide", self.page("d2t-looks-wide", "<div style='width: 2000px'>Wide</div>"))
 
+	def test_text_over_18px_is_reported(self):
+		line = "<p style='font-size: {}px'>5 plants need water today</p>"
+		self.assertIn("text-big", self.page("d2t-looks-big", line.format(24)))
+		self.assertNotIn("text-big", self.page("d2t-looks-18", line.format(18)))
+
+	def test_a_timer_may_be_large(self):
+		dial = "<Dial title='12:30' :value='40' />"
+		self.assertNotIn("text-big", self.page("d2t-looks-dial", dial, "import { Dial } from 'sketch:ui'"))
+
+	def test_a_size_made_up_by_hand_is_reported(self):
+		self.assertIn("custom-size", self.page("d2t-looks-sizes", "<p class='max-w-[60rem]'>Tidewell</p>"))
+		self.assertNotIn("custom-size", self.page("d2t-looks-steps", "<p class='max-w-4xl'>Tidewell</p>"))
+
+	def test_a_record_reads_down_one_narrow_column_with_no_frames(self):
+		script = """import { nextTick, onMounted, ref } from 'vue'
+			import { Page, Panel, RecordHeader } from 'sketch:ui'
+			const wrong = ref(false)
+			onMounted(async () => {
+				await nextTick()
+				const page = document.querySelector('[data-page]')
+				wrong.value = !page.matches('.max-w-2xl') || !!page.querySelector('[data-ground]')
+			})"""
+		page = """<Page title='Fig'>{}<Panel title='Notes'>Water it</Panel><p v-if='wrong' style='font-size: 24px'>Framed</p>
+			<template #panel>Facts</template></Page>"""
+		header = "<RecordHeader title='Fig' />"
+		self.assertNotIn("text-big", self.page("d2t-looks-record", page.format(header), script))
+		self.assertIn("text-big", self.page("d2t-looks-no-record", page.format(""), script))
+
 	def test_text_cut_without_an_ellipsis_is_reported(self):
 		self.assertIn(
 			"text-cut",
@@ -170,13 +198,17 @@ class TestLooks(IntegrationTestCase):
 		self.assertIn("list-boxed", self.page("d2t-looks-boxed", f"<Page title='Plants'><Panel title='Water today' flush>{rows}</Panel></Page>", script))
 		self.assertNotIn("list-boxed", self.page("d2t-looks-unboxed", f"<Page title='Plants'>{rows}</Page>", script))
 
-	def test_a_title_over_a_plain_list_is_reported(self):
-		script = "import { Chart, Lead, Page, Row, Rows } from 'sketch:ui'\nconst week = [{ day: 'Mon', n: 2 }, { day: 'Tue', n: 4 }]"
+	def test_an_app_that_opens_on_one_job_is_reported(self):
+		script = "import { Chart, Columns, Lead, Page, Panel, Row, Rows } from 'sketch:ui'\nconst week = [{ day: 'Mon', n: 2 }, { day: 'Tue', n: 4 }]"
 		rows = "<Rows :items='[1, 2, 3, 4, 5, 6, 7]' #default='{ item }'><Row :title='`Plant ${item}`' sub='Kitchen' icon='lucide-sprout' /></Rows>"
 		lead = "<Lead label='Water first' title='Monstera' sub='2 days late' />"
 		chart = "<Chart title='%s' kind='bar' :data='week' x='day' y='n' />"
-		self.assertEqual(["list-bare"], self.page("d2t-looks-bare", f"<Page title='Plants'>{rows}</Page>", script))
-		self.assertEqual([], self.page("d2t-looks-led", f"<Page title='Plants'>{lead}{rows}</Page>", script))
+		self.assertEqual(["no-overview"], self.page("d2t-looks-bare", f"<Page title='Plants'>{rows}</Page>", script))
+		self.assertEqual(["no-overview"], self.page("d2t-looks-led", f"<Page title='Plants'>{lead}{rows}</Page>", script))
+		whole = f"<Page title='Plants' width='wide'><Columns>{lead}<Panel title='Today' flush>{rows}</Panel><template #side>{chart % 'This week'}</template></Columns></Page>"
+		looks = self.page("d2t-looks-whole", whole, script)
+		self.assertNotIn("no-overview", looks)
+		self.assertNotIn("cards-mixed", looks)
 		two = f"<Page title='Plants'>{lead}{rows}<template #beside>{chart % 'This week'}{chart % 'Last week'}</template></Page>"
 		self.assertIn("beside-full", self.page("d2t-looks-full", two, script))
 

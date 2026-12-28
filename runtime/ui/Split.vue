@@ -15,8 +15,8 @@ const open = defineModel<boolean>('open', { default: false })
     </div>
     <div class="flex min-h-0 min-w-0 flex-1 flex-col" :class="!open && 'max-lg:hidden'">
       <div class="px-2 pt-2 lg:hidden"><Button variant="ghost" icon-left="lucide-chevron-left" label="Back" @click="open = false" /></div>
-      <ScrollArea class="min-h-0 flex-1" viewport-class="px-4 pt-6 pb-10 sm:px-8"><div class="mx-auto w-full max-w-[46rem]"><slot /></div></ScrollArea>
-      <div v-if="$slots.footer" class="shrink-0 border-t border-outline-gray-1 px-4 py-3 sm:px-8"><div class="mx-auto w-full max-w-[46rem]"><slot name="footer" /></div></div>
+      <ScrollArea class="min-h-0 flex-1" viewport-class="px-4 pt-6 pb-10 sm:px-8"><div class="mx-auto w-full max-w-2xl"><slot /></div></ScrollArea>
+      <div v-if="$slots.footer" class="shrink-0 border-t border-outline-gray-1 px-4 py-3 sm:px-8"><div class="mx-auto w-full max-w-2xl"><slot name="footer" /></div></div>
     </div>
   </div>
 </template>

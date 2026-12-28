@@ -20,7 +20,7 @@ const Bare: FunctionalComponent = (_, { slots }) => slots.default?.()
   <ListRow v-bind="{ ...(to ? { route: to } : {}), ...(onClick ? { onClick } : {}) }">
     <ListCell>
       <label v-if="done !== undefined" class="-m-2 grid cursor-pointer place-items-center p-2" :class="(person || company || icon || image || lead) && 'me-1'" @click.stop><Checkbox v-model="done" size="md" :aria-label="title" /></label>
-      <slot name="mark"><div v-if="first" class="w-[4.5rem] whitespace-nowrap"><div class="text-base-medium tabular-nums text-ink-gray-9">{{ first[0] }}</div><div v-if="first[1]" class="mt-1 text-sm text-ink-gray-6">{{ first[1] }}</div></div><Mark v-else-if="person || company || icon || image" :person="person" :company="company" :icon="icon" :image="image" :tone="tone" size="lg" /></slot>
+      <slot name="mark"><div v-if="first" class="w-18 whitespace-nowrap"><div class="text-base-medium tabular-nums text-ink-gray-9">{{ first[0] }}</div><div v-if="first[1]" class="mt-1 text-sm text-ink-gray-6">{{ first[1] }}</div></div><Mark v-else-if="person || company || icon || image" :person="person" :company="company" :icon="icon" :image="image" :tone="tone" size="lg" /></slot>
     </ListCell>
     <ListCell>
       <div class="min-w-0 flex-1">
@@ -29,7 +29,7 @@ const Bare: FunctionalComponent = (_, { slots }) => slots.default?.()
       </div>
     </ListCell>
     <!-- A closing Status takes one width, so the dots and the figures before them line up from row to row. -->
-    <ListCell><div class="flex items-center justify-end gap-4 text-base tabular-nums text-ink-gray-7 [&>[data-status]:last-child]:min-w-[5.75rem]"><slot name="end" /></div></ListCell>
+    <ListCell><div class="flex items-center justify-end gap-4 text-base tabular-nums text-ink-gray-7 [&>[data-status]:last-child]:min-w-23"><slot name="end" /></div></ListCell>
   </ListRow>
   </component>
 </template>

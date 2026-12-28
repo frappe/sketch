@@ -27,7 +27,7 @@
   `opacity-0 group-hover:opacity-100`, always visible on touch
   (`[@media(hover:none)]:opacity-100`).
 - **Drag**: the card leaves a dashed slot (`border-2 border-dashed
-  border-outline-gray-2`) and a lifted copy follows the
+  border-outline-gray-1`) and a lifted copy follows the
   pointer, tilted (`rotate-2 scale-[1.02] shadow-xl`). On touch, a drag starts
   after a 250ms hold so a swipe still scrolls.
 - **Grid cards**: `rounded-5 border p-3`, a preview filling the top edge to

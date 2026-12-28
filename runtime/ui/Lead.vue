@@ -1,11 +1,11 @@
 <script setup lang="ts">
 // The one thing a small app's page is about right now, over the list it comes from: the next stop, the dose due, how far
-// the packing is. Large words, two or three facts or a Dial beside them, and its buttons under it. A plain fill, so it
-// leads by size and not by a frame.
+// the packing is. Large words, two or three facts or a Dial beside them, and its buttons under it. A plain fill over a list,
+// and outlined like its neighbours on an overview.
 import { Progress } from 'frappe-ui'
 import Dot from './Dot.vue'
 import Mark from './Mark.vue'
-import { useSurface } from './surfaces'
+import { useLeadSurface } from './surfaces'
 import type { Tone } from './tones'
 defineProps<{
   title: string; label?: string; sub?: string; tone?: Tone
@@ -14,7 +14,7 @@ defineProps<{
   /** A bar along its foot, 0 to 100, with what it counts: "3 of 12 delivered". */
   progress?: { value: number; label: string }
 }>()
-const { drawn, card } = useSurface('gray')
+const { drawn, card } = useLeadSurface()
 </script>
 
 <template>
@@ -24,7 +24,7 @@ const { drawn, card } = useSurface('gray')
         <Mark v-if="person || company || icon || image" :person="person" :company="company" :icon="icon" :image="image" :tone="tone" size="2xl" />
         <div class="min-w-0">
           <p v-if="label" class="mb-1.5 flex items-center gap-1.5 text-base text-ink-gray-6"><Dot v-if="tone" :tone="tone" />{{ label }}</p>
-          <h2 class="text-3xl-semibold tabular-nums text-ink-gray-9">{{ title }}</h2>
+          <h2 class="text-2xl-semibold tabular-nums text-ink-gray-9">{{ title }}</h2>
           <p v-if="sub" class="mt-1.5 text-p-base text-ink-gray-6">{{ sub }}</p>
         </div>
       </div>

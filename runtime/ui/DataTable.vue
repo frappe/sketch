@@ -193,7 +193,7 @@ const link = (r: Row) => (props.to ? { route: props.to(r) } : { onClick: () => e
     </List>
     <slot v-if="!rows.length && !loading" name="empty" />
     <!-- What to do with the ticked rows floats over the foot of the list. -->
-    <div v-if="selectable && selection.length" class="sticky bottom-4 z-20 mx-auto mt-4 flex w-max items-center gap-2 rounded-5 border border-outline-gray-2 bg-surface-elevation-2 py-1.5 ps-3.5 pe-1.5 shadow-lg">
+    <div v-if="selectable && selection.length" class="sticky bottom-4 z-20 mx-auto mt-4 flex w-max items-center gap-2 rounded-5 border border-outline-gray-1 bg-surface-elevation-2 py-1.5 ps-3.5 pe-1.5 shadow-lg">
       <span class="me-2 text-base tabular-nums text-ink-gray-8">{{ selection.length }} selected</span><slot name="selected" :ids="selection" /><Button variant="ghost" icon="lucide-x" label="Clear" @click="selection = []" />
     </div>
   </div>

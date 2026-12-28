@@ -52,7 +52,7 @@ const shown = computed(() => props.steps.slice(0, at.value + 1))
     <div class="grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none" :class="open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr] opacity-0'" :inert="!open">
       <ol class="min-h-0 overflow-hidden">
         <li v-for="(s, i) in shown" :key="i" class="relative flex gap-3 pt-3" :class="live && 'ui-in'">
-          <span v-if="i < shown.length - 1 || done" class="absolute start-[7.5px] bottom-[-0.6rem] w-px bg-[var(--outline-gray-2)]" :class="s.icon ? 'top-8' : 'top-7'" aria-hidden="true" />
+          <span v-if="i < shown.length - 1 || done" class="absolute start-[7.5px] bottom-[-0.6rem] w-px bg-[var(--outline-gray-1)]" :class="s.icon ? 'top-8' : 'top-7'" aria-hidden="true" />
           <span class="grid size-4 shrink-0 place-items-center" aria-hidden="true">
             <span v-if="s.icon" :class="s.icon" class="size-4 text-ink-gray-6" />
             <span v-else class="transition-all duration-300" :class="i < at || halted ? 'size-1.5 rounded-full bg-surface-gray-5' : 'ui-pulse size-2 rounded-full bg-surface-gray-7'" />

@@ -1,6 +1,6 @@
 /**
  * What a person would see is wrong with a page, measured: text cut off, text on
- * text, a table's headers off its cells, a page wider than its screen, a screen left
+ * text, text larger than 18px, a table's headers off its cells, a page wider than its screen, a screen left
  * half empty, a card's border inside another card's, a gray card beside an outlined one,
  * coloured text too pale to read, a class that does not exist, uneven padding, a card or
  * a column left mostly blank, titles cut on card after card, bars that are all alike.
@@ -102,6 +102,10 @@ export function measureLooks() {
 
 	const short = runs.filter((r) => r.short && !r.floats && !r.el.closest('nav,[data-dense]'))
 	if (short.length > 2) add('titles-cut', `${short.length} titles end in "…", such as ${quote(short[0].text)}: give them a wider column, a second line, or shorter words`)
+
+	// One heading leads a page at 18px and the rest is 16, 14 and 13. The time in a ring (data-dial) is read from afar.
+	const big = runs.filter((r) => r.text.trim().length > 2 && parseFloat(getComputedStyle(r.el).fontSize) > 18.5 && !r.el.closest('[data-dial],[class*="chart"],[data-slot^="chart"]'))
+	if (big.length) add('text-big', `${quote(big[0].text)} is ${Math.round(parseFloat(getComputedStyle(big[0].el).fontSize))}px: 18px (\`text-2xl-semibold\`) is the largest text here, once a page, unless the user asked for bigger. Titles under it are \`text-lg-semibold\`, the rest \`text-base\` and \`text-sm\``)
 
 	const meters = [...document.querySelectorAll('[role="progressbar"],[role="meter"]')].filter((el) => el.checkVisibility()).map((el) => Number(el.getAttribute('aria-valuenow')))
 	if (meters.length > 3 && Math.max(...meters) - Math.min(...meters) <= 5 && !meters.includes(100)) add('bars-same', `all ${meters.length} bars are at about ${Math.round(meters[0])}%, so they say nothing: show a figure that differs, or leave the bars out`)
@@ -275,10 +279,11 @@ export function measureLooks() {
 	const frames = outlined.filter((el) => el.matches('section') && el.querySelector('[data-rows],[data-table]'))
 	if (outlined.length === 1 && frames.length === 1 && !document.querySelector('[data-record-header]')) add('list-boxed', `the list ${quote(frames[0].innerText)} is alone on the page in a card: take the Panel away and let the rows stand on the page (\`Panel bare\` keeps the title)`)
 
-	// A small app that opens on a title over rows has nothing to look at first. Three parts are plenty.
+	// An app opens on the whole picture. A page for one job (a list, a timer) sits behind it.
+	const cardsShown = [...document.querySelectorAll('[data-chart],[data-panel-body]')].filter((el) => el.checkVisibility() && !el.closest('[data-beside]')).length
 	const seen1st = (part) => [...document.querySelectorAll(part)].some((el) => el.checkVisibility())
-	if (width >= 1024 && !location.hash.replace(/^#?\/?/, '') && seen1st('[data-page] [data-rows], [data-page][data-rows]') && !seen1st('[data-lead],[data-dial],[data-canvas],[data-chart],[data-stats],[data-table],[data-side],[data-panel-body],[role="dialog"]'))
-		add('list-bare', 'the page is a title over a plain list, so nothing is seen first: open it with a `Lead`, holding the one that comes first with its button, or how far along they are')
+	if (width >= 1024 && !location.hash.replace(/^#?\/?/, '') && seen1st('[data-page] :is([data-rows],[data-lead],[data-dial])') && !seen1st('[data-canvas],[data-stats],[data-table],[data-side],[data-record-header],[role="dialog"]') && cardsShown < 2 && document.querySelectorAll('[data-page] :is(input:not([type="checkbox"]),textarea)').length < 3)
+		add('no-overview', '`/` shows one list or one timer and no overview. It counts even when that list is what the user asked for: on `Page width="wide"` with `Columns`, make it the wide `Panel`, put what comes next and how it is going in `#side`, and give the full list or the timer its own page behind it')
 	const loose = [...document.querySelectorAll('[data-column] > [data-rows], [data-column] > :not(section) [data-rows]')].find((el) => width >= 1024 && el.checkVisibility() && !el.closest('[data-panel-body]'))
 	if (loose) add('list-in-columns', 'a plain list stands in `Columns` next to cards: write the list on the page, and put one card in the slot `#beside` of `Page`')
 	const aside = [...document.querySelectorAll('[data-beside]')].find((el) => el.checkVisibility())

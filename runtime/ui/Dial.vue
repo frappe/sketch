@@ -7,7 +7,8 @@ const part = computed(() => Math.min(1, Math.max(0, props.value / (props.max || 
 const data = computed(() => [{ name: 'Done', n: part.value }, { name: 'Left', n: 1 - part.value }])
 const SIZE = { sm: 'size-24', md: 'size-40', lg: 'size-64' }
 const RING = { sm: ['80%', '100%'], md: ['84%', '100%'], lg: ['89%', '100%'] }
-const TITLE = { sm: 'text-xl-semibold', md: 'text-3xl-semibold', lg: '!text-[2.75rem] !leading-none font-semibold tracking-tight' }
+const TITLE = { sm: 'text-lg-semibold', md: 'text-2xl-semibold', lg: 'text-9xl-semibold' }
+// The time in a large ring is what people read from across the room: the one text over 18px.
 // The track is a whole ring, and the part done lies on it with round ends.
 const ring = (z: number, slices: { value: number; itemStyle: object }[]) => ({ type: 'pie', z, silent: true, radius: RING[props.size], itemStyle: { borderRadius: 99, borderWidth: 0 }, label: { show: false }, emphasis: { disabled: true }, data: slices })
 const options = computed(() => ({ series: [

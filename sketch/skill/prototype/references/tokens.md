@@ -52,7 +52,7 @@ paragraphs, descriptions.
 | `text-lg` / `text-p-lg` | 16px | section subheads |
 | `text-xl` / `text-p-xl` | 17px | card and panel titles |
 | `text-2xl` | 18px | page titles |
-| `text-3xl` | 20px | prominent page titles |
+| `text-3xl` | 20px | only when the user asks for larger text |
 
 Composites such as `text-base-semibold` and `text-lg-semibold` read better than
 a size plus a weight. Letter spacing is tuned: do not override it.

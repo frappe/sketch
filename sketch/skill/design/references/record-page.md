@@ -53,8 +53,8 @@ stand, what happened, what do I do next".
 - Left: `Tabs` over the kinds of activity (Activity, Comments, Files,
   Notes), each tab with an icon in its `#prefix` and a count in its `#suffix`
   when it has items. The tab bar sits outside the scroll area, `h-12`, padded
-  `px-3 sm:px-5` like the content. The content column is `max-w-[720px]`.
-- Right: the field panel, `w-[22rem] shrink-0 border-s border-outline-gray-1`,
+  `px-3 sm:px-5` like the content. The content column is `max-w-2xl`.
+- Right: the field panel, `w-88 shrink-0 border-s border-outline-gray-1`,
   its own `ScrollArea`.
 - A tab's add action ("New note") sits at the right end of the tab bar as a
   small `subtle` button with `lucide-plus`, not inside the tab content.

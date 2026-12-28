@@ -9,14 +9,20 @@ type Drawn = Surface | 'base'
 export const IN_COLUMN = 'sketch-ui-column'
 /** Set by Rows. A Row outside one brings its own list, so its height and gutters hold. */
 export const IN_ROWS = 'sketch-ui-rows'
-const GROUND = 'sketch-ui-ground', CARDS = 'sketch-ui-cards'
+/** Set by Page on a form and on a record: a Panel standing on that page has no frame, its title and the space part it. */
+export const UNFRAMED = 'sketch-ui-unframed'
+/** Set by Page for its RecordHeader to call: this page is one record. */
+export const RECORD = 'sketch-ui-record'
+/** Set by a Panel with no frame whose rows already run past its text, so Rows adds no gutter of its own. */
+export const BLED = 'sketch-ui-bled'
+const GROUND = 'sketch-ui-ground', CARDS = 'sketch-ui-cards', LEADS = 'sketch-ui-leads'
 const CLASSES: Record<Drawn, string> = {
-  outline: 'border border-outline-gray-2 bg-surface-base',
+  outline: 'border border-outline-gray-1 bg-surface-base',
   gray: 'bg-surface-gray-1',
   base: 'bg-surface-base',
 }
 /** For a card that is a link. */
-const HOVERS: Record<Drawn, string> = { outline: 'hover:border-outline-gray-3', gray: 'hover:bg-surface-gray-2', base: 'hover:bg-surface-base/70' }
+const HOVERS: Record<Drawn, string> = { outline: 'hover:border-outline-gray-2', gray: 'hover:bg-surface-gray-2', base: 'hover:bg-surface-base/70' }
 
 /** What this part stands on: the page (undefined), an outlined card, a gray one, or a white one on gray. */
 export const useGround = () => inject<ComputedRef<Drawn | undefined> | undefined>(GROUND, undefined)
@@ -25,11 +31,15 @@ export const tellGround = (drawn: ComputedRef<Drawn | undefined>) => provide(GRO
 /** `Page` calls this: one look for every card on it. */
 export const tellCards = (cards: () => Surface | undefined) => provide(CARDS, cards)
 
+/** A Lead is gray over a plain list, and matches the outlined cards of an overview. */
+export const tellLead = (lead: () => Surface) => provide(LEADS, lead)
+export const useLeadSurface = () => useSurface(inject<() => Surface>(LEADS, () => 'gray'))
+
 /** How a card is drawn where it stands. On the page it is as the page says, in a frame it is gray, on gray it is white. */
-export function useSurface(onPage?: Surface) {
+export function useSurface(onPage?: () => Surface) {
   const ground = useGround()
   const cards = inject<(() => Surface | undefined) | undefined>(CARDS, undefined)
-  const drawn = computed<Drawn>(() => (ground?.value === 'gray' ? 'base' : ground?.value ? 'gray' : (onPage ?? cards?.() ?? 'outline')))
+  const drawn = computed<Drawn>(() => (ground?.value === 'gray' ? 'base' : ground?.value ? 'gray' : (onPage?.() ?? cards?.() ?? 'outline')))
   tellGround(drawn)
   return { drawn, card: computed(() => CLASSES[drawn.value]), hover: computed(() => HOVERS[drawn.value]) }
 }

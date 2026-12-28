@@ -77,9 +77,9 @@ have not used.
 5. Colours are tokens, so dark mode works: `bg-surface-*`, `text-ink-*`,
    `border-outline-*`. Never `bg-gray-100` or `text-gray-900`. Page
    `bg-surface-base`; titles `text-ink-gray-9`, text `gray-8`, second lines
-   `gray-6`, meta `gray-5`; borders `outline-gray-2`; hover `surface-gray-2`.
+   `gray-6`, meta `gray-5`; borders `outline-gray-1`, the default; hover `surface-gray-2`.
 6. Text sizes: `text-sm` 13px, `text-base` 14px, `text-lg` 16px, `text-2xl`
-   18px, `text-3xl` 20px; `text-p-*` for anything that wraps; add `-medium` or
+   18px, the largest unless the user asks; `text-p-*` for anything that wraps; add `-medium` or
    `-semibold`. No uppercase. The rest is in
    [references/tokens.md](references/tokens.md).
 

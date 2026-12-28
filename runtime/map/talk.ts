@@ -9,7 +9,7 @@ import { restoreNotes, refreshNotes, startSaving } from '../shell/notes'
 import { initBadges } from '../shell/badges'
 import { tileAnchor } from '../shell/tiles'
 import { routeOfRow } from '../shell/tweaks'
-import { tileLabel, type TileSpot } from '../shared/tiles'
+import { tileLabel, type TileRef, type TileSpot } from '../shared/tiles'
 import { askKey, asks } from './asks'
 import { boot, canComment, canNote, prototypeUrl } from './boot'
 import { layout, showTile, view } from './camera'
@@ -90,6 +90,8 @@ export function close() {
 	words.value = ''
 	aim.value = null
 }
+// What a box is about, in its first line. A page is its name: beside no other tile of it, "Default" says nothing.
+const titleOf = (tile: TileRef) => (tile.kind === 'default' ? tile.page || 'Default' : tileLabel(tile))
 const unsaved = (b: Box) => b.kind === 'note' && (b.note ? words.value !== notes.value.find((n) => n.id === b.note)?.note : !!words.value.trim())
 // The first click outside a box only closes it; a note with words that are not saved stays open. True when the click was that.
 export function clickOutside() {
@@ -139,7 +141,7 @@ function openNew(key: string, fx: number, fy: number) {
 	const spot = spotOf(key)
 	if (!spot || state.tool === 'select') return null
 	const anchor = tileAnchor(spot, { fx, fy })
-	show({ kind: state.tool, key, fx, fy, place: tileLabel(spot.tile), anchor })
+	show({ kind: state.tool, key, fx, fy, place: titleOf(spot.tile), anchor })
 	return anchor
 }
 // From the menu or a key: about the tile, not about one element of it.
@@ -172,7 +174,7 @@ export function toNote(d: { note: string; anchor: Anchor }) {
 	if (!b) return
 	pickTool('note')
 	const { picks: _, ...anchor } = d.anchor
-	show({ ...b, kind: 'note', thread: undefined, anchor, place: anchor.tile ? tileLabel(anchor.tile) : b.place }, d.note)
+	show({ ...b, kind: 'note', thread: undefined, anchor, place: anchor.tile ? titleOf(anchor.tile) : b.place }, d.note)
 }
 
 // ---- Pins
@@ -188,7 +190,7 @@ export function openThreadAt(t: Thread, key: string) {
 	show({ kind: 'comment', key, ...placeOf(key, t.anchor), place: '', thread: t.id })
 }
 export function openNoteAt(n: Note, key: string) {
-	show({ kind: 'note', key, ...placeOf(key, n), place: n.tile ? tileLabel(n.tile) : '', note: n.id }, n.note)
+	show({ kind: 'note', key, ...placeOf(key, n), place: n.tile ? titleOf(n.tile) : '', note: n.id }, n.note)
 }
 export function openDraft(id: string, key: string) {
 	const d = heldDrafts.value.find((h) => h.id === id)
@@ -233,7 +235,7 @@ export async function chooseNote(n: Note, row?: HTMLElement) {
 	const at = beside(row)
 	const key = await reach({ route: n.route, tile: n.tile }, n.id)
 	if (key) openNoteAt(n, key)
-	else show({ kind: 'note', key: '', fx: 0, fy: 0, at, place: tileLabel(n.tile), note: n.id }, n.note)
+	else show({ kind: 'note', key: '', fx: 0, fy: 0, at, place: titleOf(n.tile), note: n.id }, n.note)
 }
 // A tweak is on an element of the live page, and opens there.
 export const chooseTweak = (id: string) => location.assign(prototypeUrl(routeOfRow(id), { tweak: id }))

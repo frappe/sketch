@@ -19,6 +19,7 @@ import { reportAutomated } from '../shared/automated'
 import { freshOptions, initBadges } from './badges'
 import { frameGone, page, post, receive, retrack, setFrameWindow } from './frame'
 import { refreshNotes, restoreNotes, startSaving } from './notes'
+import { leaveFor, oldCanvasLink } from './canvasPage'
 import CanvasLayer from './CanvasLayer.vue'
 import ConfirmVariantDialog from './ConfirmVariantDialog.vue'
 import DemoPill from './DemoPill.vue'
@@ -143,8 +144,10 @@ function onMessage(e: MessageEvent) {
 }
 
 // ---- Shell -> frame -------------------------------------------------------------------------
-// A hash typed into the address bar moves the page in the frame.
+// A hash typed into the address bar moves the page in the frame. One that names something on the canvas opens it there.
 function onHashChange() {
+	const canvas = oldCanvasLink()
+	if (canvas) return void leaveFor(canvas)
 	const path = location.hash.replace(/^#/, '') || '/'
 	post('nav', { path })
 }

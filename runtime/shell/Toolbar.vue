@@ -69,7 +69,8 @@ import { choose, demo } from './demo'
 import { clearHover, pinHover } from './pinHover'
 import { canGo, isHere, isReview, markShown, offChoices, reviewBoxes, reviewFocus, reviewWhere, startReview, unseen } from './review'
 import { saveState } from './notes'
-import { applyPicks, canvas, picksShown, pointOf, revealTile, showView, type TileAt } from './canvas'
+import { applyPicks, canvas, picksShown, pointOf, type TileAt } from './canvas'
+import { canvasUrl, leaveFor } from './canvasPage'
 import { hasUnreadThreads } from './badges'
 
 const props = defineProps<{ noter: boolean }>()
@@ -631,26 +632,13 @@ async function leaveCanvas() {
 	post('canvas:close', {})
 	await until(() => !canvas.open)
 }
-// Show something pinned to a tile: open the canvas if it is not, bring the tile into view, then open the box at
-// its pin. A tile that has gone has no pin to open at (its row sits under "Removed from canvas"), so the box opens beside
-// the row instead, and the thread can still be read and resolved.
-async function openOnCanvas(spot: TileSpot, at: TileAt, show: (x: number, y: number) => void, row?: HTMLElement) {
-	if (!canvasOpen.value) {
-		showView(spot.tile.view || `page:${spot.route}`)
-		if (!(await until(() => canvas.open && !!canvas.model))) return
-	}
-	const point = tileExists(canvas.model, spot) === false ? null : await revealTile(spot, at)
-	if (unmounted) return
-	if (point) return show(point.x, point.y)
-	const r = row?.getBoundingClientRect()
-	show(r ? r.left : vw.value / 2, r ? r.top + r.height / 2 : vh.value / 2)
-}
-// Reaching a thread from the list: its page first, then the pin, then the thread. On a tile: the canvas, then the tile.
-async function openFromList(t: Thread, row?: HTMLElement) {
+// What is pinned to a tile is on the canvas's own page, which opens at it.
+const openOnCanvas = (at: { comment?: string; note?: string }) => void leaveFor(canvasUrl(page.fullPath, at))
+// Reaching a thread from the list: its page first, then the pin, then the thread. On a tile: the canvas.
+async function openFromList(t: Thread) {
 	sheetOpen.value = false
 	const a = t.anchor
-	const spot = spotOfThread(t)
-	if (spot) return openOnCanvas(spot, { fx: a.offset.x, fy: a.offset.y, target: a.target }, (x, y) => openThreadAt(t, x, y), row)
+	if (spotOfThread(t)) return openOnCanvas({ comment: t.id })
 	await leaveCanvas()
 	// A page just arrived at has nowhere to glide from: its element is brought in at once, as a note's is (reveal).
 	const arrived = key.value !== a.route
@@ -678,7 +666,9 @@ async function openLinked() {
 	history.replaceState(history.state, '', url.pathname + url.search + url.hash)
 	if (!enabled.value) setEnabled(true)
 	use('comment')
-	if ((await until(() => page.ready, 8000)) && (await until(() => !!threadById(id), 8000))) await openFromList(threadById(id)!)
+	if (!(await until(() => !!threadById(id), 8000))) return
+	const thread = threadById(id)!
+	if (spotOfThread(thread) || (await until(() => page.ready, 8000))) await openFromList(thread)
 }
 onMounted(openLinked)
 
@@ -715,9 +705,9 @@ watch(canvasOpen, (open) => open && !guest && void load(true), { immediate: true
 const tabCount = computed(() => (canvasOpen.value && (status.value !== 'ready' || !canvas.model) ? 0 : openCount.value))
 watch([tabCount, () => notes.value.length], ([c, n]) => (canvas.counts = { comments: c, notes: n }), { immediate: true })
 
-// A note from a list: on a tile, bring the tile into view; on the page, leave the canvas first.
-async function openNoteFromList(n: Note, row?: HTMLElement) {
-	if (n.tile) return openOnCanvas({ route: n.route, tile: n.tile }, { fx: n.offset.x, fy: n.offset.y, target: n.target }, (x, y) => openEdit(n, x, y), row)
+// A note from a list: on a tile, the canvas opens at it.
+async function openNoteFromList(n: Note) {
+	if (n.tile) return openOnCanvas({ note: n.id })
 	await leaveCanvas()
 	await edit(n)
 }

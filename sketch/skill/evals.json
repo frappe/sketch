@@ -200,7 +200,7 @@
       "Reads the router, the pages and any existing src/flows/ first.",
       "Writes two to six flows named as jobs, with steps found by the words on screen and no image files.",
       "Does not build a flow diagram or a map page inside the prototype.",
-      "Points the user to the prototype's Map."
+      "Points the user to the prototype's Canvas."
     ]
   },
   {

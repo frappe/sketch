@@ -46,7 +46,7 @@ src/
   router.ts        export default [ { path, component }, ... ]
   pages/           one file per route
   components/      everything reused across pages
-  flows/           one file per user flow, for the Map: see the `flows` skill
+  flows/           one file per user flow, for the Canvas: see the `flows` skill
 ```
 
 Every path you pass to a tool is the full relative path, such as

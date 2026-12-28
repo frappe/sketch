@@ -1,11 +1,11 @@
 ---
 name: flows
-description: Writes the user flows of a Sketch prototype as files in `src/flows/`, so its Map shows every journey step by step with real pictures and with a branch at every decision, and builds pages and links so the Map's sitemap comes out right. Use once the screens of a new prototype work, when a change adds, moves or renames a step, when the user asks for user flows, journeys, a sitemap or a bird's-eye view, or when check reports a broken flow.
+description: Writes the user flows of a Sketch prototype as files in `src/flows/`, so its Canvas shows every journey step by step with real pictures and with a branch at every decision, and builds pages and links so the Canvas's sitemap comes out right. Use once the screens of a new prototype work, when a change adds, moves or renames a step, when the user asks for user flows, journeys, a sitemap or a bird's-eye view, or when check reports a broken flow.
 ---
 
 # User flows and the sitemap
 
-Every prototype has a Map: all its screens as a sitemap, and its user flows as
+Every prototype has a Canvas: all its screens as a sitemap, and its user flows as
 rows of pictures. Sketch opens the prototype in its own browser, visits each
 screen, plays each flow and takes the pictures. You never make or upload one.
 
@@ -111,7 +111,7 @@ sign in or make an account.
   where the second decision begins.
 
 If the prototype has buttons for both answers and only one of them does
-something, build the other one first. The Map makes that gap plain.
+something, build the other one first. The Canvas makes that gap plain.
 
 ## Which flows, and how long
 
@@ -164,4 +164,4 @@ the person who opens the prototype meets the same dead row.
 - "The page looks the same after it": the button does nothing visible, or
   opens what is open already, such as the current tab.
 
-Then `commit`, which also makes the Map again.
+Then `commit`, which also makes the Canvas again.

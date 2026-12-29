@@ -7,6 +7,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch 
 import { useWindowSize } from '@vueuse/core'
 import { Badge, Button, Tooltip } from 'frappe-ui'
 import type { Spot } from '../record/types'
+import { typing } from '../shared/dom'
 import { askDelete } from './deleting'
 import { tileEl } from './keys'
 import { PAGE } from './layout'
@@ -120,7 +121,7 @@ const SCROLL: Record<string, () => void> = {
 	PageDown: () => scroll(scrolls.value?.page() ?? 0),
 	PageUp: () => scroll(-(scrolls.value?.page() ?? 0)),
 }
-// Delete on an enlarged option: it goes back to its tile first, and the question is asked over the canvas.
+// Delete on an enlarged option, but not in a field: it goes back to its tile first, and the question is asked over the canvas.
 async function onDelete() {
 	const key = peek.value
 	if (!key || closing.value || !canDelete(key)) return
@@ -129,7 +130,7 @@ async function onDelete() {
 	askDelete(key)
 }
 function onKey(e: KeyboardEvent) {
-	if ((e.key === 'Delete' || e.key === 'Backspace') && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) return void onDelete()
+	if ((e.key === 'Delete' || e.key === 'Backspace') && !typing(e.target) && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) return void onDelete()
 	const act = SCROLL[e.key] ?? { Escape: close, ArrowLeft: () => go(() => peekGo(-1)), ArrowRight: () => go(() => peekGo(1)), Tab: () => onTab(e.shiftKey) }[e.key]
 	if (!act) return
 	e.preventDefault()

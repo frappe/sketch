@@ -33,7 +33,7 @@ def _key(name: str) -> str:
 def recording(name: str) -> bool:
 	"""True while the options and states are on their way. False when Redis cannot say."""
 	try:
-		return bool(frappe.cache().get_value(_key(name)))
+		return bool(frappe.cache().exists(_key(name)))
 	except Exception:
 		return False
 
@@ -95,7 +95,7 @@ def record(name: str, aside: int = 0) -> str:
 		frappe.logger("sketch").error(f"options and states not drawn for {name}", exc_info=True)
 		return ""
 	finally:
-		if then == "stopped" and due(name):
+		if then == "stopped" and aside < STEPS_ASIDE and due(name):
 			queue(name, aside + 1)
 		elif then == "busy":
 			# Not this Prototype's fault. The map stays pending, and a page that waits asks again in a moment.

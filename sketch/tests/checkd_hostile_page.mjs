@@ -22,6 +22,10 @@ const PAGES = {
 	'/hung': `<script>let asked = 0; Object.defineProperty(window, '__sketch', { get() { while (asked++) asked = 1; return ${READY} } })</script>`,
 	'/still': `<script>window.__sketch = ${READY}; window.__sketchRecord = async () => (${script(ANSWER)})</script>`,
 	'/crops': `<script>window.__sketch = ${READY}; window.__sketchRecord = () => {}; window.__sketchViews = async () => (${script(LOT)})</script>`,
+	'/busy': `<script>window.__sketch = { ...${READY}, status: 'busy' }</script>`,
+	'/stopped': `<script>window.__sketch = { ...${READY}, status: 'stopped' }</script>`,
+	// One lot after another, each with one still, and never the last.
+	'/endless': `<script>window.__sketch = ${READY}; window.__sketchRecord = () => {}; let n = 0; window.__sketchViews = async () => (fetch('/lot?' + n), { ...${script({ ...LOT, done: false, crops: {} })}, snaps: { ['s' + n++]: { html: '<p xmlns="http://www.w3.org/1999/xhtml">' + n + '</p>', scroll: [] } }, pad: 'x'.repeat(20_000_000) })</script>`,
 	'/fine': `<script>window.__sketch = ${READY}</script>`,
 }
 const reached = new Set()
@@ -62,6 +66,10 @@ try {
 	answers.recordAfter = await ask('/record', { url: at('/fine') })
 	answers.still = await ask('/record', { url: at('/still') })
 	answers.crops = await ask('/record', { url: at('/crops'), only: 'views', plan: { theme: 'light', sets: [], looks: [] } })
+	answers.busy = await ask('/record', { url: at('/busy') })
+	answers.stopped = await ask('/record', { url: at('/stopped'), only: 'views', plan: { theme: 'light', sets: [], looks: [] } })
+	const endless = await ask('/record', { url: at('/endless'), only: 'views', plan: { theme: 'light', sets: [], looks: [] } })
+	answers.endless = { status: endless.status, lots: [...reached].filter((url) => url.startsWith('/lot?')).length }
 	answers.reached = [...reached].filter((url) => /reached|picture/.test(url))
 	console.log(JSON.stringify(answers))
 } finally {

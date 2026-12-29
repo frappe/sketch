@@ -16,6 +16,11 @@ const DRAWERS = 3
 const MAX_STILLS = 400
 const MAX_VIEWS = 500
 const MAX_JSON = 24 * 1024 * 1024
+// The second part comes in lots, all kept until the last pictures are taken. The page says how many there are.
+const MAX_LOTS = 100
+const MAX_LOTS_JSON = 5 * MAX_JSON
+// "busy" and "stopped" are this service's and its caller's own words, and each has the recording asked for again.
+const OURS = ['busy', 'stopped']
 // Two pictures of a page: a small one for the map seen whole, and a large one for a tile looked at closely.
 const SMALL = { scale: 0.5, quality: 72 }
 // What sketch/map_recording.py keeps at most, in base64: a picture past it is not worth carrying there.
@@ -58,7 +63,7 @@ async function withRecorder(browser, { url, timeoutMs, onContext }, use) {
 		await page.waitForFunction(() => window.__sketch, null, { timeout: left() })
 		const first = await page.evaluate(() => window.__sketch)
 		if (first.status !== 'ok' || !(await page.evaluate(() => !!window.__sketchRecord)))
-			return { status: first.status === 'ok' ? 'boot-failed' : first.status, errors: (first.errors ?? []).slice(0, 5) }
+			return { status: first.status === 'ok' || OURS.includes(first.status) ? 'boot-failed' : String(first.status), errors: (first.errors ?? []).slice(0, 5) }
 		const answer = await use({ context, page, left, easel: new URL(EASEL, url).toString(), ms: { boot: Date.now() - start } })
 		answer.map.ms.all = Date.now() - start
 		return { status: 'ok', errors: [], ...answer, blocked: refused.origins }
@@ -108,10 +113,14 @@ export async function runViews(browser, { url, plan, timeoutMs = VIEWS_TIMEOUT_M
 		let taking = Promise.resolve()
 		let last = { sets: plan.sets.map((w) => w.set), states: plan.looks.map((w) => w.look), unfinished: true }
 		const begun = Date.now()
+		let size = 0
 		try {
 			for (let first = true; first || !last.done; first = false) {
+				if (drawers.length === MAX_LOTS) throw new Error('the recording has too many parts')
 				const options = first ? { plan, ms } : {}
-				const lot = readable(await within(page.evaluate((o) => window.__sketchViews(o).then((r) => JSON.stringify(r)), options), Math.max(1000, begun + ms + 15000 - Date.now())))
+				const raw = await within(page.evaluate((o) => window.__sketchViews(o).then((r) => JSON.stringify(r)), options), Math.max(1000, begun + ms + 15000 - Date.now()))
+				const lot = readable(raw)
+				if ((size += raw.length) > MAX_LOTS_JSON) throw new Error('the recording is too large')
 				last = lot
 				const keys = drawable(lot.snaps).slice(0, Math.max(0, MAX_VIEWS - Object.keys(drawn.pics).length))
 				const drawer = new Drawer(context, easel, lot, keys, left, plan.theme, drawn, large)

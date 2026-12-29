@@ -60,6 +60,14 @@ class TestCheckdHostilePage(IntegrationTestCase):
 		self.assertEqual(sorted(self.answers["still"]["files"]), ["0-e", "0-l", "0-s"])
 		self.assertEqual(self.answers["reached"], ["/picture"])
 
+	def test_a_page_does_not_speak_for_the_service(self):
+		# Each of these has the caller ask again, for ever if the page may say it.
+		self.assertEqual([self.answers[key]["status"] for key in ("busy", "stopped")], ["boot-failed"] * 2)
+
+	def test_a_page_that_never_stops_handing_over_is_cut_off(self):
+		# 20 MB each: the seventh is past what is kept of one recording.
+		self.assertEqual(self.answers["endless"], {"status": "ok", "lots": 7})
+
 	def test_a_part_with_a_size_no_part_has_is_cut_out_as_it_is(self):
 		sizes = {}
 		for name, picture in self.answers["crops"]["parts"].items():

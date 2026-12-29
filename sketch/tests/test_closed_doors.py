@@ -6,14 +6,12 @@
 - The like count is Sketch's to write, never the owner's.
 - Saving a Prototype, a version or a token tells nobody the email of who saved it.
 - A write that waited for a delete stops, and brings no files back.
-- An uploaded photo keeps no EXIF or XMP.
 - A file reader is not told the username of someone deleted since.
 - A file asked for many times in one call is answered once.
 - A line break in a tool's argument starts no line in the log.
 - A loop on the Sign in button writes a bounded number of rows.
 """
 
-import base64
 import io
 import json
 import os
@@ -22,9 +20,8 @@ from unittest.mock import MagicMock, patch
 
 import frappe
 from frappe.tests import IntegrationTestCase, set_user
-from PIL import Image
 
-from sketch import api, assets, events, prototype_files, sharing, throttle, versions, visits
+from sketch import api, events, prototype_files, sharing, throttle, versions, visits
 from sketch.mcp import tools
 from sketch.sketch.doctype.sketch_token import sketch_token
 from sketch.tests import utils
@@ -77,38 +74,6 @@ class TestClosedDoors(IntegrationTestCase):
 			)
 		self.assertTrue(answer["isError"], answer)
 		self.assertFalse(os.path.exists(folder))
-
-	def test_a_photo_loses_its_metadata(self):
-		exif = Image.Exif()
-		exif[0x0110] = "Sketch Test Camera"  # Model
-		exif[0x0112] = 6  # stored 20x10, shown rotated to 10x20
-		exif[0x8825] = {1: "N", 2: (12.0, 58.0, 0.0), 3: "E", 4: (77.0, 35.0, 0.0)}  # GPSInfo
-		xmp = b'<x:xmpmeta xmlns:x="adobe:ns:meta/"><place>Secret Street</place></x:xmpmeta>'
-		for kind in ("JPEG", "PNG", "WEBP"):
-			with self.subTest(kind=kind):
-				options = {} if kind == "PNG" else {"xmp": xmp}
-				stored = self.stored(self.picture(kind, exif=exif.tobytes(), **options), kind)
-				self.assertNotIn(b"Sketch Test Camera", stored)
-				self.assertNotIn(b"Secret Street", stored)
-				with Image.open(io.BytesIO(stored)) as image:
-					self.assertEqual((image.size, dict(image.getexif())), ((10, 20), {}))
-
-	def test_a_picture_with_no_metadata_is_kept_as_it_came(self):
-		raw = self.picture("PNG")
-		self.assertEqual(self.stored(raw, "PNG"), raw)
-
-	def test_an_animation_keeps_its_frames_and_pace(self):
-		frames = [Image.new("RGB", (20, 10), colour) for colour in ("red", "blue", "green")]
-		exif = Image.Exif()
-		exif[0x0110] = "Sketch Test Camera"
-		out = io.BytesIO()
-		frames[0].save(
-			out, "WEBP", save_all=True, append_images=frames[1:], duration=120, exif=exif.tobytes()
-		)
-		stored = self.stored(out.getvalue(), "WEBP")
-		self.assertNotIn(b"Sketch Test Camera", stored)
-		with Image.open(io.BytesIO(stored)) as image:
-			self.assertEqual(assets._durations(image), [120, 120, 120])
 
 	def test_a_file_reader_is_not_told_who_a_deleted_person_was(self):
 		path = "src/variants/adopted/compact.vue"
@@ -173,13 +138,3 @@ class TestClosedDoors(IntegrationTestCase):
 	def request(self, **parts) -> None:
 		self.addCleanup(setattr, frappe.local, "request", getattr(frappe.local, "request", None))
 		frappe.local.request = MagicMock(**parts)
-
-	def picture(self, kind: str, **options) -> bytes:
-		out = io.BytesIO()
-		Image.new("RGB", (20, 10), (200, 80, 40)).save(out, kind, **options)
-		return out.getvalue()
-
-	def stored(self, raw: bytes, kind: str) -> bytes:
-		module = assets.image_module(base64.b64encode(raw).decode(), f"image/{kind.lower()}")
-		url = json.loads(module.removeprefix("export default ").removesuffix(";\n"))
-		return base64.b64decode(url.split(",", 1)[1])

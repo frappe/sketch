@@ -68,14 +68,16 @@ def finish(info: dict, state: str, account: str | None = None, others: list[str]
 		account = account or organisation.account_with(email)
 	if account in SYSTEM_USERS or (email and not account and not organisation.is_plain(email)):
 		frappe.throw(_("This account can't sign in here."), frappe.PermissionError)
-	account = account or email
 
-	# Frappe finds the User by this value.
-	oauth.login_oauth_user({**info, "email": account}, provider=PROVIDER, state=state)
+	# Frappe finds the User by this value. An account's id is no email any more in a newer Frappe.
+	login = frappe.db.get_value("User", account, "email") if account else email
+	oauth.login_oauth_user({**info, "email": login}, provider=PROVIDER, state=state)
 
+	# Somebody new has an account only now.
+	account = account or organisation.account_with(email)
 	# Frappe refuses a stale or forged `state` and signs nobody in. The session may then be somebody
 	# else's, who must not be given these addresses.
-	if frappe.session.user != account:
+	if not account or frappe.session.user != account:
 		return
 
 	for one in verified:

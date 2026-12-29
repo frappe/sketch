@@ -26,7 +26,7 @@ from frappe import _
 from frappe.email.smtp import SMTPServer
 from frappe.twofactor import should_run_2fa
 
-from sketch import organisation, prototype, throttle, welcome
+from sketch import organisation, prototype, signup_role, throttle, welcome
 from sketch.user_hooks import SYSTEM_USERS, free_username, username_from_email
 
 CODE_LENGTH = 6
@@ -325,8 +325,8 @@ def _make_user(email: str) -> str:
 			"send_welcome_email": 0,
 		}
 	)
-	if default_role := frappe.db.get_single_value("Portal Settings", "default_role"):
-		user.append("roles", {"role": default_role})
+	for role in signup_role.roles():
+		user.append("roles", {"role": role})
 	user.flags.ignore_permissions = True
 	user.flags.no_welcome_mail = True
 	user.insert()

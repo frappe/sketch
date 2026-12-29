@@ -257,6 +257,7 @@ doc_events = {
 	"User": {
 		"before_insert": [
 			"sketch.oauth_hooks.set_username_for_social_signup",
+			"sketch.oauth_hooks.give_role_to_social_signup",
 			"sketch.visits.stamp_signup",
 			"sketch.welcome.mark_signup",
 		],

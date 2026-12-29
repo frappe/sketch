@@ -27,7 +27,7 @@ const SCROLLS = `<main style="position:absolute;inset:60px 0 0 200px;overflow:au
 const still = (html, scroll = []) => ({ html: `<div xmlns="http://www.w3.org/1999/xhtml" style="height:800px">${html}</div>`, scroll })
 
 async function pack() {
-	const bundle = new Bundle({ css: `@import url(${OUTSIDE}/reached-sheet); body{background:url(${OUTSIDE}/reached-sheet-css);font-family:y}`, fonts: `@font-face{font-family:y;src:url(${OUTSIDE}/reached-sheet-font)} @font-face{font-family:z;src:url("/sketch-runtime/ours.woff2")}`, pictures: [], box: 'x' })
+	const bundle = new Bundle({ css: `@import url(${OUTSIDE}/reached-sheet); body{background:url(${OUTSIDE}/reached-sheet-css);font-family:y} :host{line-height:40px} .x{line-height:inherit}`, fonts: `@font-face{font-family:y;src:url(${OUTSIDE}/reached-sheet-font)} @font-face{font-family:z;src:url("/sketch-runtime/ours.woff2")}`, pictures: [], box: 'x' })
 	bundle.add([still(HOSTILE)])
 	bundle.add([still(SCROLLS), still(SCROLLS.replace('Rows', 'Dark rows'))])
 	return { packed: await bundle.pack() }
@@ -86,6 +86,7 @@ async function read() {
 	await page.mouse.wheel(0, 100)
 	await settle()
 	answer.glow.push(await gap())
+	answer.line = await page.frameLocator('[role=dialog] iframe').locator('p').evaluate((p) => getComputedStyle(p).lineHeight)
 	answer.words = [await page.frameLocator('[role=dialog] iframe').locator('p').innerText()]
 	await page.keyboard.press('Escape')
 	await settle()

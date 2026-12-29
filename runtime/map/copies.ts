@@ -36,6 +36,8 @@ function bundleAt(url: string): Promise<Bundle> {
 const xml = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;')
 const attr = (text: string) => xml(text).replace(/"/g, '&quot;')
 const filled = (text: string, pictures: string[]) => text.replace(/sketch-pic-(\d+)(?!\d)/g, (was, n) => pictures[n] ?? was)
+// The photos are taken in a shadow root, whose host stands for <html>: what the page inherits, its line height for one, is set there.
+const onHtml = (css: string) => css.replace(/(?<![\w\\-]):host(?![\w(-])/g, 'html')
 function read(text: string): Bundle {
 	let at = text.indexOf('\n') + 1
 	const { box, sheet, stills }: Head = JSON.parse(text.slice(0, at))
@@ -43,7 +45,7 @@ function read(text: string): Bundle {
 	const [css, fonts, ...pictures] = sheet.map(next)
 	// A blob has no address for Sketch's own fonts to be relative to.
 	const ours = fonts.replace(/url\((["']?)\/(?!\/)/g, `url($1${location.origin}/`)
-	const styles = [ours, filled(css, pictures), BASE].map((s) => `<style>${xml(s)}</style>`).join('')
+	const styles = [ours, filled(onHtml(css), pictures), BASE].map((s) => `<style>${xml(s)}</style>`).join('')
 	// The frame has loaded only when these have, so its words are never seen in another font first.
 	const waited = [...new Set([...ours.matchAll(/url\(["']?([^"')]+)/g)].map(([, url]) => url))].filter((url) => url.startsWith(FONTS))
 	const early = waited.slice(0, 4).map((url) => `<link rel="preload" as="font" crossorigin="" href="${attr(url)}"/>`).join('')

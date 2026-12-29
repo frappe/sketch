@@ -130,5 +130,9 @@ class TestMapCopies(IntegrationTestCase):
 			for gap in at["off"]:
 				self.assertAlmostEqual(gap, 3, delta=0.6, msg=self.say())
 
+	def test_what_the_page_inherits_is_as_on_its_picture(self):
+		"""`body { line-height: inherit }` is Tailwind's, and what it inherits is said of the host of a shadow root."""
+		self.assertEqual(self.answer["line"], "40px", self.say())
+
 	def test_dark_is_the_page_as_it_was_in_dark(self):
 		self.assertEqual(self.answer["words"], ["Rows", "Dark rows"], self.say())

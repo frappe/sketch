@@ -354,13 +354,14 @@ function setUp({ css, fonts, pictures, box: names, size }) {
 		box.replaceChildren(...document.importNode(tree, true).childNodes)
 		// The still before may have been scrolled.
 		box.scrollTo(0, 0)
+		// Scrolled only once it is as tall as it gets: the first page a drawer takes still waits for its font.
+		await document.fonts.ready
+		await Promise.all([...box.querySelectorAll('img')].map((i) => i.decode().catch(() => {})))
 		const all = box.querySelectorAll('*')
 		for (const [i, top, left] of still.scroll) {
 			const e = i < 0 ? box : all[i]
 			if (e) (e.scrollTop = top), (e.scrollLeft = left)
 		}
-		await document.fonts.ready
-		await Promise.all([...box.querySelectorAll('img')].map((i) => i.decode().catch(() => {})))
 	}
 
 	// ---- What a pin can be on

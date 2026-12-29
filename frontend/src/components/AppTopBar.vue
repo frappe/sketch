@@ -33,6 +33,7 @@ import {
 } from 'frappe-ui'
 import { vPointerFocus } from '../pointerFocus'
 import { domain, organisationTotal } from '../organisation'
+import { organisationName } from '../organisationName'
 import { openSettings } from '../settings'
 import { goToLogin, logout, session, sessionSettled, signedIn } from '../store'
 import GithubMark from './GithubMark.vue'
@@ -81,15 +82,6 @@ const home = computed(() => (account.value ? '/' : '/feed'))
 const ORGANISATION = '/organisation'
 
 /**
- * The names beside the organisation's. Three full names are wider than a phone, whatever the domain, so the two we
- * wrote get shorter under 768px and the domain is cut to the room that leaves.
- */
-const BESIDE: Record<string, { full: string; short: string }> = {
-  '/': { full: 'My prototypes', short: 'Mine' },
-  '/feed': { full: 'Public prototypes', short: 'Public' },
-}
-
-/**
  * The galleries, as a segmented switcher in the bar (signed in only).
  *
  * They were one route each and no way between them: the gallery was the root
@@ -101,15 +93,19 @@ const BESIDE: Record<string, { full: string; short: string }> = {
  * (`TabButtons.vue`, `tabElement`), so the pair works with the Back button,
  * with a middle click and with a hover preview, and neither costs a page load.
  *
- * Between the two is the reader's organisation, once at least one prototype is
+ * After the two is the reader's organisation, once at least one prototype is
  * shared with it. The count comes with the session, so it appears once, when
- * the session answers. `TabButton` has one label and no title, so with three
- * the names are drawn in its `#prefix` slot.
+ * the session answers. Its name can be long, and a `TabButton` neither cuts its
+ * label nor takes a title, so that one is drawn in the `#prefix` slot.
  */
 const galleries = computed<TabButton[]>(() => {
-  const named = Boolean(domain.value && organisationTotal.value)
-  const paths = named ? ['/', ORGANISATION, '/feed'] : ['/', '/feed']
-  return paths.map((path) => ({ value: path, label: named ? '' : BESIDE[path].full, route: path }))
+  // Personal and not Private: it holds the reader's public ones too.
+  const ours = [
+    { value: '/', label: 'Personal', route: '/' },
+    { value: '/feed', label: 'Public', route: '/feed' },
+  ]
+  if (!domain.value || !organisationTotal.value) return ours
+  return [...ours, { value: ORGANISATION, label: '', route: ORGANISATION }]
 })
 
 /**
@@ -117,7 +113,7 @@ const galleries = computed<TabButton[]>(() => {
  *
  * The links do the navigating, so the setter has nothing to do: writing here
  * would move the pill before the route it points at had resolved. /settings
- * is the gallery under the Settings dialog, so it lights My prototypes. On
+ * is the gallery under the Settings dialog, so it lights that one. On
  * a route outside these the value matches no option, and TabButtons then
  * draws no pill, which is the truth. It has to be a
  * string and not `undefined`, or the component falls back to holding its own
@@ -221,7 +217,8 @@ const menu = computed<DropdownOptions>(() => [
 
         Under 640px the mark leaves the bar, signed in. The switcher, Settings
         and the Avatar already fill a 375px line, and the mark is the one of
-        the four that repeats itself: "My prototypes" goes to the same route.
+        the four that repeats itself: the first name in the switcher goes to
+        the same route.
         A Guest has no switcher, so a Guest keeps the mark at every width.
       -->
       <div
@@ -268,12 +265,8 @@ const menu = computed<DropdownOptions>(() => [
             v-if="button.value === ORGANISATION"
             class="max-w-[calc(100vw-14.5rem)] truncate sm:max-w-40 lg:max-w-60"
             :title="domain"
-            >{{ domain }}</span
+            >{{ organisationName(domain) }}</span
           >
-          <template v-else-if="!button.label">
-            <span class="md:hidden">{{ BESIDE[String(button.value)].short }}</span>
-            <span class="max-md:hidden">{{ BESIDE[String(button.value)].full }}</span>
-          </template>
         </template>
       </TabButtons>
 

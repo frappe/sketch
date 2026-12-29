@@ -28,7 +28,7 @@ from sketch.viewer import SHELL_HTML
 
 SCRIPT = "organisation_screen.mjs"
 SHARED = 26
-OURS, THEIRS = "My prototypes", "Public prototypes"
+OURS, THEIRS = "Personal", "Public"
 
 
 class TestOrganisationScreen(IntegrationTestCase):
@@ -46,6 +46,7 @@ class TestOrganisationScreen(IntegrationTestCase):
 		cls.quiet = f"d2t-quiet-{token}.example"
 		# Longer than a phone's bar has room for.
 		cls.busy = f"d2t-very-long-company-name-{token}.example"
+		cls.name = f"D2t Very Long Company Name {token.capitalize()}"
 		people = {}
 		for who, domain in (
 			("orgquiet", cls.quiet),
@@ -103,12 +104,12 @@ class TestOrganisationScreen(IntegrationTestCase):
 
 	def test_what_colleagues_shared_is_a_page_of_its_own(self):
 		home = self.answer["busyHome"]
-		self.assertEqual((home["tabs"], home["bar"]), (0, [OURS, self.busy, THEIRS]), self.say())
+		self.assertEqual((home["tabs"], home["bar"]), (0, [OURS, THEIRS, self.name]), self.say())
 		self.assertTrue(home["firstUse"], "colleagues' prototypes are not this person's own")
 		self.assertFalse(home["tabsSeen"], "the tabs flashed while the page loaded")
 
 		opened = self.answer["busyPicked"]
-		self.assertEqual((opened["path"], opened["current"]), ("/organisation", self.busy), self.say())
+		self.assertEqual((opened["path"], opened["current"]), ("/organisation", self.name), self.say())
 
 	def test_the_bar_does_not_move_down_when_the_organisation_appears(self):
 		self.assertEqual(len(set(self.answer["busyHome"]["barHeights"])), 1, self.say())
@@ -135,11 +136,8 @@ class TestOrganisationScreen(IntegrationTestCase):
 			with self.subTest(width=at["width"]):
 				self.assertFalse(at["outside"] or at["overlap"], at)
 				self.assertEqual(at["title"], self.busy)
-				self.assertGreater(at["domainWidth"], 80, "enough of the domain to know it by")
-				short = at["width"] < 768
-				self.assertEqual(
-					at["names"], ["Mine", self.busy, "Public"] if short else [OURS, self.busy, THEIRS]
-				)
+				self.assertGreater(at["domainWidth"], 80, "enough of the name to know it by")
+				self.assertEqual(at["names"], [OURS, THEIRS, self.name])
 
 	def test_no_page_errors(self):
 		self.assertEqual(self.answer["errors"], [], self.say())

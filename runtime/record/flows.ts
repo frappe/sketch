@@ -5,7 +5,7 @@ import { aim } from './aim'
 import { act, doList, labelFor, layer, StepError } from './act'
 import { still } from './capture'
 import { letter } from './nos'
-import { humanise, type Site } from './sitemap'
+import type { Site } from './sitemap'
 import type { Choice, Do, Flow, FlowDef, FlowStep, Fork, Snap, Step } from './types'
 import { open, settled, type Env, type World } from './worlds'
 
@@ -218,5 +218,4 @@ export function names(f: { steps: unknown[]; main: number; forks: Fork[] }) {
   }
   return out
 }
-export const titled = humanise
 export type { Do }

@@ -473,6 +473,32 @@ class TestRenameUser(IntegrationTestCase):
 		with mock.patch("frappe.enqueue"):
 			frappe.rename_doc("User", self.old, self.new, force=True, show_alert=False)
 
+	def test_nobody_renames_their_own_account(self):
+		"""The name is the address a sign-in looks for, so theirs could become a colleague's."""
+		from frappe import client
+		from frappe.model.rename_doc import update_document_title
+
+		ways = {
+			"client": lambda: client.rename_doc("User", self.old, self.new),
+			"title": lambda: update_document_title(doctype="User", docname=self.old, name=self.new),
+			"queued": lambda: update_document_title(
+				doctype="User", docname=self.old, name=self.new, enqueue=True
+			),
+		}
+		core = "frappe.core.doctype.user.user.User.validate_no_pending_owner_sweep"
+		for way, rename in ways.items():
+			with (
+				self.subTest(way=way),
+				set_user(self.old),
+				mock.patch("frappe.enqueue"),
+				mock.patch(core),
+				mock.patch("frappe.model.rename_doc.is_scheduler_inactive", return_value=False),
+				self.assertRaises(frappe.PermissionError),
+			):
+				rename()
+			self.assertTrue(frappe.db.exists("User", self.old))
+			self.assertFalse(frappe.db.exists("User", self.new))
+
 	def test_the_token_moves_with_the_person(self):
 		token = sketch_token.get_or_create(self.old)
 		self.rename()

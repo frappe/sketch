@@ -27,6 +27,12 @@ const look = () => {
 	const { left, top } = document.querySelector('[data-part]').getBoundingClientRect()
 	return { at: [left, top], theme: document.documentElement.dataset.theme }
 }
+// The outline of that part over the copy, and what it is cut off by: as it is on the page, [left, top, right, bottom].
+const outline = (part) => {
+	const page = part.parentElement.parentElement.getBoundingClientRect()
+	const on = (e) => (({ left, top, right, bottom }) => [left - page.left, top - page.top, right - page.left, bottom - page.top].map((n) => (n * 1280) / page.width))(e.getBoundingClientRect())
+	return { at: on(part), within: on(part.parentElement) }
+}
 async function enlarge(name, theme, act) {
 	const page = await context.newPage()
 	page.on('pageerror', (e) => answer.errors.push(`${name}: ${String(e).slice(0, 300)}`))
@@ -39,10 +45,13 @@ async function enlarge(name, theme, act) {
 	const copy = page.frameLocator('[role=dialog] iframe[aria-hidden]').locator('[data-part]')
 	await copy.waitFor({ timeout: BOOT_MS })
 	const before = await copy.evaluate(look)
+	const around = page.locator('[role=dialog] .peek-part')
+	const outlined = [await around.evaluate(outline)]
 	if (act) await act(page)
 	const live = page.getByText('Live', { exact: true })
 	const is = await live.waitFor({ timeout: name === 'Mute' ? 5000 : BOOT_MS }).then(() => true, () => false)
-	const now = { live: is, moved: act && before.at[1] - (await copy.evaluate(look)).at[1], copy: await copy.evaluate(look) }
+	outlined.push(await around.evaluate(outline))
+	const now = { live: is, outlined, moved: act && before.at[1] - (await copy.evaluate(look)).at[1], copy: await copy.evaluate(look) }
 	const frame = page.frames().find((f) => f.url().includes('frame=1'))
 	if (is) {
 		now.page = await frame.evaluate(look)

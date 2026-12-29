@@ -3,14 +3,15 @@
 
 """The client for sketch-checkd, the Node service that opens the Viewer.
 
-Two callers, one wire format. `sketch/mcp/tools.py` asks for a report the agent
-reads. `sketch/thumbnails.py` asks for the card images. Both need the same
-signed Viewer URL and the same error handling, so both come through here rather
-than each holding its own copy of Contract 5.
+Three callers, one wire format. `sketch/mcp/tools.py` asks for a report the
+agent reads. `sketch/pages.py` asks for one per width of a new page.
+`sketch/thumbnails.py` asks for the card images. All need the same signed Viewer
+URL and the same error handling, so all come through here rather than each
+holding its own copy of Contract 5.
 
-This module knows nothing about what the answer means. It posts, it validates
-that the answer is JSON, and it turns every transport failure into a readable
-`frappe.throw`. The report is the caller's to read.
+No answer from the service is `Unavailable`: a busy slot, and every transport
+failure. checkd's own failure comes back as a report, and `fault` tells it from
+one about the page. The rest of the report is the caller's to read.
 """
 
 import frappe
@@ -29,6 +30,10 @@ TIMEOUT = 35
 #: TIMEOUT: the key expires by itself, so a killed worker cannot lock an
 #: account out, and a caller who waits out the cooldown gets the slot back.
 COOLDOWN_SECONDS = 20
+
+
+class Unavailable(frappe.ValidationError):
+	"""The service gave no answer: the account has a check running, or the wire failed."""
 
 
 def viewer_url(doc, theme: str = "light") -> str:
@@ -57,11 +62,12 @@ def slot_key(user: str) -> bytes:
 
 
 def claim_slot() -> None:
-	"""One inline browser run per user at a time. Raises when a run is live.
+	"""One inline browser run per user at a time. Raises `Unavailable` when a run is live.
 
-	`run` blocks a web worker for up to TIMEOUT seconds, and two doors reach it
-	with a session: `mcp.tools.do_check` and `api.refresh_preview`. Without
-	this, one account holds every worker on the site.
+	`run` blocks a web worker for up to TIMEOUT seconds, and three doors reach it
+	with a session: `mcp.tools.do_check`, `pages.look` and
+	`api.refresh_preview`. Without this, one account holds every worker on the
+	site.
 
 	`cache().set_value` has no `if_not_exists` on this Frappe version, so this
 	uses the Redis SET NX EX under it. A cache that is down allows the run: the
@@ -79,7 +85,7 @@ def claim_slot() -> None:
 
 	if not claimed:
 		frappe.throw(
-			frappe._("A check is already running for your account. Try again in a few seconds.")
+			frappe._("A check is already running for your account. Try again in a few seconds."), Unavailable
 		)
 
 	# Only the request that took the claim may give it back. A background
@@ -125,7 +131,7 @@ def run(
 	viewport: dict | None = None,
 	full_page: bool = False,
 ) -> dict:
-	"""POST to sketch-checkd and return the report. Contract 5.
+	"""POST to sketch-checkd and return the report. Contract 5. Raises `Unavailable` when there is none.
 
 	`screenshot` returns light PNGs for visited routes. Optional routes and
 	viewport select the captures; full_page includes content below the fold.
@@ -159,21 +165,25 @@ def run(
 			frappe.throw(
 				frappe._("the check service is not running at {0}. Ask the site owner to start it.").format(
 					URL
-				)
+				),
+				Unavailable,
 			)
 		except requests.exceptions.Timeout:
-			frappe.throw(frappe._("the check service did not answer in {0}s").format(TIMEOUT))
+			frappe.throw(frappe._("the check service did not answer in {0}s").format(TIMEOUT), Unavailable)
+		except requests.exceptions.RequestException as e:
+			frappe.throw(str(e), Unavailable)
 
 		if response.status_code >= 400:
 			frappe.throw(
 				frappe._("the check service refused the request: HTTP {0} {1}").format(
 					response.status_code, response.text[:400]
-				)
+				),
+				Unavailable,
 			)
 
 		try:
 			return response.json()
 		except ValueError:
-			frappe.throw(frappe._("the check service answered with something that is not JSON"))
+			frappe.throw(frappe._("the check service answered with something that is not JSON"), Unavailable)
 	finally:
 		release_slot()

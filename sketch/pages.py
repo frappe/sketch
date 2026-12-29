@@ -11,7 +11,6 @@ what is its own.
 """
 
 import frappe
-import requests
 
 from sketch import checkd, prototype, prototype_files, versions
 
@@ -70,7 +69,7 @@ def look(doc) -> tuple[list[dict], str]:
 		try:
 			checkd.claim_slot()
 			report = checkd.run(doc, screenshot=True, viewport=viewport, full_page=True)
-		except (frappe.ValidationError, requests.RequestException) as e:
+		except checkd.Unavailable as e:
 			return reports, str(e)
 		if checkd.fault(report):
 			return reports, checkd.fault(report)

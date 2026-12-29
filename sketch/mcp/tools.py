@@ -172,8 +172,7 @@ def failure_text(name: str, e: Exception) -> str:
 
 	The test is `filename` and not the class, because OSError is a much wider
 	family than the filesystem: `requests.exceptions.RequestException` is an
-	OSError too, and one escapes `sketch/checkd.py` when the network drops
-	mid-answer. Calling that a failed write would send the agent to debug the
+	OSError too. Calling that a failed write would send the agent to debug the
 	wrong thing. It names no path, so it answers with its own message.
 	"""
 	if isinstance(e, OSError) and (e.filename or e.filename2):

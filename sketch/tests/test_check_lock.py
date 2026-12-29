@@ -44,8 +44,7 @@ SLUG = "d2t-lock"
 #: revision without opening a browser, so `run` never runs and never releases.
 EMPTY_SLUG = "d2t-lock-empty"
 
-#: The Prototype `TestCheckFailureText` checks. Its own, because that class
-#: replaces `checkd.run` and so never gives its claim back through it.
+#: The Prototype `TestCheckFailureText` checks.
 FAULT_SLUG = "d2t-lock-fault"
 
 #: A port nothing listens on. `run` fails on connect, which is a failure the
@@ -98,7 +97,7 @@ class TestCheckLock(IntegrationTestCase):
 	def test_a_second_claim_for_one_user_is_refused(self):
 		checkd.claim_slot()
 
-		with self.assertRaises(frappe.ValidationError) as caught:
+		with self.assertRaises(checkd.Unavailable) as caught:
 			checkd.claim_slot()
 
 		self.assertIn("already running", str(caught.exception))
@@ -212,11 +211,10 @@ class TestCheckFailureText(IntegrationTestCase):
 	`tools.call_tool` hides the absolute path an OSError carries, because it
 	names the bench root and the private files layout. It must hide it by the
 	`filename` on the exception and not by the class: OSError is a much wider
-	family than the filesystem. `requests.exceptions.RequestException` is one,
-	and `checkd.run` lets it out, because it catches ConnectionError and
-	Timeout and nothing else. A dispatcher that calls every OSError a failed
-	write answers a dropped connection with "the file could not be written",
-	and the agent then reads the tree for a fault that is on the wire.
+	family than the filesystem, and `requests.exceptions.RequestException` is
+	one. A dispatcher that calls every OSError a failed write answers a dropped
+	connection with "the file could not be written", and the agent then reads
+	the tree for a fault that is on the wire.
 	"""
 
 	@classmethod
@@ -238,22 +236,37 @@ class TestCheckFailureText(IntegrationTestCase):
 		super().setUp()
 		self.addCleanup(frappe.set_user, "Administrator")
 		frappe.set_user(self.owner)
-		# `do_check` claims a real slot, and the release lives in `run`, which
-		# this class replaces. So the claim is dropped by hand.
-		self.addCleanup(frappe.cache().delete, checkd.slot_key(self.owner))
-		self.addCleanup(setattr, frappe.local, "sketch_check_slot", None)
 
 	def test_a_network_fault_in_check_is_not_reported_as_a_write(self):
-		"""The fault the check path really raises. The reply has to name it."""
+		"""The reply has to name the fault, whether `run` wraps it or it reaches the dispatcher as it is."""
 		fault = requests.exceptions.ChunkedEncodingError("Connection broken: IncompleteRead")
 
-		with patch.object(checkd, "run", side_effect=fault):
+		with patch.object(requests, "post", side_effect=fault):
 			reply = tools.call_tool("check", {"prototype": FAULT_SLUG})
 
-		text = reply["content"][0]["text"]
 		self.assertTrue(reply["isError"])
-		self.assertNotIn("could not be written", text)
-		self.assertIn("Connection broken", text)
+		for text in (reply["content"][0]["text"], tools.failure_text("check", fault)):
+			self.assertEqual(text, "check failed: Connection broken: IncompleteRead")
+
+	def test_every_way_to_get_no_answer_is_unavailable(self):
+		"""One exception to catch, so no caller has to know the HTTP library."""
+		refused, not_json = requests.Response(), requests.Response()
+		refused.status_code, not_json.status_code = 400, 200
+		refused._content = not_json._content = b"<html>"
+		cases = {
+			"not running": requests.exceptions.ConnectionError(),
+			"did not answer in": requests.exceptions.ReadTimeout(),
+			"Connection broken": requests.exceptions.ChunkedEncodingError("Connection broken"),
+			"HTTP 400": [refused],
+			"not JSON": [not_json],
+		}
+		for words, outcome in cases.items():
+			with (
+				self.subTest(words),
+				patch.object(requests, "post", side_effect=outcome),
+				self.assertRaisesRegex(checkd.Unavailable, words),
+			):
+				checkd.run(self.doc)
 
 	def test_a_filesystem_error_still_hides_the_path(self):
 		"""The other half. A real file error carries `filename`, so it gets the

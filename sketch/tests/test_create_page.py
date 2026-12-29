@@ -163,7 +163,9 @@ class TestCreatePage(CreatePageCase):
 		self.run.assert_not_called()
 
 	def test_the_connection_breaks(self):
-		self.assert_unseen(self.create(requests.exceptions.ChunkedEncodingError("Connection broken")), "Connection broken")
+		fault = requests.exceptions.ChunkedEncodingError("Connection broken")
+		with patch.object(requests, "post", side_effect=fault):
+			self.assert_unseen(self.create(checkd.run), "Connection broken")
 
 	def test_the_service_fails_on_its_own(self):
 		"""checkd answers its own failure as a report with one error, which is no error on the page."""

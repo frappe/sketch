@@ -45,8 +45,9 @@ function post<K extends keyof FromFrame>(type: K, data: FromFrame[K]) {
 
 const themeNow = (): Theme => (document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light')
 
-// A page dialog is open. The shell is told so with each Escape; while no tool is on, the dialog takes it.
-const dialogOpen = () => [...document.querySelectorAll('[role="dialog"][data-state="open"]')].some((d) => !isOurs(d))
+// A page dialog is open, a plain `<dialog>` too (a Page's large picture, runtime/page/Shot.vue). The shell is told so with
+// each Escape; while no tool is on, the dialog takes it.
+const dialogOpen = () => !!document.querySelector('dialog[open]') || [...document.querySelectorAll('[role="dialog"][data-state="open"]')].some((d) => !isOurs(d))
 
 // A page dialog leaving: closed, but still drawn while its leave animation plays (the page removes it at the end). It
 // counts for that long, and never past CLOSING_MS, so a missed end cannot keep the pill hidden.
@@ -338,6 +339,8 @@ export async function startAgent({ status, routes, router, files, repaint }: Age
 		// badge. The tile whose action the shell saves spins, the one whose menu is open looks pressed, and the option a
 		// write landed on is ringed once drawn.
 		display: (d) => {
+			// The corner Share holds, over a Page's row of contents (runtime/page/Contents.vue).
+			if (d.shareRoom !== undefined) document.documentElement.style.setProperty('--sketch-share-room', `${Math.max(0, d.shareRoom)}px`)
 			if (!variants) return
 			if (d.reserve !== undefined) variants.bridge.shellReserve = Math.max(0, d.reserve)
 			for (const o of d.newOptions ?? []) variants.badges.fresh[o] = true
@@ -421,6 +424,6 @@ export async function startAgent({ status, routes, router, files, repaint }: Age
 	// A tall dialog scrolls its panel past the pill, and a panel is where it is drawn once it has slid or scaled in.
 	for (const type of ['scroll', 'animationend', 'transitionend']) window.addEventListener(type, postLayout, { capture: true, passive: true })
 	// A page layer opening or closing, or the bottom bar arriving, is a change in the DOM, not in the viewport.
-	new MutationObserver(postLayout).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-state'] })
+	new MutationObserver(postLayout).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-state', 'open'] })
 	postLayout()
 }

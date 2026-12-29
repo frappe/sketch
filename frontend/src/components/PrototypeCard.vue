@@ -121,7 +121,7 @@ async function copyPublicUrl(): Promise<void> {
     // green toast below from firing next to the red one.
     return
   }
-  toast.success('Link copied')
+  toast.success('Link copied', { id: 'link-copied' })
 }
 
 /**

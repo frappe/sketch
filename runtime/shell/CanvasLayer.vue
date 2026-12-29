@@ -13,7 +13,6 @@ import type { Pill, Rect } from '../shared/protocol'
 import CanvasPanel from './CanvasPanel.vue'
 import ShowList from './ShowList.vue'
 import FrameAnchor from './FrameAnchor.vue'
-import { placeToasts } from './actions'
 import { addNote, notes, removeNote } from './annotate'
 import { saveNow } from './notes'
 import { tileAnchor } from './tiles'
@@ -29,10 +28,6 @@ watch(
 	([reserve, open]) => {
 		canvas.reserve = open ? reserve : 0
 		post('display', { reserve })
-		// Toasts stand left of the panel (actions.ts placeToasts): it is 12px off the right edge and PANEL_W - 24 wide.
-		if (open) placeToasts()
-		if (open && reserve) document.documentElement.style.setProperty('--sketch-panel-w', `${reserve - 12}px`)
-		else document.documentElement.style.removeProperty('--sketch-panel-w')
 	},
 	{ immediate: true },
 )

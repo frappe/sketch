@@ -8,7 +8,7 @@
  */
 import { computed, ref, watch } from 'vue'
 import { call, toast, useCall } from 'frappe-ui'
-import { worthRemembering } from './afterLogin'
+import { withoutLinkKey, worthRemembering } from './afterLogin'
 import { agentRows } from './agentClients'
 import type {
   AgentToken,
@@ -269,13 +269,16 @@ export const SIGNED_OUT = "You're signed out."
 /** Frappe sets `user_id` to Guest when a session ends; a signed-out browser may have none at all. */
 const guestCookie = () => !/(?:^|;\s*)user_id=(?!Guest(?:;|$))[^;]+/.test(document.cookie)
 
-/** Wraps `fetch` once, at boot: a refused API call from a browser whose session has ended marks it signed out. */
-export function watchSession(): void {
+/**
+ * Wraps `fetch` once, at boot: a refused API call from a browser whose session has ended marks it signed out.
+ * `hadSession` says whether there was one: the gallery asks its own session read.
+ */
+export function watchSession(hadSession = () => Boolean(session.data)): void {
   const original = window.fetch.bind(window)
   window.fetch = async (...args: Parameters<typeof fetch>) => {
     const res = await original(...args)
     const url = String(args[0] instanceof Request ? args[0].url : args[0])
-    if ((res.status === 401 || res.status === 403) && url.includes('/api/') && session.data && guestCookie()) signedOut.value = true
+    if ((res.status === 401 || res.status === 403) && url.includes('/api/') && hadSession() && guestCookie()) signedOut.value = true
     return res
   }
 }
@@ -301,7 +304,7 @@ export type SignInPlace = 'feed_hero' | 'top_bar' | 'signed_out'
  * signed out. A press that could not be counted is not an error to show.
  */
 export async function goToLogin(place?: SignInPlace): Promise<void> {
-  rememberAfterLogin(window.location.pathname + window.location.search)
+  rememberAfterLogin(withoutLinkKey(window.location.pathname + window.location.search))
   if (typeof place === 'string') await call('sketch.api.sign_in_pressed', { place }).catch(() => null)
   window.location.href = '/login'
 }

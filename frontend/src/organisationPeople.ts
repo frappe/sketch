@@ -49,9 +49,9 @@ export const readInvited = (domain: string, start: number) =>
   read<ListBatch<OrganisationInvite>>(`${PEOPLE}.invited`, { domain, start })
 export const readRemoved = (domain: string, start: number) =>
   read<ListBatch<RemovedMember>>(`${PEOPLE}.removed`, { domain, start })
-/** How many prototypes by people here this member was invited to by name. */
+/** How many prototypes by people here this member was invited to by name, and whose accounts go with theirs. */
 export const readRemovalPreview = (domain: string, email: string) =>
-  read<{ prototypes: number }>(`${PEOPLE}.removal_preview`, { domain, email })
+  read<{ prototypes: number; also_removed: string[] }>(`${PEOPLE}.removal_preview`, { domain, email })
 export const readJoinStatus = (domain: string) => read<JoinStatus>('join.status', { domain })
 
 export const becomeAdmin = (domain: string) => call(`sketch.${PEOPLE}.become_admin`, { domain })

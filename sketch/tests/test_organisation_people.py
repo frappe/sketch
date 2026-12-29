@@ -7,6 +7,7 @@ The rule under test is one line: from the request after a removal, nothing share
 that person, whichever way they come back, until an admin adds them back.
 """
 
+import itertools
 import json
 import threading
 from unittest.mock import patch
@@ -371,7 +372,9 @@ class TestWhoMay(PeopleCase):
 				self.assertNotIn(method, frappe.guest_methods)
 
 
-class TestRemoval(PeopleCase):
+class SharedCase(PeopleCase):
+	"""Ana manages the organisation, Bob is in it, and one prototype is shared with it."""
+
 	def setUp(self):
 		super().setUp()
 		utils.require_runtime()
@@ -407,9 +410,12 @@ class TestRemoval(PeopleCase):
 			return False
 		return True
 
-	def assert_out(self, user: str) -> None:
+	def assert_nothing_open(self, user: str) -> None:
 		found = self.ways_in(user)
 		self.assertEqual(found, dict.fromkeys(found, False))
+
+	def assert_out(self, user: str) -> None:
+		self.assert_nothing_open(user)
 		self.assertTrue(organisation.removed_from(self.domain, user))
 
 	def assert_in(self, user: str) -> None:
@@ -417,30 +423,6 @@ class TestRemoval(PeopleCase):
 		# An agent works on its person's own prototypes and the ones they are invited to, never on the organisation's.
 		self.assertEqual((found.pop("agent"), found.pop("listed for the agent")), (False, False))
 		self.assertEqual(found, dict.fromkeys(found, True))
-
-	def test_it_closes_every_way_in_and_keeps_the_account(self):
-		mine = utils.make_prototype(self.bob, "d2t-org-bobs", files=FILES)
-		self.addCleanup(utils.drop_prototype, mine.name)
-		open_to_all = utils.make_prototype(self.ana, "d2t-org-public", files=FILES, access=access.PUBLIC)
-		self.addCleanup(utils.drop_prototype, open_to_all.name)
-		self.assert_in(self.bob)
-
-		self.remove(self.ana, "bob")
-
-		self.assert_out(self.bob)
-		self.assertTrue(sharing.can_view(mine.name, self.bob))
-		self.assertTrue(sharing.can_view(open_to_all.name, self.bob))
-		self.assertEqual(frappe.db.get_value("User", self.bob, "enabled"), 1)
-		self.assertEqual(self.log()[-1], ("Removed", "bob@" + self.domain, "ana@" + self.domain))
-
-	def test_signing_in_again_with_a_code_changes_nothing(self):
-		self.remove(self.ana, "bob")
-		email = self.work_address("bob")
-		frappe.set_user("Guest")
-		sign_in.send_code(email)
-		sign_in.verify_code(email, self.sent[email])
-		self.assertEqual(self.signed_in(), self.bob, "the address still opens their own account")
-		self.assert_out(self.bob)
 
 	def github(self, *emails: str, user: str = "") -> str:
 		"""Sign in with GitHub, which has verified `emails`, the first its primary one. Returns the account."""
@@ -470,6 +452,37 @@ class TestRemoval(PeopleCase):
 			self.addCleanup(self.drop_account_at, found)
 		return found
 
+	def drop_account_at(self, email: str) -> None:
+		frappe.set_user("Administrator")
+		frappe.delete_doc("User", email, force=True, ignore_permissions=True, delete_permanently=True)
+		frappe.db.commit()
+
+
+class TestRemoval(SharedCase):
+	def test_it_closes_every_way_in_and_keeps_the_account(self):
+		mine = utils.make_prototype(self.bob, "d2t-org-bobs", files=FILES)
+		self.addCleanup(utils.drop_prototype, mine.name)
+		open_to_all = utils.make_prototype(self.ana, "d2t-org-public", files=FILES, access=access.PUBLIC)
+		self.addCleanup(utils.drop_prototype, open_to_all.name)
+		self.assert_in(self.bob)
+
+		self.remove(self.ana, "bob")
+
+		self.assert_out(self.bob)
+		self.assertTrue(sharing.can_view(mine.name, self.bob))
+		self.assertTrue(sharing.can_view(open_to_all.name, self.bob))
+		self.assertEqual(frappe.db.get_value("User", self.bob, "enabled"), 1)
+		self.assertEqual(self.log()[-1], ("Removed", "bob@" + self.domain, "ana@" + self.domain))
+
+	def test_signing_in_again_with_a_code_changes_nothing(self):
+		self.remove(self.ana, "bob")
+		email = self.work_address("bob")
+		frappe.set_user("Guest")
+		sign_in.send_code(email)
+		sign_in.verify_code(email, self.sent[email])
+		self.assertEqual(self.signed_in(), self.bob, "the address still opens their own account")
+		self.assert_out(self.bob)
+
 	def test_signing_in_with_github_changes_nothing(self):
 		self.remove(self.ana, "bob")
 		for address in (self.work_address("bob"), self.work_address("bobby")):
@@ -487,7 +500,7 @@ class TestRemoval(PeopleCase):
 		again = self.signed_in()
 		self.assertEqual(again, email, "a new account")
 		self.assert_out(again)
-		self.assert_out(self.github(self.work_address("bob+gh")))
+		self.assert_nothing_open(self.github(self.work_address("bob+gh")))
 		organisation.confirm(again, self.work_address("bob.new"), organisation.CODE)
 		self.assert_out(again)
 
@@ -510,6 +523,15 @@ class TestRemoval(PeopleCase):
 		organisation.confirm(again, self.work_address("bob+x"), organisation.CODE)
 		self.assert_out(again)
 
+	def test_a_count_taken_while_the_site_migrates_is_forgotten(self):
+		frappe.db.sql(
+			f"update `tab{organisation.CONFIRMED}` set domain = null where email like %s", f"%@{self.domain}"
+		)
+		organisation.recount(self.domain)
+		self.assertEqual(organisation.count(self.domain), 0)
+		fill_mailboxes.execute()
+		self.assertEqual(organisation.count(self.domain), 2)
+
 	def test_a_second_account_of_the_same_inbox_goes_too(self):
 		second = self.existing_user("second")
 		organisation.confirm(second, self.work_address("bob+old"), organisation.CODE)
@@ -518,11 +540,107 @@ class TestRemoval(PeopleCase):
 		self.assert_out(second)
 		organisation.confirm(second, self.work_address("never-seen"), organisation.CODE)
 		self.assert_out(second)
-		removed = self.overview(self.ana)["removed"]
-		self.assertEqual(removed["total"], 1, "one person")
-		self.at(self.ana, organisation_people.add_back, removed["rows"][0]["key"])
+		self.assertEqual(self.overview(self.ana)["removed"]["total"], 2, "an account is a person")
+		self.add_back(self.bob)
 		self.assert_in(self.bob)
+		self.assert_out(second)
+		self.add_back(second)
 		self.assert_in(second)
+
+	def test_the_dialog_is_told_which_accounts_go_too(self):
+		def also(label: str) -> list[str]:
+			email = self.work_address(label)
+			return self.at(self.ana, organisation_people.removal_preview, email)["also_removed"]
+
+		cal, desk = self.member("cal"), self.member("support")
+		self.assertEqual(also("bob"), [])
+		organisation.confirm(self.bob, self.work_address("support+bob"), organisation.CODE)
+		organisation.confirm(cal, self.work_address("support+cal"), organisation.CODE)
+		self.assertEqual(also("bob"), [self.work_address("support")], "cal has an address of their own")
+		second = self.existing_user("second")
+		organisation.confirm(second, self.work_address("support+old"), organisation.CODE)
+		self.assertEqual(also("bob"), [self.work_address("support+old"), self.work_address("support")])
+
+		self.remove(self.ana, "bob")
+		self.assertEqual(organisation.members(self.domain, [self.bob, cal, desk, second]), {cal})
+
+	def test_adding_one_back_brings_back_nobody_else(self):
+		"""Two people read support@, and it has an account of its own. Each is removed, and each is a row."""
+		cal, desk = self.member("cal"), self.member("support")
+		organisation.confirm(self.bob, self.work_address("support+bob"), organisation.CODE)
+		organisation.confirm(cal, self.work_address("support+cal"), organisation.CODE)
+		people = [self.bob, cal, desk]
+		for order in itertools.permutations(people):
+			with self.subTest(order=[sharing.username_of(one) for one in order]):
+				self.remove(self.ana, "bob")
+				self.assert_out(desk)
+				self.remove(self.ana, "cal")
+				rows = self.overview(self.ana)["removed"]["rows"]
+				self.assertEqual(
+					sorted((row["username"], row["full_name"], row["email"]) for row in rows),
+					sorted(
+						(
+							sharing.username_of(user),
+							sharing.person(user)["full_name"],
+							self.work_address(label),
+						)
+						for user, label in ((self.bob, "bob"), (cal, "cal"), (desk, "support"))
+					),
+				)
+				for number, user in enumerate(order, 1):
+					self.add_back(user)
+					inside = organisation.members(self.domain, people)
+					self.assertEqual(inside, set(order[:number]))
+				self.assertEqual(self.removals(), [])
+
+	def test_a_shared_inbox_that_is_back_stays_when_a_removed_reader_deletes_their_account(self):
+		desk = self.member("support")
+		organisation.confirm(self.bob, self.work_address("support+bob"), organisation.CODE)
+		self.remove(self.ana, "bob")
+		self.add_back(desk)
+		self.assert_in(desk)
+		self.assert_out(self.bob)
+		self.call(self.bob, account.delete, self.bob, sharing.username_of(self.bob))
+		self.assertTrue(organisation.includes(self.domain, desk))
+		again = self.existing_user("again")
+		organisation.confirm(again, self.work_address("bob"), organisation.CODE)
+		self.assert_out(again)
+
+	def test_two_removed_readers_of_one_inbox_stay_two_after_their_accounts_are_gone(self):
+		cal = self.member("cal")
+		for user, label in ((self.bob, "bob"), (cal, "cal")):
+			organisation.confirm(user, self.work_address(f"support+{label}"), organisation.CODE)
+		for user, label in ((self.bob, "bob"), (cal, "cal")):
+			self.remove(self.ana, label)
+			frappe.set_user("Administrator")
+			utils.drop_user(user)
+		removed = self.overview(self.ana)["removed"]
+		self.assertEqual(
+			[row["email"] for row in removed["rows"]], [self.work_address("cal"), self.work_address("bob")]
+		)
+		self.at(self.ana, organisation_people.add_back, removed["rows"][1]["key"])
+		self.assertEqual({user for user, _box in self.removals()}, {cal})
+
+	def test_an_account_deleted_twice_is_one_row(self):
+		self.remove(self.ana, "bob")
+		frappe.set_user("Administrator")
+		utils.drop_user(self.bob)
+		for label in ("again", "once-more"):
+			user = self.existing_user(label)
+			organisation.confirm(user, self.work_address("bob"), organisation.CODE)
+			utils.drop_user(user)
+		self.assertEqual(self.overview(self.ana)["removed"]["total"], 1)
+		last = self.existing_user("last")
+		organisation.confirm(last, self.work_address("bob"), organisation.CODE)
+		self.assertEqual(self.overview(self.ana)["removed"]["total"], 1)
+		self.add_back(last)
+		self.assertTrue(organisation.includes(self.domain, last))
+		self.assertEqual(self.removals(), [])
+
+	def add_back(self, user: str) -> None:
+		rows = self.overview(self.ana)["removed"]["rows"]
+		key = next(row["key"] for row in rows if row["username"] == sharing.username_of(user))
+		self.at(self.ana, organisation_people.add_back, key)
 
 	def test_an_admin_can_not_leave_none_by_removing_their_own_second_account(self):
 		second = self.existing_user("second")
@@ -563,7 +681,58 @@ class TestRemoval(PeopleCase):
 				self.remove(self.ana, label)
 				work = [self.work_address(label), self.work_address(f"unseen{number}")]
 				private = f"{utils.PREFIX}-gh{number}-{frappe.generate_hash(length=6)}@gmail.com"
-				self.assert_out(self.github(private, *(work if removed_first else work[::-1])))
+				again = self.github(private, *(work if removed_first else work[::-1]))
+				self.assert_nothing_open(again)
+				organisation.confirm(again, self.work_address(f"{label}+x"), organisation.CODE)
+				self.assert_out(again)
+
+	def test_github_naming_a_removed_address_keeps_nobody_out_who_was_not_removed(self):
+		"""A shared inbox went with Bob. A new colleague's GitHub lists an alias of it, and their own address."""
+		organisation.confirm(self.bob, self.work_address("support+bob"), organisation.CODE)
+		self.remove(self.ana, "bob")
+		before = self.removals()
+		own, shared = self.work_address("nina"), self.work_address("support+nina")
+		for number, addresses in enumerate(((own, shared), (shared, own))):
+			with self.subTest(first=addresses[0]):
+				private = f"{utils.PREFIX}-nina{number}-{frappe.generate_hash(length=6)}@gmail.com"
+				nina = self.github(private, *addresses)
+				self.assert_nothing_open(nina)
+				self.assertEqual(self.removals(), before)
+				self.assertFalse(organisation.removed_from(self.domain, nina))
+				organisation.confirm(nina, own, organisation.CODE)
+				self.assertTrue(organisation.includes(self.domain, nina))
+				self.drop_account_at(nina)
+
+	def test_nor_does_the_list_of_a_removed_person(self):
+		"""What GitHub names for Bob after the removal may be anybody's by now."""
+		self.remove(self.ana, "bob")
+		before = self.removals()
+		self.github(self.work_address("bob"), self.work_address("newer"), user=self.bob)
+		self.assert_out(self.bob)
+		frappe.set_user("Administrator")
+		utils.drop_user(self.bob)
+		self.assertEqual(self.removals(), before)
+		cal = self.member("newer")
+		self.assertTrue(organisation.includes(self.domain, cal))
+
+	def test_a_colleague_whose_github_names_a_removed_inbox_stays(self):
+		"""They are no member by it, so it is no reason for them to go with Bob."""
+		cal = self.existing_user("cal")
+		self.github(self.work_address("cal"), self.work_address("bob+cal"), user=cal)
+		self.remove(self.ana, "bob")
+		self.assertFalse(frappe.db.exists(organisation.REMOVED, {"user": cal}))
+		self.confirm_as(cal, self.work_address("cal"))
+		self.assertTrue(organisation.includes(self.domain, cal))
+
+	def removals(self) -> list:
+		return sorted(
+			frappe.get_all(
+				organisation.REMOVED,
+				filters={"domain": self.domain},
+				fields=["user", "mailbox"],
+				as_list=True,
+			)
+		)
 
 	def test_github_naming_a_removed_address_costs_a_member_nothing(self):
 		cal = self.member("cal")
@@ -571,7 +740,7 @@ class TestRemoval(PeopleCase):
 		self.github(
 			self.work_address("cal"), self.work_address("cal.new"), self.work_address("bob"), user=cal
 		)
-		self.assertIn(self.work_address("cal.new"), organisation.addresses(cal))
+		self.assertIn(self.work_address("cal.new"), organisation.unproved(cal))
 		self.assert_in(cal)
 
 	def test_confirming_the_address_again_says_so_only_after_the_code(self):
@@ -617,11 +786,6 @@ class TestRemoval(PeopleCase):
 		self.assert_out(again)
 		organisation.confirm(again, self.work_address("bob.new"), organisation.CODE)
 		self.assert_out(again)
-
-	def drop_account_at(self, email: str) -> None:
-		frappe.set_user("Administrator")
-		frappe.delete_doc("User", email, force=True, ignore_permissions=True, delete_permanently=True)
-		frappe.db.commit()
 
 	def test_a_new_account_with_the_same_login_is_out(self):
 		"""They deleted their account and signed up again with the private address, then confirm an address nobody knew."""
@@ -679,7 +843,7 @@ class TestRemoval(PeopleCase):
 	def test_removed_from_one_domain_keeps_the_other(self):
 		other = f"other-{self.domain}"
 		self.addCleanup(self.drop_domain, other)
-		organisation.confirm(self.bob, f"bob@{other}", organisation.GITHUB)
+		organisation.confirm(self.bob, f"bob@{other}", organisation.CODE)
 		self.remove(self.ana, "bob")
 		self.assertEqual(organisation.of(self.bob), {"email": f"bob@{other}", "domain": other})
 		self.assertFalse(sharing.can_view(self.doc.name, self.bob))
@@ -778,7 +942,7 @@ class TestRemoval(PeopleCase):
 
 		preview = self.at(self.ana, organisation_people.removal_preview, self.work_address("bob"))
 		self.assertEqual(
-			preview, {"prototypes": 2}, "a count with the private one in it would name whose it is"
+			preview["prototypes"], 2, "a count with the private one in it would name whose it is"
 		)
 
 		self.remove(self.ana, "bob", from_prototypes=True)
@@ -1110,14 +1274,14 @@ class TestTwoOrganisations(PeopleCase):
 		)
 
 	def test_with_none_to_manage_it_opens_on_the_one_they_share_with(self):
-		cal = self.member("cal")
-		organisation.confirm(cal, f"cal@{self.other}", organisation.GITHUB)
-		self.assertEqual(self.overview(cal)["domain"], self.domain)
+		cal = self.member("cal", self.other)
+		organisation.confirm(cal, self.work_address("cal"), organisation.CODE)
+		self.assertEqual(self.overview(cal)["domain"], self.domain, "the newest")
 		self.assertEqual(self.overview(cal, "gmail.com")["domain"], self.domain)
 
 	def test_removed_from_one_the_panel_goes_to_the_other(self):
 		cal = self.member("cal")
-		organisation.confirm(cal, f"cal@{self.other}", organisation.GITHUB)
+		organisation.confirm(cal, f"cal@{self.other}", organisation.CODE)
 		self.remove(self.ana, "cal")
 		seen = self.overview(cal, self.domain)
 		self.assertEqual((seen["domain"], len(seen["organisations"])), (self.other, 1))

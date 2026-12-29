@@ -1,6 +1,6 @@
 """Sketch's hooks on the core User doctype: the username rules, and what follows a delete or a rename.
 
-`validate_username` is a `doc_events` hook on `User.validate`. `Document.hook`
+`validate_username` is a `doc_events` hook on `User.validate`, and so is `refuse_outside_photo`. `Document.hook`
 composes the doc method first and the app hooks after it, so this code sees the
 value that core's own `validate_username` already wrote or blanked.
 
@@ -162,6 +162,22 @@ def validate_username(doc, method=None) -> None:
 		)
 
 	doc.username = value
+
+
+def refuse_outside_photo(doc, method=None) -> None:
+	"""A `User.validate` hook: a Sketch user's photo stays on this site or GitHub's (`sharing.photo`).
+
+	Everyone who opens the feed loads it, and an address elsewhere would tell its owner who did. A
+	person can save their own row over REST, and through core's `/update-profile` form, which
+	ignores field permissions. The photo they had stays, and the rest of the save goes on.
+	"""
+	from sketch import sharing
+
+	url = doc.get("user_image") or ""
+	if not url or not in_scope(doc) or sharing.photo(url) or url.startswith("/private/files/"):
+		return
+	before = doc.get_doc_before_save()
+	doc.user_image = sharing.photo(before.user_image) if before else ""
 
 
 # ------------------------------------------------------------------ a username when there is none

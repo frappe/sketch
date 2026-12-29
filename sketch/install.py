@@ -8,7 +8,9 @@ also safe to call by hand on a live site:
 
 import frappe
 
-SKETCH_ROLE = "Sketch User"
+from sketch import signup_role
+from sketch.user_hooks import SKETCH_ROLE
+
 GITHUB_LOGIN_KEY = "github"
 
 APP_NAME = "Sketch"
@@ -117,12 +119,8 @@ def setup_profile_fields() -> None:
 
 
 def setup_site_settings() -> None:
-	"""Brand the site, point Portal Settings at the Sketch User role, and shut
-	the email login.
-
-	`frappe/utils/oauth.py:347` reads `Portal Settings.default_role` and gives
-	the new GitHub user that one role. The field has no default, so a sign-up
-	gets no role until this runs.
+	"""Brand the site, give everyone who signs up the Sketch User role
+	(`sketch.signup_role`), and shut the email login.
 
 	Website Settings `disable_signup` is left alone on purpose. It stays 1.
 	"""
@@ -131,16 +129,12 @@ def setup_site_settings() -> None:
 	if not frappe.db.exists("Role", SKETCH_ROLE):
 		frappe.log_error(
 			title="Sketch setup",
-			message=f"Role {SKETCH_ROLE} is missing. Portal Settings default_role not set.",
+			message=f"Role {SKETCH_ROLE} is missing. New accounts can't get it.",
 		)
 		return
 
-	settings = frappe.get_single("Portal Settings")
-	if settings.default_role != SKETCH_ROLE:
-		settings.default_role = SKETCH_ROLE
-		settings.flags.ignore_permissions = True
-		settings.save()
-		frappe.db.commit()
+	signup_role.set_up()
+	frappe.db.commit()
 
 	disable_email_login()
 

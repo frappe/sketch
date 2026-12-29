@@ -2,12 +2,14 @@
 // prototype that does not open, in a real browser.
 // `test_login_code.py` reads the JSON this prints on stdout and makes the assertions.
 //
-//   node login_code.mjs <playwright entry> <host> <port>
+//   node login_code.mjs <playwright entry> <host> <port> <cookie name> <secret> <secret> [screenshot dir]
+//
+// Each secret is the cookie of a browser that GitHub has just sent back, with an address that waits for a code.
 //
 // The two sign-in calls are answered here, so no email goes out and no account is made.
 import { pathToFileURL } from 'node:url'
 
-const [, , playwrightEntry, host, port] = process.argv
+const [, , playwrightEntry, host, port, cookieName, first, second, shots] = process.argv
 const { chromium } = await import(pathToFileURL(playwrightEntry).href)
 
 const ORIGIN = `http://${host}:${port}`
@@ -76,6 +78,53 @@ try {
 		await page.locator('#code-error').filter({ hasText: REFUSAL }).waitFor()
 		answer.refusedAgain = await look(page)
 		await page.close()
+	}
+
+	// Back from GitHub: the page asks for the code by itself.
+	const fromGithub = async (secret, sending) => {
+		const context = await browser.newContext()
+		await context.addCookies([{ name: cookieName, value: secret, url: ORIGIN }])
+		const page = await context.newPage()
+		page.on('pageerror', (e) => answer.errors.push(String(e).slice(0, 300)))
+		const calls = { sent: [], entered: [] }
+		await page.route('**/sketch.sign_in.send_code', (route) => {
+			calls.sent.push(route.request().postDataJSON())
+			return route.fulfill(sending)
+		})
+		await page.route('**/sketch.sign_in.verify_code', (route) => {
+			calls.entered.push(route.request().postDataJSON())
+			const message = JSON.stringify([JSON.stringify({ message: REFUSAL })])
+			return route.fulfill({ status: 417, json: { _server_messages: message } })
+		})
+		await page.goto(`${ORIGIN}/login`)
+		return { context, page, calls }
+	}
+	{
+		const { context, page, calls } = await fromGithub(first, { json: { message: { resend_in: 0 } } })
+		await page.locator('#step-code').waitFor()
+		const words = { title: await page.locator('#auth-title').innerText(), sub: await page.locator('#auth-sub').innerText() }
+		if (shots) await page.screenshot({ path: `${shots}/github-code-step.png` })
+		await refuse(page)
+		await page.click('#resend')
+		await page.waitForFunction(() => !document.querySelector('#resend .auth-spin'))
+		await refuse(page)
+		await page.click('#change-email')
+		await page.locator('#step-email').waitFor()
+		const filled = await page.inputValue('#email')
+		await page.keyboard.press('Enter')
+		await page.locator('#step-code').waitFor()
+		await refuse(page)
+		await page.reload()
+		answer.github = { ...words, ...calls, filled, afterReload: await page.inputValue('#email') }
+		await context.close()
+	}
+	{
+		const message = JSON.stringify([JSON.stringify({ message: 'Wait a few seconds.' })])
+		const { context, page } = await fromGithub(second, { status: 429, json: { _server_messages: message } })
+		await page.locator('#email-error').filter({ hasText: 'Wait a few seconds.' }).waitFor()
+		answer.githubNotSent = { filled: await page.inputValue('#email'), codeStep: await page.locator('#step-code').isVisible() }
+		if (shots) await page.screenshot({ path: `${shots}/github-not-sent.png` })
+		await context.close()
 	}
 
 	// Each button, from a feed a person reached after backing out of /settings.

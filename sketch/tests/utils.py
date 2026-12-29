@@ -97,6 +97,17 @@ def app_get(path: str, headers: dict | None = None):
 	return answers[0]
 
 
+def left_for_github(redirect_to: str | None = None) -> tuple[str, dict]:
+	"""The `state` a browser that pressed "Continue with GitHub" left with, and its cookies."""
+	from frappe.utils.oauth import create_oauth_state
+
+	from sketch import github_link
+
+	state, secret = create_oauth_state(redirect_to), frappe.generate_hash(length=32)
+	frappe.cache.set_value(github_link._key("start", state), github_link._hash(secret), expires_in_sec=60)
+	return state, {github_link.BROWSER_COOKIE: secret}
+
+
 def webserver_reason() -> str | None:
 	"""Why the live site cannot be used, or None when it is up."""
 	try:
@@ -212,7 +223,9 @@ def playwright_entry(root: str) -> str:
 
 
 def _has_playwright(root: str) -> bool:
-	return os.path.isfile(os.path.join(root, "playwright", "package.json")) and os.path.isfile(playwright_entry(root))
+	return os.path.isfile(os.path.join(root, "playwright", "package.json")) and os.path.isfile(
+		playwright_entry(root)
+	)
 
 
 def _playwright_reason(root: str | None, missing: str) -> str | None:
@@ -266,7 +279,9 @@ def browser_reason(root: str) -> str | None:
 		return None
 
 	# An error the probe cannot catch (a node too old to parse it) ends with a `Node.js v…` footer that says nothing.
-	lines = [line.strip() for line in run.stderr.splitlines() if line.strip() and not line.startswith("Node.js v")]
+	lines = [
+		line.strip() for line in run.stderr.splitlines() if line.strip() and not line.startswith("Node.js v")
+	]
 	last = lines[-1] if lines else f"exit code {run.returncode}"
 	if run.returncode == _NO_LAUNCH:
 		return f"playwright under {root} cannot launch Chromium ({last}): run `npx playwright install chromium` there"
@@ -329,9 +344,7 @@ def require_runtime() -> None:
 	without one. The Runtime is a build artifact and is not in git.
 	"""
 	if newest_runtime() is None:
-		raise unittest.SkipTest(
-			"no Runtime is built under sketch/public/runtimes; run runtime/build-all.sh"
-		)
+		raise unittest.SkipTest("no Runtime is built under sketch/public/runtimes; run runtime/build-all.sh")
 
 
 def newest_runtime() -> str | None:
@@ -388,7 +401,14 @@ def drop_user(email: str) -> None:
 	frappe.db.commit()
 
 
-def make_prototype(owner: str, slug: str, files: dict | None = None, is_public: bool = False, title: str | None = None, access: str = ""):
+def make_prototype(
+	owner: str,
+	slug: str,
+	files: dict | None = None,
+	is_public: bool = False,
+	title: str | None = None,
+	access: str = "",
+):
 	"""Create one Prototype owned by `owner`, with an optional file tree.
 
 	Frappe writes the session user into `owner` on insert, so the session is
@@ -441,10 +461,7 @@ def signed_viewer_url(doc, theme: str = "light", ttl_seconds: int = 600) -> str:
 
 	stamp = signature.mint(doc.name, ttl_seconds=ttl_seconds)
 	username = username_of(doc.owner)
-	return (
-		f"{base_url()}/u/{username}/{doc.slug}"
-		f"?theme={theme}&exp={stamp['exp']}&sig={stamp['sig']}"
-	)
+	return f"{base_url()}/u/{username}/{doc.slug}?theme={theme}&exp={stamp['exp']}&sig={stamp['sig']}"
 
 
 def data_slot(html: str) -> dict:
@@ -501,7 +518,12 @@ def credential_keys(value, path: str = "") -> list[str]:
 	if isinstance(value, dict):
 		for key, item in value.items():
 			name = str(key).lower()
-			if name in ("exp", "sig") or name.endswith(("_sig", "_exp")) or "ticket" in name or "csrf" in name:
+			if (
+				name in ("exp", "sig")
+				or name.endswith(("_sig", "_exp"))
+				or "ticket" in name
+				or "csrf" in name
+			):
 				found.append(f"{path}{key}")
 			found += credential_keys(item, f"{path}{key}.")
 	elif isinstance(value, list):

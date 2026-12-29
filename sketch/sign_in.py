@@ -15,21 +15,26 @@ The username step itself is `sketch.welcome`; this module is its API.
 address with them, so both ways share the limits, the email and the messages.
 """
 
+import copy
 import hashlib
 import hmac
+import re
 import secrets
 import time
 from contextlib import suppress
 
 import frappe
 from frappe import _
+from frappe.email.doctype.email_queue.email_queue import EmailQueue
 from frappe.email.smtp import SMTPServer
 from frappe.twofactor import should_run_2fa
 
-from sketch import organisation, prototype, throttle, welcome
+from sketch import github_link, organisation, prototype, signup_role, throttle, welcome
 from sketch.user_hooks import SYSTEM_USERS, free_username, username_from_email
 
 CODE_LENGTH = 6
+#: Where the code goes in an email that is stored. As long as a code, so no line of the message moves.
+STAND_IN = "X" * CODE_LENGTH
 CODE_SECONDS = 10 * 60
 #: The record outlives its code, so a late try reads "expired", not "didn't work".
 RECORD_SECONDS = 60 * 60
@@ -62,8 +67,12 @@ def send_code(email: str) -> dict:
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
-def verify_code(email: str, code: str) -> dict:
-	"""Sign in with the code from the email. Makes the account for a new address. Returns `{redirect}`."""
+def verify_code(email: str, code: str, github: bool = False) -> dict:
+	"""Sign in with the code from the email. Makes the account for a new address. Returns `{redirect}`.
+
+	`github`: a GitHub sign-in opened this step, so the id that waits for the code is linked (`sketch.github_link`).
+	"""
+	refuse_other_sites()
 	email = clean_email(email)
 	use_code(email, code)
 
@@ -82,6 +91,10 @@ def verify_code(email: str, code: str) -> dict:
 		)
 
 	organisation.confirm(name, email, organisation.CODE)
+	if github:
+		github_link.link(name, email)
+	else:
+		github_link.forget()
 	frappe.local.login_manager.login_as(name)
 	return {"redirect": welcome.landing(name)}
 
@@ -113,6 +126,21 @@ def issue_code(email: str, holder: str = "") -> dict:
 	_limit_sends(email)
 
 	slot = _slot(email, holder)
+	if not _send_fresh_code(email, slot, code_words(confirming=bool(holder))):
+		# Nothing was sent, so nothing waits for it.
+		frappe.cache.delete_value([_key("code", slot), _key("wait", _from_here(email))])
+		# Core's own words, "Invalid Outgoing Mail Server", are for an admin: they stay on the Email Queue row.
+		frappe.clear_messages()
+		frappe.throw(_("Sketch can't send email right now. Try again later."), frappe.ValidationError)
+	return {"email": email, "resend_in": RESEND_SECONDS}
+
+
+def _send_fresh_code(email: str, slot: str, words: dict) -> bool:
+	"""False when the email did not go out: no outgoing email on the site, a wrong password, a mail server that is down.
+
+	An answer and not an exception: a site in developer mode writes the variables of every step an
+	exception went through to its Error Log, and the code is one of them.
+	"""
 	code = f"{secrets.randbelow(10**CODE_LENGTH):0{CODE_LENGTH}d}"
 	frappe.cache.set_value(
 		_key("code", slot),
@@ -121,15 +149,10 @@ def issue_code(email: str, holder: str = "") -> dict:
 	)
 	frappe.cache.delete_value(_key("tries", slot))
 	try:
-		_send_email(email, code, code_words(confirming=bool(holder)))
+		_send_email(email, code, words)
 	except Exception:
-		# No outgoing email on the site, a wrong password, a mail server that is down. Nothing was sent, so nothing
-		# waits for it.
-		frappe.cache.delete_value([_key("code", slot), _key("wait", _from_here(email))])
-		# Core's own words, "Invalid Outgoing Mail Server", are for an admin: they stay on the Email Queue row.
-		frappe.clear_messages()
-		frappe.throw(_("Sketch can't send email right now. Try again later."), frappe.ValidationError)
-	return {"email": email, "resend_in": RESEND_SECONDS}
+		return False
+	return True
 
 
 def use_code(email: str, code: str, holder: str = "") -> None:
@@ -229,12 +252,49 @@ def _send_email(email: str, code: str, words: dict) -> None:
 	"""The code in Sketch's own email (`templates/emails/sketch_code`). Raises when it did not go out."""
 	send_now(
 		email,
-		subject=_("{0} is your Sketch code").format(code),
+		subject=_("{0} is your Sketch code").format(STAND_IN),
 		template="sketch_code",
-		args={**words, "code": code},
-		# The code is a password for 10 minutes. The body goes once sent; the subject stays, for admins only.
-		redact=True,
+		args={**words, "code": STAND_IN},
+		code=code,
 	)
+
+
+class CodeEmail(EmailQueue):
+	"""An email whose stored row has `STAND_IN` where the code goes. The copy in memory, which goes out, has the code.
+
+	The code is a password for 10 minutes, and core commits the row before it sends. Its own
+	`redact_message_after_send` is no help: it works after a send that succeeded, and keeps the subject.
+	"""
+
+	def __init__(self, name: str, code: str):
+		self._code = code
+		super().__init__(self.DOCTYPE, name)
+
+	def load_from_db(self):
+		"""Here because a newer core reads the row again just before it sends."""
+		super().load_from_db()
+		# The body is quoted-printable, which may end a line, "=", between any two characters.
+		stand_in = r"(?:=\r?\n)?".join(STAND_IN)
+		self.message = re.sub(stand_in, self._fill, self.message)
+		return self
+
+	def _fill(self, found: re.Match) -> str:
+		digits = iter(self._code)
+		return re.sub(STAND_IN[0], lambda _letter: next(digits), found.group())
+
+	def update_db(self, commit=False, **values):
+		"""What went wrong is stored too, and a mail server may quote the subject it refused."""
+		values = {
+			field: value.replace(self._code, STAND_IN) if isinstance(value, str) else value
+			for field, value in values.items()
+		}
+		super().update_db(commit=commit, **values)
+
+	def get_email_account(self, raise_error=False):
+		"""Without the copy core would put in the account's Sent folder. The account is shared, so a copy of it."""
+		account = copy.copy(super().get_email_account(raise_error))
+		account.append_emails_to_sent_folder = 0
+		return account
 
 
 class MailRun:
@@ -279,12 +339,13 @@ class MailRun:
 
 
 def send_now(
-	email: str, subject: str, template: str, args: dict, redact: bool = False, run: MailRun | None = None
+	email: str, subject: str, template: str, args: dict, code: str = "", run: MailRun | None = None
 ) -> None:
 	"""One of Sketch's own emails, from the site's default outgoing account. Raises when it did not go out.
 
 	Sent here, not by the queue or `now=True`: both try after the answer is settled, so the page would say "We sent a
-	code" about an email that never left. With `run`, over its connection and in its time.
+	code" about an email that never left. With `run`, over its connection and in its time. `code` goes where
+	`STAND_IN` is, and is stored nowhere.
 	"""
 	queue = frappe.sendmail(
 		recipients=[email],
@@ -295,8 +356,9 @@ def send_now(
 		raw_html=True,
 		add_css=False,
 		add_unsubscribe_link=False,
-		redact_message_after_send=redact,
 	)
+	if code:
+		queue = CodeEmail(queue.name, code)
 	try:
 		queue.send(smtp_server_instance=run.server_for(queue) if run else None)
 		if queue.get_db_value("status") != "Sent":
@@ -325,8 +387,8 @@ def _make_user(email: str) -> str:
 			"send_welcome_email": 0,
 		}
 	)
-	if default_role := frappe.db.get_single_value("Portal Settings", "default_role"):
-		user.append("roles", {"role": default_role})
+	for role in signup_role.roles():
+		user.append("roles", {"role": role})
 	user.flags.ignore_permissions = True
 	user.flags.no_welcome_mail = True
 	user.insert()
@@ -369,6 +431,18 @@ def _key(kind: str, email: str) -> str:
 
 def _refuse_rate(message: str) -> None:
 	frappe.throw(message, frappe.RateLimitExceededError)
+
+
+def refuse_other_sites() -> None:
+	"""Take a JSON body and nothing else, for a call that signs somebody in.
+
+	A form on any page can send the other kinds here, with the code and address of whoever wrote the page. The person
+	who presses its button would then be in that account, and what they do next with it. A browser sends JSON to another
+	site only after asking it, and Sketch says no. In here, so it holds for every URL that names the function.
+	"""
+	request = getattr(frappe.local, "request", None)
+	if request and not (request.is_json and request.get_data()):
+		frappe.throw(_("Invalid Request"), frappe.ValidationError)
 
 
 def signed_in_user() -> str:

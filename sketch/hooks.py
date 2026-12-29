@@ -257,11 +257,12 @@ doc_events = {
 	"User": {
 		"before_insert": [
 			"sketch.oauth_hooks.set_username_for_social_signup",
+			"sketch.oauth_hooks.give_role_to_social_signup",
 			"sketch.visits.stamp_signup",
 			"sketch.welcome.mark_signup",
 		],
 		"after_insert": "sketch.visits.record_signup",
-		"validate": "sketch.user_hooks.validate_username",
+		"validate": ["sketch.user_hooks.validate_username", "sketch.user_hooks.refuse_outside_photo"],
 		# `Sketch Agent.user` is Data, so nothing else removes a deleted user's agent rows.
 		"on_trash": ["sketch.user_hooks.on_trash", "sketch.agents.on_user_trash"],
 		"after_delete": "sketch.user_hooks.after_delete",
@@ -319,9 +320,12 @@ scheduler_events = {
 # ------------------------------
 
 # GitHub's sign-in callback finds the account by its GitHub id before its email, and keeps the
-# addresses GitHub has verified (sketch/github_sign_in.py).
+# addresses GitHub has verified (sketch/github_sign_in.py). Core has two more names for that callback, and
+# an override of one name does not follow another.
 override_whitelisted_methods = {
 	"frappe.integrations.oauth2_logins.login_via_github": "sketch.github_sign_in.login_via_github",
+	"frappe.www.login.login_via_github": "sketch.github_sign_in.login_via_github",
+	"frappe.integrations.oauth2_logins.custom": "sketch.github_sign_in.custom",
 	"frappe.desk.search.get_names_for_mentions": "sketch.mention_search.get_names_for_mentions",
 }
 
@@ -430,4 +434,3 @@ require_type_annotated_api_methods = True
 # ------------
 # List of apps whose translatable strings should be excluded from this app's translations.
 # ignore_translatable_strings_from = []
-

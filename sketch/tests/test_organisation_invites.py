@@ -93,11 +93,18 @@ class TestSend(InvitesCase):
 		self.assert_refused("Enter an email address.", call=lambda: self.send())
 		self.assertEqual(set(self.send(*[f"p{n}" for n in range(20)]).values()), {"sent"})
 
-	def test_an_invite_goes_when_the_address_joins_by_any_way(self):
-		self.send("code", "github", "other")
+	def test_an_invite_goes_when_the_address_joins(self):
+		self.send("code", "other")
 		self.confirm_as(self.existing_user("one"), self.work_address("code"))
-		organisation.confirm(self.existing_user("two"), self.work_address("github"), organisation.GITHUB)
 		self.assertEqual(self.waiting(), ["other"])
+
+	def test_an_address_github_names_has_not_joined(self):
+		"""Not even one that GitHub names for a member: the invite is for whoever has the mailbox now."""
+		self.send("stale", "stale2")
+		organisation.confirm(self.existing_user("two"), self.work_address("stale"), organisation.GITHUB)
+		organisation.confirm(self.ana, self.work_address("stale2"), organisation.GITHUB)
+		self.assertEqual(sorted(self.waiting()), ["stale", "stale2"])
+		self.assertEqual(self.send("stale"), {"stale": "invited"})
 
 	def test_an_invite_grants_nothing(self):
 		new = self.existing_user("new")

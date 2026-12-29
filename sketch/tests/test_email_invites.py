@@ -154,6 +154,37 @@ class TestWhoGetsIn(InviteCase):
 		self.assertEqual(organisation.addresses(self.guest), {email})
 		self.assertEqual(organisation.addresses(other), set())
 
+	def test_a_work_address_github_names_waits_for_a_code(self):
+		"""GitHub may still name it for the person who had it before. The page that stays shut offers the code."""
+		organisation.confirm(self.guest, self.work_address("now"), organisation.CODE)
+		organisation.confirm(self.guest, self.email, organisation.GITHUB)
+		self.invite(self.email)
+		self.assert_reach(self.guest, False)
+		self.assertFalse(self.open_as(self.guest))
+		with set_user(self.guest):
+			self.assertTrue(self.renderer().closed_payload("")["offers_work_email"])
+
+		self.confirm_as(self.guest, self.email)
+		self.assertTrue(self.open_as(self.guest))
+		self.assert_reach(self.guest, True)
+		with set_user(self.guest):
+			self.assertFalse(self.renderer().closed_payload("")["offers_work_email"])
+
+	def test_a_personal_address_github_names_is_enough(self):
+		email = f"cole.{frappe.generate_hash(length=8)}@gmail.com"
+		self.addCleanup(frappe.db.delete, organisation.CONFIRMED, {"name": email})
+		self.invite(email)
+		organisation.confirm(self.guest, email, organisation.GITHUB)
+		self.assert_reach(self.guest, True)
+
+	def test_deleting_an_account_leaves_the_invites_of_an_address_github_named(self):
+		"""It may be the new owner's of that mailbox."""
+		self.invite(self.email)
+		organisation.confirm(self.guest, self.email, organisation.GITHUB)
+		with set_user("Administrator"):
+			utils.drop_user(self.guest)
+		self.assertEqual(frappe.db.count(email_invites.INVITE, {"email": self.email}), 1)
+
 	def test_signing_up_later_with_the_address_is_enough(self):
 		email = self.new_address("later")
 		self.invite(email)

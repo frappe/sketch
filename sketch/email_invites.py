@@ -5,7 +5,8 @@
 
 The address waits as one `Sketch Email Invite` row. Whoever has proved it is theirs
 (`organisation.addresses`) is an invited editor from that moment, and nobody else is: an
-address in a profile proves nothing. When that person first opens the Prototype, or their agent
+address in a profile proves nothing, and for a work address neither does GitHub, so the page that
+does not open offers to confirm one (`sketch.viewer`). When that person first opens the Prototype, or their agent
 first works on it, the address becomes their editor's seat (`claim`), and from then on they are
 an editor like any other (`sketch.sharing`).
 

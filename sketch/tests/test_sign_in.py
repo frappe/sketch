@@ -20,7 +20,7 @@ from urllib.parse import unquote
 import frappe
 from frappe.tests import IntegrationTestCase
 
-from sketch import comments, organisation, prototype, sharing, sign_in, viewer_api, welcome
+from sketch import comments, github_sign_in, organisation, prototype, sharing, sign_in, viewer_api, welcome
 from sketch.tests import utils
 from sketch.tests.test_comments import ANCHOR
 
@@ -432,16 +432,8 @@ class TestCodeEmail(IntegrationTestCase):
 			head = logo.read(24)
 		self.assertEqual((head[:8], struct.unpack(">II", head[16:24])), (b"\x89PNG\r\n\x1a\n", (96, 96)))
 
-	def test_the_code_leaves_the_queue_once_sent(self):
-		self.assertTrue(self.redacts())
 
-	def redacts(self) -> bool:
-		with patch.object(frappe, "sendmail", wraps=frappe.sendmail) as sendmail:
-			self.email_for()
-		return sendmail.call_args.kwargs["redact_message_after_send"]
-
-
-class TestGithubAccountId(SignInCase):
+class GithubCase(SignInCase):
 	"""GitHub's own callback URL, dispatched the way a request is. Only GitHub's answers are made up."""
 
 	def setUp(self):
@@ -459,7 +451,6 @@ class TestGithubAccountId(SignInCase):
 	):
 		"""Come back from GitHub as this test's GitHub account. The response is left in `self.response`."""
 		from frappe.handler import execute_cmd
-		from frappe.utils.oauth import create_oauth_state
 
 		answers = {
 			"user": {
@@ -481,8 +472,9 @@ class TestGithubAccountId(SignInCase):
 		self.response = frappe._dict()
 		self.login_manager.reset_mock()
 		self._borrow("response", self.response)
-		self._borrow("request", MagicMock(method="GET"))
-		self._borrow("form_dict", frappe._dict(code="code", state=state or create_oauth_state(next_page)))
+		left_with, cookies = utils.left_for_github(next_page)
+		self._borrow("request", MagicMock(method="GET", cookies=cookies))
+		self._borrow("form_dict", frappe._dict(code="code", state=state or left_with))
 		with patch("frappe.utils.oauth.get_oauth2_flow", return_value=flow):
 			execute_cmd(GITHUB_CALLBACK)
 
@@ -500,12 +492,22 @@ class TestGithubAccountId(SignInCase):
 		frappe.set_user("Guest")
 		return email
 
+	def personal_account(self, label: str) -> str:
+		"""One at a mail provider, where GitHub's word is enough. It has no GitHub id."""
+		email = fresh_email(label).replace("@example.com", "@gmail.com")
+		self.addCleanup(self._drop, email)
+		sign_in._make_user(email)
+		frappe.db.commit()
+		return email
+
 	def stored(self, email: str) -> tuple:
 		"""What a sign-in must leave alone: the address, the username, and the GitHub ids it holds."""
 		doc = frappe.get_doc("User", email)
 		ids = [row.userid for row in doc.social_logins if row.provider == "github"]
 		return doc.name, doc.email, doc.username, ids
 
+
+class TestGithubAccountId(GithubCase):
 	def test_a_changed_email_still_opens_the_same_account(self):
 		email = self.account("old", self.github_id)
 		new_email = self.new_address("moved")
@@ -528,8 +530,8 @@ class TestGithubAccountId(SignInCase):
 		sign_in.verify_code(email, self.sent[email])
 		self.assertEqual(self.signed_in(), email)
 
-	def test_an_unknown_id_matches_by_email_and_is_stored(self):
-		email = self.account("byemail")
+	def test_an_unknown_id_matches_by_a_personal_email_and_is_stored(self):
+		email = self.personal_account("byemail")
 		username = frappe.db.get_value("User", email, "username")
 		self.github_sign_in(email.upper())
 		self.assertEqual(self.signed_in(), email)
@@ -610,7 +612,7 @@ class TestGithubAccountId(SignInCase):
 		).db_insert()
 		self.addCleanup(frappe.db.commit)
 		self.addCleanup(frappe.db.delete, "User Social Login", {"userid": str(self.github_id)})
-		email = self.account("notadmin")
+		email = self.personal_account("notadmin")
 		self.github_sign_in(email)
 		self.assertEqual(self.signed_in(), email)
 
@@ -632,7 +634,7 @@ class TestGithubAccountId(SignInCase):
 		self.account("state", self.github_id)
 		self.github_sign_in(self.new_address("statemoved"), state="forged")
 		self.login_manager.login_as.assert_not_called()
-		self.assertNotIn("location", self.response)
+		self.assertEqual(self.response.location, github_sign_in.REFUSED_PATH)
 
 	def test_a_known_id_goes_back_to_the_page_it_came_from(self):
 		self.account("next", self.github_id)

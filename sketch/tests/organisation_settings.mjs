@@ -25,7 +25,8 @@ async function open(sid, viewport = DESK, colorScheme = 'light') {
 	const context = await browser.newContext({ viewport, colorScheme, deviceScaleFactor: 2 })
 	context.setDefaultTimeout(WAIT)
 	if (sid) await context.addCookies([{ name: 'sid', value: sid, url: ORIGIN }])
-	await context.addInitScript((scheme) => localStorage.setItem('theme', scheme), colorScheme)
+	// Not in a page's own frame, which has no storage.
+	await context.addInitScript((scheme) => window === top && localStorage.setItem('theme', scheme), colorScheme)
 	const page = await context.newPage()
 	current = page
 	page.on('pageerror', (e) => answer.errors.push(String(e).slice(0, 300)))
@@ -402,6 +403,28 @@ try {
 		await context.close()
 	}
 
+	// Removing somebody who reads a shared inbox takes that inbox's accounts out too, and the dialog names them.
+	{
+		const { context, page, dialog } = await open(sids.inboxes)
+		await panel(page)
+		await ready(dialog)
+		answer.inboxes = {}
+		for (const [key, name] of [
+			['one', 'Ben Ocampo'],
+			['two', 'Cy Duarte'],
+			['none', 'Support'],
+		]) {
+			await menu(page, dialog, name)
+			await page.getByRole('menuitem', { name: `Remove ${name}`, exact: true }).click()
+			await top(page).getByRole('button', { name: 'Remove', exact: true }).and(page.locator(':enabled')).waitFor()
+			answer.inboxes[key] = await text(top(page))
+			await shot(page, `29-remove-shared-inbox-${key}-desktop`)
+			await top(page).getByRole('button', { name: 'Cancel' }).click()
+			await sleep(500)
+		}
+		await context.close()
+	}
+
 	// From one organisation's prototypes to another's in one tab: never the old cards under the new name.
 	{
 		const { context, page } = await open(sids.mover)
@@ -523,6 +546,55 @@ try {
 		answer.join.removed = await text(page.locator('body'))
 		await page.getByRole('button', { name: 'Go to my prototypes' }).click()
 		await page.waitForURL((url) => url.pathname === '/')
+		await context.close()
+	}
+	// GitHub names a work address for her, which proves nothing. Every place that asks for one has it filled in.
+	{
+		const { context, page, dialog } = await open(sids.named)
+		const filled = async (scope) => {
+			const field = scope.getByLabel('Work email')
+			await field.waitFor()
+			await sleep(1200)
+			return field.inputValue()
+		}
+		const { domain, username, page: ownPage } = setup.named
+		answer.named = {}
+		await page.goto(`${ORIGIN}/u/${username}/never-there`)
+		await page.getByRole('button', { name: 'Add your work email' }).click()
+		answer.named.closed = await filled(page)
+		await page.goto(`${ORIGIN}/join/${domain}`)
+		answer.named.join = await filled(page)
+		await page.goto(`${ORIGIN}${join}`)
+		answer.named.joinAnother = await filled(page)
+		await page.goto(`${ORIGIN}/settings?tab=profile`)
+		await dialog.getByRole('button', { name: 'Add', exact: true }).click()
+		answer.named.profile = await filled(dialog)
+		await page.goto(`${ORIGIN}/u/${username}/${ownPage}`)
+		await page.locator('[data-sketch-ui="share"] button').click()
+		await dialog.getByRole('combobox', { name: /Who can open it/ }).click()
+		await page.getByRole('option', { name: /organisation/ }).click()
+		answer.named.share = await filled(dialog)
+		await shot(page, '27-share-work-email-filled-desktop')
+
+		await panel(page)
+		answer.named.panel = await filled(dialog)
+		await shot(page, '28-work-email-filled-desktop')
+		await dialog.getByRole('button', { name: 'Send code' }).click()
+		await dialog.getByLabel('6-digit code').fill(code)
+		await ready(dialog)
+		answer.named.member = true
+		await context.close()
+	}
+	// Two of them: nobody can say which, until a join link does.
+	{
+		const { context, page, dialog } = await open(sids.twice)
+		await panel(page)
+		await dialog.getByLabel('Work email').waitFor()
+		await sleep(1200)
+		answer.twice = { panel: await dialog.getByLabel('Work email').inputValue() }
+		await page.goto(`${ORIGIN}${join}`)
+		await page.getByLabel('Work email').waitFor()
+		answer.twice.join = await page.getByLabel('Work email').inputValue()
 		await context.close()
 	}
 	// Signing out from the top bar still leads to the feed.

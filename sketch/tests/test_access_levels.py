@@ -9,11 +9,12 @@ opens too wide and one that stays shut both fail with the person and the level n
 
 import json
 import re
+import time
 
 import frappe
 from frappe.tests import IntegrationTestCase, set_user
 
-from sketch import access, api, organisation, prototype_files, sharing, signature, thumbnails
+from sketch import access, api, drawn_files, organisation, prototype_files, sharing, signature, thumbnails
 from sketch.mcp import tools
 from sketch.tests import utils
 from sketch.tests.test_comments import ANCHOR
@@ -217,8 +218,9 @@ class TestLevels(IntegrationTestCase):
 			"src/router.ts": "import Home from \"./pages/Home.vue\"\nexport default [Home, () => import('../src/late')]\n",
 			"src/pages/Home.vue": "<!-- see ../../README.md, once import '../old' -->\n"
 			"<script setup>\n// import { secret } from '../old'\n/* import '../older' */\n"
-			"import '../app.css'\nconst from = ['../old', './../../README.md']\n</script>\n"
+			"import '../app.css'\nimport b from '../b (1).ts'\n</script>\n"
 			"<template><p>home, from https://a.example</p></template>\n",
+			"src/b (1).ts": "export default 1\n",
 			"src/app.css": "p { color: blue }\n",
 			"src/pages/Unlinked.vue": "<style>p { color: red }</style>\n",
 			"src/data/index.ts": "export * from './deep.js'\n",
@@ -233,7 +235,11 @@ class TestLevels(IntegrationTestCase):
 			"src/old.ts": "import './older'\nexport const secret = 1\n",
 			"src/older.ts": "export {}\n",
 			"notes/plan.md": "a private word\n",
+			"src/unnamed.ts": "export {}\n",
 		}
+		# Named in a comment and not loaded: `boot.js` needs the file to be there, so it comes empty.
+		empty = dict.fromkeys(("README.md", "src/old.ts", "src/older.ts"), "")
+		cut, whole = {**drawn, **empty}, {**drawn, **kept_back}
 		prototype_files.write_files(
 			self.doc.name, [{"path": p, "content": c} for p, c in {**drawn, **kept_back}.items()]
 		)
@@ -249,19 +255,27 @@ class TestLevels(IntegrationTestCase):
 			f"exp={stale['exp']}&sig={stale['sig']}",
 		)
 		for who, expected in (
-			(GUEST_LINK, set(drawn)),
-			(STRANGER_LINK, set(drawn)),
-			(EDITOR, {*drawn, *kept_back}),
+			(GUEST_LINK, cut),
+			(STRANGER_LINK, cut),
+			(EDITOR, whole),
 		):
 			for query in unproved:
 				with self.subTest(who=who, query=query):
 					self.assertEqual(self.files_at(who, query), expected)
 		with self.subTest("a signature that verifies is the checker's, which draws the whole tree"):
 			signed = f"exp={live['exp']}&sig={live['sig']}"
-			self.assertEqual(self.files_at(GUEST_LINK, signed), {*drawn, *kept_back})
+			self.assertEqual(self.files_at(GUEST_LINK, signed), whole)
 
-	def files_at(self, who: str, query: str) -> set[str]:
-		"""The paths in the Prototype's own document, as this person's browser gets it."""
+	def files_at(self, who: str, query: str) -> dict[str, str]:
+		"""The files in the Prototype's own document, as this person's browser gets it."""
 		cookies = self.link if who in LINK_PEOPLE else {}
 		page = utils.request("GET", f"{PATH}?{query}", headers=self.headers.get(who), cookies=cookies)
-		return set(utils.data_slot(page.text)["files"])
+		return utils.data_slot(page.text)["files"]
+
+	def test_a_file_made_to_be_slow_to_read_is_not(self):
+		"""A visit reads every file, so one crafted for the search must not hold a worker."""
+		for text in ("<!--", "/*\n", "//\n", "from '", "import(", "./", " "):
+			with self.subTest(text):
+				started = time.monotonic()
+				drawn_files.only({"src/App.vue": "from" + text * (1_000_000 // len(text))})
+				self.assertLess(time.monotonic() - started, 5)

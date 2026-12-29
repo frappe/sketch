@@ -28,8 +28,8 @@
  * confirm. The variants a removed person made stay in the prototype.
  *
  * From two typed characters, a list under the field suggests up to
- * six people whose username or name starts with them, people the owner has
- * worked with first (`search_people`). Picking one invites them at once.
+ * six colleagues and people the owner has worked with whose username or name
+ * starts with them (`search_people`). Picking one invites them at once.
  * People already invited are not suggested, and an address suggests nobody. The list never shows an
  * empty or failed search: Invite and Enter still try the exact username, and
  * a name that is nobody's still reads "No Sketch user called ...".

@@ -1104,8 +1104,8 @@ except TypeError:
 def search_people(slug: str, query: str) -> list[dict]:
 	"""The people the Share dialog suggests as the owner types. Owner only.
 
-	At most six, no emails, and 60 searches a minute per person, so the list of
-	users cannot be read out page by page (`sharing.search`).
+	Colleagues and people they already share with, at most six, and no emails
+	(`sharing.search`). 60 searches a minute per person.
 	"""
 	return sharing.search(prototype.resolve_owned(slug), query)
 

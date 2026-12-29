@@ -258,7 +258,10 @@ class TestWhatTheOwnerLearns(InviteCase):
 	def test_searching_by_an_address_finds_nobody(self):
 		frappe.db.set_value("User", self.guest, "full_name", self.email)
 		self.prove(self.guest)
+		self.prove(self.owner, self.work_address("owner"))
 		with set_user(self.owner):
+			found = api.search_people(SLUG, utils.username_of(self.guest))
+			self.assertEqual(len(found), 1, "a colleague is found by username")
 			for query in (self.email, self.guest, self.email[:7], "cole@", f"@{self.email}"):
 				with self.subTest(query=query):
 					self.assertEqual(api.search_people(SLUG, query), [])

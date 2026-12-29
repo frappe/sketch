@@ -4,8 +4,8 @@
 """Who may do what on a Prototype: the owner, invited editors, and everyone else.
 
 The owner invites people by Sketch username (`invite`), typed in full or picked
-from the few people whose username or name starts with what they typed
-(`search`), or by email address (`sketch.email_invites`). An invited editor:
+from the colleagues and people they already share with (`search`), or by email
+address (`sketch.email_invites`). An invited editor:
 
 - sees the Prototype under "Shared with me", and reaches it at every level (`sketch.access`);
 - reads and comments, like anyone signed in who may see it;
@@ -294,6 +294,11 @@ _KNOWN = """(
 )"""
 
 
+#: True for someone at the owner's organisation (`sketch.organisation`). A null domain matches nobody.
+_COLLEAGUE = """u.name in (
+	select m.user from `tabSketch Confirmed Email` m where substring_index(m.name, '@', -1) = %(domain)s)"""
+
+
 #: True for an editor of the Prototype being shared: already in, so never suggested.
 _INVITED = "u.name in (select e.user from `tabSketch Prototype Editor` e where e.prototype = %(prototype)s)"
 
@@ -301,6 +306,8 @@ _INVITED = "u.name in (select e.user from `tabSketch Prototype Editor` e where e
 def search(doc, query: str) -> list[dict]:
 	"""Up to six people whose username, or a word of whose name, starts with `query`. Owner only, by the caller.
 
+	Only colleagues and people the owner already knows: a stranger is never
+	named here, not even by their exact username, which `invite` takes instead.
 	The exact username comes first, then people the owner already knows, then
 	other username matches, then name matches, each alphabetical by username.
 	The owner and the editors of `doc` are left out, so every row can be
@@ -318,6 +325,7 @@ def search(doc, query: str) -> list[dict]:
 		from `tabUser` u
 		where u.enabled = 1 and u.{welcome.FIELD} = 0 and cast(u.username as binary) regexp %(shape)s
 			and u.name not in ('Administrator', 'Guest', %(owner)s) and not {_INVITED}
+			and ({_KNOWN} or {_COLLEAGUE})
 			and (u.username like %(prefix)s or u.full_name like %(prefix)s or u.full_name like %(word)s)
 		order by u.username = %(query)s desc, {_KNOWN} desc, u.username like %(prefix)s desc, u.username
 		limit {MAX_RESULTS}
@@ -325,6 +333,7 @@ def search(doc, query: str) -> list[dict]:
 		{
 			"owner": doc.owner,
 			"prototype": doc.name,
+			"domain": (organisation.of(doc.owner) or {}).get("domain"),
 			"query": query,
 			"prefix": prefix,
 			"word": "% " + prefix,

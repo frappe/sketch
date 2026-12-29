@@ -224,7 +224,10 @@ class TestPageParts(IntegrationTestCase):
 
 	def test_code_inside_strong_is_code(self):
 		for full in self.on_every_runtime("full"):
-			self.assertEqual(full["1280"]["marks"], "<strong>Stops at <code>Stopped</code></strong> and <code>**</code> stays")
+			self.assertEqual(
+				full["1280"]["marks"],
+				"<strong>Stops at <code>Stopped</code></strong> and <code>**</code> stays",
+			)
 
 	def test_an_asterisk_in_code_does_not_end_the_strong_words_around_it(self):
 		for full in self.on_every_runtime("full"):
@@ -291,7 +294,10 @@ class TestPageParts(IntegrationTestCase):
 
 	def test_the_legend_is_there_only_when_the_page_says_what_red_is(self):
 		for chart in self.on_every_runtime("chart"):
-			self.assertEqual(chart["legends"], {"week": "OtherStand broken", "small": "", "fortnight": "", "month": "OtherSale"})
+			self.assertEqual(
+				chart["legends"],
+				{"week": "OtherStand broken", "small": "", "fortnight": "", "month": "OtherSale"},
+			)
 
 	def test_the_numbers_can_be_read_without_the_picture(self):
 		for chart in self.on_every_runtime("chart"):

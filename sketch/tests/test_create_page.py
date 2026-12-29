@@ -45,7 +45,13 @@ def answer(status: str = "ok", errors: list | None = None):
 	def run(doc, viewport=None, **options):
 		checkd.release_slot()
 		shot = {"route": "/", "viewport": viewport, "full_page": True, "png_base64": "aGk="}
-		return {"status": status, "errors": errors or [], "consoleErrors": [], "visitedRoutes": ["/"], "screenshots": [shot]}
+		return {
+			"status": status,
+			"errors": errors or [],
+			"consoleErrors": [],
+			"visitedRoutes": ["/"],
+			"screenshots": [shot],
+		}
 
 	return run
 
@@ -77,7 +83,13 @@ class CreatePageCase(IntegrationTestCase):
 		frappe.cache().delete(checkd.slot_key(self.owner))
 
 	def create(self, run=None, **arguments) -> dict:
-		arguments = {"name": "Night bus waits", "prompt": "Write up the night buses", "vue": PAGE, "files": [DATA], **arguments}
+		arguments = {
+			"name": "Night bus waits",
+			"prompt": "Write up the night buses",
+			"vue": PAGE,
+			"files": [DATA],
+			**arguments,
+		}
 		with patch.object(checkd, "run", side_effect=run or answer()) as self.run:
 			return tools.call_tool("create_page", arguments)
 
@@ -97,14 +109,20 @@ class TestCreatePage(CreatePageCase):
 		reply = self.create()
 		page = self.made(reply)
 
-		tree = prototype_files.read_files(page["id"], ["src/App.vue", "src/router.ts", pages.PAGE, "src/data.ts"])
-		self.assertEqual({f["path"]: f["content"] for f in tree}, {**pages.SETUP, pages.PAGE: PAGE, "src/data.ts": DATA["content"]})
+		tree = prototype_files.read_files(
+			page["id"], ["src/App.vue", "src/router.ts", pages.PAGE, "src/data.ts"]
+		)
+		self.assertEqual(
+			{f["path"]: f["content"] for f in tree},
+			{**pages.SETUP, pages.PAGE: PAGE, "src/data.ts": DATA["content"]},
+		)
 		self.assertTrue(page["committed"])
 		self.assertEqual(page["check"]["status"], "ok")
 		self.assertEqual(page["page"], pages.PAGE)
 		self.assertEqual(versions.pending_count(page["id"]), 0)
 		self.assertEqual(
-			frappe.get_all("Sketch Prototype Version", {"prototype": page["id"]}, pluck="prompt"), ["Write up the night buses"]
+			frappe.get_all("Sketch Prototype Version", {"prototype": page["id"]}, pluck="prompt"),
+			["Write up the night buses"],
 		)
 		self.assertTrue(page["url"].endswith(f"/u/d2tpage/{page['slug']}"), page["url"])
 		self.assertIn(page["url"], reply["content"][0]["text"])
@@ -130,7 +148,13 @@ class TestCreatePage(CreatePageCase):
 	# ------------------------------------------------------- an error on the page
 
 	def test_a_broken_page_is_kept_and_not_committed(self):
-		error = {"kind": "vue", "message": "Cannot read properties of undefined", "file": pages.PAGE, "line": 1, "column": 1}
+		error = {
+			"kind": "vue",
+			"message": "Cannot read properties of undefined",
+			"file": pages.PAGE,
+			"line": 1,
+			"column": 1,
+		}
 		reply = self.create(answer("errors", [error]), vue=BROKEN)
 		page = self.made(reply)
 
@@ -145,7 +169,12 @@ class TestCreatePage(CreatePageCase):
 
 		fixed = tools.call_tool(
 			"edit_file",
-			{"prototype": page["slug"], "path": pages.PAGE, "old_string": "nobody.name", "new_string": "'Nobody'"},
+			{
+				"prototype": page["slug"],
+				"path": pages.PAGE,
+				"old_string": "nobody.name",
+				"new_string": "'Nobody'",
+			},
 		)
 		self.assertFalse(fixed["isError"], fixed["content"][0]["text"])
 		done = tools.call_tool("commit", {"prototype": page["slug"], "prompt": "Write up the night buses"})
@@ -290,7 +319,10 @@ class TestCreatePageForReal(CreatePageCase):
 
 	def create(self, **arguments) -> dict:
 		with patch.object(checkd, "URL", utils.CHECKD_URL):
-			return tools.call_tool("create_page", {"name": "Real page", "prompt": "Write it", "vue": PAGE, "files": [DATA], **arguments})
+			return tools.call_tool(
+				"create_page",
+				{"name": "Real page", "prompt": "Write it", "vue": PAGE, "files": [DATA], **arguments},
+			)
 
 	def test_a_page_renders(self):
 		reply = self.create()

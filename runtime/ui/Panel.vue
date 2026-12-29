@@ -5,7 +5,7 @@
 // gray block, or just its content when it is all that panel holds.
 import { computed, inject, provide, type ComputedRef } from 'vue'
 import { Button } from 'frappe-ui'
-import { BLED, IN_COLUMN, UNFRAMED, tellGround, useGround, useSurface } from './surfaces'
+import { IN_COLUMN, UNFRAMED, tellGround, tellGutter, useGround, useSurface } from './surfaces'
 const props = defineProps<{ title?: string; sub?: string; icon?: string; count?: number | string; to?: string; toLabel?: string; flush?: boolean; bare?: boolean; framed?: boolean }>()
 const ground = useGround()
 const { drawn, card } = useSurface()
@@ -14,8 +14,8 @@ provide(IN_COLUMN, false)
 const unframed = inject<ComputedRef<boolean> | undefined>(UNFRAMED, undefined)
 const onPage = computed(() => !!unframed?.value && !ground?.value)
 const open = computed(() => !props.framed && (props.bare || column || onPage.value))
-const bled = computed(() => open.value && props.flush && !props.bare)
-provide(BLED, bled)
+const gutter = computed(() => (!open.value ? (props.flush ? 'flush' : 'padded') : props.flush && !props.bare ? 'bled' : undefined))
+tellGutter(gutter)
 tellGround(computed(() => (open.value ? ground?.value : drawn.value)))
 </script>
 
@@ -34,7 +34,7 @@ tellGround(computed(() => (open.value ? ground?.value : drawn.value)))
         <Button v-if="to" variant="ghost" :route="to" :label="toLabel ?? 'View all'" icon-right="lucide-chevron-right" />
       </div>
     </header>
-    <div class="flex min-w-0 flex-1 flex-col" :data-panel-body="open ? undefined : flush ? 'flush' : ''" :class="open ? bled && '-mx-3' : flush ? ['px-1 pb-1', !title && !$slots.actions && 'pt-1'] : title ? 'px-4 pb-4' : 'p-4'"><slot /></div>
+    <div class="flex min-w-0 flex-1 flex-col" :data-panel-body="open ? undefined : flush ? 'flush' : ''" :class="open ? gutter === 'bled' && '-mx-3' : flush ? ['px-1 pb-1', !title && !$slots.actions && 'pt-1'] : title ? 'px-4 pb-4' : 'p-4'"><slot /></div>
     <!-- The foot is a gray strip inside the frame, for a total or what to do next. -->
     <footer v-if="$slots.footer" class="py-3 [&>button+button]:ms-2" :class="open ? '' : ['px-4', drawn === 'outline' ? 'bg-surface-gray-1' : 'border-t border-outline-gray-1']"><slot name="footer" /></footer>
   </section>

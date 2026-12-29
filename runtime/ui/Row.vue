@@ -6,7 +6,7 @@ import { Checkbox } from 'frappe-ui'
 import { List, ListCell, ListRow } from 'frappe-ui/list'
 import { keepClick } from './clicks'
 import Mark from './Mark.vue'
-import { IN_ROWS } from './surfaces'
+import { IN_ROWS, useGutter } from './surfaces'
 import type { Tone } from './tones'
 const props = defineProps<{ title: string; sub?: string; to?: string; person?: string; company?: string; icon?: string; image?: string; tone?: Tone; strong?: boolean; lead?: [string, string?]; onClick?: () => void }>()
 const done = defineModel<boolean | undefined>('done', { default: undefined })
@@ -15,11 +15,12 @@ const ticks = !!getCurrentInstance()?.vnode.props?.['onUpdate:done']
 // "7:00" and "PM" are one time: the second line is for how long it takes.
 const first = computed(() => (/^[ap]\.?m\.?$/i.test(props.lead?.[1] ?? '') ? [props.lead!.join(' ')] : props.lead))
 const inRows = inject(IN_ROWS, false)
+const gutter = useGutter()
 const Bare: FunctionalComponent = (_, { slots }) => slots.default?.()
 </script>
 
 <template>
-  <component :is="inRows ? Bare : List" v-bind="inRows ? {} : { 'data-row-alone': '', divider: 'none', rowHeight: 56, class: 'list-gap-3 list-row-px-3' }">
+  <component :is="inRows ? Bare : List" v-bind="inRows ? {} : { divider: 'none', rowHeight: 56, class: ['list-gap-3 list-row-px-3', gutter !== 'flush' && '-mx-3'] }">
   <ListRow v-bind="{ ...(to ? { route: to } : {}), ...(onClick ? { onClick } : {}) }">
     <ListCell @click="keepClick">
       <label v-if="ticks || done !== undefined" class="-m-2 grid cursor-pointer place-items-center p-2" :class="(person || company || icon || image || lead) && 'me-1'"><Checkbox :model-value="!!done" size="md" :aria-label="title" @update:model-value="done = !!$event" /></label>

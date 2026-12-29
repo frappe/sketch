@@ -13,6 +13,7 @@ import People from './People.vue'
 import Priority from './Priority.vue'
 import Status from './Status.vue'
 import Tag from './Tag.vue'
+import { useGutter } from './surfaces'
 import { stageTone, type Tone } from './tones'
 
 type Row = Record<string, any>
@@ -73,6 +74,7 @@ function wants(c: Column, first: boolean) {
   const words = longest(rows.map((r) => text(c, r))) * (right(c) ? 0.56 : 0.49) + (BESIDE[c.type ?? ''] ?? (c.icon ? 1.5 : 0))
   return first ? Math.min(24, Math.max(words, c.sub ? longest(rows.map((r) => c.sub!(r))) * 0.44 : 0) + (c.mark ? 2.75 : 0)) : Math.min(14, words)
 }
+const gutter = useGutter()
 const box = ref<HTMLElement>()
 const { width } = useElementSize(box)
 // The buttons of a row get a column as wide as the widest of them, in rem, so they never cover the figure before them.
@@ -140,8 +142,8 @@ const link = (r: Row) => (props.to ? { route: props.to(r) } : { onClick: () => e
 </script>
 
 <template>
-  <!-- -mx-3 with list-row-px-3: the hover surface runs past the text, so header, cells and page edge share one line. -->
-  <div ref="box" data-table :data-blank="blank.join('|') || undefined" :data-off="unknown && `the column &quot;${unknown.label}&quot; asks for the type &quot;${unknown.type}&quot;, which DataTable does not have`" class="-mx-3">
+  <!-- -mx-3 with list-row-px-3: the hover surface runs past the text, so header, cells and page edge share one line. A flush Panel has that room already. -->
+  <div ref="box" data-table :data-blank="blank.join('|') || undefined" :data-off="unknown && `the column &quot;${unknown.label}&quot; asks for the type &quot;${unknown.type}&quot;, which DataTable does not have`" class="-mx-3" :class="gutter === 'flush' && '[[data-panel-body]>&]:mx-0'">
     <List v-model:selection="selection" :columns="template" :selectable="selectable" :row-height="twoLines ? 56 : 44" class="list-gap-5 list-row-px-3">
       <ListHeader class="sticky top-0 z-10 bg-surface-base max-md:hidden">
         <template v-for="(c, i) in shown" :key="c.key">

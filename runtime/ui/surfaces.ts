@@ -13,8 +13,13 @@ export const IN_ROWS = 'sketch-ui-rows'
 export const UNFRAMED = 'sketch-ui-unframed'
 /** Set by Page for its RecordHeader to call: this page is one record. */
 export const RECORD = 'sketch-ui-record'
-/** Set by a Panel with no frame whose rows already run past its text, so Rows adds no gutter of its own. */
-export const BLED = 'sketch-ui-bled'
+/** Set by Panel: the room its body leaves beside a list. `padded`: a frame with padding. `flush`: a frame the rows run up
+    to. `bled`: no frame, and the body itself runs past the title. Undefined: no frame, or no Panel. A row has 0.75rem of
+    padding, so Rows, Row and DataTable each take their own margin from this, to start where the title does. */
+export type Gutter = 'padded' | 'flush' | 'bled' | undefined
+const GUTTER = 'sketch-ui-gutter'
+export const tellGutter = (gutter: ComputedRef<Gutter>) => provide(GUTTER, gutter)
+export const useGutter = () => inject<ComputedRef<Gutter> | undefined>(GUTTER, undefined)
 /** Set by Board around each card: a BoardCard hands it the page to open. */
 export const BOARD_LINK = 'sketch-ui-board-link'
 /** Set by Chat: an Answer in it has no frame of its own. */

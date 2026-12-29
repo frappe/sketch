@@ -29,7 +29,7 @@ const props = withDefaults(defineProps<{
 
 const periods = computed(() => (Array.isArray(props.data) ? [] : Object.keys(props.data)))
 const picked = ref<string>()
-const period = computed(() => picked.value ?? periods.value[Math.floor(periods.value.length / 2)])
+const period = computed(() => periods.value.find((p) => p === picked.value) ?? periods.value[Math.floor(periods.value.length / 2)])
 const rows = computed<Rows>(() => (Array.isArray(props.data) ? props.data : (props.data[period.value] ?? [])))
 const figure = computed(() => (typeof props.value === 'function' ? props.value(rows.value) : props.value))
 const ys = computed(() => [props.y].flat())
@@ -37,12 +37,13 @@ const y = computed(() => ys.value[0])
 const long = computed(() => printer(props.format, false, props.currency))
 const short = computed(() => printer(props.format, true, props.currency))
 
-// Past seven slices nobody can tell them apart: the smallest join up as Other.
+// Past seven slices nobody can tell them apart: the smallest join up as Other. Shares are added up, so "12" counts as 12.
 const parts = computed<Rows>(() => {
-  if (rows.value.length <= 7) return rows.value
-  const big = new Set([...rows.value].sort((a, b) => b[y.value] - a[y.value]).slice(0, 6))
-  const rest = rows.value.filter((r) => !big.has(r))
-  return [...rows.value.filter((r) => big.has(r)), { [props.x]: `Other (${rest.length})`, [y.value]: rest.reduce((n, r) => n + r[y.value], 0) }]
+  const all = rows.value.map((r) => ({ ...r, [y.value]: Number(r[y.value] ?? 0) }) as Rows[number])
+  if (all.length <= 7) return all
+  const big = new Set([...all].sort((a, b) => b[y.value] - a[y.value]).slice(0, 6))
+  const rest = all.filter((r) => !big.has(r))
+  return [...all.filter((r) => big.has(r)), { [props.x]: `Other (${rest.length})`, [y.value]: rest.reduce((n, r) => n + r[y.value], 0) }]
 })
 
 // A dot marks where a line stands now.
@@ -65,7 +66,7 @@ const days = computed<Rows>(() => {
 })
 // Weekdays stay level: seven short names fit in any card.
 const level = computed(() => (rows.value.length <= 7 && rows.value.every((r) => String(r[props.x]).length < 6) ? { axisLabel: { rotate: 0, interval: 0 } } : {}))
-const total = computed(() => rows.value.reduce((n, r) => n + (r[y.value] ?? 0), 0))
+const total = computed(() => parts.value.reduce((n, r) => n + r[y.value], 0))
 </script>
 
 <template>

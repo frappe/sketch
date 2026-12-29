@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Things to tick off: a Checkbox, the task, when it is due and who it is about. Ticking one strikes it through.
 // Goes in a Panel with `flush`.
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { Checkbox } from 'frappe-ui'
 import { day } from './formats'
 import Mark from './Mark.vue'
@@ -12,10 +12,15 @@ const props = defineProps<{ items: Task[] }>()
 // Inside a card, space parts the tasks, as it does in Rows.
 const ground = useGround()
 const emit = defineEmits<{ toggle: [item: Task, done: boolean] }>()
-const done = ref(new Set(props.items.filter((t) => t.done).map((t) => t.id ?? t.title)))
-const isDone = (t: Task) => done.value.has(t.id ?? t.title)
+const idOf = (t: Task) => t.id ?? t.title
+const done = ref(new Set<string | number>())
+// A task's own `done` counts when it is new or has changed. Otherwise a tick stays: a page often builds its list again.
+watch(() => new Map(props.items.map((t) => [idOf(t), !!t.done])), (now, before) => {
+  done.value = new Set([...now].filter(([id, is]) => (before?.get(id) === is ? done.value.has(id) : is)).map(([id]) => id))
+}, { immediate: true })
+const isDone = (t: Task) => done.value.has(idOf(t))
 function toggle(t: Task) {
-  const next = new Set(done.value), key = t.id ?? t.title
+  const next = new Set(done.value), key = idOf(t)
   next.has(key) ? next.delete(key) : next.add(key)
   done.value = next
   emit('toggle', t, next.has(key))
@@ -24,7 +29,7 @@ function toggle(t: Task) {
 
 <template>
   <ul data-tasks class="px-3" :class="ground && 'pb-2'">
-    <li v-for="t in items" :key="t.id ?? t.title" class="flex items-center gap-3" :class="[t.sub ? 'h-14' : 'h-11', !ground && '[&+&>:last-child]:border-t [&+&>:last-child]:border-outline-gray-1']">
+    <li v-for="t in items" :key="idOf(t)" class="flex items-center gap-3" :class="[t.sub ? 'h-14' : 'h-11', !ground && '[&+&>:last-child]:border-t [&+&>:last-child]:border-outline-gray-1']">
       <!-- The label makes the target 32px. -->
       <label class="-m-2 grid shrink-0 cursor-pointer place-items-center p-2">
         <Checkbox size="md" :model-value="isDone(t)" :aria-label="t.title" @update:model-value="toggle(t)" />

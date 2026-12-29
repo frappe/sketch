@@ -7,7 +7,7 @@
  */
 import { ref } from 'vue'
 
-export type SettingsTab = 'profile' | 'appearance' | 'agents'
+export type SettingsTab = 'profile' | 'organisation' | 'appearance' | 'agents'
 
 /** The sidebar's groups, in order. A panel's `group` must be one of these. */
 export const SETTINGS_GROUPS = ['Account', 'Sketch'] as const
@@ -22,6 +22,7 @@ export interface SettingsPanelInfo {
 
 export const SETTINGS_PANELS: SettingsPanelInfo[] = [
   { value: 'profile', title: 'Profile', icon: '', group: 'Account' },
+  { value: 'organisation', title: 'Organisation', icon: 'lucide-building-2', group: 'Account' },
   { value: 'appearance', title: 'Appearance', icon: 'lucide-sun-moon', group: 'Account' },
   { value: 'agents', title: 'Agents', icon: 'lucide-plug', group: 'Sketch' },
 ]

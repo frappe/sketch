@@ -187,7 +187,7 @@ const menu = computed<DropdownOptions>(() => [
     key: 'session',
     group: '',
     hideLabel: true,
-    options: [{ label: 'Log out', icon: 'lucide-log-out', onClick: logout }],
+    options: [{ label: 'Log out', icon: 'lucide-log-out', onClick: () => logout() }],
   },
 ])
 </script>

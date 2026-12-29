@@ -56,6 +56,14 @@ export const router = createRouter({
       name: 'Welcome',
       component: () => import('./pages/WelcomeScreen.vue'),
     },
+    // The link that brings a colleague into an organisation, by its domain: /join/frappe.io. Signed in only, drawn like
+    // the sign-in page. A Guest signs in first, and `sketch/www/sketch.py` answers a domain that can't be one with the
+    // not-found page.
+    {
+      path: '/join/:domain',
+      name: 'Join',
+      component: () => import('./pages/JoinScreen.vue'),
+    },
     // /about was a page of its own. Its links moved into the bar, so an old link
     // lands on the feed instead of a 404.
     { path: '/about', redirect: '/feed' },

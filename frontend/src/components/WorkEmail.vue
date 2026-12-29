@@ -2,7 +2,8 @@
 /**
  * Confirm a work email on this account: the address, then the 6-digit code Sketch sent to it (`sketch/work_email.py`).
  *
- * Used inline in the Share dialog and in Settings. The code sends itself once it has six digits. A refusal shows
+ * Used inline in the Share dialog, in Settings and on a join link's page. With `domain` only an address there will do.
+ * `always` is for a place where this is all there is to do, so nothing cancels it. The code sends itself once it has six digits. A refusal shows
  * under the field it is about, and what was typed stays.
  */
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -10,7 +11,9 @@ import { Button, TextInput, useCall } from 'frappe-ui'
 import { errorText, method, session } from '../store'
 import type { Organisation } from '../types'
 
-const emit = defineEmits<{ confirmed: [organisation: Organisation]; cancel: [] }>()
+const props = defineProps<{ domain?: string; always?: boolean }>()
+/** `refused` comes with the server's name for why, after the right code: `sketch/work_email.py` names two. */
+const emit = defineEmits<{ confirmed: [organisation: Organisation]; cancel: []; refused: [type: string, email: string] }>()
 
 const CODE_LENGTH = 6
 
@@ -52,6 +55,10 @@ watch(code, (value) => {
 async function sendCode(): Promise<void> {
   if (send.loading || !email.value.trim()) return
   problem.value = ''
+  if (props.domain && !email.value.trim().toLowerCase().endsWith(`@${props.domain}`)) {
+    problem.value = `Use your @${props.domain} email.`
+    return
+  }
   try {
     const sent = await send.submit({ email: email.value.trim() })
     countDown(sent?.resend_in ?? 0)
@@ -83,6 +90,7 @@ async function confirm(): Promise<void> {
   } catch (error) {
     problem.value = errorText(error)
     code.value = ''
+    emit('refused', (error as { type?: string })?.type ?? '', email.value.trim().toLowerCase())
     await focusField()
   }
 }
@@ -101,7 +109,7 @@ function changeEmail(): void {
         v-model="email"
         type="email"
         label="Work email"
-        placeholder="you@company.com"
+        :placeholder="`you@${domain || 'company.com'}`"
         autocomplete="email"
         autocapitalize="off"
         spellcheck="false"
@@ -109,8 +117,9 @@ function changeEmail(): void {
         :error="problem"
       />
       <div class="flex gap-2">
-        <Button type="submit" label="Send code" variant="solid" :loading="send.loading" :disabled="!email.trim()" />
-        <Button label="Cancel" variant="ghost" @click="emit('cancel')" />
+        <!-- On a join link's page it is the page's one button, as wide as the one on the sign-in page. -->
+        <Button :class="domain && 'mt-1 w-full'" type="submit" label="Send code" variant="solid" :loading="send.loading" :disabled="!email.trim()" />
+        <Button v-if="!always" label="Cancel" variant="ghost" @click="emit('cancel')" />
       </div>
     </template>
     <template v-else>
@@ -133,7 +142,7 @@ function changeEmail(): void {
           @click="sendCode"
         />
         <Button label="Change email" variant="ghost" :disabled="check.loading" @click="changeEmail" />
-        <Button label="Cancel" variant="ghost" @click="emit('cancel')" />
+        <Button v-if="!always" label="Cancel" variant="ghost" @click="emit('cancel')" />
       </div>
     </template>
   </form>

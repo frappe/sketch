@@ -14,7 +14,7 @@ test('the username step is not remembered', () => {
 })
 
 test('a prototype and a signed-in app route are remembered', () => {
-  for (const path of ['/u/ana/dashboard', '/settings', '/settings?tab=agent', '/reports', '/sketch/settings']) {
+  for (const path of ['/u/ana/dashboard', '/settings', '/settings?tab=agent', '/reports', '/sketch/settings', '/join/frappe.io']) {
     assert.equal(worthRemembering(path), true, path)
   }
 })

@@ -1,0 +1,378 @@
+# Copyright (c) 2026, Faris Ansari and contributors
+# For license information, please see license.txt
+
+"""Settings → Organisation and the join link, in a real browser (`organisation_settings.mjs`).
+
+The people, the prototypes and the invites are real rows, and so is every answer the pages get but the two the script
+names. A code is planted instead of emailed, so confirming one runs the real check.
+
+Screenshots of every state go to `SKETCH_SHOTS` when it is set. Skips when node, Playwright, the web server or the
+built frontend is absent. A skip is not a pass.
+"""
+
+import json
+import os
+import tempfile
+import time
+import unittest
+
+import frappe
+from frappe.sessions import delete_session
+from frappe.tests import IntegrationTestCase, set_user
+from frappe.utils import add_days, now_datetime
+
+from sketch import access, organisation, organisation_people, sharing, sign_in
+from sketch.tests import utils
+from sketch.tests.test_organisation_people import PeopleCase
+from sketch.tests.test_viewer_api import open_session
+from sketch.viewer import SHELL_HTML
+
+SCRIPT = "organisation_settings.mjs"
+CODE = "123456"
+MANY = 213
+#: Core stops new accounts after 60 in an hour, and the script makes one for real.
+LONG_AGO = "2020-01-01 00:00:00"
+
+PEOPLE = {
+	"ana": "Ana Rao",
+	"bob": "Bob Fischer",
+	"mei": "Mei Tanaka",
+	"kofi": "Kofi Mensah",
+	"lena": "Lena Novak",
+	"gone": "Priya Shah",
+	"taken": "Tom Becker",
+}
+
+
+class TestOrganisationSettings(IntegrationTestCase):
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		reason = utils.node_reason() or utils.webserver_reason()
+		if not reason and not os.path.isfile(frappe.get_app_path("sketch", *SHELL_HTML)):
+			reason = "the frontend is not built"
+		if reason:
+			raise unittest.SkipTest(reason)
+
+		token = frappe.generate_hash(length=5)
+		cls.domain = f"lumenworks-{token}.example"
+		cls.quiet = f"northwind-{token}.example"
+		cls.fresh = f"kestrel-{token}.example"
+		# As long as a domain a company would really have, and then some.
+		cls.long = f"the-very-long-named-international-trading-company-{token}.example"
+		cls.crowd = f"meridian-{token}.example"
+		cls.name = organisation.name_of(cls.domain)
+		for domain in (cls.domain, cls.quiet, cls.fresh, cls.long, cls.crowd):
+			cls.addClassCleanup(PeopleCase.drop_domain, domain)
+
+		cls.users, cls.token = {}, token
+		cls.make_the_organisation()
+		cls.make_the_others()
+		frappe.db.commit()
+
+		cls.shots = os.environ.get("SKETCH_SHOTS") or tempfile.mkdtemp(prefix="sketch-organisation-settings-")
+		os.makedirs(cls.shots, exist_ok=True)
+		run = utils.run_node(
+			SCRIPT,
+			utils.playwright_entry(utils.playwright_root()),
+			json.dumps(cls.script_setup()),
+			timeout=1200,
+		)
+		if run.returncode != 0:
+			raise AssertionError(f"{SCRIPT} failed:\n{run.stdout[-4000:]}\n{run.stderr[-4000:]}")
+		cls.answer = json.loads(run.stdout)
+		if cls.answer.get("fatal"):
+			raise AssertionError(f"{SCRIPT} stopped:\n{json.dumps(cls.answer, indent=1)[-6000:]}")
+
+	# ------------------------------------------------------------ the people
+
+	@classmethod
+	def person(cls, label: str, name: str, at: str = "") -> str:
+		"""An account that signs in with a private address, with `label@at` confirmed."""
+		user = utils.make_user(f"{label}-{cls.token}", f"{label}-{cls.token}")
+		cls.addClassCleanup(utils.drop_user, user)
+		first, _, last = name.partition(" ")
+		frappe.db.set_value(
+			"User", user, {"first_name": first, "last_name": last, "full_name": name, "creation": LONG_AGO}
+		)
+		if at:
+			organisation.confirm(user, f"{label}@{at}", organisation.CODE)
+		cls.users[label] = user
+		return user
+
+	@classmethod
+	def make_the_organisation(cls):
+		for label, name in PEOPLE.items():
+			cls.person(label, name, "" if label == "taken" else cls.domain)
+		# Tom's account is the work address itself, not one that was added to a private login.
+		cls.taken = f"d2t-taken-{cls.token}@{cls.domain}"
+		organisation.confirm(cls.users["taken"], cls.taken, organisation.CODE)
+
+		ana = cls.users["ana"]
+		with set_user(ana):
+			organisation_people.become_admin()
+		for number, title in enumerate(("Checkout", "Onboarding", "Pricing page")):
+			doc = utils.make_prototype(ana, f"d2t-shared-{number}", access=access.DOMAIN, title=title)
+			cls.addClassCleanup(utils.drop_prototype, doc.name)
+			if number < 2:
+				with set_user(ana):
+					sharing.invite(doc, sharing.username_of(cls.users["bob"]))
+		# Removed, and then the account deleted: the address is nobody's, and still out.
+		left = cls.person("left", "Theo Lang", cls.domain)
+		with set_user(ana):
+			organisation_people.remove_member(f"left@{cls.domain}")
+			organisation_people.remove_member(f"gone@{cls.domain}")
+		utils.drop_user(left)
+		cls.waiting = f"sam@{cls.domain}"
+		for email, days in ((cls.waiting, 2), (f"ines@{cls.domain}", 6)):
+			cls.insert(
+				organisation.INVITE,
+				email=email,
+				domain=cls.domain,
+				invited_by=ana,
+				sent_on=add_days(now_datetime(), -days),
+			)
+
+	@classmethod
+	def make_the_others(cls):
+		for label, name in (
+			("none", "Nia Okafor"),
+			("first", "Fay Lindqvist"),
+			("joiner", "Jo Marsh"),
+			("second", "Sol Vega"),
+			("switcher", "Wim de Vries"),
+			("leaver", "Lea Brandt"),
+		):
+			cls.person(label, name)
+		cls.person("quiet", "Quinn Ahmed", cls.quiet)
+		cls.person("quiet2", "Zoe Klein", cls.quiet)
+
+		longest = cls.person(
+			"longest", "Maximiliana Wolfeschlegelsteinhausenbergerdorff-Featherstonehaugh", cls.long
+		)
+		cls.person("longer", "Bartholomew Christopher Montgomery-Cholmondeley the Younger", cls.long)
+		with set_user(longest):
+			organisation_people.become_admin()
+
+		many = cls.person("many", "Milo Hart", cls.crowd)
+		with set_user(many):
+			organisation_people.become_admin()
+		# Rows are enough for a list, and the whole account 212 times over takes minutes.
+		now = now_datetime()
+		people = [(f"d2t-crowd-{n}-{cls.token}@example.com", n) for n in range(MANY - 1)]
+		frappe.db.bulk_insert(
+			"User",
+			fields=["name", "email", "username", "full_name", "enabled", "creation", "modified"],
+			values=[
+				(user, user, f"crowd-{n}-{cls.token}", f"Person {n:03}", 1, LONG_AGO, now)
+				for user, n in people
+			],
+		)
+		cls.addClassCleanup(cls.drop_crowd)
+		frappe.db.bulk_insert(
+			organisation.CONFIRMED,
+			fields=["name", "email", "user", "source", "creation", "modified"],
+			values=[
+				(f"p{n:03}@{cls.crowd}", f"p{n:03}@{cls.crowd}", user, organisation.CODE, now, now)
+				for user, n in people
+			],
+		)
+
+	@classmethod
+	def drop_crowd(cls):
+		frappe.db.delete("User", {"name": ["like", f"d2t-crowd-%-{cls.token}@example.com"]})
+		frappe.db.commit()
+
+	@classmethod
+	def insert(cls, doctype: str, **values):
+		frappe.get_doc({"doctype": doctype, **values}).insert(ignore_permissions=True)
+
+	@classmethod
+	def plant_code(cls, email: str, holder: str = "") -> str:
+		"""`issue_code` without the email: the code that works is CODE."""
+		frappe.cache.set_value(
+			sign_in._key("code", sign_in._slot(email, holder)),
+			{"hash": sign_in._hash(email, CODE), "expires": time.time() + 3600},
+			expires_in_sec=3600,
+		)
+		return email
+
+	@classmethod
+	def script_setup(cls) -> dict:
+		sids = {}
+		for key, label in {
+			"admin": "ana",
+			"member": "lena",
+			"gone": "gone",
+			"unmanaged": "quiet",
+			"longest": "longest",
+			"many": "many",
+			**{one: one for one in ("none", "first", "joiner", "second", "switcher", "leaver")},
+		}.items():
+			sids[key], _csrf = open_session(cls.users[label])
+			cls.addClassCleanup(delete_session, sids[key])
+
+		new = cls.plant_code(f"d2t-newcomer-{cls.token}@{cls.domain}")
+		cls.addClassCleanup(utils.drop_user, new)
+		users = cls.users
+		cls.plant_code(cls.taken, users["joiner"])
+		cls.plant_code(cls.taken, users["switcher"])
+		cls.plant_code(cls.taken)
+		return {
+			"host": utils.site_host(),
+			"port": utils.webserver_port(),
+			"sids": sids,
+			"code": CODE,
+			"shots": cls.shots,
+			"domain": cls.domain,
+			"name": cls.name,
+			"quietDomain": cls.quiet,
+			"longDomain": cls.long,
+			"names": {
+				"invitee": PEOPLE["bob"],
+				"other": PEOPLE["kofi"],
+				"first": "Fay Lindqvist",
+				"leaver": "Lea Brandt",
+			},
+			"waiting": cls.waiting,
+			"lastOfMany": f"Person {MANY - 2:03}",
+			"firstEmail": cls.plant_code(f"fay@{cls.fresh}", users["first"]),
+			"newEmail": new,
+			"takenEmail": cls.taken,
+			"goneEmail": cls.plant_code(f"left@{cls.domain}", users["joiner"]),
+			"secondEmail": cls.plant_code(f"sol@{cls.domain}", users["second"]),
+		}
+
+	def say(self) -> str:
+		return json.dumps({k: v for k, v in self.answer.items() if k != "fits"}, indent=1)[:9000]
+
+	def names(self, rows: list) -> list[str]:
+		"""The names in a list's rows, without the avatar's initial."""
+		return [next(part for part in row if len(part) > 2) for row in rows]
+
+	# --------------------------------------------------------------- the panel
+
+	def test_the_first_person_starts_it_on_the_account_they_have(self):
+		first = self.answer["first"]
+		self.assertIn(f"Nobody manages {organisation.name_of(self.fresh)} yet.", first["panel"], self.say())
+		self.assertIn("You're the first one here.", first["panel"])
+		self.assertEqual(first["panel"].count("Copy join link"), 1, "one button for one link")
+		self.assertTrue(first["tab"].endswith("1"), first["tab"])
+		self.assertIn("Admin", first["admin"][0])
+		self.assertEqual(first["menu"], ["Stop being admin Make someone else an admin first."])
+		self.assertEqual(organisation_people.admins(self.fresh), [self.users["first"]])
+
+	def test_a_member_sees_the_list_and_the_link_and_nothing_to_press(self):
+		seen = self.answer["member"]
+		self.assertEqual(seen["buttons"], ["Close", "Copy join link"], self.say())
+		self.assertEqual(seen["lists"], 1, "no Invited and no Removed")
+		self.assertTrue(seen["copied"].endswith(f"/join/{self.domain}"), seen["copied"])
+		self.assertEqual(
+			self.names(seen["rows"]),
+			["Ana Rao", "Bob Fischer", "Kofi Mensah", "Lena Novak", "Mei Tanaka", "Tom Becker"],
+		)
+
+	def test_an_admin_shares_the_role(self):
+		seen = self.answer["admin"]
+		self.assertEqual(seen["menu"], ["Make admin", f"Remove from {self.name}"], self.say())
+		self.assertEqual(self.names(seen["made"])[:2], ["Ana Rao", "Kofi Mensah"])
+		self.assertEqual(seen["menuOfAdmin"], ["Remove admin", f"Remove from {self.name}"])
+
+	def test_removing_says_what_they_lose_and_adding_back_undoes_it(self):
+		seen = self.answer["admin"]
+		for words in (
+			f"Remove Bob Fischer from {self.name}?",
+			f"They can no longer open what is shared with everyone at {self.domain}",
+			"Also remove them from the 2 prototypes they were invited to",
+		):
+			self.assertIn(words, seen["removeDialog"])
+		self.assertTrue(seen["ticked"])
+		self.assertNotIn("Bob Fischer", self.names(seen["afterRemoval"]["members"]))
+		self.assertEqual(self.names(seen["afterRemoval"]["removed"])[0], "Bob Fischer")
+		self.assertIn("Bob Fischer", self.names(seen["afterAddBack"]["members"]))
+		self.assertEqual(self.names(seen["afterAddBack"]["removed"]), ["Priya Shah", f"left@{self.domain}"])
+		self.assertFalse(
+			frappe.db.count(sharing.EDITOR, {"user": self.users["bob"]}), "the invitations stay gone"
+		)
+
+	def test_invites_are_listed_and_can_be_cancelled(self):
+		seen = self.answer["admin"]
+		self.assertEqual(self.names(seen["invited"]), [self.waiting, f"ines@{self.domain}"], self.say())
+		self.assertIn("Invited 2 days ago", seen["invited"][0])
+		self.assertEqual(self.names(seen["afterCancel"]), [f"ines@{self.domain}"])
+
+	def test_the_field_refuses_another_domain_before_sending(self):
+		seen = self.answer["admin"]["anotherDomain"]
+		self.assertIn(
+			f"Only @{self.domain} emails can join. Invite others to a prototype instead.", seen["said"]
+		)
+		self.assertEqual(seen["sends"], 0)
+
+	def test_no_outgoing_email_offers_the_link(self):
+		seen = self.answer["admin"]["mailFailed"]
+		self.assertIn(
+			"Sketch couldn't send email just now. Copy the join link and send it yourself.", seen["said"]
+		)
+		self.assertEqual(seen["copy"], 1)
+
+	def test_who_got_no_email_is_said(self):
+		for words in (
+			"Invited 2 people.",
+			"Already a member",
+			"Already invited",
+			"Was removed.",
+			"Daily limit",
+		):
+			self.assertIn(words, self.answer["admin"]["mixed"])
+
+	def test_two_hundred_people_come_in_batches_and_the_server_searches(self):
+		seen = self.answer["many"]
+		batch = organisation_people.BATCH
+		self.assertEqual((seen["first"], seen["second"]), (batch, batch * 2), self.say())
+		self.assertEqual(seen["said"], f"{batch} of {MANY}")
+		self.assertEqual(self.names(seen["found"]), [f"Person {MANY - 2:03}"])
+		self.assertEqual(seen["none"], f"Members 0 of {MANY}")
+		self.assertEqual(seen["cleared"], batch)
+
+	def test_every_state_fits_its_screen(self):
+		for name, seen in self.answer["fits"].items():
+			with self.subTest(state=name):
+				self.assertEqual(seen, {"slides": False, "out": 0, "inside": True, "page": True})
+
+	# ------------------------------------------------------------ the join link
+
+	def test_signed_out_the_link_signs_somebody_in_and_survives_the_username_step(self):
+		seen = self.answer["join"]
+		self.assertEqual(seen["login"]["path"], "/login", self.say())
+		for words in (f"Join {self.name} on Sketch", f"Sign in with your @{self.domain} email"):
+			self.assertIn(words, seen["login"]["text"])
+		self.assertEqual(seen["newcomer"], "/organisation")
+
+	def test_another_account_confirms_the_work_email_in_place(self):
+		seen = self.answer["join"]
+		self.assertIn(f"Join {self.name} on Sketch", seen["outside"]["text"], self.say())
+		self.assertEqual(seen["outside"]["bar"], 0)
+		self.assertEqual(seen["joined"], "/organisation")
+		self.assertTrue(organisation.includes(self.domain, self.users["second"]))
+
+	def test_an_address_with_its_own_account_can_be_signed_in_with(self):
+		seen = self.answer["join"]
+		self.assertIn(f"{self.taken} already has its own Sketch account.", seen["ownAccount"], self.say())
+		self.assertEqual(seen["switched"]["path"], "/login")
+		self.assertIn(f"Join {self.name} on Sketch", seen["switched"]["text"])
+		self.assertEqual(seen["switchedTo"], "/organisation")
+
+	def test_a_member_goes_straight_on(self):
+		seen = self.answer["join"]
+		self.assertEqual((seen["member"], seen["nothingShared"]), ("/organisation", "/"), self.say())
+
+	def test_a_removed_person_is_told_and_goes_home(self):
+		line = f"You were removed from {self.name}. Ask an admin to add you back."
+		self.assertIn(line, self.answer["join"]["removed"], self.say())
+		self.assertIn(line, self.answer["join"]["goneAfterCode"])
+
+	def test_signing_out_still_leads_to_the_feed(self):
+		self.assertEqual(self.answer["loggedOut"], "/feed")
+
+	def test_no_page_errors(self):
+		self.assertEqual(self.answer["errors"], [], self.say())

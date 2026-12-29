@@ -1,9 +1,9 @@
 <script setup lang="ts">
 /**
- * Settings: a dialog with a sidebar. Account holds Profile and Appearance, Sketch holds Agents.
+ * Settings: a dialog with a sidebar. Account holds Profile, Organisation and Appearance, Sketch holds Agents.
  *
  * Mounted once in `App.vue`, signed in only. The gear in the top bar opens it (`openSettings`), and so does a link to
- * `/settings` or `/settings?tab=profile|appearance|agents`: that address draws the gallery (`router.ts`) and this opens
+ * `/settings` or `/settings?tab=profile|organisation|appearance|agents`: that address draws the gallery (`router.ts`) and this opens
  * over it. Closing the dialog leaves the address, so Back and a reload do not bring it up again.
  */
 import { nextTick, watch } from 'vue'
@@ -20,6 +20,7 @@ import {
 } from 'frappe-ui'
 import SettingsAgents from './SettingsAgents.vue'
 import SettingsAppearance from './SettingsAppearance.vue'
+import SettingsOrganisation from './SettingsOrganisation.vue'
 import SettingsProfile from './SettingsProfile.vue'
 import {
   DEFAULT_SETTINGS_TAB,
@@ -78,9 +79,7 @@ watch(
 <template>
   <!-- No keyboard shortcut: the library's Mod+Shift+, would be the only shortcut in Sketch, and nothing teaches it. -->
   <SettingsDialog v-model:open="settingsOpen" v-model:tab="settingsTab" :keyboard-shortcut="false" size="3xl">
-    <!-- On a phone the dialog is narrower than the screen-wide row the library lays out, so both halves are held to
-         the dialog's width. -->
-    <SettingsSidebar class="max-sm:max-w-[calc(100vw-2rem)]">
+    <SettingsSidebar>
       <SettingsNavGroup v-for="group in SETTINGS_GROUPS" :key="group" :label="group">
         <SettingsNavItem
           v-for="panel in SETTINGS_PANELS.filter((one) => one.group === group)"
@@ -101,11 +100,15 @@ watch(
           <template v-if="panel.value === 'agents' && connectedAgents.length" #suffix>
             <span class="text-p-sm text-ink-gray-5">{{ connectedAgents.length }}</span>
           </template>
+          <!-- How many people are in it. Nothing before there is one. -->
+          <template v-else-if="panel.value === 'organisation' && session.data?.organisation_members" #suffix>
+            <span class="text-p-sm text-ink-gray-5">{{ session.data.organisation_members }}</span>
+          </template>
         </SettingsNavItem>
       </SettingsNavGroup>
     </SettingsSidebar>
 
-    <SettingsContent class="min-w-0 max-sm:max-w-[calc(100vw-2rem)]">
+    <SettingsContent class="min-w-0">
       <SettingsPanel v-for="panel in SETTINGS_PANELS" :key="panel.value" class="min-w-0" :value="panel.value">
         <div class="flex shrink-0 items-center justify-between gap-4 px-5 pt-6 sm:px-10 sm:pt-8">
           <h2 class="text-lg font-semibold text-ink-gray-8">{{ panel.title }}</h2>
@@ -122,6 +125,7 @@ watch(
         <div class="min-h-0 min-w-0 flex-1 overflow-y-auto px-5 pb-10 pt-3 sm:px-10">
           <SettingsAgents v-if="panel.value === 'agents'" />
           <SettingsProfile v-else-if="panel.value === 'profile'" />
+          <SettingsOrganisation v-else-if="panel.value === 'organisation'" />
           <SettingsAppearance v-else />
         </div>
       </SettingsPanel>
@@ -130,8 +134,14 @@ watch(
 </template>
 
 <style>
-/* SettingsDialog sets its own height (up to 860px, at least 560px) on an inner element and has no prop for it. This is
-   the one override: a fixed panel from sm up, capped on short windows. */
+/* SettingsDialog sets its own size on an inner element and has no prop for it. On a phone it is as wide as the screen,
+   which is wider than the dialog, so the dialog slid sideways under a finger or a focused button. From sm up it is up to
+   860px high, and here a fixed panel, capped on short windows. */
+@media (max-width: 639px) {
+  .dialog-content > [data-orientation='vertical'] {
+    width: 100%;
+  }
+}
 @media (min-width: 640px) {
   .dialog-content > [data-orientation='vertical'] {
     height: min(560px, calc(100vh - 4rem));

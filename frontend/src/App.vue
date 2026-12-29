@@ -105,8 +105,8 @@ function goBackToWhereTheyWere(): void {
       default left nothing above the body copy.
     -->
     <div class="h-full w-full overflow-y-auto bg-surface-base text-ink-gray-8">
-      <!-- /welcome is part of signing in: the same bare page as /login, with no bar. -->
-      <AppTopBar v-if="route.name !== 'Welcome'" />
+      <!-- /welcome and /join are part of signing in: the same bare page as /login, with no bar. -->
+      <AppTopBar v-if="route.name !== 'Welcome' && route.name !== 'Join'" />
       <!--
         The centred column. With no sidebar the content would otherwise run the
         full width of a wide monitor. 1240px fits three cards across from lg and

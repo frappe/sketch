@@ -29,7 +29,7 @@ const emit = defineEmits<{ open: [row: Row] }>()
 // Under a heading that says "In office", a column that says it again on every row is noise.
 const shown = computed(() => props.columns.filter((c, i) => !i || !props.groups || c.key !== props.groupBy))
 const unknown = computed(() => props.columns.find((c) => !isKnown(c)))
-const hasActions = defineSlots<any>()
+const slots = defineSlots<any>()
 const money = computed(() => new Intl.NumberFormat('en-US', { style: 'currency', currency: props.currency, maximumFractionDigits: 0 }))
 const text = (c: Column, r: Row) => {
   const v = r[c.key]
@@ -56,15 +56,17 @@ watch(width, measure, { flush: 'post' })
 // What is left for the columns, in rem, after the gaps, the gutters, the ticks and the buttons.
 const room = computed(() => {
   if (!width.value) return
-  const actions = hasActions.actions ? buttons.value : 0
+  const actions = slots.actions ? buttons.value : 0
   return width.value / 16 - actions - (shown.value.length - (actions ? 0 : 1)) * 1.25 - 1.5 - (props.selectable ? 2.25 : 0)
 })
 // Columns that are mostly dashes; `check` says so.
 const blank = computed(() => (props.rows.length < 6 ? [] : shown.value.slice(1).filter((c) => props.rows.filter((r) => ['', '–', '-', '—'].includes(text(c, r).trim())).length > props.rows.length * 0.6)).map((c) => c.label))
 const phoneColumn = computed(() => onPhone(shown.value.slice(1)))
+// Words take the width they need. A bar fills the width it is given, and a cell of the page's own may too.
+const phoneWidth = (c: Column) => (c.type === 'progress' || slots[`cell-${c.key}`] ? 'minmax(5.5rem,7rem)' : 'fit-content(7rem)')
 const template = computed(() => ({
-  base: ['minmax(0,1fr)', ...(phoneColumn.value ? [phoneColumn.value.type === 'progress' ? 'minmax(5.5rem,7rem)' : 'fit-content(7rem)'] : [])],
-  md: [...tracks(shown.value, props.rows, text, room.value), ...(hasActions.actions ? [`${buttons.value.toFixed(2)}rem`] : [])],
+  base: ['minmax(0,1fr)', ...(phoneColumn.value ? [phoneWidth(phoneColumn.value)] : [])],
+  md: [...tracks(shown.value, props.rows, text, room.value), ...(slots.actions ? [`${buttons.value.toFixed(2)}rem`] : [])],
 }))
 const twoLines = computed(() => shown.value[0]?.sub)
 const sort = ref<{ key: string; dir: 'asc' | 'desc' } | null>(null)

@@ -144,7 +144,7 @@ const link = (r: Row) => (props.to ? { route: props.to(r) } : { onClick: () => e
                 </span>
               </slot>
             </ListCell>
-            <ListCell v-if="$slots.actions" class="justify-end max-md:hidden" @click.stop.prevent><div data-row-actions class="flex w-max items-center gap-2"><slot name="actions" :row="item" /></div></ListCell>
+            <ListCell v-if="$slots.actions" class="justify-end max-md:hidden" @click="keepClick"><div data-row-actions class="flex w-max items-center gap-2"><slot name="actions" :row="item" /></div></ListCell>
           </ListRow>
         </ListRows>
       </ListGroup>

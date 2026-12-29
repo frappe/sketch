@@ -41,7 +41,7 @@ const { drawn, card, hover } = useSurface()
     <div v-if="value" class="mt-4 flex items-baseline justify-between gap-3"><span class="text-2xl-semibold tabular-nums text-ink-gray-9">{{ value }}</span><span v-if="note" class="truncate text-sm tabular-nums text-ink-gray-6">{{ note }}</span></div>
     <p v-if="look === 'figure' && text" class="mt-2 line-clamp-2 text-p-sm text-ink-gray-6">{{ text }}</p>
     <Facts v-if="facts?.length" :items="facts" class="mt-4" />
-    <slot />
+    <div v-if="$slots.default" class="contents" @click="keepClick"><slot /></div>
     <div v-if="progress !== undefined || meta?.length || people?.length || $slots.action" class="mt-auto pt-4">
       <Progress v-if="progress !== undefined" :value="progress" size="md" class="[&:not(:last-child)]:mb-3" />
       <div v-if="meta?.length || people?.length" class="flex min-h-6 flex-wrap items-center gap-x-3 gap-y-2 text-sm text-ink-gray-6">
@@ -49,7 +49,7 @@ const { drawn, card, hover } = useSurface()
         <People v-if="people?.length" :names="people" class="ms-auto" />
       </div>
       <!-- A button for the card, the full width of it: Book, Buy, Renew. -->
-      <div v-if="$slots.action" class="grid [&:not(:first-child)]:mt-4" @click.prevent.stop><slot name="action" /></div>
+      <div v-if="$slots.action" class="grid [&:not(:first-child)]:mt-4" @click="keepClick"><slot name="action" /></div>
     </div>
   </component>
 </template>

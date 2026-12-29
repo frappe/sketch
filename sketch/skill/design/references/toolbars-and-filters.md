@@ -74,9 +74,10 @@ Scope tabs with counts (`TaskScopeTabs.vue`):
 
 The header becomes `PageHeaderMobile`: the page name centred, a ghost icon
 button on each side (views or back on the left, new on the right). The toolbar
-wraps: search and an icon-only sort share the first line; the filter buttons
-get their own line that scrolls sideways (`overflow-x-auto`, padded `p-1` so
-focus rings are not clipped).
+wraps: tabs take the full width in equal parts (`Toolbar` does this), search
+and an icon-only sort share a line, and the filter buttons get their own line
+that scrolls sideways (`overflow-x-auto`, padded `p-1` so focus rings are not
+clipped).
 
 ## Pitfalls
 

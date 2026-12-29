@@ -13,6 +13,9 @@ const picked = defineModel<Record<string, any>>('picked', { default: () => ({}) 
 const slots = useSlots()
 // A control in a box of its own (a <div> around two buttons) keeps its box.
 const NATIVE = new Set(['a', 'button', 'input', 'select', 'textarea'])
+// On a phone the tabs fill the line in equal parts. A label longer than its part keeps its width, and tabs past the edge
+// scroll.
+const FILL = 'max-md:w-full max-md:overflow-x-auto max-md:[&_[data-slot=tab-buttons]]:flex max-md:[&_[data-slot=tab-buttons]]:w-full max-md:[&_[data-slot=tab-buttons]]:min-w-max max-md:[&_[data-slot=tab-button]]:min-w-max max-md:[&_[data-slot=tab-button]]:flex-1 max-md:[&_[data-slot=tab-button]>*]:w-full max-md:[&_[role=radiogroup]]:w-full'
 const isControl = (node: VNode): boolean => typeof node.type !== 'string'
   ? typeof node.type === 'object' || typeof node.type === 'function'
   : NATIVE.has(node.type) || (Array.isArray(node.children) && flat(node.children as VNode[]).some(isControl))
@@ -22,7 +25,7 @@ const Controls = () => flat(slots.default?.() ?? []).filter(isControl)
 
 <template>
   <div class="mb-4 flex flex-wrap items-center gap-2">
-    <TabButtons v-if="tabs" v-model="tab" :options="tabs.map((t) => ({ label: t.label, value: t.value }))" />
+    <div v-if="tabs" :class="FILL"><TabButtons v-model="tab" :options="tabs.map((t) => ({ label: t.label, value: t.value }))" /></div>
     <TextInput v-if="placeholder" v-model="query" :placeholder="placeholder" class="w-56 max-sm:order-last max-sm:w-full">
       <template #prefix><span class="lucide-search size-4 text-ink-gray-5" aria-hidden="true" /></template>
     </TextInput>

@@ -5,7 +5,7 @@ import { h } from 'vue'
 import { KeyboardShortcut, toast, type DropdownOptions } from 'frappe-ui'
 import { askFor, askForStates, askableOn, askedStates, undoAsk } from './ask'
 import { canNote, prototypeUrl } from './boot'
-import { fitAll, pickScreen } from './camera'
+import { fitAll, pickScreen, zoomStep, zoomTo, zoomToTile } from './camera'
 import { compareFrom } from './compare'
 import { linkTo } from './link'
 import { defaultOf, hasStates, optionAt, sets, stateAt, stateLines } from './model'
@@ -14,7 +14,7 @@ import { canDelete, canKeep, canMakeDefault, setDefault } from './options'
 import { openPeek, peekItems } from './peek'
 import { openSet, openStates, picked, pickSet, pickStates, setView, state, tileInfo } from './store'
 
-type Item = { label: string; icon: string; onClick?: () => void; submenu?: Item[]; slots?: { suffix: () => unknown } }
+type Item = { label: string; icon: string; onClick?: () => void; submenu?: Item[]; disabled?: boolean; slots?: { suffix: () => unknown } }
 const item = (label: string, icon: string, onClick: () => void, combo?: string): Item => ({
 	label,
 	icon,
@@ -94,4 +94,15 @@ export function tileItems(key: string): DropdownOptions {
 		[item('Copy link', 'lucide-link', () => copyLink(key))],
 	])
 }
+// Under the percentage, in the corner.
+export const zoomItems = () =>
+	grouped([
+		[
+			item('Zoom in', '', () => zoomStep(1.3), '+'),
+			item('Zoom out', '', () => zoomStep(1 / 1.3), '-'),
+			item('Fit all', '', fitAll, '0'),
+			{ ...item('Zoom to selection', '', () => zoomToTile(state.selected!), 'Shift+2'), disabled: !state.selected },
+		],
+		[item('50%', '', () => zoomTo(0.5)), item('100%', '', () => zoomTo(1), 'Shift+0'), item('200%', '', () => zoomTo(2))],
+	])
 export const canvasItems = () => [item('Fit all', 'lucide-maximize', fitAll, '0')] as DropdownOptions

@@ -15,11 +15,14 @@ origin (`checkd/record-lib.mjs`). Markup can carry a script.
 when node or Playwright is absent. A skip is not a pass.
 """
 
+import base64
+import io
 import json
 import socket
 import unittest
 
 from frappe.tests import IntegrationTestCase
+from PIL import Image
 
 from sketch.tests import utils
 
@@ -56,3 +59,11 @@ class TestCheckdHostilePage(IntegrationTestCase):
 	def test_a_still_is_drawn_and_runs_nothing(self):
 		self.assertEqual(sorted(self.answers["still"]["files"]), ["0-e", "0-l", "0-s"])
 		self.assertEqual(self.answers["reached"], ["/picture"])
+
+	def test_a_part_with_a_size_no_part_has_is_cut_out_as_it_is(self):
+		sizes = {}
+		for name, picture in self.answers["crops"]["parts"].items():
+			with Image.open(io.BytesIO(base64.b64decode(picture))) as opened:
+				sizes[name] = opened.size
+		# At two pixels to one, with the page around it.
+		self.assertEqual(sizes, {"fine": (496, 296), "huge": (248, 248), "none": (248, 248)})

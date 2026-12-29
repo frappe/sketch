@@ -186,6 +186,8 @@ class Drawn {
 }
 
 const areSides = (list, count) => Array.isArray(list) && list.length === count && list.every(Number.isFinite)
+// The size decides how large the picture gets, and the page says it: past what sketch/maps.py `_box` keeps it is none.
+const isSize = (list) => areSides(list, 2) && list.every((side) => side > 0 && side <= MAX_TALL)
 const around = ([x, y, w, h]) => {
 	const [l, t] = [Math.max(0, x - AROUND), Math.max(0, y - AROUND)]
 	return { x: l, y: t, width: Math.min(SIZE.width, x + w + AROUND) - l, height: Math.min(SIZE.height, y + h + AROUND) - t }
@@ -296,7 +298,7 @@ class Drawer {
 	// One option by itself: what is around it is taken away, and it is put at the top left of a picture that is as large for
 	// every option of its set. One wider than the window is drawn smaller and taken larger, so it is as sharp.
 	async takePart(page, take, { at, size }) {
-		if (!areSides(size, 2)) {
+		if (!isSize(size)) {
 			// Moved to the corner: a full Chrome (not the headless shell) now and then repeats the top of a cut from mid-page.
 			const { x, y, ...cut } = around(at)
 			await page.evaluate((a) => window.__move(a), { x, y })

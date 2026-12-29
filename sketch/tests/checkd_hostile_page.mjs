@@ -13,9 +13,15 @@ const READY = `{ status: 'ok', routes: [], errors: [], warnings: [], consoleErro
 // What a page may answer in the recorder's place: a still that runs code where it is drawn, on the site's own origin.
 const STILL = `<html xmlns="http://www.w3.org/1999/xhtml"><img src="data:," onerror="new Image().src='/reached'"/><img src="/picture"/></html>`
 const ANSWER = { map: { theme: 'light', screens: [] }, snaps: { home: { html: STILL, scroll: [] } }, css: '', fonts: '', pictures: [], box: '' }
+// The same in the second part: parts of the page to cut out, two of them with a size no part has.
+const CROPS = { fine: [200, 100], huge: [1e7, 1e7], none: [-5, 0] }
+const LOT = { ...ANSWER, sets: [], states: [], unfinished: false, done: true, snaps: {}, crops: {} }
+for (const [name, size] of Object.entries(CROPS)) Object.assign(LOT, { snaps: { ...LOT.snaps, [name]: ANSWER.snaps.home }, crops: { ...LOT.crops, [name]: { at: [0, 0, 100, 100], size } } })
+const script = (json) => JSON.stringify(json).replaceAll('</', '<\\/')
 const PAGES = {
 	'/hung': `<script>let asked = 0; Object.defineProperty(window, '__sketch', { get() { while (asked++) asked = 1; return ${READY} } })</script>`,
-	'/still': `<script>window.__sketch = ${READY}; window.__sketchRecord = async () => (${JSON.stringify(ANSWER).replaceAll('</', '<\\/')})</script>`,
+	'/still': `<script>window.__sketch = ${READY}; window.__sketchRecord = async () => (${script(ANSWER)})</script>`,
+	'/crops': `<script>window.__sketch = ${READY}; window.__sketchRecord = () => {}; window.__sketchViews = async () => (${script(LOT)})</script>`,
 	'/fine': `<script>window.__sketch = ${READY}</script>`,
 }
 const reached = new Set()
@@ -35,8 +41,9 @@ await new Promise((ready) => checkd.stdout.once('data', ready))
 
 async function ask(route, body, signal) {
 	const answer = await fetch(`http://127.0.0.1:${PORT}${route}`, { method: 'POST', body: JSON.stringify(body), signal })
-	const { status, errors, files } = await answer.json()
-	return { status, message: errors?.[0]?.message ?? '', files: Object.keys(files ?? {}) }
+	const { status, errors, files, map } = await answer.json()
+	const parts = Object.fromEntries(Object.entries(map?.parts ?? {}).map(([key, [n]]) => [key, files[`${n}-p`]]))
+	return { status, message: errors?.[0]?.message ?? '', files: Object.keys(files ?? {}), parts }
 }
 
 try {
@@ -54,6 +61,7 @@ try {
 	await left
 	answers.recordAfter = await ask('/record', { url: at('/fine') })
 	answers.still = await ask('/record', { url: at('/still') })
+	answers.crops = await ask('/record', { url: at('/crops'), only: 'views', plan: { theme: 'light', sets: [], looks: [] } })
 	answers.reached = [...reached].filter((url) => /reached|picture/.test(url))
 	console.log(JSON.stringify(answers))
 } finally {

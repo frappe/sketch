@@ -34,13 +34,11 @@ stand, what happened, what do I do next".
   <div class="flex shrink-0 items-center gap-1">
     <Button variant="ghost" icon="lucide-chevron-up" aria-label="Previous ticket" :disabled="!previous" @click="goTo(previous)" />
     <Button variant="ghost" icon="lucide-chevron-down" aria-label="Next ticket" :disabled="!next" @click="goTo(next)" />
-    <Dropdown :options="statusOptions" align="end">
-      <Button variant="subtle" :label="ticket.status" icon-right="lucide-chevron-down">
-        <template #prefix>
-          <span class="size-2 rounded-full" :class="statusDot[ticket.status]" aria-hidden="true" />
-        </template>
-      </Button>
-    </Dropdown>
+    <Select v-model="ticket.status" :options="statuses" side="bottom" align="end">
+      <template #item-prefix="{ item }">
+        <span class="size-2 rounded-full" :class="statusDot[item.value]" aria-hidden="true" />
+      </template>
+    </Select>
     <Dropdown :options="menu" align="end">
       <Button variant="ghost" icon="lucide-ellipsis" aria-label="More actions" />
     </Dropdown>
@@ -53,15 +51,15 @@ stand, what happened, what do I do next".
 - Left: `Tabs` over the kinds of activity (Activity, Comments, Files,
   Notes), each tab with an icon in its `#prefix` and a count in its `#suffix`
   when it has items. The tab bar sits outside the scroll area, `h-12`, padded
-  `px-3 sm:px-5` like the content. The content column is `max-w-[720px]`.
-- Right: the field panel, `w-[22rem] shrink-0 border-s border-outline-gray-1`,
+  `px-3 sm:px-5` like the content. The content column is `max-w-2xl`.
+- Right: the field panel, `w-88 shrink-0 border-s border-outline-gray-1`,
   its own `ScrollArea`.
 - A tab's add action ("New note") sits at the right end of the tab bar as a
   small `subtle` button with `lucide-plus`, not inside the tab content.
 
 ## The field panel
 
-- **Identity first**: a large avatar or logo (`size="3xl"`), the name in
+- **Identity first**: a large photo or logo (`size="3xl"`), the name in
   `text-base-medium text-ink-gray-8`, then one or two lines of
   `text-p-sm text-ink-gray-5` (email, organisation). Under it, the few
   facts that are running clocks or money, in plain rows.
@@ -87,9 +85,7 @@ stand, what happened, what do I do next".
     <template v-for="row in fields" :key="row.field">
       <dt class="flex h-7 items-center pl-2 text-base text-ink-gray-5">{{ row.label }}</dt>
       <dd class="min-w-0">
-        <Dropdown :options="optionsFor(row.field)">
-          <Button variant="ghost" :icon-left="row.icon" :label="record[row.field]" />
-        </Dropdown>
+        <Select v-model="record[row.field]" :options="optionsFor(row.field)" variant="ghost" />
       </dd>
     </template>
   </dl>
@@ -100,9 +96,9 @@ stand, what happened, what do I do next".
 
 - A vertical spine on the left (`border-s` through small dots or avatars).
   System events are one quiet line: who in `text-ink-gray-8`, what in
-  `text-ink-gray-5`, the time right-aligned. Messages are bordered blocks
-  (`rounded-5 border`) with a header row (name, to whom, actions, time) and the
-  body below; an internal note sits on `bg-surface-gray-2` with a lock badge.
+  `text-ink-gray-5`, the time right-aligned. Messages are blocks
+  (`rounded-5`, gray inside an outlined panel, outlined on the page) with a header row (name, to whom, actions, time) and the
+  body below; an internal note has a lock badge.
 - The composer is docked at the bottom of the left column: one rounded input
   row with the author's avatar, a placeholder that names the action ("Send a
   reply"), an expand icon, and a separate button to switch to a comment. It

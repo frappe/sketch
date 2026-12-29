@@ -116,6 +116,28 @@ class TestMcpWorkflows(IntegrationTestCase):
 			self.assertEqual(reply["error"]["code"], -32602)
 			self.assertEqual(reply["error"]["message"], "arguments must be an object")
 
+	def test_a_hand_built_first_draft_is_pointed_at_the_parts(self):
+		page = {"path": "src/pages/Home.vue", "content": "<template><div /></template>\n"}
+		self.assertIn("sketch:ui", self.call("write_files", files=[page])["content"][0]["text"])
+		page["content"] = "<script setup>import { Page } from 'sketch:ui'</script>\n"
+		self.assertNotIn("sketch:ui", self.call("write_files", files=[page])["content"][0]["text"])
+
+	def test_a_design_that_was_committed_or_forked_is_left_alone(self):
+		from sketch import api
+
+		def write(slug, name):
+			page = {"path": f"src/pages/{name}.vue", "content": "<template><div /></template>\n"}
+			return tools.call_tool("write_files", {"prototype": slug, "files": [page]})["content"][0]["text"]
+
+		self.assertIn("built by hand", write(self.doc.slug, "Home"))
+		self.assertFalse(self.call("commit", prompt="Build it my way")["isError"])
+		self.assertNotIn("built by hand", write(self.doc.slug, "Settings"))
+
+		frappe.db.set_value("Sketch Prototype", self.doc.name, "is_public", 1)
+		fork = api.fork_prototype("d2tworkflow", self.doc.slug)
+		self.addCleanup(utils.drop_prototype, frappe.db.get_value("Sketch Prototype", {"slug": fork["slug"], "owner": self.owner}))
+		self.assertNotIn("built by hand", write(fork["slug"], "Reports"))
+
 	def test_summary_limit_preserves_the_complete_prompt(self):
 		self.assertFalse(
 			self.call("write_files", files=[{"path": "src/one.js", "content": "changed"}])["isError"]

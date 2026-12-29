@@ -18,15 +18,17 @@ items and Long text.
   | Nothing left: everything here is done | "Nothing in Unassigned" | none, or "Show completed" |
   | Gone: the record was deleted or merged | "This project isn't here anymore" | back to the list |
 
-- **Shape**: centred column, `py-16`, an icon in a soft circle
-  (`rounded-full bg-surface-gray-2 p-3`, the icon `size-6 text-ink-gray-5`),
-  the title in `text-base-medium text-ink-gray-8`, then the one button with
-  `mt-2`. The icon matches the reason (`lucide-inbox` first use,
-  `lucide-list-filter` no results, `lucide-circle-check` nothing left).
+- **Shape**: `EmptyState` from `sketch:ui`, with an icon that matches the reason
+  (the thing itself on first use, `lucide-search` or `lucide-list-filter` for no
+  results, `lucide-circle-check` for nothing left).
+- **First use of a page gets a picture**: `art` draws what the page will hold,
+  faded, behind the icon: `list` (tables too), `board`, `cards`, `calendar`,
+  `chart`, `chat`, `document` or `map`. One line of `text` says what adding the
+  first one does. No results, nothing left and small panels stay plain.
 - **The empty state sits where the rows would be**, under the header and
   toolbar, which stay so the person can still filter or create.
-- **Words**: what happened, in the product's nouns. No tagline under it. If the
-  screen seems to need an explanation, the action button usually says it.
+- **Words**: what happened, in the product's nouns. Past first use, no tagline
+  under it: the action button usually says it.
 - **Loading is a skeleton of the real layout**: the same row height and the
   same columns, 6 to 8 rows of `Skeleton` bars at the widths text would take,
   with `aria-busy="true"`. Never a centred spinner for a list.
@@ -35,17 +37,13 @@ items and Long text.
 
 ## Excerpt: an empty state with a reason
 
-Adapted from the support desk (`TicketListEmpty.vue`), one component for every reason:
-
 ```vue
-<div class="flex flex-col items-center justify-center gap-3 py-16 text-center">
-  <div class="rounded-full bg-surface-gray-2 p-3 text-ink-gray-5">
-    <span class="size-6" :class="copy.icon" aria-hidden="true" />
-  </div>
-  <p class="text-base-medium text-ink-gray-8">{{ copy.title }}</p>
-  <Button v-if="kind === 'No results'" class="mt-2" label="Clear filters" @click="clearFilters" />
-  <Button v-else-if="kind === 'First use'" variant="solid" theme="gray" class="mt-2" icon-left="lucide-plus" label="New ticket" @click="$emit('new')" />
-</div>
+<EmptyState v-if="!candidates.length" art="list" icon="lucide-users" title="No candidates yet" text="Add someone by hand, or share a role to get applications.">
+  <Button variant="solid" label="Add candidate" icon-left="lucide-plus" @click="adding = true" />
+</EmptyState>
+<EmptyState v-else-if="!rows.length" icon="lucide-search" :title="`No candidates match “${query}”`">
+  <Button label="Clear search" @click="query = ''" />
+</EmptyState>
 ```
 
 A skeleton that matches the rows (`TicketListFrame.vue`):

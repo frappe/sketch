@@ -20,7 +20,10 @@ import json
 import os
 import re
 import shutil
+import socket
 import subprocess
+import tempfile
+import time
 import unittest
 from threading import Thread
 from unittest.mock import patch
@@ -215,6 +218,43 @@ def require_checkd_install() -> None:
 	reason = checkd_install_reason()
 	if reason:
 		raise unittest.SkipTest(reason)
+
+
+def start_checkd(case) -> str:
+	"""A check service from this checkout, on a free port, for one test class. Returns its URL."""
+	with socket.socket() as sock:
+		sock.bind(("127.0.0.1", 0))
+		port = sock.getsockname()[1]
+	url = f"http://127.0.0.1:{port}/check"
+	log = tempfile.TemporaryFile()
+	case.addClassCleanup(log.close)
+	server = subprocess.Popen(
+		["node", os.path.join(frappe.get_app_path("sketch"), "..", "checkd", "checkd.mjs")],
+		env={**os.environ, "SKETCH_CHECKD_PORT": str(port)},
+		stdout=log,
+		stderr=log,
+	)
+
+	def stop():
+		server.terminate()
+		try:
+			server.wait(timeout=10)
+		except subprocess.TimeoutExpired:
+			server.kill()
+			server.wait()
+
+	case.addClassCleanup(stop)
+	for _ in range(100):
+		try:
+			requests.get(url, timeout=1)
+			return url
+		except requests.ConnectionError:
+			if server.poll() is not None:
+				log.seek(0)
+				raise AssertionError(log.read().decode())
+			time.sleep(0.1)
+
+	raise AssertionError("test check service did not start")
 
 
 def playwright_entry(root: str) -> str:

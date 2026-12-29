@@ -1,5 +1,6 @@
 import { computed, reactive } from 'vue'
 import dayjs from 'dayjs'
+import { photo } from 'sketch:people'
 
 // ---------------------------------------------------------------------------
 // People
@@ -13,9 +14,7 @@ export const agents = [
   { name: 'Leo Park' },
   { name: 'Mara Singh' },
 ]
-// No photos: every avatar shows initials, so nothing loads from a third-party
-// host. Give an agent an `image` to show a photo.
-export const imageOf = (name) => agents.find((a) => a.name === name)?.image
+export const imageOf = (name) => photo(name)
 
 // ---------------------------------------------------------------------------
 // Vocabulary

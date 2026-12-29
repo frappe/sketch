@@ -13,6 +13,7 @@ const { target, pick, follow } = useLanding(page)
 <template>
   <div
     ref="page"
+    data-reading
     class="mx-auto px-5 pb-24 pt-10 text-ink-gray-9 break-words lg:pt-16"
     :class="wide ? 'max-w-[1320px]' : 'max-w-[780px] min-[1160px]:grid min-[1160px]:max-w-none min-[1160px]:grid-cols-[minmax(0,1fr)_740px_minmax(0,1fr)]'"
     @click="follow"

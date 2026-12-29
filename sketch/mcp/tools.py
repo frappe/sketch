@@ -33,6 +33,7 @@ from sketch import (
 	build_state,
 	checkd,
 	comments,
+	custom_sizes,
 	email_invites,
 	events,
 	outgoing,
@@ -545,7 +546,27 @@ def do_write_files(args: dict) -> ToolResult:
 
 	written = prototype_files.write_files(doc.name, files)
 	versions.note_write(doc.name, written, existed, by)
-	return ToolResult(text="Wrote {0} file(s): {1}".format(len(written), ", ".join(written)))
+	text = "Wrote {0} file(s): {1}".format(len(written), ", ".join(written))
+	if not doc.is_page and hand_built(doc.name, files):
+		text += "\n" + PARTS_NOTE
+	return ToolResult(text=text)
+
+
+# An agent that never read the skills builds every screen from bare divs. This is the moment it can still change course.
+PARTS_NOTE = (
+	"Note: these pages are built by hand. Sketch has finished parts in `sketch:ui` (app shell, tables, boards, cards, "
+	"charts, forms), and screens built from them look better. If this is an app screen, call get_skill with no "
+	"arguments and rebuild the pages from the parts before you go on."
+)
+
+
+def hand_built(name: str, files: list[dict]) -> bool:
+	"""True when a first draft gets pages and nothing in it uses `sketch:ui`. Once any version exists, a fork's first one too, the design is the user's own and is left alone."""
+	pages = [f for f in files if re.fullmatch(r"src/pages/.+\.vue", f.get("path") or "")]
+	if not pages or versions.history(name):
+		return False
+	sources = [row["path"] for row in prototype_files.list_files(name) if row["path"].endswith((".vue", ".ts"))]
+	return not any("sketch:ui" in row["content"] for row in prototype_files.read_files(name, sources))
 
 
 def do_edit_file(args: dict) -> ToolResult:
@@ -932,7 +953,7 @@ def loose_hint(i: int, selector: str) -> str:
 
 
 def do_get_skill(args: dict) -> ToolResult:
-	"""The whole guide, or one skill file by `<skill>/<path>`."""
+	"""What to read before building, or one skill or file."""
 	if "file" not in args:
 		return ToolResult(text=skills.guide())
 	try:
@@ -985,6 +1006,9 @@ def do_check(args: dict) -> ToolResult:
 	options = {key: args[key] for key in ("routes", "viewport", "full_page") if key in args}
 	report = checkd.run(doc, screenshot=screenshot, thumbnails=False, **options)
 
+	# A Page has the page skill's own sizes. The kit's scale is for app screens.
+	if not doc.is_page:
+		report["looks"] = [*(report.get("looks") or []), *custom_sizes.looks(prototype_files.read_tree(doc.name))]
 	content = picture_blocks(report)
 	uncommitted = versions.pending_count(doc.name, editor_of(role))
 	report["uncommitted"] = uncommitted
@@ -1030,6 +1054,9 @@ def check_text(report: dict, uncommitted: int = 0) -> str:
 		lines.append(f"warning {entry.get('kind')}: {entry.get('file')} {entry.get('message')}")
 	for entry in report.get("consoleErrors") or []:
 		lines.append(f"console: {entry}")
+	# Measured on the rendered page (checkd/looks.mjs) and read in the source (custom_sizes.py). Not an error, so the status stays as it is.
+	for entry in report.get("looks") or []:
+		lines.append(f"looks off {entry.get('route')}: {entry.get('message')}")
 	if "visited" in report:
 		lines.append("visited: " + (", ".join(report["visited"]) or "none"))
 	if report.get("viewport"):
@@ -1068,6 +1095,7 @@ CHECK_SCHEMA = {
 		"errors": {"type": "array", "items": {"type": "object"}},
 		"warnings": {"type": "array", "items": {"type": "object"}},
 		"consoleErrors": {"type": "array"},
+		"looks": {"type": "array"},
 		"routes": {"type": "array", "items": {"type": "string"}},
 		"visited": {"type": "array", "items": {"type": "string"}},
 		"viewport": {"type": "object"},
@@ -1487,7 +1515,7 @@ def build_tools() -> dict[str, Tool]:
 								"maxLength": 2048,
 								"pattern": r"^/(?!/)[^\\\s]*$",
 							},
-							"description": "Concrete router paths to check instead of automatic discovery, such as /proposals/123 or /schedule?day=2.",
+							"description": "Concrete router paths to check instead of automatic discovery, such as /proposals/123 or /schedule?day=2. A page with variants is drawn once for each option; to see one alone, name it: /listings?v=listing-card.figure.",
 						},
 						"viewport": {
 							"type": "object",
@@ -1718,13 +1746,13 @@ def build_tools() -> dict[str, Tool]:
 			),
 			Tool(
 				name="get_skill",
-				description="The Sketch skills, for clients without MCP skills support. For something people read (a report, a plan, a review), pass `file` page/SKILL.md: it is all you need for create_page. For a prototype, omit `file` to get every other skill in one text: brief (check a thin request), prototype (files, imports, rules, verify), ui-basics and design (how it should look, with references), variants (Variants and demo states), review, and contribute. Read it first, before you write any file. Pass `file` to read one reference file it lists, such as design/references/lists.md.",
+				description="How to build with Sketch, for clients without MCP skills support. For something people read (a report, a plan, a review), pass `file` page/SKILL.md: it is all you need for create_page. For a prototype, call it first, with no arguments, before you write any file: it returns what to read before building (the brief, the files and imports, the ready-made parts and how a screen should look, design options). Pass `file` for another skill (review, contribute) or a reference file it names, such as design/references/lists.md.",
 				parameters={
 					"type": "object",
 					"properties": {
 						"file": {
 							"type": "string",
-							"description": "One skill file as <skill>/<path>, such as design/references/lists.md. Omit for the whole guide.",
+							"description": "A skill name, such as review, or one file as <skill>/<path>, such as design/references/lists.md. Omit to get what to read before building.",
 						}
 					},
 				},

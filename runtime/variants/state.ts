@@ -167,6 +167,12 @@ export function pickSet(route: any, set: { path: string; key: string; file?: str
   choices[setId(set)] = value
   for (const s of all) if (rowOf(s) === row) choices[setId(s)] = value
 }
+// The owner's options on screen that nobody has picked yet, for `check`, which draws each one in turn. `link` is what
+// opens the page on it: `leave-card.timeline` in #/inbox?v=leave-card.timeline.
+export const undrawnOn = (route: any) =>
+  sets
+    .filter((s, i) => onPage(route, s.path) && isChoice(s.options()) && sets.findIndex((o) => rowOf(o) === rowOf(s)) === i)
+    .flatMap((s) => s.options().filter((o) => !o.author && o.value !== currentOf(s)).map((o) => ({ link: `${s.key}.${o.value}`, path: s.path, key: s.key, value: o.value, back: currentOf(s) })))
 // The sets of the page `route` shows: those on screen, then those behind a closed dialog, on every page it opens from.
 export function setsOn(route: any): VSet[] {
   const mounted = sets.filter((s) => onPage(route, s.path))

@@ -1,9 +1,18 @@
 # App shell and navigation
 
+## Contents
+
+- When to use
+- The decisions
+- Excerpt: a sidebar section with counts
+- On a phone
+- Pitfalls
+- A theme switch of your own
+
 ## When to use
 
 Any app with more than one place to go. On a computer: a sidebar. On a phone:
-a tab bar of the four or five places people go most, plus "You".
+a tab bar of the four places people go most, plus Profile.
 
 ## The decisions
 
@@ -61,19 +70,26 @@ Adapted from the support desk (`TicketsDesktop.vue`):
 
 ## On a phone
 
-`MobileShell` with a `MobileNav` in its `#nav` slot. Four places plus "You"
-(the avatar), which opens a sheet with what the sidebar's foot held. Search can
-be a tab that opens the palette. The tab bar shows only on the top-level
-screens; a detail page hides it and shows Back instead.
+`AppShell` from `sketch:ui` does all of this; the rest is for a shell you build
+yourself.
+
+- **Tab bar**: the first four places, then Profile (the avatar).
+- **Profile** is a page: the face, the name, then rows for the theme and for
+  what the sidebar's foot held, and Log out. Settings opens from here, with a
+  way back.
+- **The page's title opens every place** in a `BottomSheet`, and so does
+  holding the current tab. A group of the sidebar is one row with its count,
+  and opens inside the sheet with a way back.
+- **Search** is an icon in the header that opens a sheet with the field on top.
+- A record's page shows Back instead of the title menu.
 
 ```vue
 <MobileNav>
-  <MobileNavItem label="Tickets" icon="lucide-ticket" active />
-  <MobileNavItem label="Search" icon="lucide-search" @click="searchOpen = true" />
-  <MobileNavItem label="Notifications" icon="lucide-bell" @click="notificationsOpen = true" />
-  <MobileNavItem label="You" :active="youOpen" @click="youOpen = true">
+  <MobileNavItem label="Tickets" icon="lucide-ticket" route="/" />
+  <MobileNavItem label="Customers" icon="lucide-users" route="/customers" />
+  <MobileNavItem label="Profile" route="/profile">
     <template #default="{ active }">
-      <Avatar :label="me.name" size="md" :class="active ? 'ring-2 ring-outline-gray-4' : ''" />
+      <Avatar :label="me.name" :image="photo(me.name)" size="md" :class="active ? 'ring-2 ring-outline-gray-4' : ''" />
     </template>
   </MobileNavItem>
 </MobileNav>
@@ -85,3 +101,33 @@ screens; a detail page hides it and shows Back instead.
   the workspace menu.
 - Counts on every item including totals nobody acts on: count what needs work.
 - A page title repeated in a heading under the top bar: the crumb is the title.
+
+## A theme switch of your own
+
+`AppShell` from `sketch:ui` has this in its account menu, and on Profile on a phone. For a shell you build
+yourself:
+
+```ts
+import { computed, h } from 'vue'
+import { useColorScheme } from 'frappe-ui'
+
+const { colorScheme, setColorScheme } = useColorScheme()
+const themes = [
+  { label: 'Light', value: 'light', icon: 'lucide-sun' },
+  { label: 'Dark', value: 'dark', icon: 'lucide-moon' },
+  { label: 'System', value: 'system', icon: 'lucide-monitor' },
+] as const
+// A Dropdown row, inside a computed so the check follows the choice:
+const theme = computed(() => ({
+  label: 'Theme',
+  icon: 'lucide-sun-moon',
+  submenu: themes.map((t) => ({
+    label: t.label,
+    icon: t.icon,
+    selected: colorScheme.value === t.value,
+    // `selected` shades the row; the check on the right is the suffix.
+    slots: { suffix: ({ selected }) => (selected ? h('span', { class: 'lucide-check size-4 shrink-0 text-ink-gray-7' }) : null) },
+    onClick: () => setColorScheme(t.value),
+  })),
+}))
+```

@@ -1058,6 +1058,13 @@ async function run() {
     await nextPaint()
     await drawnLater()
   }
+  // The options of the page's sets that are not on screen, and the way to draw one, so check sees them all.
+  const variantsApi = bare.get('sketch:variants')
+  window.__sketchOptions = () => variantsApi?.undrawnOn?.(router.currentRoute.value) ?? []
+  window.__sketchPick = async (set, value) => {
+    variantsApi.pickSet(router.currentRoute.value, set, value)
+    await nextPaint()
+  }
   app.mount('#app')
   await nextPaint()
   t.mounted = performance.now()

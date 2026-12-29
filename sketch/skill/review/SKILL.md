@@ -22,8 +22,8 @@ the code only to find where a problem lives.
 
 ## 2. Judge
 
-- Against the `ui-basics` and `design` skills. They are the standard; don't
-  restate them in a finding, apply them.
+- Against the `design` skill. It is the standard; don't
+  restate it in a finding, apply it.
 - A hand-rolled copy of a frappe-ui component (tabs, a toggle, a menu, a
   dialog built from divs) is a finding. Its fix names the component to use.
 - The journey: is the main task obvious on arrival? Does the screen say how

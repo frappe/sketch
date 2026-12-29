@@ -113,6 +113,7 @@
   },
   {
     "skills": [
+      "design"
     ],
     "query": "These cards look flat. Make them pop.",
     "expected_behavior": [
@@ -122,6 +123,7 @@
   },
   {
     "skills": [
+      "design"
     ],
     "query": "Fix the padding on the members page, it feels cramped.",
     "expected_behavior": [

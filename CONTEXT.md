@@ -19,7 +19,7 @@ The wayfinder map for the MVP spec lives in `.scratch/sketch-mvp/map.md`.
 - **Note**: the owner's instruction to their own agent, pinned to an element (toolbar mode Note, once called comment). A **Tweak** is a live token change. The toolbar's three modes are Note, Tweak and Comment; a reader sees Comment only, a Guest sees "Sign in to comment".
 - **Token**: the per-user Bearer credential an agent sends to `/mcp`.
 - **Part**: a finished piece of a screen that every Prototype can import from `sketch:ui` (app shell, table, board, cards, charts). Parts ship in the Runtime, built from `runtime/ui/` on frappe-ui, so a design fix there reaches every Prototype on that Runtime. `design/SKILL.md` lists them all.
-- **Recipe**: a starter Prototype tree. Eight come from `ui.frappe.io/recipes`, plus Blank. The Sketch UI offers none for now: New prototype only writes a prompt for the user's agent. The agent has no recipe tool: it meets a Recipe as working code, not as a document.
+- **Recipe**: a starter Prototype tree. Seven come from `ui.frappe.io/recipes`, plus Blank. The Sketch UI offers none for now: New prototype only writes a prompt for the user's agent. The agent has no recipe tool: it meets a Recipe as working code, not as a document.
 - **Fixture**: sample data for a Prototype. Always inline, in plain `ref`s inside the prototype files. There is no Fixture API and no backend.
 
 ## Production

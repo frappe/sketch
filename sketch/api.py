@@ -917,7 +917,7 @@ def list_recipes() -> list[dict]:
 
 	Reads the vendored trees off disk. A recipe with no tree is still listed,
 	marked `available: false`, so the picker never silently loses one. Blank
-	carries no exception: it is a vendored tree like the other eight, and
+	carries no exception: it is a vendored tree like the others, and
 	`create_prototype` refuses any recipe that is not on disk.
 	"""
 	root = _recipes_root()

@@ -26,6 +26,15 @@ class TestCustomSizes(TestCase):
 	def test_text_over_18px_comes_down_to_it(self):
 		self.assertEqual(custom_sizes.nearest("text", 56), "2xl")
 
+	def test_a_hairline_and_a_pill_keep_their_look(self):
+		for written, step in (("w-[1px]", "w-px"), ("h-[0.0625rem]", "h-px"), ("rounded-[999px]", "rounded-full"), ("rounded-t-[9999px]", "rounded-t-full")):
+			with self.subTest(written=written):
+				self.assertEqual(custom_sizes.swap(custom_sizes.SIZE.search(written)), (written, step))
+
+	def test_a_size_far_from_every_step_is_left_alone(self):
+		source = "max-w-[1800px] max-w-[90rem] w-[540px] rounded-[28px] text-[8px] h-[0.5px] max-w-[" + "9" * 400 + "px]"
+		self.assertEqual([m for m in map(custom_sizes.swap, custom_sizes.SIZE.finditer(source)) if m], [])
+
 	def test_what_has_no_step_is_left_alone(self):
 		source = "max-md:text-[16px] rounded-[2px] grid-cols-[1fr_20rem] min-h-[60rem] w-[40%] pb-[env(safe-area-inset-bottom)]"
 		self.assertEqual([m for m in map(custom_sizes.swap, custom_sizes.SIZE.finditer(source)) if m], [])

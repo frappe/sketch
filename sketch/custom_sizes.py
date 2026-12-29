@@ -8,6 +8,7 @@ corners and spacing, and Tailwind's names for the wide `max-w-*`.
 """
 
 import re
+from bisect import bisect_left
 
 MAX_FILES = 3
 MAX_NAMED = 4
@@ -19,12 +20,15 @@ SIZE = re.compile(
 	r"(?P<utility>text|rounded(?:-[a-z]{1,2})?|(?:min|max)-[wh]|[wh]|size|gap(?:-[xy])?|space-[xy]|[pm][xytbse]?)"
 	r"-\[(?P<number>\d+(?:\.\d+)?|\.\d+)(?P<unit>px|rem)\]"
 )
+# Each scale is in px, smallest first.
 TYPE = {11: "2xs", 12: "xs", 13: "sm", 14: "base", 15: "md", 16: "lg", 17: "xl", 18: "2xl"}
 CORNERS = {4: "1", 5: "2", 6: "3", 8: "4", 10: "5", 12: "6", 16: "7", 20: "8"}
-WIDTHS = {24: "sm", 28: "md", 32: "lg", 36: "xl", 42: "2xl", 48: "3xl", 56: "4xl", 64: "5xl", 72: "6xl", 80: "7xl"}
+WIDTHS = {384: "sm", 448: "md", 512: "lg", 576: "xl", 672: "2xl", 768: "3xl", 896: "4xl", 1024: "5xl", 1152: "6xl", 1280: "7xl"}
 SMALLEST_CORNER = 3
+# A corner this large is a pill, whatever number was written.
+PILL_CORNER = 500
 # frappe-ui's spacing: halves to 19.5, then every step to 128 (32rem). It is runtime/tailwind/preset-browser.js's scale too.
-STEPS = [n / 2 for n in range(1, 40)] + list(range(20, 129))
+STEPS = {1: "px"} | {n * 2: f"{n / 2:g}" for n in range(1, 40)} | {n * 4: f"{n}" for n in range(20, 129)}
 FURTHEST = 512
 
 
@@ -58,19 +62,22 @@ def swap(match: re.Match) -> tuple[str, str] | None:
 
 def nearest(utility: str, px: float) -> str | None:
 	if utility == "text":
-		return closest(TYPE, px)
+		return TYPE[18] if px > 18 else closest(TYPE, px)
 
 	if utility.startswith("rounded"):
+		if px >= PILL_CORNER:
+			return "full"
 		return closest(CORNERS, px) if px >= SMALLEST_CORNER else None
 
-	if utility == "max-w" and px / 16 >= min(WIDTHS):
-		return closest(WIDTHS, px / 16)
+	if utility == "max-w" and px >= min(WIDTHS):
+		return closest(WIDTHS, px)
 
-	if not 0 < px <= FURTHEST:
-		return None
-
-	return f"{min(STEPS, key=lambda step: abs(step * 4 - px)):g}"
+	return closest(STEPS, px) if 1 <= px <= FURTHEST else None
 
 
-def closest(scale: dict[int, str], size: float) -> str:
-	return scale[min(scale, key=lambda known: abs(known - size))]
+def closest(scale: dict[int, str], px: float) -> str | None:
+	"""The step nearest to a size, or None when the nearest one would change the look: over 2px and a tenth away."""
+	known = list(scale)
+	at = bisect_left(known, px)
+	near = min(known[max(at - 1, 0) : at + 1], key=lambda step: abs(step - px))
+	return scale[near] if abs(near - px) <= 2 or abs(near / px - 1) <= 0.1 else None

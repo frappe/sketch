@@ -62,6 +62,9 @@ CORE_MARKS = (
 #: The one Social Login Key Sketch ships (`sketch/install.py`).
 GITHUB = "github"
 
+#: Another provider core knows.
+OTHER = "google"
+
 TITLE = re.compile(r"<title>(.*?)</title>", re.DOTALL)
 
 
@@ -181,17 +184,22 @@ class TestLoginPage(IntegrationTestCase):
 		self.assertNotIn(PROVIDER_BUTTON, body)
 		self.assertNotIn('role="separator"', body)
 
-	def test_google_shows_only_once_its_key_is_set_up(self):
-		"""The site ships no Google key. With only GitHub there is one button and no gap."""
+	def test_github_is_the_only_provider_even_with_another_key_enabled(self):
+		"""Core's own callback would answer for any other, and it does not check the address the way ours does."""
 		self.lend_github_credentials()
-		if "google" in sketch_api._social_logins():
-			self.skipTest("this site has a Google key set up")
+		self.lend_another_provider()
 
 		body = self.get_login()
+		response = utils.request(
+			"GET", f"/api/method/sketch.api.continue_sign_in?provider={OTHER}", allow_redirects=False
+		)
 
-		self.assertNotIn("Continue with Google", body)
+		self.assertEqual(
+			re.findall(r"Continue with \w+", body.split("</style>")[-1]), ["Continue with GitHub"]
+		)
 		self.assertEqual(body.count(PROVIDER_BUTTON), 1)
 		self.assertEqual(body.count('role="separator"'), 1)
+		self.assertEqual(response.headers["Location"], "/login")
 
 	# ---------------------------------------------- every way in comes here
 
@@ -321,6 +329,19 @@ class TestLoginPage(IntegrationTestCase):
 		self.addCleanup(self.restore_login_settings, logins)
 		self.addCleanup(self.restore_github_credentials, before)
 		self.write_github_credentials(1, "d2t-client-id", "d2t-client-secret")
+
+	def lend_another_provider(self) -> None:
+		"""An enabled key of another provider, for one case."""
+		if frappe.db.exists("Social Login Key", OTHER):
+			self.skipTest(f"this site has a {OTHER} key of its own")
+		key = frappe.new_doc("Social Login Key")
+		key.get_social_login_provider("Google", initialize=True)
+		key.enable_social_login = 1
+		key.client_id, key.client_secret = "d2t-client-id", "d2t-client-secret"
+		self.addCleanup(frappe.db.commit)
+		self.addCleanup(frappe.delete_doc, "Social Login Key", OTHER, ignore_permissions=True, force=True)
+		key.insert(ignore_permissions=True)
+		frappe.db.commit()
 
 	def restore_login_settings(self, logins: dict) -> None:
 		for field, value in logins.items():

@@ -19,7 +19,7 @@ class SketchConfirmedEmail(Document):
 		from frappe.types import DF
 
 		email: DF.Data
-		source: DF.Literal["Code", "GitHub", "Google"]
+		source: DF.Literal["Code", "GitHub"]
 		user: DF.Link
 	# end: auto-generated types
 

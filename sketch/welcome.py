@@ -3,7 +3,7 @@
 
 """The username step at /welcome: a new account picks its username, name and photo once.
 
-Every account a person makes for themselves (GitHub, Google or an email code) is
+Every account a person makes for themselves (GitHub or an email code) is
 stamped `sketch_needs_welcome` when it is inserted (`mark_signup`). Until they
 finish the step, `sketch/www/sketch.py` and the Viewer send them to /welcome.
 Accounts made before this existed hold 0 and never see it.

@@ -30,6 +30,7 @@ from sketch import (
 	checkd,
 	comments,
 	feed,
+	github_sign_in,
 	likes,
 	organisation,
 	profile,
@@ -305,7 +306,7 @@ def _row(doc_or_dict, username: str | None = None, new_for: str = "") -> dict:
 
 
 def _social_logins() -> list[str]:
-	"""The Social Login Keys a visitor can sign in with: enabled, with every credential set.
+	"""GitHub's Social Login Key, when it is enabled with every credential set. No other provider ever.
 
 	The same test core's login page applies before it draws a button
 	(`frappe/www/login.py`), so this never offers a provider that page would not.
@@ -315,9 +316,8 @@ def _social_logins() -> list[str]:
 
 	keys = frappe.get_all(
 		"Social Login Key",
-		filters={"enable_social_login": 1},
+		filters={"enable_social_login": 1, "name": github_sign_in.PROVIDER},
 		fields=["name", "client_id", "base_url"],
-		order_by="name",
 	)
 	return [
 		key.name

@@ -5,10 +5,6 @@ description: How a Sketch prototype is built and shipped. Covers how the Runtime
 
 # Building a Sketch prototype
 
-High-fidelity frappe-ui screens that render in the browser. Screens are built
-from `sketch:ui` (the `design` skill lists its parts), controls from
-`frappe-ui`.
-
 ## The files
 
 ```

@@ -62,7 +62,6 @@ blue | green | amber | red | violet | cyan | pink | teal | orange`.
 | `Scene` | a page led by a picture: a map, plan or drawing to the edges at full height, and the work in a column beside it. `title`, `back`, `heading`, `sub`; `split`: `rail` (a list beside a map) or `half` (a form beside a picture); `side`: `start` or `end`, where the work stands | `picture`, default, `actions` |
 | `Panel` | `title`, `sub` (one line under it), `icon`, `count`, `to` (adds "View all"), `flush` when it holds `Rows`, `Tasks` or `SettingRow`; `bare`: a title over cards. No frame on a `narrow` page or a record: that is meant | default, `actions`, `footer` (a gray strip) |
 | `Lead` | what the page is about now, at its top: `title`, `label` + `tone`, `sub`, `person` or `company` or `icon`, up to 3 `facts: [{ label, value }]`, or, if it is about the whole list, `progress: { value: 25, label: '3 of 12 packed' }` | `actions`, `end` |
-| `Dial` | a ring that fills (a timer, a day's goal): `value` (time left, for a timer), `max`, `title` in it, `sub`, `size`: `sm` `md` `lg` | |
 | `Columns` | a wide column of panels, with a narrow one in `#side`: the home page and dashboard layout | default, `side` |
 
 **Many records**
@@ -72,16 +71,10 @@ blue | green | amber | red | violet | cyan | pink | teal | orange`.
 | `DataTable` | `rows` (each with `id`), `columns`, `to: (row) => path` or `@open`; `group-by` with `groups: [{ value, label, tone }]`; `loading`; `currency` | `cell-<key>` `{ row, value }`, `actions` `{ row }`, `selected` (buttons for ticked rows, with `selectable` and `v-model:selection`), `empty` |
 | a column | `{ key, label, type, sortable, format: (v, row) => string, phone: true }`. The first is the title: give it `mark: (row) => ({ person }` or `{ company }` or `{ icon, tone })` and maybe `sub: (row) => string`. `type`: `status` `stage` (a ring) `priority` (signal bars) `tag` `tags` (array) `person` `people` `company` `number` `money` `date` (ISO) `progress` (with `max: (row) => n` for 3/12) or none for text (`icon` allowed). A phone keeps one column by the title: the status, progress or money, unless `phone` names what they came for. `tone: (row) => 'red'` colours a late date | |
 | `Toolbar` | `v-model:tab` + `tabs: [{ label, value }]`, `v-model:query` + `placeholder`, `v-model:picked` + `filters: [{ key, label, icon, options, person?, multiple? }]` (`person` puts faces on the options, `multiple` makes `picked[key]` an array) | default: a control on the right (a sort, a view switch), never words |
-| `Board` | `items` (each with `id`), `stages: [{ value, label, tone, note? }]`, `stage-of: (item) => value`, `@move="(item, stage) => …"`, `@add="(stage) => …"`; `columns="gray"` fills the columns | default `{ item }`: a `BoardCard` |
-| `BoardCard` | `title`, `person` or `company` or `icon`, `fact` (one figure in the head), `facts: [{ icon, label, person?, late? }]`: two to four short lines, each with its icon, `to` | `fact`, default (an `Inset`) |
 | `Card` | for things with no look of their own (a job, a branch): `title`, `text`, `icon` + `tone` or `person` or `company`, `status`, `value` with `note` ("92% of target"), `progress`, `people`, `meta: [{ icon, label }]` on one line or `facts: [{ icon, label, person? }]` one under another, `to`; `look="figure"` leads with the number, `look="side"` puts the mark beside the text. In `grid gap-4 sm:grid-cols-2 lg:grid-cols-3` | `end`, `action` (a full-width button), default |
 | `MediaCard` | for things people know by sight (plants, dishes, homes): a gray tile with an `icon`, or your drawing of that very thing in `cover`; never a stock photo. `v-model:image="plant.photo"` when the things are their own, so they can add a photo; its `RecordHeader` shows it too. `title`, `label`, `text`, `badge`, `people`, `meta: [{ icon, label }]`, `end` (price), `to`. A grid like `Card`'s, and `xl:grid-cols-4` | `cover`, `end` |
 | `Inset` | a gray block inside a card: the next step, a quote, a total. `label`, `title`, `text`, `icon` + `tone` or `person` or `company` | default, `end` |
-| `Canvas` + `CanvasItem` | a thing seen as a place or a picture (a floor, seats, a diagram): plain gray, straight on the page. `legend: [{ label, tone, count }]`, `tabs` + `v-model:tab` for its areas, `title`; `CanvasItem`: `title`, `sub`, `note`, `fact` (its corner: seats), `tone` (white without one), `icon`, `round`, `selected`, `@click`. Give the grid's rows no height | default, `actions` |
-| `Writer` | a page to write on (a note, a doc): `v-model:title`, `v-model`. Never form fields | |
 | `Rows` + `Row` | `Rows :items` `#default="{ item }"`; `group-by` with `groups: [{ value, label, tone?, note? }]` for quiet headings with counts; `Row`: `title`, `sub`, `person` or `company` or `icon` + `tone` or a time as `:lead="['7:00 AM', '45 min']"`, `v-model:done` for a checkbox in front, `to` or `:on-click` | `end`: one or two things |
-| `Split` + `SplitItem` | `v-model:open` (phone); `SplitItem`: `title`, `time`, `sub`, `preview`, `person`, `active`, `unread`, `@click` | `top`, `list`, default, `footer` |
-| `Week` | `days: [{ label, date, today }]`, `items: [{ id, day, start: 9.5, end: 10.5, title, sub, person, tone }]`, `from`, `to`, `now`, `@open` | |
 
 **One record, and figures**
 
@@ -91,15 +84,17 @@ blue | green | amber | red | violet | cyan | pink | teal | orange`.
 | `Fields` | `title`, `items: [{ label, icon, value, type }]`, `type`: `person` `people` `company` `status` `tags` `link` or none | |
 | `Timeline` | `items: [{ person or icon + tone, title, time, text?, subject? }]` | |
 | `Chart` | a frappe-ui chart in its own Panel: `title`, `sub`, `kind`, `data`, `x` (names), `y` (numbers; an array for several series), `format`: `money` `percent` or a function; `value`, `delta`, `caption` for the figure above it; `target`; `height="h-64"`. Pass `data` as `{ '3M': rows, '6M': rows, '1Y': rows }` and it draws the period tabs; `value` may then be `(rows) => string` | `actions` |
-| `Goal` | `title`, `value`, `target`, `pace` (where it should be today), `format` | |
 | `Stats` | frappe-ui NumberCards in a row, 2 to 4: `items: [{ label, value, delta?, caption?, upIsGood?, target?, spark?: number[], sparkAs?: 'bar', progress? }]`. `spark` is a figure's own past and a row has one on every card or on none; `progress` is a share of a whole; a count of right now is no card: write it in the `Toolbar` or a legend. `look="strip"`: one plain card, a column each; `look="lead"`: the first is large with its chart, the rest listed beside it | |
-| `Steps` | where someone is in a set order (a form, an order): `items: [{ label, text? }]`, `v-model:at` (from 0), `clickable` | |
-| `Agenda` | today's schedule: `items: [{ time, title, sub, people, tone, to }]`, in a `Panel` | |
-| `Tasks` | things to tick off: `items: [{ title, due, late, priority, person or company, done }]`, in a `Panel flush` | |
 | `Bars` | `items: [{ label, value, display, person or company or icon }]`: a ranking | |
 | `SettingRow` | `title`, `text`, `icon`; the control goes inside | default |
-| `Choices` | `v-model`, `options: [{ value, title, text, end, icon }]`, `columns` | |
 | `Status`, `Tag`, `Priority`, `Mark`, `People`, `EmptyState` | `label` + `tone` (`ring` for a stage); same; `label`; `person` or `company` or `icon`, `size` `sm` to `2xl`; `names`; `icon`, `title`, `text` and a button inside; when nothing has been added yet, `art` too, a picture of what the page will hold: `list`, `board`, `cards`, `calendar`, `chart`, `chat`, `document`, `map` | |
+
+**For one kind of job.** Read `design/references/more-parts.md` for the props
+before you use one of these, and never draw it by hand instead: `Board` with
+`BoardCard` (stages), `Split` with `SplitItem` (a queue with one open), `Week` and
+`Agenda` (time), `Canvas` with `CanvasItem` (seats, a floor, a diagram), `Writer`
+(a note, a doc), `Dial` (a ring that fills), `Steps` (a set order), `Tasks` (things
+to tick off), `Goal` (a target), `Choices` (pick one card).
 
 **An assistant**: `Chat` is the whole conversation, in `<Page fill>` or a side
 column. Read `design/references/assistant.md` first
@@ -196,6 +191,7 @@ Screenshot every screen at 1440x900 and one at 390 wide. Fix faults.
 When the parts do not cover it, as `design/references/<name>.md`:
 
 - `more-screens`: finished pages: a table, a record page, a board, a card grid, a split view, reports, plans
+- `more-parts`: the parts for one kind of job, with their props
 - `lists`, `record-page`, `cards-and-boards`, `toolbars-and-filters`, `app-shell`
 - `assistant`: `Chat`, with a whole page
 - `status-and-colour`, `empty-and-loading`, `motion-and-feel`, `phone-layouts`,

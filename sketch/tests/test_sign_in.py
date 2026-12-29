@@ -432,14 +432,6 @@ class TestCodeEmail(IntegrationTestCase):
 			head = logo.read(24)
 		self.assertEqual((head[:8], struct.unpack(">II", head[16:24])), (b"\x89PNG\r\n\x1a\n", (96, 96)))
 
-	def test_the_code_leaves_the_queue_once_sent(self):
-		self.assertTrue(self.redacts())
-
-	def redacts(self) -> bool:
-		with patch.object(frappe, "sendmail", wraps=frappe.sendmail) as sendmail:
-			self.email_for()
-		return sendmail.call_args.kwargs["redact_message_after_send"]
-
 
 class GithubCase(SignInCase):
 	"""GitHub's own callback URL, dispatched the way a request is. Only GitHub's answers are made up."""

@@ -1,43 +1,66 @@
 <script setup lang="ts" generic="T extends { id: any }">
-// Columns of one height that share the width, so four or five stages fit without scrolling. Drag a card to move it.
-// `columns="plain"` drops their gray fill: the cards then stand on the page.
-import { computed, ref } from 'vue'
-import { Button, ScrollArea } from 'frappe-ui'
-import { tellGround } from './surfaces'
-import { INK, stageTone, type Tone } from './tones'
-const props = withDefaults(defineProps<{ stages: { value: string; label: string; tone?: Tone; note?: string }[]; items: T[]; stageOf: (item: T) => string; onAdd?: (stage: string) => void; columns?: 'gray' | 'plain' }>(), { columns: 'gray' })
+// Stages side by side on frappe-ui's Kanban: columns of 280 to 320px that scroll sideways when they do not fit. Cards
+// move by mouse, touch or keyboard. `columns="gray"` fills the columns.
+import { computed, defineComponent, provide, ref } from 'vue'
+import { Button, Tooltip } from 'frappe-ui'
+import { useRouter } from 'vue-router'
+import { Kanban, KanbanCard, KanbanCards, KanbanColumn, type KanbanColumnProps, type KanbanItem, type KanbanMoveEvent } from './kanban'
+import { BOARD_LINK, tellGround } from './surfaces'
+import { addStyles } from './styles'
+import { stageTone, type Tone } from './tones'
+const props = withDefaults(defineProps<{ stages: { value: string; label: string; tone?: Tone; note?: string }[]; items: T[]; stageOf: (item: T) => string; onAdd?: (stage: string) => void; columns?: 'gray' | 'plain' }>(), { columns: 'plain' })
 const emit = defineEmits<{ move: [item: T, stage: string] }>()
-const stacks = computed(() => props.stages.map((s) => ({ ...s, items: props.items.filter((i) => props.stageOf(i) === s.value) })))
+addStyles()
 tellGround(computed(() => (props.columns === 'gray' ? 'gray' : undefined)))
-const held = ref<T | null>(null)
-const over = ref<string | null>(null)
-function drop(stage: string) {
-  if (held.value && props.stageOf(held.value as T) !== stage) emit('move', held.value as T, stage)
-  held.value = null
-  over.value = null
+// Kanban's dots come in six colours.
+const NEAREST: Partial<Record<Tone, Tone>> = { cyan: 'blue', teal: 'green', pink: 'violet', orange: 'amber' }
+const colorOf = (s: { label: string; tone?: Tone }) => { const tone = s.tone ?? stageTone(s.label); return (NEAREST[tone] ?? tone) as KanbanColumnProps['color'] }
+
+// Where a dropped card was put, by id: the app keeps the stage, the board keeps the place in the column.
+const places = ref(new Map<any, number>())
+const cards = computed(() => {
+  const all = props.items.map((item) => ({ id: item.id, title: (item as any).title ?? (item as any).name, stage: props.stageOf(item), item }))
+  return props.stages.flatMap((s) => {
+    const column = all.filter((c) => c.stage === s.value)
+    for (const [id, place] of places.value) {
+      const at = column.findIndex((c) => c.id === id)
+      if (at >= 0) column.splice(place, 0, ...column.splice(at, 1))
+    }
+    return column
+  })
+})
+function move({ item, from, to, index }: KanbanMoveEvent) {
+  places.value.delete(item.id)
+  places.value.set(item.id, index)
+  if (from !== to) emit('move', item.item, to as string)
 }
+
+// A link cannot be dragged, so a BoardCard with `to` tells the board, which opens it on a click or Enter.
+const router = useRouter()
+const links = new Map<any, string>()
+const Place = defineComponent({
+  props: ['id'],
+  setup(place, { slots }) {
+    provide(BOARD_LINK, (to?: string) => (to ? links.set(place.id, to) : links.delete(place.id)))
+    return () => slots.default?.()
+  },
+})
+const open = (card: KanbanItem) => links.get(card.id) && router.push(links.get(card.id)!)
 </script>
 
 <template>
-  <div class="-mx-3 flex min-h-0 flex-1 overflow-x-auto px-3 pb-3 sm:-mx-5 sm:px-5 sm:pb-5" :class="columns === 'gray' ? 'gap-3' : 'gap-5'">
-    <section
-      v-for="c in stacks" :key="c.value" :data-ground="columns === 'gray' ? 'gray' : undefined"
-      class="flex min-w-52 flex-1 flex-col rounded-6 transition-colors max-sm:min-w-68" :class="[columns === 'plain' && '-mx-2', over === c.value ? 'bg-surface-gray-2' : columns === 'gray' && 'bg-surface-gray-1']"
-      @dragover.prevent="over = c.value" @dragleave.self="over = null" @drop="drop(c.value)"
-    >
-      <header class="flex h-10 shrink-0 items-center gap-2 ps-3.5 pe-2">
-        <span class="size-3 shrink-0 rounded-full border-[3px]" :style="{ borderColor: INK[c.tone ?? stageTone(c.label)] }" aria-hidden="true" />
-        <h2 class="truncate text-base-medium text-ink-gray-9">{{ c.label }}</h2>
-        <span class="text-base tabular-nums text-ink-gray-5">{{ c.items.length }}</span>
-        <span class="ms-auto truncate text-sm tabular-nums text-ink-gray-5"><slot name="column-end" :stage="c">{{ c.note }}</slot></span>
-        <Button v-if="onAdd" variant="ghost" icon="lucide-plus" :label="`Add to ${c.label}`" @click="onAdd(c.value)" />
-      </header>
-      <ScrollArea class="min-h-0 flex-1" viewport-class="px-2 pt-1 pb-2">
-        <div class="space-y-2">
-          <div v-for="item in c.items" :key="item.id" draggable="true" :class="held?.id === item.id && 'opacity-40'" @dragstart="held = item" @dragend="held = null; over = null"><slot :item="item" /></div>
-          <p v-if="!c.items.length" class="grid h-20 place-items-center rounded-5 border border-dashed border-outline-gray-1 text-sm text-ink-gray-5">Nothing here</p>
-        </div>
-      </ScrollArea>
-    </section>
-  </div>
+  <Kanban
+    :items="cards" group-by="stage" item-key="id" :variant="columns === 'gray' ? 'subtle' : 'ghost'"
+    class="-mx-3 flex-1 px-1 pb-3 sm:-mx-5 sm:pb-5" :class="columns === 'gray' ? 'sm:px-5' : 'sm:px-3'" @move="move" @activate="open"
+  >
+    <KanbanColumn v-for="s in stages" :key="s.value" :value="s.value" :label="s.label" :color="colorOf(s)" :data-ground="columns === 'gray' ? 'gray' : undefined">
+      <template v-if="onAdd || s.note || $slots['column-end']" #header-actions>
+        <span class="truncate text-sm tabular-nums text-ink-gray-5"><slot name="column-end" :stage="s">{{ s.note }}</slot></span>
+        <Tooltip v-if="onAdd" text="Add"><Button variant="ghost" size="xs" icon="lucide-plus" :label="`Add to ${s.label}`" @click="onAdd(s.value)" /></Tooltip>
+      </template>
+      <KanbanCards v-slot="{ item: card }">
+        <KanbanCard :item="card" class="!p-0 [&>*]:!shadow-none"><Place :id="card.id"><slot :item="card.item" /></Place></KanbanCard>
+      </KanbanCards>
+    </KanbanColumn>
+  </Kanban>
 </template>

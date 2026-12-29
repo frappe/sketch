@@ -1,5 +1,6 @@
 // Charts keep frappe-ui's own colours. When a user asks for another one, `accent` sets frappe-ui's chart variables
 // higher up the page: --chart-sequential-1 (dark) to -9 (pale), and the series and slices as steps of the same hue. Each hue keeps the lightness of frappe-ui's blue, so every chart keeps its contrast.
+import { KANBAN } from './kanban/styles'
 type Step = [lightness: number, chroma: number]
 const LIGHT: Step[] = [[0.451, 0.121], [0.587, 0.13], [0.69, 0.122], [0.764, 0.095], [0.816, 0.076], [0.834, 0.068], [0.88, 0.049], [0.939, 0.024], [0.97, 0.013]]
 const DARK: Step[] = [[0.42, 0.101], [0.53, 0.112], [0.64, 0.11], [0.68, 0.085], [0.71, 0.066], [0.725, 0.057], [0.75, 0.041], [0.806, 0.02], [0.831, 0.01]]
@@ -57,6 +58,6 @@ export function addStyles() {
   if (document.getElementById('sketch-ui')) return
   const style = document.createElement('style')
   style.id = 'sketch-ui'
-  style.textContent = ACCENTS + GAPS + GROUNDS + CANVAS + NARROW + MOTION
+  style.textContent = ACCENTS + GAPS + GROUNDS + CANVAS + NARROW + MOTION + KANBAN
   document.head.append(style)
 }

@@ -15,6 +15,8 @@ export const UNFRAMED = 'sketch-ui-unframed'
 export const RECORD = 'sketch-ui-record'
 /** Set by a Panel with no frame whose rows already run past its text, so Rows adds no gutter of its own. */
 export const BLED = 'sketch-ui-bled'
+/** Set by Board around each card: a BoardCard hands it the page to open. */
+export const BOARD_LINK = 'sketch-ui-board-link'
 const GROUND = 'sketch-ui-ground', CARDS = 'sketch-ui-cards', LEADS = 'sketch-ui-leads'
 const CLASSES: Record<Drawn, string> = {
   outline: 'border border-outline-gray-1 bg-surface-base',

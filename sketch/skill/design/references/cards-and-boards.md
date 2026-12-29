@@ -11,56 +11,28 @@
 
 ## The decisions
 
-- **Column**: `w-72 shrink-0 rounded-6 bg-surface-gray-1`, its own vertical
-  `ScrollArea`; the board scrolls sideways.
-- **Column header**: a status dot, the stage name in `text-base-medium`, the
-  count in `text-ink-gray-5`, and a ghost `lucide-plus` on the right to add
-  straight into that stage.
-- **Card**: `rounded-6 bg-surface-elevation-1 p-3`, white with a soft shadow and
-  no border, on a gray column or straight on the page; `hover:shadow-sm` invites the drag.
-- **Card content in three short lines**: who or what (a small square logo or
-  avatar plus the name in `text-base-medium text-ink-gray-9`), the number
-  that matters (`text-base-semibold text-ink-gray-8`) with one category as a
-  `Tag`, then the owner (avatar and name) and the next date
-  (`lucide-calendar size-3.5` plus `text-sm text-ink-gray-5`).
-- **Card actions appear on hover**: a ghost `lucide-ellipsis` at
-  `opacity-0 group-hover:opacity-100`, always visible on touch
-  (`[@media(hover:none)]:opacity-100`).
-- **Drag**: the card leaves a dashed slot (`border-2 border-dashed
-  border-outline-gray-1`) and a lifted copy follows the
-  pointer, tilted (`rotate-2 scale-[1.02] shadow-xl`). On touch, a drag starts
-  after a 250ms hold so a swipe still scrolls.
+- **Board**: `Board` and `BoardCard` from `sketch:ui`, which are frappe-ui's own
+  Kanban: columns of 280 to 320px with no fill, a dot, the stage and its count,
+  and cards that move by mouse, touch or keyboard. The board scrolls sideways
+  past four columns. Never draw one by hand.
+- **Card**: the face or logo and the name in the head, one figure at its end,
+  then two to four short lines, each with its icon: when, who, where. The
+  longer story is on the record page.
 - **Grid cards**: `rounded-5 border p-3`, a preview filling the top edge to
   edge, then the name and one line of meta. Two columns on a phone.
 
-## Excerpt: a card's body
-
-Adapted from the sales pipeline (`DealCard.vue`):
+## Excerpt: a deal on the board
 
 ```vue
-<div class="flex items-center gap-2">
-  <Avatar :label="deal.org" :image="logo(deal.org)" size="sm" shape="square" />
-  <span class="flex-1 truncate text-base-medium text-ink-gray-9">{{ deal.org }}</span>
-  <Button variant="ghost" icon="lucide-ellipsis" label="Deal options" class="opacity-0 transition group-hover:opacity-100 [@media(hover:none)]:opacity-100" />
-</div>
-<div class="mt-2 flex items-center justify-between">
-  <span class="text-base-semibold text-ink-gray-8">{{ money(deal.amount) }}</span>
-  <Tag size="sm" :label="deal.tag" />
-</div>
-<div class="mt-3 flex items-center justify-between">
-  <span class="flex items-center gap-1.5">
-    <Avatar :label="owner.name" :image="photo(owner.name)" size="sm" />
-    <span class="text-sm text-ink-gray-6">{{ owner.name }}</span>
-  </span>
-  <span class="flex items-center gap-1 text-sm text-ink-gray-5">
-    <span class="lucide-calendar size-3.5" aria-hidden="true" />
-    {{ dueText(deal) }}
-  </span>
-</div>
+<Board :items="deals" :stages="stages" :stage-of="(d) => d.stage" @move="(d, stage) => (d.stage = stage)" @add="add">
+  <template #default="{ item }">
+    <BoardCard
+      :title="item.org" :company="item.org" :fact="money(item.amount)" :to="`/deals/${item.id}`"
+      :facts="[{ icon: 'lucide-calendar', label: item.due, late: item.late }, { icon: 'lucide-mail', label: item.email }, { icon: 'lucide-user', label: item.owner, person: true }]"
+    />
+  </template>
+</Board>
 ```
-
-A `HoverCard` on the owner shows their role and open count after 300ms: detail
-on demand instead of a fourth line.
 
 ## On a phone
 
@@ -70,6 +42,6 @@ next on screen, with Board and List as a `TabButtons` under the header.
 ## Pitfalls
 
 - A board for things that have no stages, only categories: use a grouped list.
-- Every field of the record on the card: three lines, the rest on the record
+- Every field of the record on the card: four lines at most, the rest on the record
   page.
 - Coloured card backgrounds per stage: the dot in the column header is enough.

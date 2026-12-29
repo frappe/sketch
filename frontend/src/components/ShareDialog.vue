@@ -14,9 +14,9 @@
  * there. A new invite lands right under the owner's row, flashes once and
  * scrolls into view, so twenty people never hide it.
  *
- * An email address can be invited too, for someone whose username the owner does not know. Sketch emails nobody: the
- * owner sends the link. The address shows as it was typed, "Not opened yet", until its person opens the prototype
- * and their own name takes its place. The dialog cannot say whether an address has an account, because the server
+ * An email address can be invited too, for someone whose username the owner does not know. Sketch emails nobody, so
+ * a toast says to send them the link, and copies it. The address shows as it was typed until its person opens the
+ * prototype and their own name takes its place. The dialog cannot say whether an address has an account, because the server
  * never does (`sketch.email_invites`).
  *
  * Under the people is "Who can open it" (`ShareAccess.vue`). A line there names
@@ -96,8 +96,9 @@ function words(error: unknown): string {
 
 /**
  * A press on a toast is outside the dialog, and the dialog closes on that.
- * Removing someone shows a toast with Undo, so the press must not reach the
- * dialog's own listener: the click still lands, the dialog stays.
+ * Removing someone shows a toast with Undo, and inviting an address one with
+ * Copy link, so the press must not reach the dialog's own listener: the click
+ * still lands, the dialog stays.
  */
 function keepOpenOnToast(event: PointerEvent): void {
   if ((event.target as Element | null)?.closest?.('[data-sonner-toast]')) event.stopPropagation()
@@ -206,11 +207,24 @@ async function add(name = typed.value): Promise<void> {
     state.value = await invite.submit({ slug: props.prototype.slug, username })
     typed.value = ''
     emit('changed')
+    if (editors.value.some((person) => person.email === username.toLowerCase())) remindToSend()
     await show(username)
   } catch (error) {
     // The name stays where it is, so a typo is one key away from fixed.
     problem.value = words(error)
   }
+}
+
+/** One reminder at a time, however many addresses are invited in a row. */
+const SEND_LINK = 'send-link'
+
+/** Sketch emails nobody, so an invited address hears about it only from the owner. */
+function remindToSend(): void {
+  toast.success('Invited. Send them the link', {
+    id: SEND_LINK,
+    duration: UNDO_TOAST_MS,
+    action: { label: 'Copy link', onClick: copyLink },
+  })
 }
 
 /** Light the row of the person just added and bring it into view. */
@@ -235,6 +249,7 @@ async function takeOff(person: SharePerson): Promise<void> {
     toast.error(words(error))
     return
   }
+  if (person.email) toast.dismiss(SEND_LINK)
   toast.success(`Removed ${person.full_name}`, {
     duration: UNDO_TOAST_MS,
     action: { label: 'Undo', onClick: () => bringBack(person) },
@@ -343,7 +358,8 @@ async function copyLink(): Promise<void> {
             class="-mx-2 flex max-h-[268px] flex-col gap-0.5 overflow-y-auto px-2"
             aria-label="People"
           >
-            <li class="-mx-1 flex items-center gap-3 px-1 py-2">
+            <!-- 44px: the height the Editor button gives every other row. -->
+            <li class="-mx-1 flex min-h-11 items-center gap-3 px-1 py-2">
               <Avatar :image="owner.user_image" :label="owner.full_name" :theme="avatarTheme(owner.username)" size="md" />
               <!-- "(you)" is the one word this row exists for, so it never gives way to a long name. -->
               <span class="flex min-w-0 flex-1 items-baseline text-p-base text-ink-gray-8" :title="`${owner.full_name} (you)`">
@@ -364,10 +380,12 @@ async function copyLink(): Promise<void> {
                 :theme="person.email ? 'gray' : avatarTheme(person.username)"
                 size="md"
               />
-              <!-- An address needs the whole line, so what we know about it goes under it. -->
-              <span v-if="person.email" class="flex min-w-0 flex-1 flex-col">
-                <span class="truncate text-p-base text-ink-gray-8" :title="person.email">{{ person.email }}</span>
-                <span class="text-p-sm text-ink-gray-5">Not opened yet</span>
+              <span
+                v-if="person.email"
+                class="min-w-0 flex-1 truncate text-p-base text-ink-gray-8"
+                :title="person.email"
+              >
+                {{ person.email }}
               </span>
               <!-- Name and handle share one line at every width, so every row is as tall as the owner's. -->
               <span v-else class="flex min-w-0 flex-1 items-baseline gap-1.5">

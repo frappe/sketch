@@ -1,6 +1,7 @@
 import { defineAsyncComponent } from 'vue'
 export { default as AppShell } from './AppShell.vue'
 export { default as Page } from './Page.vue'
+export { default as Scene } from './Scene.vue'
 export { default as Panel } from './Panel.vue'
 export { default as Stats } from './Stats.vue'
 export { default as Chart } from './Chart.vue'

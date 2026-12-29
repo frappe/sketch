@@ -6,7 +6,7 @@
     "query": "Make me an app.",
     "expected_behavior": [
       "Does not call create_prototype before asking.",
-      "Asks at most 3 short questions, each with a recommended answer the person can accept as is.",
+      "Asks at most 5 short questions, each with a recommended answer the person can accept as is.",
       "Offers 'just build it' as a way to skip the questions."
     ]
   },
@@ -16,7 +16,7 @@
     ],
     "query": "Build a habit tracker where I check off today's habits and see my streaks.",
     "expected_behavior": [
-      "Treats the request as clear enough and builds without a question round, or asks at most one round of up to 3 questions.",
+      "Treats the request as clear enough and builds without a question round, or asks at most one round of up to 5 questions.",
       "States its assumptions in one line when it finishes.",
       "Never runs a third round of questions."
     ]

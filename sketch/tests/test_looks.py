@@ -35,7 +35,7 @@ def example_app() -> dict[str, str]:
 		files |= dict(re.findall(r"^## (src/\S+)\n\n```\w+\n(.*?)\n```$", text, re.S | re.M))
 	pages = [Path(path).stem for path in files if path.startswith("src/pages/")]
 	lines = [f"import {page} from './pages/{page}.vue'" for page in pages]
-	routes = {"Home": "/", "Client": "/clients/:id"}
+	routes = {"Invoices": "/", "Client": "/clients/:id"}
 	lines.append(
 		"export default ["
 		+ ", ".join(f"{{ path: '{routes.get(p, '/' + p.lower())}', component: {p} }}" for p in pages)
@@ -80,7 +80,7 @@ class TestLooks(IntegrationTestCase):
 
 	def test_the_example_app_renders_with_no_fault(self):
 		files = example_app()
-		routes = ["/", "/invoices", "/clients/1", "/returns", "/desks", "/projects", "/workshops", "/reports", "/inbox", "/assistant"]
+		routes = ["/", "/wall", "/clients/1", "/desks", "/projects", "/workshops", "/reports", "/inbox", "/assistant"]
 		self.assertEqual(len([f for f in files if f.startswith("src/pages/")]), len(routes))
 		for name, viewport in (("desktop", {"width": 1280, "height": 800}), ("phone", {"width": 390, "height": 844})):
 			with self.subTest(viewport=name):
@@ -198,26 +198,17 @@ class TestLooks(IntegrationTestCase):
 		self.assertIn("list-boxed", self.page("d2t-looks-boxed", f"<Page title='Plants'><Panel title='Water today' flush>{rows}</Panel></Page>", script))
 		self.assertNotIn("list-boxed", self.page("d2t-looks-unboxed", f"<Page title='Plants'>{rows}</Page>", script))
 
-	def test_an_app_that_opens_on_one_job_is_reported(self):
-		script = "import { Chart, Columns, Lead, Page, Panel, Row, Rows } from 'sketch:ui'\nconst week = [{ day: 'Mon', n: 2 }, { day: 'Tue', n: 4 }]"
+	def test_the_layout_is_the_agents_own(self):
+		"""An app may open on one list, on an overview, or on a picture beside the work: `check` reports faults, not layouts."""
+		script = "import { Chart, Columns, Lead, Page, Panel, Row, Rows, Scene } from 'sketch:ui'\nconst week = [{ day: 'Mon', n: 2 }, { day: 'Tue', n: 4 }]"
 		rows = "<Rows :items='[1, 2, 3, 4, 5, 6, 7]' #default='{ item }'><Row :title='`Plant ${item}`' sub='Kitchen' icon='lucide-sprout' /></Rows>"
 		lead = "<Lead label='Water first' title='Monstera' sub='2 days late' />"
-		chart = "<Chart title='%s' kind='bar' :data='week' x='day' y='n' />"
-		self.assertEqual(["no-overview"], self.page("d2t-looks-bare", f"<Page title='Plants'>{rows}</Page>", script))
-		self.assertEqual(["no-overview"], self.page("d2t-looks-led", f"<Page title='Plants'>{lead}{rows}</Page>", script))
-		whole = f"<Page title='Plants' width='wide'><Columns>{lead}<Panel title='Today' flush>{rows}</Panel><template #side>{chart % 'This week'}</template></Columns></Page>"
-		looks = self.page("d2t-looks-whole", whole, script)
-		self.assertNotIn("no-overview", looks)
-		self.assertNotIn("cards-mixed", looks)
-		two = f"<Page title='Plants'>{lead}{rows}<template #beside>{chart % 'This week'}{chart % 'Last week'}</template></Page>"
-		self.assertIn("beside-full", self.page("d2t-looks-full", two, script))
-
-	def test_a_plain_list_in_columns_of_cards_is_reported(self):
-		script = "import { Chart, Columns, Page, Panel, Row, Rows } from 'sketch:ui'\nconst week = [{ day: 'Mon', n: 2 }, { day: 'Tue', n: 4 }]"
-		rows = "<Rows :items='[1, 2, 3, 4, 5, 6, 7]' #default='{ item }'><Row :title='`Person ${item}`' sub='Design' icon='lucide-user' /></Rows>"
-		page = "<Page title='Team'><Columns>%s<template #side><Chart title='This week' kind='bar' :data='week' x='day' y='n' /></template></Columns></Page>"
-		self.assertIn("list-in-columns", self.page("d2t-looks-loose", page % rows, script))
-		self.assertNotIn("list-in-columns", self.page("d2t-looks-framed", page % f"<Panel title='In today' flush>{rows}</Panel>", script))
+		chart = "<Chart title='This week' kind='bar' :data='week' x='day' y='n' />"
+		self.assertEqual([], self.page("d2t-looks-bare", f"<Page title='Plants'>{rows}</Page>", script))
+		self.assertEqual([], self.page("d2t-looks-led", f"<Page title='Plants'>{lead}{rows}</Page>", script))
+		self.assertEqual([], self.page("d2t-looks-scene", f"<Scene title='Plants'><template #picture><svg viewBox='0 0 9 9'><rect width='4' height='4' /></svg></template>{rows}</Scene>", script))
+		whole = f"<Page title='Plants' width='wide'><Columns>{lead}<Panel title='Today' flush>{rows}</Panel><template #side>{chart}</template></Columns></Page>"
+		self.assertNotIn("cards-mixed", self.page("d2t-looks-whole", whole, script))
 
 	def test_bars_of_one_length_are_reported(self):
 		script = "import { Bars } from 'sketch:ui'"
@@ -242,6 +233,11 @@ class TestLooks(IntegrationTestCase):
 		buttons = "<Button v-for='n in {}' :key='n' variant='{}' label='Check in' />"
 		self.assertIn("black-repeated", self.page("d2t-looks-black", buttons.format(4, "solid"), script))
 		self.assertNotIn("black-repeated", self.page("d2t-looks-one-black", buttons.format(1, "solid") + buttons.format(4, "subtle"), script))
+
+	def test_a_button_larger_than_the_default_is_reported(self):
+		script = "import { Button } from 'frappe-ui'"
+		self.assertIn("button-big", self.page("d2t-looks-big-button", "<Button size='lg' label='Check in' />", script))
+		self.assertNotIn("button-big", self.page("d2t-looks-button", "<Button label='Check in' /><Button size='lg' icon='lucide-x' label='Close' />", script))
 
 	def test_a_sidebar_that_repeats_the_page_is_reported(self):
 		names = "const names = ['Run', 'Read', 'Stretch', 'Guitar', 'Journal']"

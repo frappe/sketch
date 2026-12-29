@@ -18,7 +18,7 @@ const { drawn, card } = useLeadSurface()
 </script>
 
 <template>
-  <section data-lead :data-ground="drawn" class="min-w-0 rounded-7 p-5" :class="card">
+  <section data-lead :data-values="facts?.map((f) => f.value).join('|')" :data-ground="drawn" class="min-w-0 rounded-7 p-5" :class="card">
     <div class="flex flex-wrap items-center gap-x-8 gap-y-5">
       <div class="flex min-w-0 flex-1 basis-64 items-center gap-4">
         <Mark v-if="person || company || icon || image" :person="person" :company="company" :icon="icon" :image="image" :tone="tone" size="2xl" />

@@ -1,11 +1,14 @@
 # More screens of the same app
 
-The rest of the app in `example.md`: its data, a record page, a board, a card
-grid, a reports page, a split view and a floor plan.
+Finished pages of the app framed in `example.md`: its data, a table, a wall drawn
+from the data, a record page, a board, a card grid, a reports page, a split view
+and a floor plan.
 
 ## Contents
 
 - `src/data.ts`
+- `src/pages/Invoices.vue`
+- `src/pages/Wall.vue`
 - `src/pages/Client.vue`
 - `src/pages/Projects.vue`
 - `src/pages/Workshops.vue`
@@ -67,6 +70,70 @@ export const tasks = ref(['Send the revised proposal', 'Approve packaging proofs
   labels: [['Client'], ['Print', 'Client'], ['Print'], ['System'], ['Web', 'Copy'], ['Research'], ['Studio'], ['Client'], ['Client', 'Copy', 'Money'], ['Web'], ['System'], ['Copy'], ['Studio'], ['Print']][i],
   due: ['Dec 22', 'Dec 24', 'Dec 24', 'Dec 28', 'Dec 29', 'Dec 30', 'Jan 4', 'Dec 18', 'Jan 6', 'Jan 7', 'Dec 19', 'Jan 11', 'Jan 14', 'Dec 27'][i],
 })))
+export const works = ref([
+  { id: 1, title: 'Low tide', artist: people[2].name, x: 60, y: 90, w: 180, h: 130, hung: true },
+  { id: 2, title: 'Salt road', artist: people[5].name, x: 290, y: 70, w: 120, h: 170, hung: true },
+  { id: 3, title: 'Two kitchens', artist: people[9].name, x: 460, y: 110, w: 150, h: 100, hung: false },
+  { id: 4, title: 'Orchard, late', artist: people[2].name, x: 670, y: 60, w: 160, h: 190, hung: false },
+])
+```
+
+## src/pages/Invoices.vue
+
+```vue
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { Button } from 'frappe-ui'
+import { DataTable, EmptyState, Page, Toolbar } from 'sketch:ui'
+import { invoices } from '../data'
+const tab = ref('all'), query = ref('')
+const rows = computed(() => invoices.filter((i) => (tab.value === 'all' || i.status.toLowerCase() === tab.value) && `${i.client} ${i.id} ${i.work}`.toLowerCase().includes(query.value.toLowerCase())))
+</script>
+
+<template>
+  <Page title="Invoices">
+    <template #actions><Button variant="solid" label="New invoice" icon-left="lucide-plus" /></template>
+    <Toolbar v-model:tab="tab" v-model:query="query" placeholder="Search invoices" :tabs="[{ label: 'All', value: 'all' }, { label: 'Sent', value: 'sent' }, { label: 'Overdue', value: 'overdue' }]">$52,300 outstanding</Toolbar>
+    <DataTable :rows="rows" to-key="id" :columns="[
+      { key: 'client', label: 'Client', mark: (r) => ({ company: r.client }) },
+      { key: 'id', label: 'Invoice' },
+      { key: 'status', label: 'Status', type: 'status' },
+      { key: 'owner', label: 'Owner', type: 'person' },
+      { key: 'amount', label: 'Amount', type: 'money', sortable: true, phone: true },
+    ]">
+      <template #empty><EmptyState icon="lucide-receipt-text" title="No invoices found"><Button label="Clear search" @click="query = ''" /></EmptyState></template>
+    </DataTable>
+  </Page>
+</template>
+```
+
+## src/pages/Wall.vue
+
+```vue
+<script setup lang="ts">
+// The main thing has a shape of its own, so it is drawn from the data, in cm.
+// The curator hangs Friday's show, work by work: they look at the wall, and at which work comes next.
+import { computed, ref } from 'vue'
+import { Button } from 'frappe-ui'
+import { Row, Rows, Scene } from 'sketch:ui'
+import { works } from '../data'
+const open = ref(works.value.find((w) => !w.hung)!.id)
+const left = computed(() => works.value.filter((w) => !w.hung))
+</script>
+
+<template>
+  <Scene title="Gallery wall" :heading="`${left.length} works left to hang`" sub="North wall, 9 metres">
+    <template #picture>
+      <svg viewBox="0 0 900 420" role="img" aria-label="Plan of the north wall">
+        <g v-for="w in works" :key="w.id" class="cursor-pointer" @click="open = w.id">
+          <rect :x="w.x" :y="w.y" :width="w.w" :height="w.h" rx="3" :class="w.id === open ? 'fill-surface-blue-3' : w.hung ? 'fill-surface-gray-4' : 'fill-surface-base'" />
+          <text :x="w.x" :y="w.y + w.h + 16" class="fill-ink-gray-6 text-sm">{{ w.title }}</text>
+        </g>
+      </svg>
+    </template>
+    <Rows :items="left" #default="{ item }"><Row :title="item.title" :sub="`${item.artist}, ${item.w} × ${item.h} cm`" :person="item.artist" :on-click="() => (open = item.id)"><template #end><Button label="Hung" @click.stop="item.hung = true" /></template></Row></Rows>
+  </Scene>
+</template>
 ```
 
 ## src/pages/Client.vue
@@ -145,7 +212,7 @@ import { projects } from '../data'
   <Page title="Projects" fill>
     <template #actions><Button variant="solid" label="New project" icon-left="lucide-plus" /></template>
     <Board :items="projects" :stage-of="(p) => p.stage" :stages="[{ value: 'Discovery', label: 'Discovery', tone: 'gray' }, { value: 'Design', label: 'Design', tone: 'violet' }, { value: 'Build', label: 'Build', tone: 'blue' }, { value: 'Review', label: 'Review', tone: 'amber' }]" @move="(p, s) => (p.stage = s)">
-      <template #default="{ item }"><BoardCard :title="item.name" :sub="item.client" :company="item.client" :owner="item.owner" :date="item.due" :late="item.late"><template #fact><span class="lucide-list-checks size-4 text-ink-gray-5" />{{ item.done }}/{{ item.total }}</template></BoardCard></template>
+      <template #default="{ item }"><BoardCard :title="item.name" :company="item.client" :fact="`${item.done}/${item.total}`" :facts="[{ icon: 'lucide-building-2', label: item.client }, { icon: 'lucide-calendar', label: item.due, late: item.late }, { icon: 'lucide-user', label: item.owner, person: true }]" /></template>
     </Board>
   </Page>
 </template>

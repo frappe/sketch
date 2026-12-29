@@ -117,7 +117,7 @@ export function measureLooks() {
 	if (width >= 1024 && content.length && listed < 6 && !document.querySelector('[data-short],[role="dialog"]')) {
 		const end = Math.max(...content.map((r) => r.box.bottom)) / innerHeight
 		if (end < 0.5)
-			add('half-empty', `the content stops ${Math.round(end * 100)}% of the way down and the rest is blank: show more records of the same kind (a whole week, not one day), or make the main thing larger. If nothing leads the page, open it with a \`Lead\`. Do not add figures or another topic to fill it`)
+			add('half-empty', `the content stops ${Math.round(end * 100)}% of the way down and the rest is blank: show more records of the same kind (a whole week, not one day), or make the main thing larger. Or let it end there: do not add figures or another topic to fill it`)
 	}
 
 	const block = (el) => (getComputedStyle(el).display.startsWith('inline') ? block(el.parentElement) : el)
@@ -224,7 +224,7 @@ export function measureLooks() {
 		const box = el.getBoundingClientRect()
 		if (box.width < 180 || box.height < 64 || box.height > innerHeight * 3 || !drawn(el) || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || el.closest('nav,aside,header,[role="dialog"],[role="menu"],[role="listbox"],[contenteditable],[data-dense],[data-chat],[data-canvas]')) continue
 		// A board's column or a tray holds cards, and a prompt box holds a field: neither is laid out as a card.
-		if (el.querySelector('textarea,[draggable="true"]') || [...el.querySelectorAll('div,section,article,li,a')].filter((d) => d.offsetHeight >= 48 && d.offsetWidth >= 120 && raised(d)).length > 1) continue
+		if (el.querySelector('textarea,[draggable="true"],[data-slot="kanban-card"]') || [...el.querySelectorAll('div,section,article,li,a')].filter((d) => d.offsetHeight >= 48 && d.offsetWidth >= 120 && raised(d)).length > 1) continue
 		const inner = held(el)
 		if (!inner) continue
 		const gap = { left: inner.left - box.left, top: inner.top - box.top, right: box.right - inner.right, bottom: box.bottom - inner.bottom }
@@ -250,7 +250,7 @@ export function measureLooks() {
 		if (columns.length !== el.children.length || columns.some(({ c, box }) => Math.abs(box.top - columns[0].box.top) > 4 || c.matches('aside,nav') || [c, ...c.querySelectorAll('*')].some((e) => e.clientHeight > 300 && ['auto', 'scroll'].includes(getComputedStyle(e).overflowY)))) continue
 		const ends = columns.map(({ c, box }) => ({ c, end: drawn(c) ? box.bottom : Math.max(box.top, ...[...c.querySelectorAll('div,section,article,a,li')].filter(drawn).map((d) => d.getBoundingClientRect().bottom), held(c)?.bottom ?? 0), top: box.top })).sort((a, b) => a.end - b.end)
 		const [first, last] = [ends[0], ends[ends.length - 1]]
-		if (last.end - first.end > 260 && first.end - first.top < (last.end - last.top) * 0.62) add('column-short', `the column ${quote(first.c.innerText)} ends ${Math.round(last.end - first.end)}px above the one beside it: move a panel across, or let the page be one column. Do not add a topic to fill it`)
+		if (last.end - first.end > 260 && first.end - first.top < (last.end - last.top) * 0.62) add('column-short', `the column ${quote(first.c.innerText)} ends ${Math.round(last.end - first.end)}px above the one beside it: let the page be one column, or put what the short one says into the other. Do not add a topic to fill it`)
 	}
 
 	for (const el of [...document.body.querySelectorAll('div,section,article,li,a,button,label,form,aside')].filter(framed)) {
@@ -279,16 +279,6 @@ export function measureLooks() {
 	const frames = outlined.filter((el) => el.matches('section') && el.querySelector('[data-rows],[data-table]'))
 	if (outlined.length === 1 && frames.length === 1 && !document.querySelector('[data-record-header]')) add('list-boxed', `the list ${quote(frames[0].innerText)} is alone on the page in a card: take the Panel away and let the rows stand on the page (\`Panel bare\` keeps the title)`)
 
-	// An app opens on the whole picture. A page for one job (a list, a timer) sits behind it.
-	const cardsShown = [...document.querySelectorAll('[data-chart],[data-panel-body]')].filter((el) => el.checkVisibility() && !el.closest('[data-beside]')).length
-	const seen1st = (part) => [...document.querySelectorAll(part)].some((el) => el.checkVisibility())
-	if (width >= 1024 && !location.hash.replace(/^#?\/?/, '') && seen1st('[data-page] :is([data-rows],[data-lead],[data-dial])') && !seen1st('[data-canvas],[data-stats],[data-table],[data-side],[data-record-header],[role="dialog"]') && cardsShown < 2 && document.querySelectorAll('[data-page] :is(input:not([type="checkbox"]),textarea)').length < 3)
-		add('no-overview', '`/` shows one list or one timer and no overview. It counts even when that list is what the user asked for: on `Page width="wide"` with `Columns`, make it the wide `Panel`, put what comes next and how it is going in `#side`, and give the full list or the timer its own page behind it')
-	const loose = [...document.querySelectorAll('[data-column] > [data-rows], [data-column] > :not(section) [data-rows]')].find((el) => width >= 1024 && el.checkVisibility() && !el.closest('[data-panel-body]'))
-	if (loose) add('list-in-columns', 'a plain list stands in `Columns` next to cards: write the list on the page, and put one card in the slot `#beside` of `Page`')
-	const aside = [...document.querySelectorAll('[data-beside]')].find((el) => el.checkVisibility())
-	if (aside && aside.children.length > 1) add('beside-full', `${aside.children.length} cards stand beside the list: keep the one that says how it is going, and give the rest their own page`)
-
 	// A group's heading that every row under it says again.
 	for (const band of document.querySelectorAll('[data-rows] > section')) {
 		const heading = band.querySelector(':scope > h3')
@@ -306,6 +296,9 @@ export function measureLooks() {
 	// One black button leads a screen. The same one on card after card leads nowhere.
 	const black = [...document.querySelectorAll('button,a')].filter((el) => el.checkVisibility() && el.offsetWidth > 40 && page[0] > 200 && ((c) => c[3] > 200 && Math.max(...c.slice(0, 3)) < 70)(paint(getComputedStyle(el).backgroundColor))).map((el) => el.innerText.trim()).filter(Boolean)
 	const often = black.find((text) => black.filter((t) => t === text).length > 2)
+	// frappe-ui's own size is the default one. An icon alone may be larger, for a thumb in a phone's header.
+	const large = [...document.querySelectorAll('button,a')].filter((el) => el.checkVisibility() && ['h-8 px-2.5 text-base-medium', 'h-10 px-3 text-lg-medium'].some((names) => names.split(' ').every((name) => el.classList.contains(name))))
+	if (large.length) add('button-big', `${large.length === 1 ? 'the button' : `${large.length} buttons such as`} ${quote(large[0].innerText)} ${large.length === 1 ? 'is' : 'are'} larger than frappe-ui's default: leave \`size\` out, unless the user asked for bigger buttons`)
 	if (often) add('black-repeated', `${black.filter((t) => t === often).length} black buttons all say ${quote(often)}: make them gray (no \`variant\`), and keep black for the one main action of the screen`)
 
 	// A column of dashes makes every row look unfinished.

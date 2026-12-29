@@ -91,8 +91,8 @@ have not used.
 2. **Look.** Open the prototype in the user's browser if you can use it, reload
    after changes, and read the errors in `window.__sketch`. Otherwise call
    `check` with `"screenshot": true`, naming concrete routes (`/issues/42`),
-   and again with `"viewport": {"width": 390, "height": 844}`. Fix every error
-   and every `looks off` line.
+   and again with `"viewport": {"width": 390, "height": 844}`. Fix every error, and
+   each `looks off` line unless you meant it that way.
 3. **Try it.** Every button on the screen does something: a dialog, a route, a
    toast. `check` renders pages and cannot click, so say what you did not test.
 4. **Commit** once per request. `prompt` is the user's message word for word;

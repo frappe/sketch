@@ -5,7 +5,7 @@ import { useElementSize } from '@vueuse/core'
 import { Button, Progress, Skeleton } from 'frappe-ui'
 import { List, ListCell, ListGroup, ListHeader, ListHeaderCell, ListHeaderCellSort, ListRow, ListRows } from 'frappe-ui/list'
 import { keepClick } from './clicks'
-import { isKnown, isRight, tracks, type Column, type Row } from './columns'
+import { isKnown, isRight, onPhone, tracks, type Column, type Row } from './columns'
 import { day, missing } from './formats'
 import { intoGroups } from './groups'
 import Dot from './Dot.vue'
@@ -61,7 +61,7 @@ const room = computed(() => {
 })
 // Columns that are mostly dashes; `check` says so.
 const blank = computed(() => (props.rows.length < 6 ? [] : shown.value.slice(1).filter((c) => props.rows.filter((r) => ['', '–', '-', '—'].includes(text(c, r).trim())).length > props.rows.length * 0.6)).map((c) => c.label))
-const phoneColumn = computed(() => shown.value.slice(1).find((c) => c.phone) ?? shown.value.slice(1).find((c) => c.type === 'status'))
+const phoneColumn = computed(() => onPhone(shown.value.slice(1)))
 const template = computed(() => ({
   base: ['minmax(0,1fr)', ...(phoneColumn.value ? ['minmax(5.5rem,7rem)'] : [])],
   md: [...tracks(shown.value, props.rows, text, room.value), ...(hasActions.actions ? [`${buttons.value.toFixed(2)}rem`] : [])],

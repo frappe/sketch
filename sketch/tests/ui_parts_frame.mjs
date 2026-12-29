@@ -226,6 +226,9 @@ async function widths() {
   const { tracks } = await import('../../runtime/ui/columns.ts')
   const columns = [{ key: 'title', label: 'Title' }, { key: 'note', label: 'Note' }, { key: 'total', label: 'Total', type: 'money' }, { key: 'own', label: 'Own', width: '120px' }]
   const rows = [{ title: 'x'.repeat(40), note: 'y'.repeat(20), total: '$1,250,000' }]
+  const { onPhone } = await import('../../runtime/ui/columns.ts')
+  const kept = (...types) => onPhone(types.map((type) => (typeof type === 'string' ? { key: type, type } : type)))?.key ?? null
+  answer['phone column'] = [kept('date', 'money'), kept('money', 'progress'), kept('money', 'status'), kept('status', { key: 'due', phone: true }), kept('date', 'number')]
   answer.tracks = [undefined, 30, 5].map((room) => tracks(columns, rows, (c, r) => String(r[c.key] ?? ''), room))
 }
 

@@ -15,8 +15,20 @@ export type Column = {
   sortable?: boolean; width?: string
   /** For progress: what counts as full. The value then reads "3/12". Without it the value is a percentage. */
   max?: (row: Row) => number
-  /** Keep this column on a phone, beside the title. One column at most. */
+  /** Keep this column on a phone, beside the title. One column at most. Left out, `onPhone` picks one. */
   phone?: boolean
+}
+
+// A phone shows no headings, so these are the ones that say what they are without one.
+const CLEAR_ALONE: ColumnType[] = ['status', 'stage', 'progress', 'money']
+/** The column that stays beside the title on a phone: the one asked for, or the state, or how far, or how much. */
+export function onPhone(columns: Column[]) {
+  const asked = columns.find((c) => c.phone)
+  if (asked) return asked
+  for (const type of CLEAR_ALONE) {
+    const found = columns.find((c) => c.type === type)
+    if (found) return found
+  }
 }
 
 type Size = {

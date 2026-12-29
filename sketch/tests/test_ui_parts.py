@@ -294,6 +294,9 @@ class TestUiParts(IntegrationTestCase):
 		self.assertEqual(none, ["minmax(10.00rem,2fr)", "minmax(5.50rem,1fr)", "minmax(5.60rem,0.6fr)", "120px"])
 		self.assertEqual(tight[2:], none[2:])
 
+	def test_a_phone_keeps_the_column_that_says_most(self):
+		self.check("phone column", ["money", "progress", "status", "due", None])
+
 	def test_records_in_no_listed_group_come_last(self):
 		self.check("table groups", ["Operations 2", "Legal 1", "Other 2"])
 		self.check("row groups", ["Operations 2", "Legal 1", "Other 2"])

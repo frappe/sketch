@@ -721,6 +721,26 @@ class TestMapState(MapCase):
 		store.assert_called_once()
 		self.assertEqual(self.state(), "fresh")
 
+	def test_going_public_forgets_a_map_whose_second_part_failed(self):
+		stamp = self.store()
+		maps._save_meta(self.doc.name, unfinished=int(time.time()))
+		self.publish()
+		self.assertEqual(maps.state(self.doc.name)["stamp"], "")
+		self.assertFalse(os.path.exists(maps.file_path(self.doc.name, stamp, maps.MAP)))
+
+	def test_going_public_while_the_old_map_is_being_stored(self):
+		keep, rev = maps._save_meta, maps.revision(self.doc.name)
+
+		def published_just_before(name, **changes):
+			self.touch()
+			self.publish()
+			keep(name, **changes)
+
+		with patch.object(maps, "_save_meta", side_effect=published_just_before):
+			self.assertEqual(maps.store(self.doc.name, recorded(), rev), "")
+		self.assertEqual(maps.state(self.doc.name)["stamp"], "")
+		self.assertFalse(maps.meta(self.doc.name))
+
 	def test_a_reader_never_sees_the_address_the_browser_opened(self):
 		def said(message, kind="checkd", file=None):
 			return maps.failure({"errors": [{"kind": kind, "file": file, "message": message}]})
@@ -921,6 +941,16 @@ class TestMapSecondPart(MapCase):
 		self.enqueue.reset_mock()
 		self.assertTrue(maps.opened(self.doc.name, may_refresh=True)["recording"])
 		self.assertEqual(self.enqueue.call_args.args, ("sketch.map_views.record",))
+
+	def test_an_owner_who_keeps_asking_for_the_second_part_is_counted(self):
+		self.first()
+		self.addCleanup(frappe.cache().delete_value, maps._owner_key(self.doc.owner))
+		self.enqueue.reset_mock()
+		for _ in range(maps.RECORDINGS_PER_ACCOUNT + 3):
+			frappe.cache().delete_value(map_views._key(self.doc.name))
+			more = maps.opened(self.doc.name, may_refresh=True)["recording"]
+		self.assertFalse(more)
+		self.assertEqual(self.enqueue.call_count, maps.RECORDINGS_PER_ACCOUNT)
 
 	def test_a_visitor_asks_again_for_the_second_part_and_for_no_new_recording(self):
 		self.first()

@@ -62,7 +62,8 @@ class TestCheckdHostilePage(IntegrationTestCase):
 
 	def test_a_page_does_not_speak_for_the_service(self):
 		# Each of these has the caller ask again, for ever if the page may say it.
-		self.assertEqual([self.answers[key]["status"] for key in ("busy", "stopped")], ["boot-failed"] * 2)
+		for key in ("busy", "stopped", "busyList", "stoppedList"):
+			self.assertEqual(self.answers[key]["status"], "boot-failed", key)
 
 	def test_a_page_that_never_stops_handing_over_is_cut_off(self):
 		# 20 MB each: the seventh is past what is kept of one recording.

@@ -98,7 +98,8 @@ export function close() {
 }
 function anchorOf(n?: Note): Anchor | undefined {
 	if (!n) return
-	const { id: _id, note: _note, createdAt: _at, sent: _sent, ...anchor } = n
+	// Without `source`: the words are now the person's own, and the next review replaces only its own findings.
+	const { id: _id, note: _note, createdAt: _at, sent: _sent, source: _source, title: _title, fix: _fix, ...anchor } = n
 	return anchor
 }
 export const isSaved = (note?: string) => notes.value.some((n) => n.id === note)

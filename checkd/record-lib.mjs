@@ -62,8 +62,10 @@ async function withRecorder(browser, { url, timeoutMs, onContext }, use) {
 		opened = true
 		await page.waitForFunction(() => window.__sketch, null, { timeout: left() })
 		const first = await page.evaluate(() => window.__sketch)
-		if (first.status !== 'ok' || !(await page.evaluate(() => !!window.__sketchRecord)))
-			return { status: first.status === 'ok' || OURS.includes(first.status) ? 'boot-failed' : String(first.status), errors: (first.errors ?? []).slice(0, 5) }
+		// Text before it is compared: the page can answer with a list that only reads as one of the words.
+		const status = String(first.status)
+		if (status !== 'ok' || !(await page.evaluate(() => !!window.__sketchRecord)))
+			return { status: ['ok', ...OURS].includes(status) ? 'boot-failed' : status, errors: (first.errors ?? []).slice(0, 5) }
 		const answer = await use({ context, page, left, easel: new URL(EASEL, url).toString(), ms: { boot: Date.now() - start } })
 		answer.map.ms.all = Date.now() - start
 		return { status: 'ok', errors: [], ...answer, blocked: refused.origins }

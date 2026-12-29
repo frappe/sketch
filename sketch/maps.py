@@ -200,6 +200,9 @@ def store(name: str, answer: dict, rev: str, had: dict[str, str] | None = None) 
 	for entry in os.listdir(map_dir(name)):
 		if STAMP.fullmatch(entry) and entry not in kept:
 			shutil.rmtree(os.path.join(map_dir(name), entry), ignore_errors=True)
+	if _from_before_going_public(name, rev):
+		forget(name)
+		return ""
 	return stamp
 
 
@@ -345,8 +348,7 @@ def _record(doc) -> str:
 	if not os.path.isdir(prototype_files.prototype_dir(name)):
 		# Deleted meanwhile, its map with it. The database still answers from when this job began.
 		return ""
-	if rev != revision(name) and frappe.cache().exists(_published_key(name)):
-		# Made public meanwhile, and this is the tree from before. See `published`.
+	if _from_before_going_public(name, rev):
 		return ""
 
 	try:
@@ -403,20 +405,20 @@ def request_refresh(name: str, *, after_commit: bool = True, visitor: bool = Fal
 		# Whether the account's line is free and taking it are one step: visitors come at the same moment. What is asked in
 		# there is asked of Redis (`exists`): `get_value` would answer from earlier in this request.
 		with cache.lock(cache.make_key(f"sketch-map-line|{account}"), timeout=30, blocking_timeout=5):
-			return _request(name, account, after_commit, visitor)
+			return _request(name, account, after_commit)
 	except Exception:
 		frappe.logger("sketch").error(f"map recording not queued for {name}", exc_info=True)
 		return False
 
 
-def _request(name: str, account: str, after_commit: bool, visitor: bool) -> bool:
+def _request(name: str, account: str, after_commit: bool) -> bool:
 	from sketch import map_views, throttle
 
 	if recording(name):
 		return True
 	rest = map_views.due(name)
-	if rest and (not visitor or map_views.recording(name)):
-		return map_views.queue(name)
+	if rest and map_views.recording(name):
+		return True
 
 	other = frappe.cache().get_value(_owner_key(account))
 	if other and other != name and (recording(other) or map_views.recording(other)):
@@ -464,15 +466,19 @@ def published(name: str) -> None:
 	"""The Prototype was made public. A map from before its last change goes: it may show what was taken out first.
 
 	So does one whose options and states are still those of the map before it
-	(`map_views.carried`), and what a recording under way brings of the tree
-	before a change.
+	(`map_views.carried`), or stayed so as the second part failed, and what a
+	recording under way brings of the tree before a change.
 	"""
+	# Said before looking, as `store` looks for it after storing: then one of the two always sees the other.
+	frappe.cache().set_value(_published_key(name), 1, expires_in_sec=ONE_AT_A_TIME)
+	frappe.cache().set_value(_again_key(name), 1, expires_in_sec=ONE_AT_A_TIME)
 	stored = meta(name)
-	if stored and (stored.get("rev") != revision(name) or stored.get("pending")):
+	if stored and (stored.get("rev") != revision(name) or stored.get("pending") or stored.get("unfinished")):
 		forget(name)
-	if recording(name):
-		frappe.cache().set_value(_published_key(name), 1, expires_in_sec=ONE_AT_A_TIME)
-		frappe.cache().set_value(_again_key(name), 1, expires_in_sec=ONE_AT_A_TIME)
+
+
+def _from_before_going_public(name: str, rev: str) -> bool:
+	return rev != revision(name) and bool(frappe.cache().exists(_published_key(name)))
 
 
 def changed(name: str) -> None:

@@ -10,7 +10,6 @@ import {
   useColorScheme, useKeyboardShortcut,
 } from 'frappe-ui'
 import { logo } from 'sketch:people'
-import { addStyles } from './styles'
 import Mark from './Mark.vue'
 import type { Tone } from './tones'
 
@@ -67,7 +66,6 @@ const account = computed(() => [{
   })),
 }, { label: 'Log out', icon: 'lucide-log-out' }])
 const brand = computed(() => props.logo ?? logo(props.name))
-addStyles()
 </script>
 
 <template>

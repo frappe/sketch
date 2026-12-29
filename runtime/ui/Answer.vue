@@ -8,11 +8,9 @@ import { RouterLink } from 'vue-router'
 import Mark from './Mark.vue'
 import Sparkle from './Sparkle.vue'
 import { read, still, useTimers, type Source } from './chat'
-import { addStyles } from './styles'
 import { tellGround, useGround, useSurface } from './surfaces'
 const props = defineProps<{ text: string; question?: string; sources?: Source[]; related?: string[]; live?: boolean }>()
 const emit = defineEmits<{ done: []; ask: [question: string]; again: [] }>()
-addStyles()
 const framed = !inject('sketch-ui-chat', false)
 const ground = useGround()
 const { drawn, card } = useSurface()

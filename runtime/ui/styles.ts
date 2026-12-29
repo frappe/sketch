@@ -1,14 +1,15 @@
 // Charts keep frappe-ui's own colours. When a user asks for another one, `accent` sets frappe-ui's chart variables
 // higher up the page: --chart-sequential-1 (dark) to -9 (pale), and the series and slices as steps of the same hue. Each hue keeps the lightness of frappe-ui's blue, so every chart keeps its contrast.
 import { KANBAN } from './kanban/styles'
+import type { Tone } from './tones'
 type Step = [lightness: number, chroma: number]
 const LIGHT: Step[] = [[0.451, 0.121], [0.587, 0.13], [0.69, 0.122], [0.764, 0.095], [0.816, 0.076], [0.834, 0.068], [0.88, 0.049], [0.939, 0.024], [0.97, 0.013]]
 const DARK: Step[] = [[0.42, 0.101], [0.53, 0.112], [0.64, 0.11], [0.68, 0.085], [0.71, 0.066], [0.725, 0.057], [0.75, 0.041], [0.806, 0.02], [0.831, 0.01]]
 // hue, how strong next to the blue, and how much darker: a purple as light as the blue looks washed out.
 // Gray is the exception in the dark theme, where it has to be paler to be seen.
-const HUES: Record<string, [hue: number, strength: number, darker: number]> = {
+const HUES: Record<Exclude<Tone, 'blue'>, [hue: number, strength: number, darker: number]> = {
   teal: [184, 0.85, 0.02], green: [156, 1.05, 0.03], cyan: [215, 0.9, 0.01], violet: [288, 1.45, 0.08], pink: [354, 1.35, 0.04],
-  orange: [46, 1.35, -0.05], amber: [74, 1.2, -0.11], gray: [0, 0, 0.3],
+  red: [25, 1.45, 0.05], orange: [46, 1.35, -0.05], amber: [74, 1.2, -0.11], gray: [0, 0, 0.3],
 }
 const steps = (ramp: Step[], [hue, strength, darker]: [number, number, number]) => ramp
   // The pale end is left alone: it is a wash, and darkening it would close the gap to the next step.

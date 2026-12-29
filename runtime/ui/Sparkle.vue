@@ -1,8 +1,6 @@
 <script setup lang="ts">
 // The assistant's icon, lucide's sparkles. While `live`, the star turns and the two small marks blink in turn. It rests as the plain icon.
-import { addStyles } from './styles'
 defineProps<{ live?: boolean }>()
-addStyles()
 </script>
 
 <template>

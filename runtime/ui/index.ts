@@ -1,4 +1,8 @@
 import { defineAsyncComponent } from 'vue'
+import { addStyles } from './styles'
+
+addStyles()
+
 export { default as AppShell } from './AppShell.vue'
 export { default as Page } from './Page.vue'
 export { default as Scene } from './Scene.vue'

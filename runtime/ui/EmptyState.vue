@@ -3,9 +3,7 @@
 // (frappe-ui#1424), and will be it once that ships. `art` is for a page nobody has used yet: a picture of what it will hold.
 import EmptyArt from './EmptyArt.vue'
 import type { Art } from './art'
-import { addStyles } from './styles'
 withDefaults(defineProps<{ icon?: string; title: string; text?: string; art?: Art }>(), { icon: 'lucide-inbox' })
-addStyles()
 </script>
 
 <template>

@@ -11,7 +11,6 @@ import Composer from './Composer.vue'
 import Quote from './Quote.vue'
 import Thinking from './Thinking.vue'
 import { attached, type Attached, type Mine, type Reply } from './chat'
-import { addStyles } from './styles'
 import { tellGround, useGround, useSurface } from './surfaces'
 const props = withDefaults(defineProps<{
   /** The reply to a question. `sent` has the parts of the chat it replies to and its files. */
@@ -24,7 +23,6 @@ const props = withDefaults(defineProps<{
 /** A string is what the person asked, an object is a reply. */
 const messages = defineModel<(string | Mine | Reply)[]>('messages', { default: () => [] })
 provide('sketch-ui-chat', true)
-addStyles()
 const ground = useGround()
 const { card, hover } = useSurface()
 // The chat itself has no frame, so its messages stand on the page.

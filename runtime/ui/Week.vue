@@ -8,7 +8,10 @@ export type Slot = { id: string | number; day: number; start: number; end: numbe
 // `day` counts from 0, the first day shown. `start` and `end` are hours: 9.5 is 9:30.
 const props = withDefaults(defineProps<{ days: { label: string; date?: string | number; today?: boolean }[]; items: Slot[]; from?: number; to?: number; now?: number }>(), { from: 7, to: 20 })
 const emit = defineEmits<{ open: [item: Slot] }>()
-const hours = computed(() => Array.from({ length: props.to - props.from }, (_, i) => props.from + i))
+// The day runs from `from` to `to`, and further when something starts before or ends after.
+const first = computed(() => Math.floor(Math.min(props.from, ...props.items.map((i) => i.start))))
+const last = computed(() => Math.ceil(Math.max(props.to, ...props.items.map((i) => i.end))))
+const hours = computed(() => Array.from({ length: last.value - first.value }, (_, i) => first.value + i))
 // An hour is 56px, or taller when the day would leave the frame part empty.
 const { height } = useElementSize(useTemplateRef<HTMLElement>('frame'))
 const hour = computed(() => Math.max(60, (height.value - 53) / hours.value.length))
@@ -33,7 +36,7 @@ const laid = computed(() => props.days.map((_, day) => {
 // A day with three or more things at once gets a wider column, so their titles still show.
 const tracks = computed(() => laid.value.map((d) => { const n = Math.max(1, ...d.map((i) => i.lanes)); return `minmax(${Math.max(7, n * 5)}rem, ${Math.max(1, n / 2)}fr)` }).join(' '))
 const place = (i: Slot & { lane: number; lanes: number }) => ({
-  top: `${(i.start - props.from) * hour.value + 1}px`, height: `${(i.end - i.start) * hour.value - 3}px`,
+  top: `${(i.start - first.value) * hour.value + 1}px`, height: `${(i.end - i.start) * hour.value - 3}px`,
   insetInlineStart: `calc(${(i.lane / i.lanes) * 100}% + 2px)`, width: `calc(${100 / i.lanes}% - 5px)`,
 })
 </script>
@@ -51,7 +54,7 @@ const place = (i: Slot & { lane: number; lanes: number }) => ({
       <div class="relative"><span v-for="(h, i) in hours" v-show="i" :key="h" class="absolute end-2.5 -translate-y-1/2 text-xs tabular-nums text-ink-gray-5" :style="{ top: `${i * hour}px` }">{{ clock(h) }}</span></div>
       <div v-for="(d, day) in laid" :key="day" class="relative border-s border-outline-gray-1">
         <span v-for="(h, i) in hours" v-show="i" :key="h" class="absolute inset-x-0 border-t border-outline-gray-1" :style="{ top: `${i * hour}px` }" aria-hidden="true" />
-        <span v-if="now !== undefined && days[day].today" class="absolute inset-x-0 z-10 border-t-2 border-outline-red-3" :style="{ top: `${(now - from) * hour}px` }" aria-hidden="true" />
+        <span v-if="now !== undefined && now >= first && now <= last && days[day].today" class="absolute inset-x-0 z-10 border-t-2 border-outline-red-3" :style="{ top: `${(now - first) * hour}px` }" aria-hidden="true" />
         <button v-for="i in d" :key="i.id" type="button" data-dense class="absolute flex flex-col overflow-hidden rounded-4 py-1.5 ps-3.5 pe-2 text-start transition-opacity hover:opacity-80" :class="PALE[i.tone ?? 'blue']" :style="place(i)" @click="emit('open', i)">
           <span :class="DOT[i.tone ?? 'blue']" class="absolute inset-y-1.5 start-1.5 w-0.5 rounded-full" aria-hidden="true" />
           <span class="w-full shrink-0 truncate text-sm-semibold">{{ i.title }}</span>

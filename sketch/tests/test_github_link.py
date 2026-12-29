@@ -220,6 +220,14 @@ class TestGithubLink(IntegrationTestCase):
 				browser.leave_for_github()
 				self.assert_refused(browser.come_back(state), browser)
 
+	def test_a_provider_the_database_reads_as_github_is_github(self):
+		"""It takes these for "github", and core then looks for a provider of that very spelling."""
+		self.live()
+		for spelled in ("github%20", "g%C3%ADthub", "gi%CC%81thub", "github%00", "GITHUB/"):
+			with self.subTest(spelled=spelled):
+				path = f"/api/method/frappe.integrations.oauth2_logins.custom/{spelled}?"
+				self.assert_refused(Browser().come_back("forged", path), Browser())
+
 	def test_github_is_asked_nothing_about_a_refused_one(self):
 		with patch("frappe.utils.oauth.get_info_via_oauth") as asked:
 			self.assert_refused(Browser().come_back("forged"), Browser())

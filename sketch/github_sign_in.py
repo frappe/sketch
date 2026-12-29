@@ -71,7 +71,9 @@ def custom(code: str, state: str) -> None:
 	from frappe.integrations import oauth2_logins
 
 	# As core reads it: /api/method/<this method>/<provider>
-	if frappe.request.path.rstrip("/").rpartition("/")[2].lower() == PROVIDER:
+	provider = frappe.request.path.rstrip("/").rpartition("/")[2]
+	# Asked of the database, which reads "GitHub" and "github " as "github" too.
+	if frappe.db.get_value("Social Login Key", provider, "name") == PROVIDER:
 		return login_via_github(code, state)
 	return oauth2_logins.custom(code, state)
 

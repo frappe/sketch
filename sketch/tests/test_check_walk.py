@@ -80,3 +80,8 @@ class TestCheckWalk(TestCase):
 				self.assertEqual((answer["status"], answer["visited"]), ("ok", ["/", "/p1"]))
 				self.assertEqual([entry["route"] for entry in answer["skipped"]], ["/p2", "/p3"])
 				self.assertLess(answer["ms"], 7000)
+
+	def test_card_pictures_never_take_the_report_past_its_deadline(self):
+		answer = self.answers["cut"]
+		self.assertEqual((answer["status"], answer["visited"]), ("ok", ["/"]))
+		self.assertLess(answer["ms"], 5000)

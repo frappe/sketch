@@ -38,6 +38,7 @@ function stub({ routes, kind, options, stuck, font }) {
 	window.__sketchPick = async (set, value) => {
 		location.hash = value === 'a' ? '#/' : `#/?v=card.${value}`
 	}
+	window.__sketchGoto('/')
 	window.__sketch = { status: 'ok', errors: [], routes: paths }
 }
 
@@ -52,6 +53,7 @@ const CASES = {
 	stuck: { routes: 4, stuck: '/p2', timeoutMs: 5000 },
 	font: { routes: 4, font: '/p2', timeoutMs: 5000 },
 	cards: { routes: 4, font: '/p2', timeoutMs: 5000, thumbnails: true },
+	cut: { routes: 4, kind: 'late', stuck: '/p1', timeoutMs: 5000, thumbnails: true },
 }
 
 let page = ''

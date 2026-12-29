@@ -373,14 +373,15 @@ export async function runCheck(
 		}
 		const walkedAt = Date.now()
 
-		// The card images. After the walk, so the walk spends the time budget
-		// first, and never on the failed-status path above: a tree that did not
-		// mount has no picture to take.
-		const shots = thumbnails ? await takeThumbnails(browser, url, routes, left, refused) : []
-
-		// A page still busy when the walk ended does not answer. The report it gave at the start still stands.
-		const final = (await within(deadline - REPORT_MS / 2, () => page.evaluate(() => window.__sketch))) ?? first
-		return body(final, {
+		const [final, shots] = await Promise.all([
+			// A page still busy when the walk ended does not answer. The report it gave at the start still stands.
+			within(deadline - REPORT_MS / 2, () => page.evaluate(() => window.__sketch)),
+			// The card images. After the walk, so the walk spends the time budget
+			// first, and never on the failed-status path above: a tree that did not
+			// mount has no picture to take.
+			thumbnails ? takeThumbnails(browser, url, routes, deadline - REPORT_MS / 4, refused) : [],
+		])
+		return body(final ?? first, {
 			routes,
 			skipped,
 			visited,
@@ -419,8 +420,8 @@ async function photograph(page, fullPage, left) {
 	await page.waitForFunction(chartsArrived, null, { timeout: CHART_ARRIVE_MS }).catch(() => {})
 	if (await page.evaluate(() => !!document.querySelector('[_echarts_instance_],canvas'))) await page.waitForTimeout(CHART_SETTLE_MS)
 	await page.waitForFunction(imagesArrived, fullPage, { timeout: IMAGES_MS }).catch(() => {})
-	// `within` ends a look that takes too long, so this timeout is a little later: at the same moment it would throw, and
-	// lose the whole report. Without one, a card picture taken next would wait for ever.
+	// `within` ends a look that takes too long, so the walk's timeout is a little later: at the same moment it would throw,
+	// and lose the whole report. Without one, a page whose font never arrives would hold its browser open for ever.
 	return page.screenshot({ type: 'png', fullPage, timeout: left() })
 }
 
@@ -471,13 +472,15 @@ function cardRoute(routes) {
  * agent's answer about their code; a missing card image is not their bug, and
  * it must not turn a passing check into a failing one.
  */
-async function takeThumbnails(browser, url, routes, left, refused) {
+async function takeThumbnails(browser, url, routes, end, refused) {
 	const target = cardRoute(routes)
 	if (!target) return []
 
+	const left = () => Math.max(500, end - Date.now())
 	const shots = []
 	for (const theme of ['light', 'dark']) {
-		const shot = await takeThumbnail(browser, url, theme, target, left, refused)
+		// One that is late is left out, so the pictures never cost the report.
+		const shot = await within(end, () => takeThumbnail(browser, url, theme, target, left, refused))
 		if (shot) shots.push(shot)
 	}
 	return shots

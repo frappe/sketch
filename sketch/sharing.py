@@ -161,6 +161,9 @@ def without_access(name: str, usernames) -> set:
 	The rule of `can_view` for a set of people, as the owner and the editors may see it.
 	Their comments stay for the owner and the editors to read (decision 46), marked so. Nobody
 	can say who still has a link, so while a link opens it nobody is marked.
+
+	One difference is on purpose. Somebody invited at their email address (`sketch.email_invites`)
+	who has not opened it yet may do so, but is still named here, or the address would name them.
 	"""
 	row = frappe.db.get_value(PROTOTYPE, name, ["owner", "access", "access_domain"], as_dict=True)
 	if not row or row.access in (access.PUBLIC, access.LINK):

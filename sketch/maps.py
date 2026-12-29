@@ -12,10 +12,11 @@ reader never waits for a browser.
 
 Where it lives. `private/files/sketch-maps/<name>/<stamp>/`: `map.json` and the
 pictures, each with a list of the elements on it, so a comment or a note can be
-on one, and the stills they are of in a few compressed bundles. `meta.json` beside the folders names the current one. A recording is
-written to a folder of its own and `meta.json` is moved into place last, so a
-reader sees the whole old map or the whole new one. The map before it stays
-until the next, because a page that is open still asks for its pictures.
+on one, and the stills they are of in a few compressed bundles. `meta.json`
+beside the folders names the current one. A recording is written to a folder of
+its own and `meta.json` is moved into place last, so a reader sees the whole old
+map or the whole new one. The map before it stays until the next, because a page
+that is open still asks for its pictures.
 
 It is made in two parts. The screens and flows are stored and shown first,
 `pending`; the options of its `<Variants>` and its demo states follow in a job

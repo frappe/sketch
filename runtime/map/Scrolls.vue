@@ -35,7 +35,6 @@ watch(
 	},
 	{ immediate: true },
 )
-watch(() => props.glows, hold)
 
 const px = (n: number) => `${n * props.scale}px`
 const place = ({ x, y, w, h }: Rect) => ({ left: px(x), top: px(y), width: px(w), height: px(h) })

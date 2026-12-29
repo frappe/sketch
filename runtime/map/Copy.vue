@@ -16,20 +16,19 @@ const stage = ref<HTMLElement>()
 const { width } = useElementSize(box)
 let frame: HTMLIFrameElement | null = null
 
-let turn = 0
+let gone = new AbortController()
 function clear() {
-	turn++
+	gone.abort()
 	frame?.remove()
 	frame = null
 	emit('page', null)
 }
 async function draw() {
 	clear()
-	const mine = turn
+	const { signal } = (gone = new AbortController())
 	const at = copyAt(props.pic)
 	if (!at) return
-	const wanted = () => mine === turn
-	const go = async () => (wanted() ? drawCopy(at, stage.value!, !!props.reach, wanted) : null)
+	const go = async () => (signal.aborted ? null : drawCopy(at, stage.value!, !!props.reach, signal))
 	const drawn = await (props.reach ? go() : inTurn(go)).catch(() => null)
 	if (!drawn) return
 	frame = drawn

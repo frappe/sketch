@@ -62,10 +62,12 @@ const pageOf = ({ box, head, pictures }: Bundle, { html }: Still, theme: string)
 
 // ---- Drawing one
 const PATIENCE = 8000
-function loaded(frame: HTMLIFrameElement, html: string, into: HTMLElement) {
+function loaded(frame: HTMLIFrameElement, html: string, into: HTMLElement, gone: AbortSignal) {
 	const url = URL.createObjectURL(new Blob([html], { type: 'application/xhtml+xml' }))
 	return new Promise<boolean>((done) => {
 		frame.onload = () => done(true)
+		// One taken out of the page never loads, and the next in line is not to wait for it.
+		gone.addEventListener('abort', () => done(false))
 		setTimeout(() => done(false), PATIENCE)
 		frame.src = url
 		into.append(frame)
@@ -74,12 +76,12 @@ function loaded(frame: HTMLIFrameElement, html: string, into: HTMLElement) {
 const painted = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
 
 // Draws a page into an element, unseen, and shows it once it is painted: until then what is under it stays. Null when it is
-// not to be had, or not wanted any more.
-export async function drawCopy(at: CopyAt, into: HTMLElement, reach: boolean, wanted: () => boolean): Promise<HTMLIFrameElement | null> {
+// not to be had, or let go of.
+export async function drawCopy(at: CopyAt, into: HTMLElement, reach: boolean, gone: AbortSignal): Promise<HTMLIFrameElement | null> {
 	const bundle = await bundleAt(at.url)
 	const themes = bundle.stills[at.i]
 	const still = (at.theme === 'dark' && themes?.[1]) || themes?.[0]
-	if (!still || !wanted()) return null
+	if (!still || gone.aborted) return null
 	const frame = document.createElement('iframe')
 	// Without `reach` or a place to scroll to, it has an origin of its own: Chrome then draws it in another process, and the canvas never waits for it.
 	frame.setAttribute('sandbox', reach || still.scroll.length ? 'allow-same-origin' : '')
@@ -88,12 +90,12 @@ export async function drawCopy(at: CopyAt, into: HTMLElement, reach: boolean, wa
 	frame.inert = true
 	frame.tabIndex = -1
 	frame.style.cssText = `position:absolute;left:0;top:0;width:${PAGE.w}px;height:${PAGE.h}px;border:0;pointer-events:none;opacity:0`
-	const ok = await loaded(frame, pageOf(bundle, still, at.theme), into)
-	if (ok && wanted()) {
+	const ok = await loaded(frame, pageOf(bundle, still, at.theme), into, gone)
+	if (ok && !gone.aborted) {
 		scrollBack(frame, still.scroll)
 		await painted()
 	}
-	if (ok && wanted()) {
+	if (ok && !gone.aborted) {
 		frame.style.opacity = ''
 		return frame
 	}

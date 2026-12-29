@@ -82,6 +82,7 @@ const parts = (page) =>
 			spans: spans('spans'),
 			midnight: spans('midnight'),
 			late: spans('late'),
+			before: spans('before'),
 			penOff: Math.abs(tip - (red.left + red.right) / 2),
 		}
 	})

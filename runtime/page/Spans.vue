@@ -11,22 +11,29 @@ const props = defineProps<{ from: string; to: string; ticks?: string[]; rows: { 
 
 const TIME = /^\d{1,2}:\d{2}$/
 const minutes = (t: string) => Number(t.split(':')[0]) * 60 + Number(t.split(':')[1])
-// How far along `from` to `to` a time is. One before the start or after the end stops at the edge. One that ends
-// something that began at `since` comes after it, on the next day if it must.
-function at(t: string, since?: string): number {
-  const start = minutes(props.from)
-  const overnight = minutes(props.to) <= start
-  const end = minutes(props.to) + (overnight ? 1440 : 0)
-  // Past midnight counts on from the evening, unless the time is nearer to the start than to the end.
-  const onAxis = (time: number) => (overnight && time < start && (time + 1440 <= end || start - time > time + 1440 - end) ? time + 1440 : time)
-  let time = onAxis(minutes(t))
-  if (since && time < onAxis(minutes(since))) time += 1440
-  return Math.min(100, Math.max(0, ((time - start) / (end - start)) * 100))
+const start = computed(() => minutes(props.from))
+const overnight = computed(() => minutes(props.to) <= start.value)
+const end = computed(() => minutes(props.to) + (overnight.value ? 1440 : 0))
+// Past midnight counts on from the evening, unless the time is nearer to the start than to the end.
+function onAxis(t: string): number {
+  const time = minutes(t)
+  const next = time + 1440
+  return overnight.value && time < start.value && (next <= end.value || start.value - time > next - end.value) ? next : time
 }
-const ends = (s: Span) => [at(s.from), at(s.to, s.from)]
+// How far along `from` to `to` that is. One before the start or after the end stops at the edge.
+const along = (time: number) => Math.min(100, Math.max(0, ((time - start.value) / (end.value - start.value)) * 100))
+const at = (t: string) => along(onAxis(t))
+// A span ends after it starts, on the next day if it must. One that began the evening before and reaches into the
+// axis is that evening's, not tonight's.
+function ends(s: Span) {
+  const from = onAxis(s.from)
+  const to = onAxis(s.to) + (onAxis(s.to) < from ? 1440 : 0)
+  const day = from >= end.value && to - 1440 > start.value ? 1440 : 0
+  return [along(from - day), along(to - day)]
+}
 function place(s: Span) {
   const [from, to] = ends(s)
-  return { left: `${from}%`, width: `max(3px, calc(${to - from}% - 2px))` }
+  return { left: `min(${from}%, calc(100% - 3px))`, width: `max(3px, calc(${to - from}% - 2px))` }
 }
 const tone = { blue: BLUE, red: RED, gap: 'border border-dashed border-outline-gray-4' }
 

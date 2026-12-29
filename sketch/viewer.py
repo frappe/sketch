@@ -524,6 +524,7 @@ class SketchViewerRenderer(BaseRenderer):
 			"title": self.doc.title,
 			"slug": self.doc.slug,
 			"owner_username": self.username,
+			"pin": self.doc.pin,
 			"role": role,
 			"me": sharing.person(frappe.session.user) if signed_in else None,
 			"sign_in": self.offers_sign_in(),

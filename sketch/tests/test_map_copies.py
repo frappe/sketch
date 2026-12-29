@@ -17,11 +17,13 @@ import socket
 import unittest
 
 import frappe
+from frappe.sessions import delete_session
 from frappe.tests import IntegrationTestCase
 
-from sketch import maps
+from sketch import maps, prototype_theme
 from sketch.tests import utils
 from sketch.tests.test_maps import PICTURE, screen, step
+from sketch.tests.test_viewer_api import open_session
 from sketch.viewer import MAP_HTML
 
 SCRIPT = "map_copies.mjs"
@@ -82,6 +84,7 @@ class TestMapCopies(IntegrationTestCase):
 		doc = utils.make_prototype(user, "d2t-copies", files=TREE, is_public=True)
 		cls.addClassCleanup(utils.drop_prototype, doc.name)
 		cls.viewer = "/u/d2tmapcopies/d2t-copies"
+		cls.pin = doc.pin
 		with socket.socket() as probe:
 			probe.bind(("127.0.0.1", 0))
 			outside = probe.getsockname()[1]
@@ -91,10 +94,19 @@ class TestMapCopies(IntegrationTestCase):
 			"host": utils.site_host(),
 			"port": utils.webserver_port(),
 			"viewer": cls.viewer,
+			"pin": cls.pin,
 		}
 		maps.store(doc.name, recorded(node("pack", about)["packed"]), maps.revision(doc.name))
 		frappe.db.commit()
-		answers = {engine: node("read", {**about, "engine": engine}) for engine in ENGINES}
+		answers = {}
+		for engine in ENGINES:
+			# One each, as the theme they choose is kept for them, even after they are gone.
+			reader = utils.make_user(f"mapreader-{engine}", f"d2tmapreader-{engine}")
+			cls.addClassCleanup(utils.drop_user, reader)
+			prototype_theme.write(reader, "light")
+			sid, _token = open_session(reader)
+			cls.addClassCleanup(delete_session, sid)
+			answers[engine] = node("read", {**about, "engine": engine, "sid": sid}) | {"reader": reader}
 		cls.answers = {engine: answer for engine, answer in answers.items() if not answer.get("absent")}
 
 	def each(self) -> list[tuple[dict, str]]:
@@ -115,10 +127,18 @@ class TestMapCopies(IntegrationTestCase):
 		for answer, said in self.each():
 			self.assertEqual(answer["large"], [["0-s.webp", "2-l.webp"]] * 2, said)
 
-	def test_only_the_fonts_of_sketch_are_asked_for(self):
-		ours = f"http://{utils.site_host()}:{utils.webserver_port()}/sketch-runtime/ours.woff2"
+	def test_a_page_gets_the_runtimes_own_font_and_the_canvas_asks_for_it_as_nobody(self):
+		"""Once for all of its pages: the canvas is opened four times."""
 		for answer, said in self.each():
-			self.assertEqual(set(answer["fonts"]), {ours}, said)
+			self.assertEqual({tuple(font) for font in answer["fonts"]}, {(f"/sketch-runtime/{self.pin}/Inter.var.woff2", False)}, said)
+			self.assertLessEqual(len(answer["fonts"]), 4, said)
+			self.assertEqual(answer["fonted"], ["z"], said)
+
+	def test_the_reader_is_still_who_they_were(self):
+		"""A request of the page to Sketch is one of the reader, and Frappe takes a session from its address."""
+		for answer, said in self.each():
+			self.assertGreater(answer["seen"], 10, said)
+			self.assertEqual(answer["who"], [answer["reader"]] * 2, said)
 
 	def test_no_script_may_run_in_one(self):
 		"""The canvas reaches into the frame, to scroll its page. That is safe only while no script runs in there."""

@@ -10,6 +10,8 @@ type MapBoot = {
 	title: string
 	slug: string
 	owner_username: string
+	// The version of its Runtime.
+	pin: string
 	role: 'owner' | 'editor' | 'viewer' | 'guest' | ''
 	// Where the map's files are: `/m/<user>/<slug>/` (sketch/map_file.py).
 	base: string

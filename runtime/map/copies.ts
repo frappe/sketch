@@ -2,9 +2,11 @@
 // enlarged page. They come in bundles, each with the sheet its pages share (checkd/copies.mjs).
 //
 // A copy is a stranger's markup, on a page that acts as the reader. So it is only ever drawn in a frame of its own whose
-// sandbox runs no script, sends no form and opens nothing, and whose CSP lets nothing in but Sketch's own fonts. It is never
-// put in this document. The frame has our origin, so its page is scrolled from here, and Chrome draws it along with the
-// canvas and not in a process that lags behind a zoom. That must never join allow-scripts.
+// sandbox runs no script, sends no form and opens nothing, and whose CSP lets it ask for nothing, of Sketch least of all: the
+// frame has our origin, so that would be asked as the reader. It is never put in this document. With our origin its page is
+// scrolled from here, and Chrome draws it along with the canvas and not in a process that lags behind a zoom. That must
+// never join allow-scripts.
+import { boot } from './boot'
 import { view } from './camera'
 import { PAGE } from './layout'
 import type { CopyAt } from './recording'
@@ -12,11 +14,10 @@ import { watch } from 'vue'
 
 type Scroll = [number, number, number]
 type Still = { html: string; scroll: Scroll[] }
-type Bundle = { box: string; head: string; pictures: string[]; stills: Still[][] }
+type Bundle = { box: string; fonts: string; styles: string; pictures: string[]; stills: Still[][] }
 type Head = { box: string; sheet: number[]; stills: { length: number; scroll: Scroll[] }[][] }
 
-const FONTS = `${location.origin}/sketch-runtime/`
-const CSP = `default-src 'none'; base-uri 'none'; form-action 'none'; img-src data:; font-src data: ${FONTS}; style-src 'unsafe-inline'`
+const CSP = `default-src 'none'; base-uri 'none'; form-action 'none'; img-src data:; font-src data: blob:; style-src 'unsafe-inline'`
 // The page is as it was for the picture: no scrollbars, nothing under way, and an edge that nothing scrolls past.
 const BASE = `html,body{margin:0;overflow:hidden;background:#fff}
 #copy{position:relative;width:${PAGE.w}px;height:${PAGE.h}px;overflow:hidden}
@@ -45,19 +46,45 @@ function read(text: string): Bundle {
 	const { box, sheet, stills }: Head = JSON.parse(text.slice(0, at))
 	const next = (length: number) => text.slice(at, (at += length))
 	const [css, fonts, ...pictures] = sheet.map(next)
-	const styles = [fonts, filled(onHtml(css), pictures), BASE].map(style).join('')
-	// The frame has loaded only when these have, so its words are never seen in another font first.
-	const waited = [...new Set([...fonts.matchAll(/url\(["']?(\/sketch-runtime\/[^"')]+)/g)].map(([, url]) => url))]
-	const early = waited.slice(0, 4).map((url) => `<link rel="preload" as="font" crossorigin href="${attr(url)}">`).join('')
 	return {
 		box,
-		head: `<head><meta http-equiv="Content-Security-Policy" content="${CSP}">${early}${styles}</head>`,
+		fonts,
+		styles: [filled(onHtml(css), pictures), BASE].map(style).join(''),
 		pictures: pictures.map(attr),
 		stills: stills.map((themes) => themes.map(({ length, scroll }) => ({ html: next(length), scroll }))),
 	}
 }
-const pageOf = ({ box, head, pictures }: Bundle, { html }: Still, theme: string) =>
-	`<!doctype html><html data-theme="${theme}">${head}<body><div id="copy" class="${attr(box)}" data-theme="${theme}">${filled(html, pictures)}</div></body></html>`
+const pageOf = ({ box, fonts, styles, pictures }: Bundle, { html }: Still, theme: string, ours: Fonts) =>
+	`<!doctype html><html data-theme="${theme}"><head><meta http-equiv="Content-Security-Policy" content="${CSP}">${style(handed(fonts, ours))}${styles}</head><body><div id="copy" class="${attr(box)}" data-theme="${theme}">${filled(html, pictures)}</div></body></html>`
+
+// ---- The Runtime's own fonts
+// Fetched here, as nobody, from the prototype's Runtime and by these names alone, never by an address a page gives. A page
+// gets what came back, where its styles name that file. Every page shares them, and they are let go of a while after the last.
+const OURS = ['Inter.var.woff2']
+const LINGER = 60000
+type Fonts = Map<string, string>
+let fonts: Promise<Fonts> | null = null
+let users = 0
+async function fetched(name: string): Promise<[string, string]> {
+	const r = await fetch(`/sketch-runtime/${encodeURIComponent(boot.pin)}/${name}`, { credentials: 'omit' })
+	if (!r.ok) throw new Error(String(r.status))
+	return [name, URL.createObjectURL(await r.blob())]
+}
+function fontsWhile(gone: AbortSignal): Promise<Fonts> {
+	users++
+	gone.addEventListener('abort', () => (users--, setTimeout(letGo, LINGER)))
+	if (!fonts) {
+		const asked = (fonts = Promise.all(OURS.map(fetched)).then((all) => new Map(all)))
+		asked.catch(() => (fonts = fonts === asked ? null : fonts))
+	}
+	return fonts
+}
+function letGo() {
+	if (users) return
+	fonts?.then((all) => all.forEach((url) => URL.revokeObjectURL(url))).catch(() => {})
+	fonts = null
+}
+const handed = (css: string, ours: Fonts) => css.replace(/url\("\/sketch-runtime\/[\w.-]+\/([\w.-]+?)(?:\?v=[\d.]+)?"\)/g, (was, name) => (ours.has(name) ? `url("${ours.get(name)}")` : was))
 
 // ---- Drawing one
 const PATIENCE = 8000
@@ -72,12 +99,18 @@ function loaded(frame: HTMLIFrameElement, html: string, into: HTMLElement, gone:
 		into.append(frame)
 	})
 }
+// Its words are never seen in another font first: with a style worked out, the fonts it needs are on their way.
+async function inItsFont(frame: HTMLIFrameElement) {
+	const doc = frame.contentDocument!
+	void doc.body.offsetWidth
+	await Promise.race([doc.fonts.ready, new Promise((done) => setTimeout(done, PATIENCE))])
+}
 const painted = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
 
 // Draws a page into an element, unseen, and shows it once it is painted: until then what is under it stays. Null when it is
 // not to be had, or let go of.
 export async function drawCopy(at: CopyAt, into: HTMLElement, gone: AbortSignal): Promise<HTMLIFrameElement | null> {
-	const bundle = await bundleAt(at.url)
+	const [bundle, ours] = await Promise.all([bundleAt(at.url), fontsWhile(gone)])
 	const themes = bundle.stills[at.i]
 	const still = (at.theme === 'dark' && themes?.[1]) || themes?.[0]
 	if (!still || gone.aborted) return null
@@ -88,8 +121,9 @@ export async function drawCopy(at: CopyAt, into: HTMLElement, gone: AbortSignal)
 	frame.inert = true
 	frame.tabIndex = -1
 	frame.style.cssText = `position:absolute;left:0;top:0;width:${PAGE.w}px;height:${PAGE.h}px;border:0;pointer-events:none;opacity:0`
-	const ok = await loaded(frame, pageOf(bundle, still, at.theme), into, gone)
+	const ok = await loaded(frame, pageOf(bundle, still, at.theme, ours), into, gone)
 	if (ok && !gone.aborted) {
+		await inItsFont(frame)
 		scrollBack(frame, still.scroll)
 		await painted()
 	}

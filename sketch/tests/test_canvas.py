@@ -148,6 +148,13 @@ for option, more in zip(
 	strict=True,
 ):
 	option |= more
+#: A small card in a set with a larger one, and two buttons alike on it (TWO_ALIKE).
+SETS.append(
+	option_set("edits", "e2e2", "Edits", "leads", "src/components/Edits.vue", "/leads", ["wide", "small"])
+)
+SETS[-1]["part"] = [300, 200, 600, 400]
+for option, part in zip(SETS[-1]["options"], ([300, 200, 600, 400], [300, 200, 300, 300]), strict=True):
+	option |= {"part": part, "card": [8, 8, 8, 8]}
 STATES = [
 	{
 		"screen": "home",
@@ -205,14 +212,25 @@ ON_THE_PAGE = [
 	["0.0", 320, 200, 640, 400, "section", "Rows Save", ""],
 	["0.0.1", 560, 360, 160, 80, "button", "Save", ""],
 ]
+#: Two buttons with the same words, side by side.
+TWO_ALIKE = [
+	["0.0.0", 350, 300, 50, 30, "button", "Edit", ""],
+	["0.0.1", 413, 300, 50, 30, "button", "Edit", ""],
+]
 
 
 def record(name: str) -> None:
 	"""A recording of TREE as it is now, on disk as checkd's would be."""
 	screens = [screen("home", route="/", path="/"), screen("two"), screen("leads")]
-	pics = {s["id"]: [0, 0] for s in screens} | {f"flow:go:{i}": [0, 0] for i in range(3)}
+	# A picture is only kept when something the first part drew has it, so the last step has the second one.
+	pics = {s["id"]: [0, 0] for s in screens} | {f"flow:go:{i}": [i // 2] * 2 for i in range(3)}
 	answer = {
-		"files": {"0-s": PICTURE, "0-e": listed(ON_THE_PAGE)},
+		"files": {
+			"0-s": PICTURE,
+			"0-e": listed(ON_THE_PAGE),
+			"1-s": PICTURE,
+			"1-e": listed(TWO_ALIKE),
+		},
 		"map": {
 			"v": 1,
 			"size": {"w": 1280, "h": 800},
@@ -230,7 +248,7 @@ def record(name: str) -> None:
 		kept = json.load(handle)
 	kept.update(sets=SETS, states=STATES)
 	kept["pics"].update(
-		{o["pic"]: [0, 0] for s in SETS for o in s["options"] if "why" not in o}
+		{o["pic"]: [int(s["key"] == "edits")] * 2 for s in SETS for o in s["options"] if "why" not in o}
 		| {s["pic"]: [0, 0] for s in STATES}
 	)
 	with open(path, "w", encoding="utf-8") as handle:
@@ -550,11 +568,16 @@ class TestCanvas(IntegrationTestCase):
 		self.assertGreaterEqual(tiles["small"]["name"], 160, self.say())
 
 	def test_a_pin_on_a_tile_of_its_own_size_is_on_its_element(self):
-		"""The middle of the button, which is the middle of the panel: from now, and from when the tile had a frame."""
+		"""The middle of the button, which is the middle of the panel."""
 		self.assertEqual(self.answer["fitted"]["target"], "Save", self.say())
-		for pin in ("new", "old"):
-			for side in ("x", "y"):
-				self.assertAlmostEqual(self.answer["fitted"][pin][side], 0.5, delta=0.02, msg=self.say())
+		for side in ("x", "y"):
+			self.assertAlmostEqual(self.answer["fitted"]["pin"][side], 0.5, delta=0.02, msg=self.say())
+
+	def test_a_pin_stays_on_its_button_and_not_on_one_like_it(self):
+		"""Both are 40px lower now, and neither has the place in the page it had: the nearer one is the same one."""
+		left, _right = (((x + w / 2 - 300) / 300, (y + h / 2 - 200) / 300) for _, x, y, w, h, *_ in TWO_ALIKE)
+		for side, want in zip(("x", "y"), left, strict=True):
+			self.assertAlmostEqual(self.answer["fitted"]["moved"][side], want, delta=0.02, msg=self.say())
 
 	def test_the_arrow_keys_go_along_the_row_and_to_the_next(self):
 		self.assertEqual(self.answer["fitted"]["keys"], ["small", "big", "lost"], self.say())
@@ -568,7 +591,7 @@ class TestCanvas(IntegrationTestCase):
 		self.assertEqual(
 			self.answer["unused"],
 			{
-				"all": "4",
+				"all": "5",
 				"tiles": 0,
 				"folded": True,
 				"opened": ["Not used on any page · 1", "Old card"],

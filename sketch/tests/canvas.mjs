@@ -227,11 +227,11 @@ try {
 	await owner.screenshot({ path: `${shots}/fitted-compare.png` })
 	answer.fitted.compared = await owner.locator('[data-compare-page]').evaluateAll((all) => all.map((e) => e.getBoundingClientRect()).map(({ y, width }) => ({ y, w: width })))
 	await owner.keyboard.press('Escape')
-	const pinOnBig = () =>
+	const pinOn = (tile) =>
 		owner.evaluate((tile) => {
 			const [r, on] = [document.querySelector(`${tile} [data-page]`).getBoundingClientRect(), document.querySelector('[data-annotate-pin]').parentElement.getBoundingClientRect()]
 			return { x: (on.left - r.left) / r.width, y: (on.top - r.top) / r.height }
-		}, panel('big'))
+		}, tile)
 	await canvas(owner, PANEL)
 	await owner.getByRole('button', { name: 'Comment', exact: true }).click()
 	await owner.locator(`${panel('big')} [data-page]`).click()
@@ -242,20 +242,32 @@ try {
 	const onBig = (await call(owner, 'comments_list')).threads.find((t) => t.anchor.tile.option === 'big')
 	answer.fitted.target = onBig.anchor.target?.text
 	// A comment opened on its own has the only pin.
-	const alone = async (id) => {
-		await canvas(owner, `${PANEL}&comment=${id}`)
+	const alone = async (id, set, tile) => {
+		await canvas(owner, `${set}&comment=${id}`)
 		await owner.locator('[data-annotate-pin]').first().waitFor({ timeout: 10000 })
 		await sleep(SETTLE_MS)
-		return pinOnBig()
+		return pinOn(tile)
 	}
-	answer.fitted.new = await alone(onBig.id)
+	answer.fitted.pin = await alone(onBig.id, PANEL, panel('big'))
 	await call(owner, 'comment_delete', { comment: onBig.id })
-	// From when the tile was the panel with 24px of the page round it, on a button that had another place in the page.
-	const before = { ...onBig.anchor, offset: { x: (320 + 24) / 688, y: (200 + 24) / 448 }, target: { ...onBig.anchor.target, selector: ':nth-child(9)' } }
-	const older = (await call(owner, 'comment_add', { anchor: JSON.stringify(before), text: 'From before' })).id
-	answer.fitted.old = await alone(older)
+	// One on the left of two buttons alike, from a recording that had them 40px higher and at another place in the page.
+	const EDITS = '&view=variants&pick=var:edits-e2e2'
+	const small = '[data-tile-id="var:edits-e2e2:small"]'
+	await canvas(owner, EDITS)
+	await owner.getByRole('button', { name: 'Comment', exact: true }).click()
+	const card = await owner.locator(`${small} [data-page]`).boundingBox()
+	await owner.mouse.click(card.x + card.width / 4, card.y + (card.height * 115) / 300)
+	await sleep(400)
+	await owner.keyboard.type('Another word')
+	await owner.keyboard.press('Meta+Enter')
+	await sleep(1500)
+	const { id, anchor } = (await call(owner, 'comments_list')).threads.find((t) => t.anchor.tile.option === 'small')
+	await call(owner, 'comment_delete', { comment: id })
+	const higher = { ...anchor, offset: { x: 75 / 300, y: 75 / 300 }, target: { ...anchor.target, selector: ':nth-child(9)' } }
+	const moved = (await call(owner, 'comment_add', { anchor: JSON.stringify(higher), text: 'From before' })).id
+	answer.fitted.moved = await alone(moved, EDITS, small)
 	await owner.screenshot({ path: `${shots}/fitted-pin.png` })
-	await call(owner, 'comment_delete', { comment: older })
+	await call(owner, 'comment_delete', { comment: moved })
 
 	// ---- Where it opens when its styles come long after its script, in WebKit too where it is installed
 	answer.opens = {}

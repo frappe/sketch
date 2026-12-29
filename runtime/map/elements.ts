@@ -5,7 +5,7 @@ import type { TileTarget } from '../shared/tiles'
 import type { Anchor } from '../shell/comments'
 import { PAGE, type Rect } from './layout'
 import { bodyAt } from './camera'
-import { optionAt, PART_EDGE, shownOf } from './model'
+import { optionAt, shownOf } from './model'
 import { recording } from './recording'
 import { tileInfo } from './store'
 import { boot } from './boot'
@@ -42,8 +42,7 @@ export function elementsOf(pic: string): El[] {
 
 // ---- A tile and its page
 // What of the page a tile shows, and where on the tile: a part keeps its proportions in a tile that is higher (Pic.vue).
-// `before`: what it showed when every option of a set had a tile as large as the largest one needs.
-type Sheet = { pic: string; page: Rect; on: Rect; own: Rect | null; before: Rect | null }
+type Sheet = { pic: string; page: Rect; on: Rect; own: Rect | null }
 function sheetOf(key: string): Sheet | null {
 	const pic = tileInfo(key)?.pic
 	const b = bodyAt(key, 1)
@@ -58,10 +57,9 @@ function sheetOf(key: string): Sheet | null {
 		page,
 		on: { x: (1 - w) / 2, y: (1 - h) / 2, w, h },
 		own: part ? { x: part[0] - 2, y: part[1] - 2, w: part[2] + 4, h: part[3] + 4 } : null,
-		before: part && { ...at!.set.frame, x: part[0] - PART_EDGE, y: part[1] - PART_EDGE },
 	}
 }
-const toPage = ({ page, on }: Pick<Sheet, 'page' | 'on'>, fx: number, fy: number) => ({ x: page.x + ((fx - on.x) / on.w) * page.w, y: page.y + ((fy - on.y) / on.h) * page.h })
+const toPage = ({ page, on }: Sheet, fx: number, fy: number) => ({ x: page.x + ((fx - on.x) / on.w) * page.w, y: page.y + ((fy - on.y) / on.h) * page.h })
 const toTile = ({ page, on }: Sheet, x: number, y: number) => ({ fx: on.x + ((x - page.x) / page.w) * on.w, fy: on.y + ((y - page.y) / page.h) * on.h })
 const inside = (r: Rect, x: number, y: number) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h
 const within = (r: Rect, of: Rect) => inside(of, r.x, r.y) && inside(of, r.x + r.w, r.y + r.h)
@@ -106,9 +104,8 @@ export function placeOf(key: string, { offset, target }: Kept): { fx: number; fy
 	if (!s) return was
 	const all = drawnOn(s, elementsOf(s.pic))
 	const alike = all.filter((e) => e.tag === (target.tag ?? '') && e.text === (target.text ?? '') && e.label === (target.label ?? ''))
-	// Where it was on the page: an older pin was put on a larger tile, so the nearer of the two counts.
-	const olds = [toPage(s, was.fx, was.fy), ...(s.before ? [toPage({ page: s.before, on: { x: 0, y: 0, w: 1, h: 1 } }, was.fx, was.fy)] : [])]
-	const far = (e: El) => Math.min(...olds.map((old) => Math.hypot(e.x + target.x * e.w - old.x, e.y + target.y * e.h - old.y)))
+	const old = toPage(s, was.fx, was.fy)
+	const far = (e: El) => Math.hypot(e.x + target.x * e.w - old.x, e.y + target.y * e.h - old.y)
 	const el = alike.find((e) => e.selector === target.selector) ?? (target.text || target.label ? alike.sort((a, b) => far(a) - far(b))[0] : undefined)
 	return el ? toTile(s, el.x + target.x * el.w, el.y + target.y * el.h) : was
 }

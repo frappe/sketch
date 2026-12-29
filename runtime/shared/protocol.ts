@@ -336,8 +336,19 @@ export type FromFrame = {
 	'theme:choose': { theme: Choice }
 	// `backdrop` is the colour a page dialog's backdrop lays over the page ('' with none open), and `layers` the rects of
 	// what the page draws above it (the dialog's panel, a menu from it): the shell's Demo pill sits under both, as it
-	// did in the page.
-	layout: { vw: number; vh: number; navBottom: number; pageLayerOpen: boolean; dialogOpen: boolean; backdrop: string; layers: Rect[] }
+	// did in the page. `topTints` and `bottomTints` are the backdrops over the page's top and bottom edge, lowest first: the
+	// status bar and the home bar of the shell's phone wear them.
+	layout: {
+		vw: number
+		vh: number
+		navBottom: number
+		pageLayerOpen: boolean
+		dialogOpen: boolean
+		backdrop: string
+		layers: Rect[]
+		topTints: string[]
+		bottomTints: string[]
+	}
 	// The Demo pill's rows on this page, in page order, and whether the card's foot offers "Open canvas".
 	model: { sets: ModelSet[]; states: ModelState[]; canOpen: boolean }
 	// The element under the pointer while a tool picks, its label, and with Alt held the distances to the selection.
@@ -679,6 +690,8 @@ export const fromFrame: { [K in keyof FromFrame]: (d: Obj) => FromFrame[K] | nul
 			// Only a tint: one that does not read is no tint, and the rest of the layout still holds.
 			backdrop: color(d.backdrop ?? '') ?? '',
 			layers: list(d.layers ?? [], CAPS.list, rect) ?? [],
+			topTints: list(d.topTints ?? [], CAPS.list, color) ?? [],
+			bottomTints: list(d.bottomTints ?? [], CAPS.list, color) ?? [],
 		}),
 	model: (d) => all({ sets: list(d.sets, CAPS.sets, modelSet), states: list(d.states, CAPS.sets, modelState), canOpen: bool(d.canOpen ?? false) }),
 	hover: (d) => {

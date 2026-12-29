@@ -11,7 +11,7 @@ import { Button, Dropdown } from 'frappe-ui'
 import { DARK_RIM, DEVICES, deviceOf, flatRadius } from './devices'
 import { page } from './frame'
 import { shown as themeShown } from './theme'
-import { ZOOMS, phone, setView, toFrameRect, view } from './view'
+import { ZOOMS, phone, setView, view } from './view'
 import { menuBind } from '../shared/menus'
 
 const emit = defineEmits<{ moved: [] }>()
@@ -50,19 +50,13 @@ const ear = computed(() => (device.value.kind === 'iphone' && device.value.cutou
 const inset = computed(() => (frame.value ? { top: device.value.status, bottom: device.value.bar } : { top: 0, bottom: 0 }))
 
 // The frame draws the status bar and the home bar outside the page, so a dialog's backdrop stops at them. Each wears the
-// backdrop's tint while one is open, as on a screen that is one piece. A bar next to a panel that runs into it, such as
-// a sheet over the home bar, is part of the panel and keeps its colour.
-// Read when the page says where its panels are, not again as the backdrop scrolls or the zoom changes: neither moves a
-// panel on the screen.
-const runsInto = ref({ top: false, bottom: false })
-watch(
-	() => page.layers,
-	(layers) => {
-		const full = layers.map(toFrameRect).filter((r) => r.x <= 1 && r.x + r.w >= page.vw - 1)
-		runsInto.value = { top: full.some((r) => r.y <= 1), bottom: full.some((r) => r.y + r.h >= page.vh - 1) }
-	},
-)
-const barTint = (edge: 'top' | 'bottom') => (runsInto.value[edge] ? '' : page.backdrop)
+// backdrops over the page's edge next to it, one layer each, which fade in and out as the page's own do.
+const TINT = {
+	enterFromClass: 'opacity-0',
+	leaveToClass: 'opacity-0',
+	enterActiveClass: 'transition-opacity duration-150 ease-out motion-reduce:transition-none',
+	leaveActiveClass: 'transition-opacity duration-150 ease-in motion-reduce:transition-none',
+}
 
 // Where the menus sit: right of the phone, level with the top of its screen; centred above it with no side room. They
 // are placed for the phone at rest, so they stay put while the backdrop scrolls.
@@ -201,7 +195,9 @@ const zoomMenu = computed(() =>
 											<span class="lucide-battery-full size-4" />
 										</span>
 									</div>
-									<div class="absolute inset-0 transition-colors duration-150 ease-out motion-reduce:transition-none" :style="{ backgroundColor: barTint('top') || 'transparent' }" data-bar-tint="top" />
+									<TransitionGroup v-bind="TINT">
+										<div v-for="(tint, i) in page.topTints" :key="i" class="absolute inset-0" :style="{ backgroundColor: tint }" data-bar-tint="top" />
+									</TransitionGroup>
 								</div>
 								<span
 									v-if="device.cutout"
@@ -212,7 +208,9 @@ const zoomMenu = computed(() =>
 
 								<div v-if="device.bar" class="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-center bg-surface-base pb-2" :style="{ height: `${device.bar}px` }" aria-hidden="true">
 									<span class="rounded-full bg-surface-gray-9" :class="device.kind === 'iphone' ? 'h-[5px] w-[134px]' : 'h-1 w-[108px]'" />
-									<div class="absolute inset-0 transition-colors duration-150 ease-out motion-reduce:transition-none" :style="{ backgroundColor: barTint('bottom') || 'transparent' }" data-bar-tint="bottom" />
+									<TransitionGroup v-bind="TINT">
+										<div v-for="(tint, i) in page.bottomTints" :key="i" class="absolute inset-0" :style="{ backgroundColor: tint }" data-bar-tint="bottom" />
+									</TransitionGroup>
 								</div>
 							</template>
 						</div>

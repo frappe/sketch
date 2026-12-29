@@ -3,7 +3,8 @@
 //
 //   node phone_bar_dims.mjs <playwright entry> <host> <port> <viewer path> <sid>
 //
-// The tint of the status bar and of the home bar: with nothing open, over the sheet, closed again, and over the dialog.
+// The tints on the status bar and on the home bar, next to the page's own backdrops: with nothing open, over the sheet,
+// over a dialog opened from the sheet, closed again, and over the dialog.
 import { pathToFileURL } from 'node:url'
 
 const [, , playwrightEntry, host, port, viewerPath, sid] = process.argv
@@ -28,28 +29,36 @@ try {
 
   await page.goto(`${ORIGIN}${viewerPath}?device=iphone-16#/`, { waitUntil: 'load', timeout: BOOT_MS })
   const frame = page.frameLocator('[data-phone-stage] iframe')
-  const tint = (edge) => page.locator(`[data-bar-tint="${edge}"]`).evaluate((el) => getComputedStyle(el).backgroundColor)
-  const bars = async () => ({ top: await tint('top'), bottom: await tint('bottom') })
-  const open = async (name) => {
+  const tints = (edge) => page.locator(`[data-bar-tint="${edge}"]`).evaluateAll((els) => els.map((el) => getComputedStyle(el).backgroundColor))
+  const bars = async () => ({ top: await tints('top'), bottom: await tints('bottom') })
+  // By what it says, not by its role: frappe-ui leaves a dialog opened over a sheet aria-hidden.
+  const open = async (name, inside) => {
     await frame.getByRole('button', { name }).click()
-    await frame.getByRole('dialog').waitFor({ timeout: BOOT_MS })
+    await frame.getByText(inside).waitFor({ timeout: BOOT_MS })
     await sleep(SETTLE_MS)
   }
   const close = async () => {
-    await frame.getByRole('dialog').press('Escape')
-    await frame.getByRole('dialog').waitFor({ state: 'detached', timeout: BOOT_MS })
+    await page.keyboard.press('Escape')
     await sleep(SETTLE_MS)
   }
 
   await frame.getByRole('button', { name: 'Open sheet' }).waitFor({ timeout: BOOT_MS })
   await sleep(SETTLE_MS)
   answer.closed = await bars()
-  await open('Open sheet')
+  await open('Open sheet', 'In the sheet')
   answer.sheet = await bars()
+  await open('Rename', 'In the dialog')
+  answer.dialogOverSheet = await bars()
+  await close()
+  answer.sheetAgain = await bars()
   await close()
   answer.closedAgain = await bars()
-  await open('Open dialog')
+  await open('Open dialog', 'In the dialog')
   answer.dialog = await bars()
+  answer.backdrop = await frame.locator('body').evaluate(() => {
+    const over = document.elementsFromPoint(4, 4).map((el) => getComputedStyle(el))
+    return over.find((s) => s.position === 'fixed' && s.backgroundColor !== 'rgba(0, 0, 0, 0)')?.backgroundColor
+  })
   answer.errors = errors
 } finally {
   await context.close()

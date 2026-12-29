@@ -3,9 +3,9 @@
 
 """In Phone view, the status bar and the home bar dim with the page while a dialog or a sheet is open.
 
-The Viewer draws both bars outside the page, so a dialog's backdrop stops at them. Each wears the backdrop's tint
-(`runtime/shell/PhoneStage.vue`), except a bar the open panel runs into: a bottom sheet reaches the home bar, so that bar
-keeps the sheet's colour.
+The Viewer draws both bars outside the page, so a dialog's backdrop stops at them. The page says which backdrops are over
+its top and bottom edge (`tintsAt` in `runtime/agent/index.ts`), and each bar wears them. A bottom sheet runs into the home
+bar, so its own backdrop does not dim that bar, and that of a dialog opened from it does.
 
 `phone_bar_dims.mjs` drives the Viewer in a real browser. Skips when node, Playwright, the web server or the built shell
 is absent. A skip is not a pass.
@@ -24,7 +24,6 @@ from sketch.tests.test_viewer_api import open_session
 from sketch.viewer import SHELL_HTML
 
 SCRIPT = "phone_bar_dims.mjs"
-NO_TINT = "rgba(0, 0, 0, 0)"
 
 TREE = {
 	"src/App.vue": "<template>\n  <RouterView />\n</template>\n",
@@ -34,7 +33,7 @@ TREE = {
 		"<template>\n  <div class='flex gap-2 p-4'>\n"
 		"    <Button label='Open sheet' @click='sheet = true' />\n"
 		"    <Button label='Open dialog' @click='dialog = true' />\n"
-		"    <BottomSheet v-model:open='sheet' title='Menu'><p class='p-4'>In the sheet</p></BottomSheet>\n"
+		"    <BottomSheet v-model:open='sheet' title='Menu'><p>In the sheet</p><Button label='Rename' @click='dialog = true' /></BottomSheet>\n"
 		"    <Dialog v-model:open='dialog' title='Rename'><p>In the dialog</p></Dialog>\n"
 		"  </div>\n</template>\n"
 	),
@@ -68,17 +67,25 @@ class TestPhoneBarDims(IntegrationTestCase):
 			raise AssertionError(f"{SCRIPT} failed:\n{run.stdout[-4000:]}\n{run.stderr[-4000:]}")
 		cls.answer = json.loads(run.stdout)
 
+	def dims(self, moment: str) -> tuple[int, int]:
+		"""How many backdrops the status bar and the home bar wear."""
+		return len(self.answer[moment]["top"]), len(self.answer[moment]["bottom"])
+
 	def test_no_tint_with_nothing_open(self):
-		self.assertEqual(self.answer["closed"], {"top": NO_TINT, "bottom": NO_TINT})
-		self.assertEqual(self.answer["closedAgain"], {"top": NO_TINT, "bottom": NO_TINT})
+		self.assertEqual(self.dims("closed"), (0, 0))
+		self.assertEqual(self.dims("closedAgain"), (0, 0))
 
 	def test_a_sheet_dims_the_status_bar_and_not_the_home_bar_it_runs_into(self):
-		self.assertNotEqual(self.answer["sheet"]["top"], NO_TINT)
-		self.assertEqual(self.answer["sheet"]["bottom"], NO_TINT)
+		self.assertEqual(self.dims("sheet"), (1, 0))
+		self.assertEqual(self.dims("sheetAgain"), (1, 0))
 
-	def test_a_dialog_dims_both_bars_alike(self):
-		self.assertNotEqual(self.answer["dialog"]["top"], NO_TINT)
-		self.assertEqual(self.answer["dialog"]["top"], self.answer["dialog"]["bottom"])
+	def test_a_dialog_over_a_sheet_dims_the_sheet_and_the_home_bar_under_it(self):
+		self.assertEqual(self.dims("dialogOverSheet"), (2, 1))
+
+	def test_a_dialog_dims_both_bars_in_its_backdrops_colour(self):
+		self.assertEqual(self.dims("dialog"), (1, 1))
+		self.assertEqual(self.answer["dialog"]["top"], [self.answer["backdrop"]])
+		self.assertEqual(self.answer["dialog"]["bottom"], [self.answer["backdrop"]])
 
 	def test_no_errors(self):
 		self.assertEqual(self.answer["errors"], [])

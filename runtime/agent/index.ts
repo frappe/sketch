@@ -72,20 +72,33 @@ function alphaOf(c: string): number {
 	if (a === undefined) return c === 'transparent' ? 0 : 1
 	return a.endsWith('%') ? parseFloat(a) / 100 : parseFloat(a)
 }
-// A modal page dialog's backdrop, by its colour ('' with none): the topmost see-through tinted layer over the
-// bottom-right corner, where the shell's Demo pill sits, that covers the whole viewport. The dialog's panel may be
-// over that corner first; a popover has no backdrop at all.
-function backdrop(): string {
-	if (!dialogs().length) return ''
-	for (const el of document.elementsFromPoint(window.innerWidth - 24, window.innerHeight - 24)) {
-		if (isOurs(el)) continue
-		const style = getComputedStyle(el)
-		const a = alphaOf(style.backgroundColor)
-		if (style.position !== 'fixed' || a <= 0 || a >= 1) continue
+const tintOf = (el: Element) => getComputedStyle(el).backgroundColor
+// The backdrops of the modal page dialogs, topmost first: each see-through tinted layer over the bottom-right corner,
+// where the shell's Demo pill sits, that covers the whole viewport. The dialog's panel may be over that corner first; a
+// popover has no backdrop at all.
+function backdrops(): Element[] {
+	if (!dialogs().length) return []
+	return document.elementsFromPoint(window.innerWidth - 24, window.innerHeight - 24).filter((el) => {
+		if (isOurs(el)) return false
+		const a = alphaOf(tintOf(el))
+		if (getComputedStyle(el).position !== 'fixed' || a <= 0 || a >= 1) return false
 		const r = el.getBoundingClientRect()
-		if (r.left <= 0 && r.top <= 0 && r.right >= window.innerWidth && r.bottom >= window.innerHeight) return style.backgroundColor
-	}
-	return ''
+		return r.left <= 0 && r.top <= 0 && r.right >= window.innerWidth && r.bottom >= window.innerHeight
+	})
+}
+// The tints over one edge of the page, lowest first, for the phone's bar that the shell draws past that edge. A panel as
+// wide as the page that reaches the edge, such as a bottom sheet, runs on into the bar: only the backdrops above it
+// count, so a dialog opened from a sheet dims both. A backdrop on its way out no longer counts: the bar fades with it.
+function tintsAt(edge: 'top' | 'bottom', backdrops: Element[]): string[] {
+	const reaching = dialogs().filter((d) => {
+		const r = d.getBoundingClientRect()
+		return r.left <= 1 && r.right >= window.innerWidth - 1 && (edge === 'top' ? r.top <= 1 : r.bottom >= window.innerHeight - 1)
+	})
+	const isAbove = (panel: Element, el: Element) => !!(el.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING)
+	return backdrops
+		.filter((el) => el.getAttribute('data-state') !== 'closed' && !reaching.some((panel) => isAbove(panel, el)))
+		.map(tintOf)
+		.reverse()
 }
 // Over a backdrop, what the page draws on top of it: the dialog's panel (until it has left), and any menu or popover
 // opened from it. Where one of them meets the Demo pill, the pill is under it, as it was in the page.
@@ -99,15 +112,17 @@ function layers(): Rect[] {
 
 function layout(): FromFrame['layout'] {
 	const nav = window.matchMedia(PHONE).matches ? document.querySelector<HTMLElement>(NAV) : null
-	const tint = backdrop()
+	const over = backdrops()
 	return {
 		vw: window.innerWidth,
 		vh: window.innerHeight,
 		navBottom: nav?.offsetHeight ?? 0,
 		pageLayerOpen: pageLayerOpen(),
 		dialogOpen: dialogOpen(),
-		backdrop: tint,
-		layers: tint ? layers() : [],
+		backdrop: over.length ? tintOf(over[0]) : '',
+		layers: over.length ? layers() : [],
+		topTints: tintsAt('top', over),
+		bottomTints: tintsAt('bottom', over),
 	}
 }
 

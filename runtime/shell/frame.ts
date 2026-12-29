@@ -33,6 +33,8 @@ export const page = reactive({
 	dialogOpen: false,
 	backdrop: '',
 	layers: [] as Rect[],
+	topTints: [] as string[],
+	bottomTints: [] as string[],
 	demo: [] as DemoEntry[],
 })
 
@@ -175,6 +177,8 @@ const gone = new Set<() => void>()
 export const onGone = (fn: () => void) => (gone.add(fn), () => gone.delete(fn))
 export function frameGone() {
 	page.ready = false
+	page.topTints = []
+	page.bottomTints = []
 	for (const k of Object.keys(rects)) delete rects[k]
 	for (const k of Object.keys(nearRects)) delete nearRects[k]
 	behind.clear()

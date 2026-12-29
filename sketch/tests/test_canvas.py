@@ -13,6 +13,7 @@ Screenshots go to `SKETCH_SHOTS` when it is set. Skips when node, Playwright, th
 absent. A skip is not a pass.
 """
 
+import itertools
 import json
 import os
 import tempfile
@@ -122,7 +123,13 @@ SETS = [
 	option_set("layout", "b2c3", "Layout", "home", "src/components/Side.vue", "/", LAYOUT),
 	option_set("old-card", "zz9a", "Old card", "home", "src/components/Old.vue", "/", ["plain", "boxed"]),
 	option_set(
-		"panel", "p4rt", "Panel", "leads", "src/components/Panel.vue", "/leads", ["big", "small", "plain", "lost"]
+		"panel",
+		"p4rt",
+		"Panel",
+		"leads",
+		"src/components/Panel.vue",
+		"/leads",
+		["big", "small", "plain", "lost"],
 	),
 ]
 for left_over in SETS[-2]["options"]:
@@ -532,11 +539,13 @@ class TestCanvas(IntegrationTestCase):
 			rows.setdefault(round(tile["y"]), []).append(tile)
 		self.assertGreater(len(rows), 1, self.say())
 		tops = sorted(rows)
-		for above, under in zip(tops, tops[1:], strict=False):
+		for above, under in itertools.pairwise(tops):
 			# Its name and the gap.
-			self.assertAlmostEqual(under - max(t["y"] + t["h"] for t in rows[above]), 52, delta=1, msg=self.say())
+			self.assertAlmostEqual(
+				under - max(t["y"] + t["h"] for t in rows[above]), 52, delta=1, msg=self.say()
+			)
 		for row in rows.values():
-			for left, right in zip(row, row[1:], strict=False):
+			for left, right in itertools.pairwise(row):
 				self.assertGreaterEqual(right["x"], left["x"] + max(left["w"], left["name"]), self.say())
 		self.assertGreaterEqual(tiles["small"]["name"], 160, self.say())
 

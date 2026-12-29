@@ -1346,7 +1346,12 @@ CARDS = {
 			(slot, f"<div style='box-sizing:border-box;width:{width}px;height:100px;{css}'></div>{after}")
 			for slot, width, css, after in (
 				("edged", 200, f"background:rgb(0, 0, 0);border-radius:16px;{EDGE}", ""),
-				("raised", 300, "background:#fff;border-radius:999px 999px 0 0;box-shadow:0 4px 12px #0006", ""),
+				(
+					"raised",
+					300,
+					"background:#fff;border-radius:999px 999px 0 0;box-shadow:0 4px 12px #0006",
+					"",
+				),
 				("flat", 200, "background:#fff;border-radius:16px", ""),
 				("bare", 200, f"border-radius:16px;{EDGE}", ""),
 				("two", 200, f"background:#fff;{EDGE}", "<p>And a line</p>"),
@@ -1632,7 +1637,9 @@ class TestMapRecording(MapCase):
 		)
 		stamp = maps.meta(self.doc.name)["stamp"]
 		clear, solid = (
-			Image.open(maps.file_path(self.doc.name, stamp, f"{found['parts'][options[name]['pic']][0]}-p.webp"))
+			Image.open(
+				maps.file_path(self.doc.name, stamp, f"{found['parts'][options[name]['pic']][0]}-p.webp")
+			)
 			for name in ("Card/Edged", "Card/Flat")
 		)
 		with clear, solid:

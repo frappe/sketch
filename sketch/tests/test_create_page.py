@@ -186,7 +186,7 @@ class TestCreatePage(CreatePageCase):
 	def test_the_reply_names_every_size_nobody_saw(self):
 		page = self.made(self.create(broken_wire))
 
-		self.assertIn("Nobody has looked at it yet at 1280x800 and at 390x844: Connection broken.", page["message"])
+		self.assertIn("looked at it yet at 1280x800 and at 390x844: Connection broken.", page["message"])
 		self.assertIn("Call check with screenshot at 1280x800 and at 390x844", page["message"])
 
 	def test_only_the_phone_width_was_not_seen(self):

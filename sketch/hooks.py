@@ -132,8 +132,9 @@ page_renderer = [
 # GitHub account can sign up.
 auth_hooks = ["sketch.auth.validate_sketch_token"]
 
-# Keeps a GitHub photo fresh on each sign-in, and leaves an uploaded one alone.
-on_login = ["sketch.profile.refresh_github_photo"]
+# The address check comes first, so a refused sign-in runs nothing else of Sketch's. The second keeps a
+# GitHub photo fresh on each sign-in, and leaves an uploaded one alone.
+on_login = ["sketch.sign_in.require_exact_address", "sketch.profile.refresh_github_photo"]
 
 # Generators
 # ----------
@@ -314,7 +315,6 @@ scheduler_events = {
 # ------------------------------
 #
 override_whitelisted_methods = {
-	"frappe.integrations.oauth2_logins.login_via_github": "sketch.github_sign_in.login_via_github",
 	"frappe.desk.search.get_names_for_mentions": "sketch.user_hooks.get_names_for_mentions",
 }
 

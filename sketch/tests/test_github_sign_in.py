@@ -1,16 +1,34 @@
 # Copyright (c) 2026, Faris Ansari and contributors
 # For license information, please see license.txt
 
-"""The whole GitHub callback, with core's own login. Only GitHub's answers are stood in for."""
+"""The whole sign-in callback through Frappe's own web app. Only the provider's answers are stood in for.
 
+A sign-in opens an account only by its exact address (`sketch.sign_in`), whichever of core's callback
+URLs it comes back to.
+"""
+
+from threading import Thread
 from unittest.mock import MagicMock, patch
 
 import frappe
-from frappe.handler import execute_cmd
 from frappe.tests import IntegrationTestCase
+from frappe.utils import get_test_client
 from frappe.utils.oauth import create_oauth_state
 
-CALLBACK = "frappe.integrations.oauth2_logins.login_via_github"
+#: Every URL that runs a provider's callback: each version of the API, core's old name for the
+#: GitHub one (`override_whitelisted_methods` in `frappe/hooks.py`), and the one form field that names a method.
+GITHUB = (
+	"/api/method/frappe.integrations.oauth2_logins.login_via_github?",
+	"/api/v1/method/frappe.integrations.oauth2_logins.login_via_github?",
+	"/api/v2/method/frappe.integrations.oauth2_logins.login_via_github?",
+	"/api/method/frappe.www.login.login_via_github?",
+	"/api/v2/method/frappe.www.login.login_via_github?",
+	"/?cmd=frappe.www.login.login_via_github&",
+)
+OTHERS = {
+	"google": "/api/method/frappe.integrations.oauth2_logins.login_via_google?",
+	"facebook": "/api/method/frappe.integrations.oauth2_logins.login_via_facebook?",
+}
 
 
 class TestGithubSignIn(IntegrationTestCase):
@@ -18,14 +36,13 @@ class TestGithubSignIn(IntegrationTestCase):
 		self.addCleanup(frappe.set_user, "Administrator")
 		self.email = f"real-{frappe.generate_hash(length=8)}@example.com"
 		self.user = self.make_user(self.email)
-		self.login_manager = MagicMock()
-		self.borrow("login_manager", self.login_manager)
 
 	def make_user(self, email: str) -> str:
 		user = frappe.get_doc(
 			{"doctype": "User", "email": email, "first_name": "Real", "send_welcome_email": 0}
 		).insert(ignore_permissions=True)
 		self.addCleanup(self.delete_user, user.name)
+		frappe.db.commit()
 		return user.name
 
 	def delete_user(self, name: str) -> None:
@@ -33,31 +50,49 @@ class TestGithubSignIn(IntegrationTestCase):
 		frappe.delete_doc("User", name, force=True, ignore_permissions=True)
 		frappe.db.commit()
 
-	def borrow(self, name: str, value) -> None:
-		"""Lend `frappe.local` a value for this test, and put back what was there."""
-		if hasattr(frappe.local, name):
-			self.addCleanup(setattr, frappe.local, name, getattr(frappe.local, name))
-		else:
-			self.addCleanup(lambda: hasattr(frappe.local, name) and delattr(frappe.local, name))
-		setattr(frappe.local, name, value)
+	def get(self, path: str):
+		"""One GET through Frappe's web app, in a thread as a web worker is."""
+		site, answers = frappe.local.site, []
 
-	def sign_in(self, email: str) -> None:
-		answers = {
-			"user": {"id": 4321, "login": "octo", "name": "Octo Cat", "email": None},
-			"/user/emails": [{"email": email, "primary": True, "verified": True}],
-		}
+		def run():
+			with patch("frappe.app.get_site_name", return_value=site):
+				response = get_test_client(use_cookies=False).get(path)
+				response.get_data()
+				response.close()
+				answers.append(response)
+
+		worker = Thread(target=run)
+		worker.start()
+		worker.join()
+		return answers[0]
+
+	def sign_in(self, email: str, path: str = GITHUB[0], provider: str = "github"):
+		person = {"id": 4321, "login": "octo", "name": "Octo Cat"}
+		if provider != "github":
+			person |= {"email": email, "verified_email": True}
+		answers = {"/user/emails": [{"email": email, "primary": True, "verified": True}]}
 		session = MagicMock()
-		session.get.side_effect = lambda url, **kwargs: MagicMock(json=lambda: answers[url])
+		session.get.side_effect = lambda url, **kwargs: MagicMock(json=lambda: answers.get(url, person))
 		flow = MagicMock()
 		flow.get_auth_session.return_value = session
+		endpoints = {provider: {"api_endpoint": "me", "redirect_uri": path}}
+		with (
+			patch("frappe.utils.oauth.get_oauth2_flow", return_value=flow),
+			patch("frappe.utils.oauth.get_oauth2_providers", return_value=endpoints),
+		):
+			return self.get(f"{path}code=code&state={create_oauth_state(None)}")
 
-		frappe.set_user("Guest")  # clears the form, so it comes first
-		self.login_manager.reset_mock()
-		self.borrow("response", frappe._dict())
-		self.borrow("request", MagicMock(method="GET"))
-		self.borrow("form_dict", frappe._dict(code="code", state=create_oauth_state(None)))
-		with patch("frappe.utils.oauth.get_oauth2_flow", return_value=flow):
-			execute_cmd(CALLBACK)
+	def left_behind(self) -> tuple:
+		"""What a sign-in leaves on the account: its sessions and its social login rows."""
+		frappe.db.commit()
+		rows = frappe.get_all("User Social Login", {"parent": self.user, "provider": ["!=", "frappe"]})
+		return frappe.db.count("Sessions", {"user": self.user}), len(rows)
+
+	def assert_refused(self, response) -> None:
+		self.assertEqual(response.status_code, 403, response.text[:400])
+		cookies = "".join(response.headers.getlist("Set-Cookie"))
+		self.assertNotIn(self.user, cookies)
+		self.assertEqual(self.left_behind(), (0, 0))
 
 	def test_an_address_that_is_only_spelled_alike_does_not_open_the_account(self):
 		for address in (
@@ -67,11 +102,27 @@ class TestGithubSignIn(IntegrationTestCase):
 		):
 			with self.subTest(address=address):
 				self.assertTrue(frappe.db.exists("User", address), "the database does match it")
-				with self.assertRaises(frappe.PermissionError):
-					self.sign_in(address)
-				self.login_manager.login_as.assert_not_called()
-		self.assertFalse(frappe.db.exists("User Social Login", {"parent": self.user, "provider": "github"}))
+				self.assert_refused(self.sign_in(address))
+
+	def test_no_callback_url_opens_it(self):
+		address = self.email.replace("example", "\u00e9xample")
+		for path in GITHUB:
+			with self.subTest(path=path):
+				self.assert_refused(self.sign_in(address, path))
+		for provider, path in OTHERS.items():
+			with self.subTest(path=path):
+				self.assert_refused(self.sign_in(address, path, provider))
+
+	def test_an_emailed_link_for_a_look_alike_does_not_open_it(self):
+		key = frappe.generate_hash()
+		address = self.email.replace("example", "\u00e9xample")
+		frappe.cache.set_value(f"one_time_login_key:{key}", address, expires_in_sec=60)
+		self.assert_refused(self.get(f"/api/method/frappe.www.login.login_via_key?key={key}"))
 
 	def test_the_exact_address_opens_it_whatever_the_capitals(self):
-		self.sign_in(self.email.replace("real", "Real"))
-		self.login_manager.login_as.assert_called_once_with(self.user)
+		for path in GITHUB:
+			with self.subTest(path=path):
+				response = self.sign_in(self.email.replace("real", "Real"), path)
+				self.assertEqual(response.status_code, 302, response.text[:400])
+		sessions, rows = self.left_behind()
+		self.assertEqual((sessions > 0, rows), (True, 1))

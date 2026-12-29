@@ -9,7 +9,6 @@ import Attachment from './Attachment.vue'
 import Mark from './Mark.vue'
 import Quote from './Quote.vue'
 import { attached, useTimers, type Attached } from './chat'
-import { addStyles } from './styles'
 type Pick = { label: string; text?: string; icon?: string; company?: string; tone?: 'red' }
 const props = withDefaults(defineProps<{
   placeholder?: string
@@ -31,7 +30,6 @@ const quotes = defineModel<string[]>('quotes', { default: () => [] })
 const files = defineModel<Attached[]>('files', { default: () => [] })
 const [ModelMenu, ModelPicker] = createReusableTemplate()
 const mode = defineModel<string>('mode'), model = defineModel<string>('model'), within = defineModel<string>('scope-value')
-addStyles()
 
 const picked = (list: Pick[] | undefined, value?: string) => list?.find((o) => o.label === value) ?? list?.[0]
 const nowMode = computed(() => picked(props.modes, mode.value)), nowModel = computed(() => picked(props.models, model.value))
@@ -66,7 +64,8 @@ function fit() {
   const el = area.value?.inputElement as HTMLTextAreaElement | undefined
   if (!el) return
   el.style.height = 'auto'
-  if (line.value && el.scrollHeight > 36) wrapped.value = text.value.length
+  // Only text can wrap it: a long placeholder has no length to come back from, and would be measured for ever.
+  if (line.value && text.value && el.scrollHeight > 36) wrapped.value = text.value.length
   else if (wrapped.value && text.value.length < wrapped.value) wrapped.value = 0
   else return void (el.style.height = `${Math.min(el.scrollHeight, 176)}px`)
   nextTick(fit)

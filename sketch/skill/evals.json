@@ -265,5 +265,14 @@
     "expected_behavior": [
       "Treats it as a prototype, not a page: does not call create_page."
     ]
+  },
+  {
+    "skills": [
+      "page"
+    ],
+    "query": "How many minutes is 1.75 hours?",
+    "expected_behavior": [
+      "Answers in chat: does not call create_page."
+    ]
   }
 ]

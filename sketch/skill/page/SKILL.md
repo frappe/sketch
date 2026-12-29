@@ -1,6 +1,6 @@
 ---
 name: page
-description: Makes one thing somebody reads in Sketch (report, plan, review, comparison, explainer, dashboard of given figures) with one `create_page` call. Covers the writing and every part of `sketch:page`. Use when the user asks for a page, report or write-up. It is the only skill a page needs. For an app or screens people click through, use the prototype skill.
+description: Makes one thing somebody reads in Sketch (report, plan, review, comparison, explainer, dashboard of given figures) with one `create_page` call. Covers the writing and every part of `sketch:page`. Use when the user asks for a page, report or write-up, or when the result is for other people to read. It is the only skill a page needs. For an app or screens people click through, use the prototype skill.
 ---
 
 # Making a page

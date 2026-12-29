@@ -12,8 +12,8 @@
  * the person asks for it.
  */
 import { computed, onBeforeUnmount, ref } from 'vue'
-import { Button } from 'frappe-ui'
-import { SETUP_SENTENCE, fillPrompt, SETUP_PROMPT } from '../setupPrompt'
+import { Button, Checkbox } from 'frappe-ui'
+import { PAGES_LABEL, SETUP_SENTENCE, pagesInSketch, setupPrompt } from '../setupPrompt'
 import { agentToken, copyText } from '../store'
 
 const emit = defineEmits<{ copy: [] }>()
@@ -27,18 +27,18 @@ const token = computed(() => agentToken.data?.token ?? '')
 const endpoint = computed(() => agentToken.data?.endpoint ?? '')
 
 const areas = computed(() =>
-  open.value ? '"sentence sentence" "link copy" "block block"' : '"sentence sentence" "link copy"',
+  open.value ? '"sentence sentence" "pages pages" "link copy" "block block"' : '"sentence sentence" "pages pages" "link copy"',
 )
 
 /** The mask is the token's own length, so revealing it cannot rewrap the block. */
 const shown = computed(() =>
-  fillPrompt(SETUP_PROMPT, endpoint.value, revealed.value ? token.value : '•'.repeat(token.value.length)),
+  setupPrompt(endpoint.value, revealed.value ? token.value : '•'.repeat(token.value.length)),
 )
 
 async function copy(): Promise<void> {
   // `copyText` shows its own error toast and rethrows, so a refused copy changes nothing here.
   try {
-    await copyText(fillPrompt(SETUP_PROMPT, endpoint.value, token.value))
+    await copyText(setupPrompt(endpoint.value, token.value))
   } catch {
     return
   }
@@ -57,6 +57,7 @@ onBeforeUnmount(() => window.clearTimeout(timer))
     :style="{ gridTemplateColumns: 'minmax(0, 1fr) auto', gridTemplateAreas: areas }"
   >
     <p class="text-p-base text-ink-gray-8" style="grid-area: sentence">{{ SETUP_SENTENCE }}</p>
+    <Checkbox v-model="pagesInSketch" class="mt-3" :label="PAGES_LABEL" size="md" style="grid-area: pages" />
 
     <Button
       :aria-expanded="open"

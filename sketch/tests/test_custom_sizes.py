@@ -3,6 +3,7 @@
 
 """Sizes made up by hand: what `check` says about them, and that every step it names is one the runtime draws."""
 
+import time
 from unittest import TestCase
 
 from sketch import custom_sizes
@@ -34,3 +35,22 @@ class TestCustomSizes(TestCase):
 		(line,) = custom_sizes.looks(tree)
 		self.assertEqual(line["route"], "src/pages/Home.vue")
 		self.assertIn("`p-[9px]`", line["message"])
+
+	def test_a_size_is_found_wherever_a_class_starts(self):
+		source = "md:hover:p-[9px] [&>p]:p-[9px] !p-[9px] md:!p-[9px] card.p-[9px] -p-[9px] group-p-[9px]"
+		self.assertEqual(
+			[m[0] for m in custom_sizes.SIZE.finditer(source)],
+			["md:hover:p-[9px]", "p-[9px]", "!p-[9px]", "md:!p-[9px]", "p-[9px]"],
+		)
+
+	def test_a_file_of_a_megabyte_is_read_in_a_moment(self):
+		"""Anyone can write such a file and check it. Each of these once took time with the square of its length, or could."""
+		for piece in ("a:", "a", "a-", "a:!", "]:", "w-[1", "rounded-", "p-[9px] "):
+			with self.subTest(piece=piece):
+				self.assert_quick(piece * (1_000_000 // len(piece)))
+		self.assert_quick("w-[" + "1" * 1_000_000)
+
+	def assert_quick(self, source: str):
+		start = time.perf_counter()
+		custom_sizes.looks({"src/App.vue": source})
+		self.assertLess(time.perf_counter() - start, 5)

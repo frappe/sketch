@@ -11,10 +11,13 @@ import re
 
 MAX_FILES = 3
 MAX_NAMED = 4
+# It reads whole files an agent wrote, so it must stay linear: a match starts only where a class does (never inside a
+# run of variants, `a:a:a:`), and a number has one way to match.
 SIZE = re.compile(
+	r"(?:(?<![\w-])(?<![\w-]:)|(?=!))"
 	r"(?P<variants>(?:[\w-]+:)*)!?(?<![\w-])"
 	r"(?P<utility>text|rounded(?:-[a-z]{1,2})?|(?:min|max)-[wh]|[wh]|size|gap(?:-[xy])?|space-[xy]|[pm][xytbse]?)"
-	r"-\[(?P<number>\d*\.?\d+)(?P<unit>px|rem)\]"
+	r"-\[(?P<number>\d+(?:\.\d+)?|\.\d+)(?P<unit>px|rem)\]"
 )
 TYPE = {11: "2xs", 12: "xs", 13: "sm", 14: "base", 15: "md", 16: "lg", 17: "xl", 18: "2xl"}
 CORNERS = {4: "1", 5: "2", 6: "3", 8: "4", 10: "5", 12: "6", 16: "7", 20: "8"}

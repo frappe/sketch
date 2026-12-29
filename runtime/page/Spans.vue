@@ -11,23 +11,29 @@ const props = defineProps<{ from: string; to: string; ticks?: string[]; rows: { 
 
 const TIME = /^\d{1,2}:\d{2}$/
 const minutes = (t: string) => Number(t.split(':')[0]) * 60 + Number(t.split(':')[1])
-// How far along `from` to `to` a time is. One before the start or after the end stops at the edge.
-function at(t: string) {
+// How far along `from` to `to` a time is. One before the start or after the end stops at the edge. One that ends
+// something that began at `since` comes after it, on the next day if it must.
+function at(t: string, since?: string): number {
   const start = minutes(props.from)
   const overnight = minutes(props.to) <= start
   const end = minutes(props.to) + (overnight ? 1440 : 0)
-  let time = minutes(t)
   // Past midnight counts on from the evening, unless the time is nearer to the start than to the end.
-  if (overnight && time < start && (time + 1440 <= end || start - time > time + 1440 - end)) time += 1440
+  const onAxis = (time: number) => (overnight && time < start && (time + 1440 <= end || start - time > time + 1440 - end) ? time + 1440 : time)
+  let time = onAxis(minutes(t))
+  if (since && time < onAxis(minutes(since))) time += 1440
   return Math.min(100, Math.max(0, ((time - start) / (end - start)) * 100))
 }
-const place = (s: Span) => ({ left: `${at(s.from)}%`, width: `max(3px, calc(${at(s.to) - at(s.from)}% - 2px))` })
+const ends = (s: Span) => [at(s.from), at(s.to, s.from)]
+function place(s: Span) {
+  const [from, to] = ends(s)
+  return { left: `${from}%`, width: `max(3px, calc(${to - from}% - 2px))` }
+}
 const tone = { blue: BLUE, red: RED, gap: 'border border-dashed border-outline-gray-4' }
 
 const penned = computed(() => props.rows.findIndex((row) => row.spans.some((s) => s.tone === 'red')))
 const middle = computed(() => {
-  const red = props.rows[penned.value].spans.find((s) => s.tone === 'red')!
-  return (at(red.from) + at(red.to)) / 2
+  const [from, to] = ends(props.rows[penned.value].spans.find((s) => s.tone === 'red')!)
+  return (from + to) / 2
 })
 // The words go on the side with more room. The tip of the arrow is 11px in from its end.
 const beside = computed(() =>

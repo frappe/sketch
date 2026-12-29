@@ -70,6 +70,8 @@ const twelve = Array.from({ length: 12 }, (_, i) => i)
       <Steps id="six" :steps="[{ title: 'One' }, ...twelve.slice(0, 5).map((i) => ({ title: `Internationalisation ${i}`, text: long }))]" :mark="5" :pen="pen" />
       <Steps id="twelve" :steps="twelve.map((i) => ({ title: `Step ${i}` }))" :mark="0" :pen="pen" />
       <Spans id="spans" from="22:00" to="06:00" :ticks="twelve.slice(0, 8).map((i) => `0${i}:00`.slice(-5))" :pen="pen" :rows="[{ label: long, text: long, spans: [{ from: '21:00', to: '23:00' }, { from: '23:30', to: '00:30', tone: 'red' }] }]" />
+      <Spans id="midnight" from="00:00" to="24:00" :pen="pen" :rows="[{ label: 'Outage', spans: [{ from: '03:00', to: '03:00' }, { from: '22:30', to: '00:00', tone: 'red' }] }]" />
+      <Spans id="late" from="09:00" to="23:00" :rows="[{ label: 'Late shift', spans: [{ from: '22:00', to: '01:00' }] }]" />
       <Bars id="zero" :bars="[{ label: 'Nothing', value: 0 }]" />
       <Bars id="bars" :bars="[{ label: long, value: 200, text: long }, { label: 'Nothing', value: 0 }, { label: 'Half', value: 100 }]" />
       <Rows id="rows" :rows="[{ title: 'Two words', meta: ['Night operations desk', '16 December'], badge: 'Waiting for review' }, { title: long, note: word, meta: ['Depot'] }, { title: 'No facts' }]" />
@@ -226,6 +228,13 @@ class TestPageParts(IntegrationTestCase):
 		"""22:00 to 06:00 is eight hours: 21:00 to 23:00 draws the first, and 23:30 to 00:30 crosses midnight."""
 		for full in self.on_every_runtime("full"):
 			self.assertEqual(full["1280"]["spans"], ["0/12", "19/12"])
+
+	def test_a_span_that_ends_at_midnight_or_later_reaches_the_end_of_the_day(self):
+		"""On a daytime axis too. One with no length stays the thinnest bar, and the pen points at the red one's middle."""
+		for full in self.on_every_runtime("full"):
+			self.assertEqual(full["1280"]["midnight"], ["13/0", "94/6"])
+			self.assertEqual(full["1280"]["late"], ["93/7"])
+			self.assertLessEqual(full["1280"]["penOff"], 2)
 
 	def test_a_link_into_a_fold_opens_it(self):
 		for opened in self.on_every_runtime("foldOpened"):

@@ -355,7 +355,7 @@ export async function runCheck(
 			// A route that names an option (`?v=`) is asked for as it is.
 			const asked = option || thumbnails || /[?&]v=/.test(path)
 			const options = asked ? [] : await page.evaluate(() => window.__sketchOptions?.() ?? []).catch(() => [])
-			const png = screenshot ? await photograph(page, fullPage, left) : null
+			const png = screenshot ? await photograph(page, fullPage) : null
 			if (option) await page.evaluate((o) => window.__sketchPick(o, o.back), option)
 			return { route, faults, options, png }
 		}
@@ -413,11 +413,12 @@ async function within(end, work) {
  * Charts grow in over about a second. A shot taken at once shows empty bars, and agents then chase a bug that is
  * not there. A face or a logo that has not arrived leaves a gray circle. A page with neither waits for nothing.
  */
-async function photograph(page, fullPage, left) {
+async function photograph(page, fullPage) {
 	await page.waitForFunction(chartsArrived, null, { timeout: CHART_ARRIVE_MS }).catch(() => {})
 	if (await page.evaluate(() => !!document.querySelector('[_echarts_instance_],canvas'))) await page.waitForTimeout(CHART_SETTLE_MS)
 	await page.waitForFunction(imagesArrived, fullPage, { timeout: IMAGES_MS }).catch(() => {})
-	return page.screenshot({ type: 'png', fullPage, timeout: left() })
+	// `within` ends a look that takes too long. A timeout here would throw at the same moment, and lose the whole report.
+	return page.screenshot({ type: 'png', fullPage, timeout: 0 })
 }
 
 // These two run inside the page, so they use nothing from this module.

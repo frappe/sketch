@@ -12,8 +12,8 @@ import { runCheck } from '../../checkd/check-lib.mjs'
 
 const { chromium } = await import(pathToFileURL(process.argv[2]).href)
 
-/** Runs in the page. `kind` is what every page holds, `options` how many the first page's set has, `stuck` a page that never opens. */
-function stub({ routes, kind, options, stuck }) {
+/** Runs in the page. `kind` is what every page holds, `options` how many the first page's set has, `stuck` a page that never opens, `font` one whose picture never comes. */
+function stub({ routes, kind, options, stuck, font }) {
 	const HOLDS = {
 		plain: '',
 		chart: '<canvas></canvas>',
@@ -27,6 +27,9 @@ function stub({ routes, kind, options, stuck }) {
 		location.hash = `#${path}`
 		document.body.innerHTML = `<h1>${path}</h1>${HOLDS[kind]}`
 		if (path === stuck) for (;;);
+		if (path === font) {
+			document.head.innerHTML = '<style>@font-face { font-family: late; src: url(/never.png) } h1 { font-family: late }</style>'
+		}
 		const plot = document.querySelector('[data-slot="chart-plot"]')
 		if (plot) setTimeout(() => (plot.innerHTML = '<div _echarts_instance_="1" style="height: 100px; background: red"></div>'), 1500)
 	}
@@ -47,6 +50,7 @@ const CASES = {
 	short: { routes: 4, kind: 'chart', options: 3, timeoutMs: 8500 },
 	tight: { routes: 6, kind: 'chart', options: 3, timeoutMs: 6000 },
 	stuck: { routes: 4, stuck: '/p2', timeoutMs: 5000 },
+	font: { routes: 4, font: '/p2', timeoutMs: 5000 },
 }
 
 let page = ''

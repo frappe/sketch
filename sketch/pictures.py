@@ -45,6 +45,7 @@ MAX_DRAWN_AT_ONCE = 1
 #: A JPEG may go over its picture again and again, at 36 bytes each time. A real one does it about 10 times.
 MAX_SCANS = 100
 SCAN = b"\xff\xda"
+JPEG_END = b"\xff\xd9"
 
 #: A display's profile is under 4 KB. A larger one is not worth reading.
 MAX_PROFILE_BYTES = 16_000
@@ -168,6 +169,8 @@ def redraw(raw: bytes) -> tuple[bytes, tuple[int, int]]:
 				raise Refused(f"A picture may hold at most {MAX_PIXELS // 1_000_000} million pixels.")
 			if image.format in ("JPEG", "MPO") and raw.count(SCAN) > MAX_SCANS:
 				raise Refused("That JPEG is built in too many layers. Save it again, or send a PNG.")
+			if _is_cut_off(raw, image.format):
+				raise Refused("Only a part of that picture arrived. Send it again.")
 			profile = image.info.get("icc_profile")
 			drawn = ImageOps.exif_transpose(image)
 			drawn = drawn.convert("RGBA" if drawn.has_transparency_data else "RGB")
@@ -192,6 +195,19 @@ def redraw(raw: bytes) -> tuple[bytes, tuple[int, int]]:
 				return out.getvalue(), drawn.size
 		drawn = drawn.resize((max(1, drawn.width * 3 // 4), max(1, drawn.height * 3 // 4)))
 	raise Refused("That picture cannot be made small enough. Send a part of it.")
+
+
+def _is_cut_off(raw: bytes, kind: str) -> bool:
+	"""Whether the file stops before its own end.
+
+	Pillow refuses such a file only until something imports `frappe.utils.image`, which lets half pictures
+	through for the whole process. WebP is refused either way.
+	"""
+	if kind == "PNG":
+		return b"IEND" not in raw
+	if kind in ("JPEG", "MPO"):
+		return raw.find(JPEG_END, max(raw.find(SCAN), 0)) == -1
+	return False
 
 
 def _web_colours(drawn: Image.Image, profile: bytes | None) -> Image.Image:

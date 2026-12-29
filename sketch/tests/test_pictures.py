@@ -13,7 +13,7 @@ from unittest.mock import patch
 import frappe
 import requests
 from frappe.tests import IntegrationTestCase, set_user
-from PIL import Image, ImageCms, PngImagePlugin
+from PIL import Image, ImageCms, ImageFile, PngImagePlugin
 
 from sketch import assets, pictures, prototype_files
 from sketch.mcp import tools
@@ -87,9 +87,20 @@ class TestSending(IntegrationTestCase):
 		held = pictures.offer(1)[0]
 		self.refused(held, b"", "No picture arrived")
 		self.refused(held, b"<svg xmlns='http://www.w3.org/2000/svg'><script/></svg>", "not a PNG")
-		self.refused(held, picture()[:60], "not a PNG")
 		self.refused(held, picture(kind="GIF"), "not a PNG")
 		self.assertEqual(pictures._receive(held, picture()), (40, 30))
+
+	def test_half_a_picture_is_refused_whatever_frappe_lets_through(self):
+		held = pictures.offer(1)[0]
+		for lets_through in (True, False):
+			with patch.object(ImageFile, "LOAD_TRUNCATED_IMAGES", lets_through):
+				for kind in ("PNG", "JPEG", "WEBP"):
+					whole = picture((400, 300), kind=kind)
+					with self.subTest(kind=kind, lets_through=lets_through):
+						with self.assertRaises(pictures.Refused):
+							pictures.redraw(whole[: len(whole) // 2])
+						self.assertEqual(pictures.redraw(whole)[1], (400, 300))
+		self.refused(held, picture()[:60], "Only a part")
 
 	def test_an_address_is_not_tried_for_ever(self):
 		held = pictures.offer(1)[0]

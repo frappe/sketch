@@ -138,7 +138,7 @@ class TestCreatePage(CreatePageCase):
 		page = self.made(self.create())
 
 		self.assertIs(page["is_public"], False)
-		self.assertEqual(frappe.db.get_value("Sketch Prototype", page["id"], "is_public"), 0)
+		self.assertEqual(frappe.db.get_value("Sketch Prototype", page["id"], "access"), "invited")
 
 	def test_the_same_name_makes_a_second_page(self):
 		first, second = self.made(self.create()), self.made(self.create())

@@ -11,5 +11,5 @@ const Bars = () => level.value === 4
 
 <template>
   <span v-if="iconOnly" :title="label"><Bars /><span class="sr-only">{{ label }}</span></span>
-  <Badge v-else variant="ghost" size="lg" :label="label" class="-mx-2 min-w-0"><template #prefix><Bars /></template></Badge>
+  <Badge v-else variant="ghost" size="lg" class="-mx-2 min-w-0"><template #prefix><Bars /></template><span class="min-w-0 truncate">{{ label }}</span></Badge>
 </template>

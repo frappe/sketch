@@ -7,6 +7,7 @@ import { computed, getCurrentInstance, ref } from 'vue'
 import { Badge, Button } from 'frappe-ui'
 import { RouterLink } from 'vue-router'
 import { photo } from 'sketch:people'
+import { keepClick } from './clicks'
 import Mark from './Mark.vue'
 import People from './People.vue'
 import { useSurface } from './surfaces'
@@ -35,7 +36,7 @@ const face = computed(() => (props.person ? photo(props.person) : image.value &&
       <slot v-else name="cover">
         <span :class="icon ?? 'lucide-image'" class="absolute start-3.5 top-3.5 size-6" aria-hidden="true" />
       </slot>
-      <Badge v-if="badge" variant="ghost" size="lg" :label="badge" class="absolute end-2 top-2 bg-surface-base" />
+      <Badge v-if="badge" variant="ghost" size="lg" class="absolute end-2 top-2 bg-surface-base"><span class="min-w-0 truncate">{{ badge }}</span></Badge>
       <template v-if="own && !face">
         <Button
           icon="lucide-camera" :label="image ? `Change the photo of ${title}` : `Add a photo of ${title}`" :tooltip="image ? 'Change photo' : 'Add photo'"
@@ -53,7 +54,7 @@ const face = computed(() => (props.person ? photo(props.person) : image.value &&
       <p v-if="text" class="mt-1.5 line-clamp-2 text-p-sm text-ink-gray-6">{{ text }}</p>
       <div class="mt-auto flex flex-wrap items-center gap-x-3 gap-y-2 pt-4 text-sm text-ink-gray-6">
         <span v-for="m in meta" :key="m.label" class="flex max-w-full items-center gap-1.5"><span v-if="m.icon" :class="m.icon" class="size-3.5 shrink-0 text-ink-gray-5" aria-hidden="true" /><span class="truncate">{{ m.label }}</span></span>
-        <span class="shrink-0" :class="meta?.length && 'ms-auto'"><slot name="end"><span class="text-base-medium tabular-nums text-ink-gray-9">{{ end }}</span></slot></span>
+        <span class="shrink-0" :class="meta?.length && 'ms-auto'" @click="keepClick"><slot name="end"><span class="text-base-medium tabular-nums text-ink-gray-9">{{ end }}</span></slot></span>
       </div>
     </div>
   </component>

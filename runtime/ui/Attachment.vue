@@ -21,7 +21,7 @@ const ink = computed(() => SOFT[kind.value?.[2] ?? 'gray'].split(' ')[1])
       <img v-if="url" :src="url" alt="" class="size-4 max-w-none rounded-1 object-cover" />
       <span v-else :class="[kind?.[1] ?? 'lucide-file', ink]" class="size-3.5 shrink-0" aria-hidden="true" />
     </template>
-    {{ name }}<span v-if="size" class="ms-1.5 text-ink-gray-5">{{ size }}</span>
+    <span class="min-w-0 truncate">{{ name }}<span v-if="size" class="ms-1.5 text-ink-gray-5">{{ size }}</span></span>
     <template v-if="removable" #suffix><Button variant="ghost" size="xs" icon="lucide-x" :label="`Remove ${name}`" @click="$emit('remove')" /></template>
   </Badge>
 </template>

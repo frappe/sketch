@@ -10,8 +10,10 @@ const tint = computed(() => props.tone ?? (props.ring ? stageTone : toneOf)(prop
 </script>
 
 <template>
-  <!-- A ghost Badge has no fill, so its side padding hangs outside: the dot starts where the text above it starts. -->
-  <Badge data-status variant="ghost" size="lg" :label="label" class="-mx-2 min-w-0">
+  <!-- A ghost Badge has no fill, so its side padding hangs outside: the dot starts where the text above it starts.
+       The label is in a span of the kit's own: the Badge of frappe-ui 1.1.0 cuts a long one off with no ellipsis. -->
+  <Badge data-status variant="ghost" size="lg" class="-mx-2 min-w-0">
     <template #prefix><Dot :tone="tint" :icon="icon" :ring="ring" /></template>
+    <span class="min-w-0 truncate">{{ label }}</span>
   </Badge>
 </template>

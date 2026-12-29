@@ -334,6 +334,16 @@ class TestCanvas(IntegrationTestCase):
 		)
 		self.assertIn("Too busy for a summary", self.answer["commentLink"]["box"], self.say())
 
+	def test_a_comment_on_a_step_the_recording_lacks_stays_open(self):
+		"""Nobody knows that the step has gone. An option that is not there has gone, and its comment is resolved."""
+		found = self.answer["unknown"]
+		self.assertEqual((found["count"], found["gone"]), ("Comments · 3", 0), self.say())
+		self.assertEqual(found["On a flow that is not there"]["open"], 1, self.say())
+		# It is where the step was.
+		self.assertEqual(
+			found["On a step with another name"], {"place": ["flows", "go", None], "open": 1, "pins": 1}, self.say()
+		)
+
 	def test_a_note_is_saved_for_the_agent(self):
 		notes = self.answer["notes"]
 		self.assertEqual([n["note"] for n in notes], ["Shorter rows please"], self.say())

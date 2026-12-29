@@ -5,7 +5,7 @@
 import { computed, ref } from 'vue'
 import { Button, ScrollArea, TextInput } from 'frappe-ui'
 import { canvas } from './canvas'
-import { tileExists, tileLabel } from '../shared/tiles'
+import { tileLabel } from '../shared/tiles'
 import { pageNameOf } from './host'
 import { noteNumber, notes, type Note } from './annotate'
 
@@ -22,7 +22,7 @@ const matches = computed(() => {
 })
 const isGone = (n: Note) => {
 	const spot = spotOf(n)
-	return !!spot && tileExists(canvas.model, spot) === false
+	return !!spot && canvas.exists(spot) === false
 }
 const groups = computed(() => {
 	const list = matches.value

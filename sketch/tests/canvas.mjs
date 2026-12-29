@@ -139,6 +139,31 @@ try {
 	answer.commentLink = { place: await place(owner), box: (await box.count()) ? await box.innerText() : '' }
 	await owner.screenshot({ path: `${shots}/comment-link.png` })
 
+	// ---- Comments whose tile the recording does not have: a flow it could not play, a step that was renamed, an option
+	const on = (tile) => ({ ...answer.thread.anchor, target: undefined, tile: { ...answer.thread.anchor.tile, ...tile } })
+	const left = {}
+	for (const [text, tile] of Object.entries({
+		'On a flow that is not there': { kind: 'step', view: 'step-0', group: 'Start', groupKey: 'start', option: 'Begin', optionLabel: 'Begin' },
+		'On a step with another name': { kind: 'step', view: 'step-1', group: 'Go', groupKey: 'go', option: 'Second', optionLabel: 'Second' },
+		'On an option that has gone': { option: 'pie', optionLabel: 'Pie' },
+	}))
+		left[text] = (await call(owner, 'comment_add', { anchor: JSON.stringify(on(tile)), text })).id
+	const comments = owner.getByRole('button', { name: /^Comments/ })
+	answer.unknown = {}
+	for (const text of Object.keys(left).slice(0, 2)) {
+		await canvas(owner)
+		await comments.click()
+		const row = owner.getByRole('button').filter({ hasText: text })
+		await row.first().waitFor({ timeout: 10000 })
+		answer.unknown.count = await owner.getByText(/^Comments · /).innerText()
+		answer.unknown.gone = await owner.getByText('On an option that has gone').count()
+		await row.first().click()
+		await sleep(SETTLE_MS)
+		answer.unknown[text] = { place: await place(owner), open: await owner.locator('[data-comment-popover]', { hasText: text }).count(), pins: await owner.locator('[data-annotate-pin]').count() }
+	}
+	await owner.screenshot({ path: `${shots}/unknown-step.png` })
+	for (const comment of Object.values(left)) await call(owner, 'comment_delete', { comment })
+
 	// ---- A note on an option
 	await canvas(owner, '&view=variants&pick=var:layout-ijc3')
 	await owner.getByRole('button', { name: 'Note', exact: true }).click()
@@ -160,9 +185,9 @@ try {
 	await owner.keyboard.type('Shorter rows please')
 	await owner.keyboard.press('Meta+Enter')
 	await sleep(2000)
-	const left = (await call(owner, 'load_annotations')).annotations
-	answer.notes = left.notes
-	answer.notePrompt = left.prompt
+	const written = (await call(owner, 'load_annotations')).annotations
+	answer.notes = written.notes
+	answer.notePrompt = written.prompt
 
 	// A pin is on its element, wherever a later recording has it.
 	const pinned = async () => {

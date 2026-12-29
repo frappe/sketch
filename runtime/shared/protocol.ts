@@ -407,11 +407,6 @@ export type ModelSet = {
 }
 // `groups` is there only when the state was declared in groups ({ Data: ['Default', 'Loading'], Access: [...] }).
 export type ModelState = { id: string; label: string; kind?: 'role' | 'state'; path: string; value: string; options: string[]; groups?: { title: string; options: string[] }[] }
-// What the canvas found on a page, enough to tell whether a pinned tile still exists (sets by key with their option
-// values, states by key with their options, and the set options a component state can name, as slugs). A set's `also`:
-// the other routes that draw it but do not list it.
-// `steps`: the user flows, on the first page of the list (runtime/map/spots.ts pagesOf).
-export type CanvasPage = { path: string; title: string; sets: { key: string; options: string[]; also?: string[] }[]; states: { key: string; options: string[] }[]; ofs: string[]; steps?: { key: string; options: string[] }[] }
 export type ComponentInfo = { component: string; chain: string[]; file: string }
 // One element picked in the page. `ref` names it for later messages (selection, step, track), so the frame
 // can find the same element again while it lives; `selector` is the fallback once it is gone.

@@ -275,6 +275,10 @@ class TestMapClean(IntegrationTestCase):
 		self.assertNotIn("why", kept["sets"][0]["options"][0])
 		self.assertNotIn("pending", self.clean(sets=[variants()], pending="yes"))
 
+	def test_one_the_time_ran_out_on_says_so(self):
+		self.assertIs(self.clean(unfinished=True)["unfinished"], True)
+		self.assertNotIn("unfinished", self.clean(unfinished="yes"))
+
 	def test_a_set_or_a_state_that_is_not_one_is_dropped(self):
 		sets = [
 			variants(id="var:../x"),

@@ -23,8 +23,12 @@ export const model = computed(() => {
 export type MapFlow = (typeof model.value.flows)[number]
 // Options and states are still being drawn. A recording that was cut short says `pending` too, with nobody at work on it.
 export const pending = computed(() => !!recording.value?.map.pending && status.value.recording)
-// The recording says which options and states there are: one made before they were drawn does not.
-export const complete = computed(() => !!recording.value?.map.sets && !!recording.value.map.states && !recording.value.map.pending)
+// The recording says which options and states there are: one made before they were drawn does not, nor does one the time ran
+// out on.
+export const complete = computed(() => {
+	const map = recording.value?.map
+	return !!map?.sets && !!map.states && !map.pending && !map.unfinished
+})
 
 // A screen's place in the sitemap's order. What is on no screen comes last.
 const rank = computed(() => new Map(model.value.areas.flatMap((a) => a.ids).map((id, i) => [id, i])))

@@ -6,7 +6,6 @@ import { shallowReactive } from 'vue'
 import { page, post } from './frame'
 import { picksShownIn, type DemoPick } from '../shared/picks'
 import type { TileSpot } from '../shared/tiles'
-import type { CanvasPage } from '../shared/protocol'
 
 // A tile of an option: the spot it is, its `<Variants>` and how many options that has, for the option actions (deleting.ts).
 export type ShellTile = {
@@ -24,8 +23,8 @@ export type ShellTile = {
 
 export const canvas = shallowReactive({
 	open: false,
-	// The pages with their sets and states, for telling whether a pinned tile is still there. Null until they are known.
-	model: null as CanvasPage[] | null,
+	// Whether a pinned tile is still there, null while that is not known.
+	exists: (_spot: TileSpot): boolean | null => null,
 	tiles: [] as ShellTile[],
 	// The selected tile's id, '' for none: Delete on the keyboard is about it.
 	live: '',

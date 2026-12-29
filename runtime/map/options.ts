@@ -9,9 +9,9 @@ import { canvas, type ShellTile } from '../shell/canvas'
 import { askDelete, askKeep, mayDelete, mayKeep } from '../shell/deleting'
 import { boot } from './boot'
 import { showSet } from './edits'
-import { defaultOf, model, optionAt, originOf, sets, type MapSet } from './model'
+import { defaultOf, optionAt, originOf, sets, type MapSet } from './model'
 import { refresh } from './recording'
-import { optionSpot, pagesOf } from './spots'
+import { exists, optionSpot } from './spots'
 import { state } from './store'
 
 const tileOf = (set: MapSet, o: SetOption): ShellTile => ({
@@ -76,8 +76,8 @@ function changed(c?: Change) {
 
 export function initOptions() {
 	initActions({ name: boot.name, slug: boot.slug, role: boot.role, me: boot.me?.username ?? '', reload: changed })
-	canvas.open = true
-	watch([model, sets], () => Object.assign(canvas, { model: pagesOf(), tiles: tiles.value }), { immediate: true, flush: 'sync' })
+	Object.assign(canvas, { open: true, exists })
+	watch(tiles, () => (canvas.tiles = tiles.value), { immediate: true, flush: 'sync' })
 	watch(() => state.tool, (tool) => (canvas.tool = tool === 'select' ? '' : tool), { immediate: true, flush: 'sync' })
 	// The option Delete on the keyboard is about.
 	watch(

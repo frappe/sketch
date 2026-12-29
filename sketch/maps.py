@@ -437,6 +437,7 @@ def clean(raw: dict, files: dict) -> dict:
 		raw.get("pics"), [s["id"] for s in screens] + steps + [view["pic"] for view in views], files, "s", "l"
 	)
 	pending = raw.get("pending") is True
+	unfinished = raw.get("unfinished") is True
 	for view in views:
 		if view["pic"] in pics:
 			view.pop("why", None)
@@ -463,6 +464,7 @@ def clean(raw: dict, files: dict) -> dict:
 		"parts": _pairs(raw.get("parts"), [view["pic"] for view in views if view["pic"] in pics], files, "p"),
 		"tall": _tall(raw, pics, files),
 		**({"pending": True} if pending else {}),
+		**({"unfinished": True} if unfinished else {}),
 	}
 
 
@@ -537,7 +539,7 @@ def store(name: str, answer: dict, rev: str, had: dict[str, str] | None = None) 
 		recording = clean(recording, files)
 	plan = json.dumps(answer.get("plan")) if recording.get("pending") else ""
 	if len(plan) > MAX_PLAN:
-		recording, plan = clean({**recording, "pending": False}, files), ""
+		recording, plan = clean({**recording, "pending": False, "unfinished": True}, files), ""
 
 	stamp = str(time.time_ns())
 	folder = os.path.join(map_dir(name), stamp)

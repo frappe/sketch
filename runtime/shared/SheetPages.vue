@@ -75,15 +75,28 @@ function clearKeyboard(): void {
   if (scroll.contains(field)) field?.scrollIntoView({ block: 'nearest' })
 }
 
+/**
+ * BottomSheet takes a press anywhere on it for the start of a drag, until it hears the button let go. It never does when
+ * the press opened a list: by then the list is over the sheet, and hears it instead. The sheet would follow the mouse with
+ * no button down, so a release anywhere else is passed on to it.
+ */
+function dropDrag({ pointerType, target }: PointerEvent): void {
+  const sheet = surface()
+  if (pointerType === 'touch' || sheet?.contains(target as Node)) return
+  sheet?.dispatchEvent(new PointerEvent('pointercancel', { pointerType }))
+}
+
 onMounted(() => {
   // The title is BottomSheet's own, and a long one must clear the Back button.
   surface()?.setAttribute('data-sheet-pages', '')
   window.visualViewport?.addEventListener('resize', clearKeyboard)
   window.visualViewport?.addEventListener('scroll', clearKeyboard)
+  document.addEventListener('pointerup', dropDrag, true)
 })
 onBeforeUnmount(() => {
   window.visualViewport?.removeEventListener('resize', clearKeyboard)
   window.visualViewport?.removeEventListener('scroll', clearKeyboard)
+  document.removeEventListener('pointerup', dropDrag, true)
 })
 </script>
 

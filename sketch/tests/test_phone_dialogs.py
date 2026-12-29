@@ -75,6 +75,7 @@ class TestPhoneDialogs(IntegrationTestCase):
 			"freshUser": cls.fresh,
 			"canvas": {"path": f"/u/{utils.username_of(cls.owner)}/{cls.canvas.slug}"},
 			"page": f"/u/{utils.username_of(cls.owner)}/{cls.page.slug}",
+			"quietPage": f"/u/{utils.username_of(cls.owner)}/{cls.quiet.slug}",
 			"longTitle": LONG_TITLE,
 			"longFile": LONG_FILE,
 			"shots": shots,
@@ -137,7 +138,11 @@ class TestPhoneDialogs(IntegrationTestCase):
 		versions.record_created(cls.canvas, "Created")
 		cls.page = cls.prototype("Shared page", page.TREE)
 		frappe.db.set_value("Sketch Prototype", cls.page.name, "is_page", 1)
+		# With so few people that the sheet has nothing to scroll: only then does a drag inside it move it.
+		cls.quiet = cls.prototype("Quiet page", page.TREE)
+		frappe.db.set_value("Sketch Prototype", cls.quiet.name, "is_page", 1)
 		with set_user(cls.owner):
+			api.invite_editor(cls.quiet.slug, "d2t-guest-of-the-quiet-page@example.com")
 			for n in range(PEOPLE):
 				api.invite_editor(cls.page.slug, f"d2t-guest{n:02}-of-the-regional-finance-team@example.com")
 			actor = comments.commenter(cls.canvas.name, utils.username_of(cls.owner), cls.owner)
@@ -250,6 +255,18 @@ class TestPhoneDialogs(IntegrationTestCase):
 		self.assertEqual(seen["people"], PEOPLE + 1)
 		self.assertGreater(seen["room"], 400, "the people scroll with the sheet")
 		self.assertEqual((seen["access"], seen["copied"], seen["closed"]), ("Public", True, 0), self.say())
+
+	def test_a_sheet_does_not_follow_a_mouse_that_opened_a_list_on_it(self):
+		self.with_a_mouse("chromium", finger=0)
+
+	def test_a_sheet_does_not_follow_a_mouse_in_webkit(self):
+		if "webkit" not in self.answer["mouse"]:
+			self.skipTest("Playwright's WebKit is not installed")
+		self.with_a_mouse("webkit")
+
+	def with_a_mouse(self, browser: str, **more):
+		still = {"followed": [0, 0, 0], "pulled": 60, "sprang": 0, "closed": 0}
+		self.assertEqual(self.answer["mouse"][browser], still | more)
 
 	def test_there_is_no_way_past_signing_in(self):
 		seen = self.answer["signedOut"]

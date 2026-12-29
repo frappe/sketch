@@ -4,11 +4,12 @@
 //   node phone_dialogs.mjs <playwright entry> <setup, as JSON>
 //
 // A finger is Chrome's own touch input. The keyboard is acted: `visualViewport` is told that one covers the page.
+import { existsSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 
 const [, , playwrightEntry, setupJson] = process.argv
 const setup = JSON.parse(setupJson)
-const { chromium } = await import(pathToFileURL(playwrightEntry).href)
+const { chromium, webkit } = await import(pathToFileURL(playwrightEntry).href)
 
 const { host, port, shots } = setup
 const ORIGIN = `http://${host}:${port}`
@@ -197,6 +198,80 @@ async function sharing(options) {
 	await opened.page.locator('[data-sheet-pages]').waitFor()
 	await still()
 	return opened
+}
+
+/** Share in a narrow window with a mouse: how far the sheet follows it after each list, and whether its handle works. */
+async function withMouse(browser) {
+	const context = await browser.newContext({ viewport: PHONE })
+	context.setDefaultTimeout(20000)
+	await context.addCookies([{ name: 'sid', value: setup.sid, url: ORIGIN }])
+	const page = await context.newPage()
+	current = page
+	page.on('pageerror', (e) => answer.errors.push(String(e).slice(0, 300)))
+	await page.goto(ORIGIN + setup.quietPage, { waitUntil: 'load', timeout: BOOT_MS })
+	const sheet = page.getByRole('dialog')
+	const top = async () => Math.round((await sheet.boundingBox()).y)
+	const share = async () => {
+		await shareOn(page).click()
+		await rowsOf(sheet)
+		await still()
+	}
+	/** The mouse goes down over the sheet from where it opened a list, with no button held. How far the sheet went with it. */
+	const passing = async (opener) => {
+		await still()
+		const { x, y, width, height } = await opener.boundingBox()
+		await page.mouse.move(x + width / 2, y + height / 2)
+		await page.mouse.move(x + width / 2, y + height / 2 + 50, { steps: 10 })
+		await sleep(600) // it may be sliding shut
+		return (await sheet.count()) ? (await top()) - rest : 'gone'
+	}
+	/** Slowly, so it is the distance that counts and not the speed. */
+	const drag = async (from, by) => {
+		await page.mouse.move(195, from)
+		await page.mouse.down()
+		for (let step = 1; step <= 12; step++) {
+			await page.mouse.move(195, from + (by * step) / 12)
+			await sleep(20)
+		}
+		const held = await top()
+		await page.mouse.up()
+		await sleep(700)
+		return held
+	}
+
+	await share()
+	const rest = await top()
+	// By its handle: a little, and it goes back.
+	const seen = { pulled: (await drag(rest + 14, 60)) - rest, sprang: (await top()) - rest, followed: [] }
+	const access = sheet.getByRole('combobox', { name: /Who can open it/ })
+	// As long as a person holds the button: by then the list is up, and it is the list that hears it let go.
+	const slowly = { delay: 150 }
+	for (const name of ['Only invited people', 'Public']) {
+		await access.click(slowly)
+		await page.getByRole('option', { name }).click(slowly)
+		seen.followed.push(await passing(access))
+		if (seen.followed.at(-1)) return seen
+	}
+	const role = sheet.locator('li').getByRole('button').first()
+	await role.click(slowly)
+	await page.getByRole('menuitem').first().waitFor()
+	await page.keyboard.press('Escape')
+	seen.followed.push(await passing(role))
+	if (seen.followed.at(-1)) return seen
+	// A finger right after a choice, on a screen that takes both. Only Chrome's can be acted.
+	if (browser.browserType() === chromium) {
+		await access.click(slowly)
+		await page.getByRole('option', { name: 'Public' }).click(slowly)
+		await still()
+		await swipe(page, { x: 195, y: rest + 14 }, { y: 400 })
+		seen.finger = await left(sheet)
+		if (seen.finger) return seen
+		await share()
+	}
+	await drag(rest + 14, 400)
+	seen.closed = await left(sheet)
+	await context.close()
+	return seen
 }
 
 /** Every dialog and state once more, for looking at. */
@@ -425,6 +500,8 @@ try {
 		answer.prune.after = await title(sheet)
 		answer.prune.oldest = Number((await sheet.locator('li').last().innerText()).match(/v(\d+)/)[1])
 		await swipe(page, await middle(sheet), { y: 300 })
+		// Without a check service, Refresh preview's own toast says so, and stands where the tap goes.
+		await page.locator('[data-sonner-toast]').first().waitFor({ state: 'detached' })
 		if (await sheet.count()) await outside(page)
 		answer.prune.closed = await sheet.count()
 		await context.close()
@@ -586,6 +663,13 @@ try {
 		await page.waitForURL('**/login')
 		answer.signedOut.left = new URL(page.url()).pathname
 		await context.close()
+	}
+
+	// A narrow window on a computer, in both browsers. WebKit has no resolver rules, and finds a *.localhost by itself.
+	answer.mouse = { chromium: await withMouse(browser) }
+	if (existsSync(webkit.executablePath())) {
+		const other = await webkit.launch()
+		answer.mouse.webkit = await withMouse(other).finally(() => other.close())
 	}
 } catch (e) {
 	answer.fatal = String(e.stack ?? e).slice(0, 3000)

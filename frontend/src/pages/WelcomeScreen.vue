@@ -8,9 +8,10 @@
  * right below it. The username cannot be changed later, because it is in every public link.
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { Alert, Avatar, Button, FileUploadHandler, Spinner, TextInput, call, frappeRequest } from 'frappe-ui'
+import { Alert, Avatar, Button, Spinner, TextInput, call, frappeRequest } from 'frappe-ui'
 import AuthPage from '../components/AuthPage.vue'
 import { errorText } from '../store'
+import { NAME_MAX_LENGTH, useProfilePhoto } from '../useProfilePhoto'
 
 interface Welcome {
   username: string
@@ -31,12 +32,6 @@ const USERNAME_MIN = 3
 const USERNAME_MAX = 30
 const PATTERN = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/
 const INVALID = 'Use 3–30 lowercase letters, numbers or hyphens, starting with a letter.'
-const NAME_MAX_LENGTH = 80
-
-/** The same limits and words as `sketch/profile.py`, as in Settings > Profile. */
-const PHOTO_MAX_BYTES = 5 * 1024 * 1024
-const PHOTO_TYPES = ['image/jpeg', 'image/png']
-const UPLOAD_ERROR = "That file didn't upload. Use a JPG or PNG under 5 MB."
 
 const CHECK_DELAY_MS = 300
 
@@ -58,8 +53,13 @@ const suggestions = ref<string[]>([])
 
 const saving = ref(false)
 const saveError = ref('')
-const changingPhoto = ref(false)
-const photoError = ref('')
+const {
+  changing: changingPhoto,
+  problem: photoError,
+  openPicker,
+} = useProfilePhoto(async () => {
+  image.value = (await read<Welcome>('get_welcome')).user_image || null
+})
 
 function isValid(value: string): boolean {
   return value.length >= USERNAME_MIN && value.length <= USERNAME_MAX && PATTERN.test(value)
@@ -148,38 +148,6 @@ async function proceed(): Promise<void> {
   } catch (error) {
     saveError.value = errorText(error)
     saving.value = false
-  }
-}
-
-/** One file picker, made when it is asked for, so the template holds no hidden input. */
-function openPicker(): void {
-  const input = document.createElement('input')
-  input.type = 'file'
-  input.accept = PHOTO_TYPES.join(',')
-  input.onchange = () => {
-    const file = input.files?.[0]
-    if (file) void upload(file)
-  }
-  input.click()
-}
-
-async function upload(file: File): Promise<void> {
-  // Checked here first, so a wrong file says so at once. The server checks again and re-encodes what it keeps.
-  if (!PHOTO_TYPES.includes(file.type) || file.size > PHOTO_MAX_BYTES) {
-    photoError.value = UPLOAD_ERROR
-    return
-  }
-  photoError.value = ''
-  changingPhoto.value = true
-  try {
-    await new FileUploadHandler().upload(file, { upload_endpoint: '/api/method/sketch.api.upload_profile_photo' })
-    const welcome = await read<Welcome>('get_welcome')
-    image.value = welcome.user_image || null
-  } catch (error) {
-    const messages = (error as { messages?: string[] })?.messages
-    photoError.value = messages?.[0] || UPLOAD_ERROR
-  } finally {
-    changingPhoto.value = false
   }
 }
 </script>

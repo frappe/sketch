@@ -31,6 +31,11 @@ class TestCustomSizes(TestCase):
 			with self.subTest(written=written):
 				self.assertEqual(custom_sizes.swap(custom_sizes.SIZE.search(written)), (written, step))
 
+	def test_a_width_with_a_step_of_its_own_keeps_its_size(self):
+		for px, step in ((384, "sm"), (400, "100"), (480, "120"), (470, "md")):
+			with self.subTest(px=px):
+				self.assertEqual(custom_sizes.nearest("max-w", px), step)
+
 	def test_a_size_far_from_every_step_is_left_alone(self):
 		source = "max-w-[1800px] max-w-[90rem] w-[540px] rounded-[28px] text-[8px] h-[0.5px] max-w-[" + "9" * 400 + "px]"
 		self.assertEqual([m for m in map(custom_sizes.swap, custom_sizes.SIZE.finditer(source)) if m], [])

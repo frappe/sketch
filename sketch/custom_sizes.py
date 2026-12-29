@@ -74,7 +74,7 @@ def nearest(utility: str, px: float) -> str | None:
 		return closest(CORNERS, px) if px >= SMALLEST_CORNER else None
 
 	if utility == "max-w" and px >= min(WIDTHS):
-		return closest(WIDTHS, px)
+		return WIDTHS.get(px) or STEPS.get(px) or closest(WIDTHS, px)
 
 	return closest(STEPS, px) if 1 <= px <= FURTHEST else None
 

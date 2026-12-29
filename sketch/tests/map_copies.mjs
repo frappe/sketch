@@ -2,41 +2,51 @@
 // opens the canvas with it, reads the JSON this prints and makes the assertions.
 //
 //   node map_copies.mjs pack <json: outside>
-//   node map_copies.mjs read <json: outside, playwright, host, port, viewer>
+//   node map_copies.mjs read <json: engine, outside, playwright, host, port, viewer>
+import { existsSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { pathToFileURL } from 'node:url'
 import { Bundle } from '../../checkd/copies.mjs'
 
 const [, , doing, about] = process.argv
-const { outside, playwright, host, port, viewer } = JSON.parse(about)
+const { engine, outside, playwright, host, port, viewer } = JSON.parse(about)
 // Another site, on a port of its own: what is asked of it has left the browser.
 const OUTSIDE = `http://127.0.0.1:${outside}`
 // Everything in a page that acts, asks for something or leads somewhere, as if checkd had taken none of it out. Whatever
 // gets through says so on the page of the canvas (`ran`), or by a request to either site with `reached` in it.
-const RUN = "try{top.ran=1}catch(e){}try{fetch('${OUTSIDE}/reached-script')}catch(e){}"
+const RUN = `try{top.ran=1}catch(e){}try{fetch('${OUTSIDE}/reached-script')}catch(e){}`
+const TARGETS = ['_top', '_parent', '_blank', 'elsewhere']
 const HOSTILE = `
 <script>${RUN}</script><img src="data:," onerror="${RUN}"/><img src="/reached-img"/><img src="${OUTSIDE}/reached-img"/>
-<meta http-equiv="refresh" content="0;url=/reached-refresh"/><base href="${OUTSIDE}/"/><link rel="stylesheet" href="/reached-link"/>
+<meta http-equiv="refresh" content="0;url=/reached-refresh"/><base href="${OUTSIDE}/"/><link rel="stylesheet" href="/reached-link"/><link rel="prefetch" href="${OUTSIDE}/reached-prefetch"/>
 <style>@import url(/reached-import); @font-face{font-family:x;src:url(/reached-font)} #x{background:url(/reached-css);font-family:x}</style><p id="x">x</p>
-<iframe src="/reached-frame"></iframe><iframe srcdoc="&lt;script&gt;${RUN}&lt;/script&gt;"></iframe><object data="/reached-object"></object><embed src="/reached-embed"/>
-<svg xmlns="http://www.w3.org/2000/svg" onload="${RUN}"><script>${RUN}</script><image href="/reached-svg"/><use href="/reached-use#a"/></svg>
-<video src="/reached-video" poster="/reached-poster"></video><input autofocus="" onfocus="${RUN}"/>
-<a id="js" href="javascript:${RUN}">a</a><a id="top" target="_top" href="/reached-top">a</a><a id="new" target="_blank" href="/reached-new">a</a><a id="ping" ping="/reached-ping" href="#x">a</a>
-<form id="form" action="/reached-form" target="_top"><button>Send</button></form>`
+<iframe src="/reached-frame" name="elsewhere"></iframe><iframe srcdoc="&lt;script&gt;${RUN}&lt;/script&gt;"></iframe><object data="/reached-object"></object><embed src="/reached-embed"/>
+<svg xmlns="http://www.w3.org/2000/svg" onload="${RUN}"><script>${RUN}</script><image href="/reached-svg"/><use href="/reached-use#a"/><set attributeName="href" to="/reached-set" onbegin="${RUN}"/></svg>
+<video src="/reached-video" poster="/reached-poster" autoplay=""></video>
+<a data-try="" href="javascript:${RUN}">a</a><a data-try="" ping="/reached-ping" target="_top" href="/reached-pinged">a</a>
+${TARGETS.map((t) => `<a data-try="" target="${t}" href="/reached-link${t}">a</a><form data-try="" action="/reached-form${t}" target="${t}"><button>Send</button></form>`).join('')}
+<form data-try="" action="javascript:${RUN}"></form><form action="/reached-form"><button data-try="" formaction="/reached-button" formtarget="_top">Send</button></form>`
+// It wants the keys and the clicks of the canvas, and to be seen past its own edge: a link to its own frame lies over all of it.
+const GRABS = `<style>*{outline:7px solid red!important;cursor:wait!important} html{--canvas-2:red;font-size:99px}</style>
+<dialog open=""><input autofocus="" onfocus="${RUN}"/></dialog><div contenteditable="" autofocus="" tabindex="1" accesskey="x">x</div>
+<a id="cover" accesskey="y" tabindex="1" href="/reached-cover" style="position:fixed;inset:-9999px;z-index:2147483647">a</a>`
 const SCROLLS = `<main style="position:absolute;inset:60px 0 0 200px;overflow:auto"><button style="position:absolute;left:300px;top:240px;width:120px;height:32px">Go</button><p style="height:1800px">Rows</p></main>`
 const still = (html, scroll = []) => ({ html: `<div style="height:800px">${html}</div>`, scroll })
 
 async function pack() {
 	const bundle = new Bundle({ css: `@import url(${OUTSIDE}/reached-sheet); body{background:url(${OUTSIDE}/reached-sheet-css);font-family:y} :host{line-height:40px} .x{line-height:inherit} </style><img src="${OUTSIDE}/reached-end">`, fonts: `@font-face{font-family:y;src:url(${OUTSIDE}/reached-sheet-font)} @font-face{font-family:z;src:url("/sketch-runtime/ours.woff2")}`, pictures: [], box: 'x' })
-	bundle.add([still(HOSTILE)])
+	bundle.add([still(HOSTILE + GRABS)])
 	bundle.add([still(SCROLLS), still(SCROLLS.replace('Rows', 'Dark rows'))])
 	return { packed: await bundle.pack() }
 }
 
 async function read() {
-	const { chromium } = await import(pathToFileURL(playwright).href)
-	const browser = await chromium.launch({ args: [`--host-resolver-rules=MAP ${host} 127.0.0.1`, '--force-device-scale-factor=2', '--window-size=1280,900'] })
-	const page = await (await browser.newContext({ viewport: null, colorScheme: 'light' })).newPage()
+	const browsers = await import(pathToFileURL(playwright).href)
+	if (!existsSync(browsers[engine].executablePath())) return { absent: true }
+	// The scale of a real screen: Chromium draws a frame otherwise at one that is only emulated.
+	const [args, screen] = engine === 'chromium' ? [[`--host-resolver-rules=MAP ${host} 127.0.0.1`, '--force-device-scale-factor=2', '--window-size=1280,900'], { viewport: null }] : [[], { viewport: { width: 1280, height: 900 }, deviceScaleFactor: 2 }]
+	const browser = await browsers[engine].launch({ args })
+	const page = await (await browser.newContext({ ...screen, colorScheme: 'light' })).newPage()
 	const answer = { reached: [], errors: [], bundles: [], fonts: [] }
 	const heard = createServer((req, res) => (answer.reached.push(`outside ${req.url}`), res.writeHead(200, { 'access-control-allow-origin': '*' }).end())).listen(outside, '127.0.0.1')
 	// One the browser refused is told of too, and was never sent.
@@ -44,31 +54,62 @@ async function read() {
 	page.context().on('response', (r) => r.url().includes('/sketch-runtime/') && answer.fonts.push(r.url()))
 	page.context().on('page', () => answer.reached.push('a new window'))
 	page.on('dialog', (d) => (answer.reached.push('a dialog'), d.dismiss()))
-	page.on('pageerror', (e) => answer.errors.push(String(e).slice(0, 300)))
+	// WebKit calls what the sandbox refused an error of the page.
+	page.on('pageerror', (e) => /Unsafe JavaScript attempt to initiate navigation/.test(String(e)) || answer.errors.push(String(e).slice(0, 300)))
 	page.on('response', (r) => r.url().endsWith('.br') && answer.bundles.push(r.status()))
 	const address = `http://${host}:${port}${viewer}?map=1`
 	const settle = () => page.waitForTimeout(1500)
-	const copies = () => page.evaluate(() => [...document.querySelectorAll('iframe')].map((f) => ({ sandbox: f.getAttribute('sandbox'), shown: f.style.opacity === '', closed: !f.contentDocument })))
-	const act = async () => {
-		for (const frame of page.frames().filter((f) => f !== page.mainFrame()))
-			await frame.evaluate(() => ['js', 'top', 'new', 'ping'].forEach((id) => document.getElementById(id)?.click()) ?? document.getElementById('form')?.requestSubmit()).catch(() => {})
+	const copies = () => page.evaluate(() => [...document.querySelectorAll('iframe')].map((f) => ({ sandbox: f.getAttribute('sandbox'), shown: f.style.opacity === '' })))
+	// Every link that leads out of the frame is followed and every form sent, as if a person could: the canvas clicks for them.
+	const act = () =>
+		page.evaluate(() => {
+			const all = [...document.querySelectorAll('iframe')].flatMap((f) => [...(f.contentDocument?.querySelectorAll('[data-try]') ?? [])])
+			for (const e of all) e.localName === 'form' ? e.requestSubmit() : e.click()
+			return all.length
+		})
+	// A person's own hand and keys, over the link that covers it all.
+	const hands = async () => {
+		await page.evaluate(() => {
+			window.got = { clicks: 0, keys: 0 }
+			addEventListener('click', () => window.got.clicks++, true)
+			addEventListener('keydown', () => window.got.keys++, true)
+		})
+		const at = await page.locator('iframe').first().boundingBox()
+		await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2)
+		const focus = []
+		for (const key of ['Control+Alt+x', 'Control+Alt+y', ...Array(12).fill('Tab'), 'Shift']) {
+			await page.keyboard.press(key)
+			focus.push(await page.evaluate(() => document.activeElement?.localName))
+		}
+		return { ...(await page.evaluate(() => window.got)), focus }
 	}
-	const unmoved = () => page.evaluate(() => ({ url: location.pathname + location.search, ran: window.ran ?? null, inside: document.querySelectorAll('#js, #form, form[action*=reached]').length }))
+	const after = () =>
+		page.evaluate(() => {
+			const outlined = (doc) => [...doc.querySelectorAll('*')].filter((e) => getComputedStyle(e).outlineWidth === '7px').length
+			return {
+				url: location.pathname + location.search,
+				ran: window.ran ?? null,
+				inside: document.querySelectorAll('[data-try], #cover').length,
+				styled: outlined(document),
+				styledInFrames: [...document.querySelectorAll('iframe')].reduce((n, f) => n + outlined(f.contentDocument), 0),
+			}
+		})
 
 	await page.goto(address)
 	await page.locator('[data-tile-id="home"]').waitFor({ timeout: 60000 })
 	await settle()
+	answer.focus = await page.evaluate(() => document.activeElement?.localName)
 	answer.tiles = await copies()
-	await act()
+	const tiles = { tried: await act(), hands: await hands() }
 	await settle()
-	answer.afterTiles = await unmoved()
+	answer.afterTiles = { ...tiles, ...(await after()) }
 
 	await page.locator('[data-tile-id="home"]').dblclick()
 	await settle()
-	answer.enlarged = (await copies()).filter((c) => !c.closed)
-	await act()
+	answer.enlarged = (await copies()).slice(-1)
+	const enlarged = { tried: await act() }
 	await settle()
-	answer.afterEnlarged = await unmoved()
+	answer.afterEnlarged = { ...enlarged, ...(await after()) }
 
 	// A step of a flow: the page scrolls under the wheel, and the glow stays on its control.
 	await page.goto(`${address}&view=flows`)

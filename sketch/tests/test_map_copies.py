@@ -7,7 +7,8 @@ They are a stranger's markup, on a page that acts as the reader. `map_copies.mjs
 markup can, with nothing taken out of it, and opens the canvas on it: a frame without scripts and its CSP are all that
 holds it (`runtime/map/copies.ts`). What checkd takes out before that is in `test_checkd_hostile_page.py`.
 
-Skips when node, Playwright, the web server or the built frontend is absent. A skip is not a pass.
+It runs in Chromium, and in WebKit and Firefox when Playwright has them. Skips when node, Playwright, the web server or
+the built frontend is absent. A skip is not a pass.
 """
 
 import json
@@ -24,6 +25,8 @@ from sketch.tests.test_maps import PICTURE, screen, step
 from sketch.viewer import MAP_HTML
 
 SCRIPT = "map_copies.mjs"
+#: The last two only where they are installed. `npx playwright install webkit firefox` in checkd brings them.
+ENGINES = ("chromium", "webkit", "firefox")
 TREE = {"src/App.vue": "<template><h1>hello</h1></template>\n"}
 
 
@@ -90,49 +93,70 @@ class TestMapCopies(IntegrationTestCase):
 		}
 		maps.store(doc.name, recorded(node("pack", about)["packed"]), maps.revision(doc.name))
 		frappe.db.commit()
-		cls.answer = node("read", about)
+		answers = {engine: node("read", {**about, "engine": engine}) for engine in ENGINES}
+		cls.answers = {engine: answer for engine, answer in answers.items() if not answer.get("absent")}
 
-	def say(self) -> str:
-		return json.dumps(self.answer, indent=1)[:6000]
+	def each(self) -> list[tuple[dict, str]]:
+		"""What every browser that is installed answered, and the same to read when it is wrong."""
+		return [
+			(answer, f"{engine}: {json.dumps(answer, indent=1)[:6000]}")
+			for engine, answer in self.answers.items()
+		]
 
 	def test_the_pages_are_drawn_over_the_tiles_and_enlarged(self):
-		self.assertEqual(set(self.answer["bundles"]), {200}, self.say())
-		self.assertEqual([copy["shown"] for copy in self.answer["tiles"]], [True, True], self.say())
-		self.assertEqual([copy["shown"] for copy in self.answer["enlarged"]], [True], self.say())
-		self.assertEqual(self.answer["errors"], [], self.say())
+		for answer, said in self.each():
+			self.assertEqual(set(answer["bundles"]), {200}, said)
+			self.assertEqual([copy["shown"] for copy in answer["tiles"]], [True, True], said)
+			self.assertEqual([copy["shown"] for copy in answer["enlarged"]], [True], said)
+			self.assertEqual(answer["errors"], [], said)
 
 	def test_only_the_fonts_of_sketch_are_asked_for(self):
 		ours = f"http://{utils.site_host()}:{utils.webserver_port()}/sketch-runtime/ours.woff2"
-		self.assertEqual(set(self.answer["fonts"]), {ours}, self.say())
+		for answer, said in self.each():
+			self.assertEqual(set(answer["fonts"]), {ours}, said)
 
 	def test_no_script_may_run_in_one(self):
-		"""On a tile nothing can reach in either. Enlarged, the canvas can, to scroll it."""
-		self.assertEqual({copy["sandbox"] for copy in self.answer["tiles"]}, {""}, self.say())
-		self.assertTrue(all(copy["closed"] for copy in self.answer["tiles"]), self.say())
-		self.assertEqual(
-			{copy["sandbox"] for copy in self.answer["enlarged"]}, {"allow-same-origin"}, self.say()
-		)
+		"""The canvas reaches into the frame, to scroll its page. That is safe only while no script runs in there."""
+		for answer, said in self.each():
+			for copy in answer["tiles"] + answer["enlarged"]:
+				self.assertEqual(copy["sandbox"], "allow-same-origin", said)
 
 	def test_a_hostile_page_runs_nothing_asks_for_nothing_and_leads_nowhere(self):
-		self.assertEqual(self.answer["reached"], [], self.say())
-		for after in ("afterTiles", "afterEnlarged"):
-			with self.subTest(after):
+		for answer, said in self.each():
+			self.assertEqual(answer["reached"], [], said)
+			for after in (answer["afterTiles"], answer["afterEnlarged"]):
+				self.assertGreaterEqual(after["tried"], 12, said)
 				# `inside`: none of it is in the document of the canvas.
-				self.assertEqual(
-					(self.answer[after]["ran"], self.answer[after]["inside"]), (None, 0), self.say()
-				)
-				self.assertTrue(self.answer[after]["url"].startswith(f"{self.viewer}?map=1"), self.say())
+				self.assertEqual((after["ran"], after["inside"]), (None, 0), said)
+				self.assertTrue(after["url"].startswith(f"{self.viewer}?map=1"), said)
+
+	def test_a_hostile_page_takes_no_click_no_key_and_no_focus(self):
+		for answer, said in self.each():
+			hands = answer["afterTiles"]["hands"]
+			self.assertEqual(answer["focus"], "body", said)
+			self.assertNotIn("iframe", hands["focus"], said)
+			self.assertEqual(hands["clicks"], 1, said)
+			self.assertGreaterEqual(hands["keys"], len(hands["focus"]), said)
+
+	def test_its_styles_stay_in_its_frame(self):
+		for answer, said in self.each():
+			for after in (answer["afterTiles"], answer["afterEnlarged"]):
+				self.assertEqual(after["styled"], 0, said)
+				self.assertGreater(after["styledInFrames"], 20, said)
 
 	def test_the_glow_stays_on_its_control_while_the_page_scrolls(self):
-		before, after = self.answer["glow"]
-		self.assertLess(after["top"], before["top"] - 50, self.say())
-		for at in (before, after):
-			for gap in at["off"]:
-				self.assertAlmostEqual(gap, 3, delta=0.6, msg=self.say())
+		for answer, said in self.each():
+			before, after = answer["glow"]
+			self.assertLess(after["top"], before["top"] - 50, said)
+			for at in (before, after):
+				for gap in at["off"]:
+					self.assertAlmostEqual(gap, 3, delta=0.6, msg=said)
 
 	def test_what_the_page_inherits_is_as_on_its_picture(self):
 		"""`body { line-height: inherit }` is Tailwind's, and what it inherits is said of the host of a shadow root."""
-		self.assertEqual(self.answer["line"], "40px", self.say())
+		for answer, said in self.each():
+			self.assertEqual(answer["line"], "40px", said)
 
 	def test_dark_is_the_page_as_it_was_in_dark(self):
-		self.assertEqual(self.answer["words"], ["Rows", "Dark rows"], self.say())
+		for answer, said in self.each():
+			self.assertEqual(answer["words"], ["Rows", "Dark rows"], said)

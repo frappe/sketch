@@ -3,7 +3,8 @@
 //
 // A copy is a stranger's markup, on a page that acts as the reader. So it is only ever drawn in a frame of its own whose
 // sandbox runs no script, sends no form and opens nothing, and whose CSP lets nothing in but Sketch's own fonts. It is never
-// put in this document. `reach` gives the frame our origin, to scroll its page from here; that must never join allow-scripts.
+// put in this document. The frame has our origin, so its page is scrolled from here, and Chrome draws it along with the
+// canvas and not in a process that lags behind a zoom. That must never join allow-scripts.
 import { view } from './camera'
 import { PAGE } from './layout'
 import type { CopyAt } from './recording'
@@ -75,14 +76,13 @@ const painted = () => new Promise((done) => requestAnimationFrame(() => requestA
 
 // Draws a page into an element, unseen, and shows it once it is painted: until then what is under it stays. Null when it is
 // not to be had, or let go of.
-export async function drawCopy(at: CopyAt, into: HTMLElement, reach: boolean, gone: AbortSignal): Promise<HTMLIFrameElement | null> {
+export async function drawCopy(at: CopyAt, into: HTMLElement, gone: AbortSignal): Promise<HTMLIFrameElement | null> {
 	const bundle = await bundleAt(at.url)
 	const themes = bundle.stills[at.i]
 	const still = (at.theme === 'dark' && themes?.[1]) || themes?.[0]
 	if (!still || gone.aborted) return null
 	const frame = document.createElement('iframe')
-	// Without `reach` or a place to scroll to, it has an origin of its own: Chrome then draws it in another process, and the canvas never waits for it.
-	frame.setAttribute('sandbox', reach || still.scroll.length ? 'allow-same-origin' : '')
+	frame.setAttribute('sandbox', 'allow-same-origin')
 	frame.setAttribute('referrerpolicy', 'no-referrer')
 	frame.setAttribute('aria-hidden', 'true')
 	frame.inert = true

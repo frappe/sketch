@@ -28,7 +28,7 @@ async function draw() {
 	const { signal } = (gone = new AbortController())
 	const at = copyAt(props.pic)
 	if (!at) return
-	const go = async () => (signal.aborted ? null : drawCopy(at, stage.value!, !!props.reach, signal))
+	const go = async () => (signal.aborted ? null : drawCopy(at, stage.value!, signal))
 	const drawn = await (props.reach ? go() : inTurn(go)).catch(() => null)
 	if (!drawn) return
 	frame = drawn

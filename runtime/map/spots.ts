@@ -1,14 +1,15 @@
 // A tile as a comment or a note names it (runtime/shared/tiles.ts): a page, an option of a set, a state, or a step of a user
 // flow. The words are the ones the viewer has always saved, so a pin made on the first canvas is on its tile here.
-import type { SetOption, StateLook } from '../record/types'
+import type { OptionSet, SetOption, StateLook } from '../record/types'
 import type { TileRef, TileSpot } from '../shared/protocol'
 import { slug } from './asks'
 import { complete, model, optionAt, sets, stateAt, stateLines, type MapSet, type OptionAt, type StateLine } from './model'
+import { recording } from './recording'
 import { pickedFlow, state } from './store'
 import type { View } from './link'
 
 const ref = (kind: TileRef['kind'], page: string, more: Partial<TileRef> = {}): TileRef => ({ kind, view: '', page, group: '', groupKey: '', option: '', optionLabel: '', ...more })
-const routeOf = (set: MapSet) => model.value.screens.get(set.screen)?.route ?? set.page
+const routeOf = (set: OptionSet) => model.value.screens.get(set.screen)?.route ?? set.page
 export const screenSpot = (id: string): TileSpot | null => {
 	const s = model.value.screens.get(id)
 	return s ? { route: s.route, tile: ref('default', s.name, { optionLabel: 'Default' }) } : null
@@ -41,6 +42,15 @@ export function spotOf(key: string, view = state.view): TileSpot | null {
 // Every tile a pin is on, the one to open it at first.
 export type At = { view: View; pick: string; key: string }
 const base = (key: string) => key.split('@')[0]
+// Sets of two files can have one key, so an option that has gone from the pin's own page is not looked for on another. A set
+// that is on several pages is recorded on one of them, and a pin from another page finds it there. The set of a state is in
+// the end of its key.
+function isAway(route: string, groupKey: string) {
+	const recorded = recording.value?.map.sets ?? []
+	const of = groupKey.slice(groupKey.indexOf('@') + 1)
+	const key = groupKey.includes('@') ? recorded.map((s) => s.key).filter((k) => of.startsWith(`${k}-`)).sort((a, b) => b.length - a.length)[0] : of
+	return !recorded.some((s) => s.key === key && routeOf(s) === route)
+}
 export function tilesOf({ route, tile }: TileSpot): At[] {
 	const { kind, groupKey, option } = tile
 	if (kind === 'step') {
@@ -54,7 +64,7 @@ export function tilesOf({ route, tile }: TileSpot): At[] {
 	}
 	if (kind === 'set') {
 		const found = sets.value.filter((s) => s.key === groupKey && s.options.some((o) => o.value === option))
-		const set = found.find((s) => routeOf(s) === route) ?? found[0]
+		const set = found.find((s) => routeOf(s) === route) ?? (isAway(route, groupKey) ? found[0] : undefined)
 		if (!set) return []
 		const { pic } = set.options.find((o) => o.value === option)!
 		const line = stateLines.value.find((l) => l.option?.option.pic === pic)
@@ -64,9 +74,9 @@ export function tilesOf({ route, tile }: TileSpot): At[] {
 	if (kind === 'default') return screen ? [{ view: 'screens', pick: '', key: screen.id }, { view: 'states', pick: screen.id, key: `st:${screen.id}` }] : []
 	const here = stateLines.value.filter((l) => l.screen.route === route)
 	// A set is on one screen here, and a pin on a state of its option can be from another page that draws it.
-	const there = stateLines.value.filter((l) => l.option && !here.includes(l))
+	const there = isAway(route, groupKey) ? stateLines.value.filter((l) => l.option && !here.includes(l)) : []
 	for (const line of [...here, ...there]) {
-		const like = (l: StateLook) => here.includes(line) && !!line.option === groupKey.includes('@') && base(l.key) === base(groupKey)
+		const like = (l: StateLook) => here.includes(line) && groupKey === (line.option ? `${base(l.key)}@${optionKey(line.option)}` : base(l.key))
 		const is = (l?: StateLook) => l?.option === option && (stateKey(line, l.key) === groupKey || like(l))
 		const t = line.tiles.find((t) => is(t.look)) ?? (line.same.some(is) ? line.tiles[0] : undefined)
 		if (t) return [{ view: 'states', pick: line.screen.id, key: t.key }]
@@ -78,8 +88,9 @@ export function tilesOf({ route, tile }: TileSpot): At[] {
 // one that lacks a step does not say that the step has gone.
 export function exists(spot: TileSpot): boolean | null {
 	if (tilesOf(spot).length) return true
-	const { kind, groupKey } = spot.tile
+	const { route, tile } = spot
+	const { kind, groupKey } = tile
 	if (kind === 'step' || !model.value.screens.size || !complete.value) return null
 	// A state of an option stands while that option does.
-	return kind === 'state' && stateLines.value.some((l) => l.option && groupKey.endsWith(`@${optionKey(l.option)}`))
+	return kind === 'state' && stateLines.value.some((l) => l.option && (l.screen.route === route || isAway(route, groupKey)) && groupKey.endsWith(`@${optionKey(l.option)}`))
 }

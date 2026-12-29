@@ -115,7 +115,7 @@ try {
 
 	// ---- The canvas opens round the screen it was opened from. The window is too small for this map to be shown whole.
 	answer.openedAt = {}
-	await owner.setViewportSize({ width: 800, height: 460 })
+	await owner.setViewportSize({ width: 800, height: 800 })
 	for (const [screen, hash] of Object.entries({ home: '#/', two: '#/two', leads: '#/leads' })) {
 		await go(owner, hash)
 		await onPrototype(owner)
@@ -224,7 +224,7 @@ try {
 	// Words that are not saved are kept, whatever closed the box: a new note as a draft pin, a change to a saved one on its pin.
 	await canvas(owner, '&view=variants&pick=var:layout-ijc3')
 	const tool = (label) => owner.getByRole('toolbar', { name: 'Tools' }).getByRole('button', { name: label, exact: true }).click()
-	const railItem = (label) => owner.locator('[data-slot=sidebar-rail]').getByRole('button', { name: label }).click()
+	const rail = (label) => owner.locator('[data-slot=sidebar-rail]').getByRole('button', { name: label }).click()
 	const pin = (label) => owner.getByRole('button', { name: label, exact: true })
 	const typed = owner.locator('[data-note-popover] textarea')
 	const there = async (label) => {
@@ -242,9 +242,9 @@ try {
 	await tool('Note')
 	await owner.locator('[data-tile-id="var:layout-ijc3:compact"] [data-page]').click()
 	await owner.keyboard.type('Half a thought')
-	await railItem('Screens')
+	await rail('Screens')
 	await sleep(SETTLE_MS)
-	await railItem('Variants')
+	await rail('Variants')
 	answer.drafts.view = await there(HALF)
 	await owner.screenshot({ path: `${shots}/draft-note.png` })
 	answer.drafts.words = await reopened(HALF)
@@ -260,6 +260,28 @@ try {
 	answer.drafts.edited = await reopened(MORE)
 	await owner.getByRole('button', { name: 'Cancel', exact: true }).click()
 	answer.drafts.cancelled = await there('Note 1: Shorter rows please')
+	// The agent clears the notes while one is being changed: what was typed is a draft in its place, and saved as a new note.
+	await reopened('Note 1: Shorter rows please')
+	await owner.keyboard.type(' and wider')
+	const cleared = async (route) => {
+		const answered = await (await route.fetch()).json()
+		answered.message.epoch += 1
+		answered.message.annotations = { ...answered.message.annotations, notes: [] }
+		await route.fulfill({ json: answered })
+	}
+	await owner.route('**/*load_annotations', cleared)
+	await owner.evaluate(() => window.dispatchEvent(new Event('focus')))
+	await sleep(SETTLE_MS)
+	await owner.unroute('**/*load_annotations')
+	await tool('Select')
+	await tool('Note')
+	answer.drafts.cleared = [...(await there(MORE)), await reopened(MORE)]
+	await canvas(owner, '&view=variants&pick=var:layout-ijc3')
+	await tool('Note')
+	await owner.locator('[data-tile-id="var:layout-ijc3:compact"] [data-page]').click()
+	await owner.keyboard.type('Half a thought')
+	await tool('Select')
+	await tool('Note')
 	await reopened(HALF)
 	await owner.keyboard.press('Meta+Enter')
 	answer.drafts.sent = await there('Note 2: Half a thought')
@@ -361,7 +383,6 @@ try {
 		await owner.keyboard.press('Escape')
 		return href.split('#')[1]
 	}
-	const rail = (label) => owner.locator('[data-slot=sidebar-rail]').getByRole('button', { name: label }).click()
 	const totalsEmpty = '[data-tile-id="st:spend-summary-xof4:totals:data:empty"]'
 	const links = async () => {
 		const option = await linkOf(tileOf('totals'))
@@ -400,6 +421,24 @@ try {
 	await sleep(SETTLE_MS)
 	answer.sameName.defaults = await owner.locator('[data-tile-id^="var:layout-"]:has-text("Default")').evaluateAll((all) => all.map((t) => t.getAttribute('data-tile-id')).sort())
 	await undo(owner, 'Roomy', 'Default restored')
+	// Once its option has gone the comment is closed: it does not move to the option of the same name.
+	const listedOpen = async () => {
+		await rail('Comments')
+		await sleep(SETTLE_MS)
+		const n = await owner.getByText('Only on the one of Two').count()
+		await rail('Variants')
+		await sleep(SETTLE_MS)
+		return n
+	}
+	answer.sameName.open = [await listedOpen()]
+	await menu(owner, '', ownRoomy)
+	await choose(owner, 'Delete variant')
+	await owner.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
+	await said(owner, 'Deleted Roomy')
+	await sleep(SETTLE_MS)
+	answer.sameName.open.push(await listedOpen())
+	await undo(owner, 'Deleted Roomy', 'Restored Roomy')
+	answer.sameName.open.push(await listedOpen())
 	await call(owner, 'comment_delete', { comment: thread.id })
 	await owner.unroute('**/state.json')
 

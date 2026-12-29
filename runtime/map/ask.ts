@@ -9,7 +9,7 @@ import { askKey, askText, askable } from './asks'
 import { canNote } from './boot'
 import { showTile } from './camera'
 import { linesOf, model, optionAt } from './model'
-import { optionSpot, screenSpot } from './spots'
+import { optionSpot, screenSpot, tilesOf } from './spots'
 import { openStates, state } from './store'
 import { openTalk } from './talk'
 
@@ -43,8 +43,7 @@ export function askFor(screen: string, name: string) {
 // An option with no states of its own: the words are the first canvas's, so a note left there is known here too.
 const OPENING = 'Build the states for'
 export function askedStates(key: string) {
-	const at = optionAt(key)
-	return at && notes.value.find((n) => n.note.startsWith(OPENING) && n.tile?.kind === 'set' && n.tile.groupKey === at.set.key && n.tile.option === at.option.value)?.id
+	return notes.value.find((n) => n.note.startsWith(OPENING) && n.tile?.kind === 'set' && tilesOf({ route: n.route, tile: n.tile })[0]?.key === key)?.id
 }
 export async function askForStates(key: string) {
 	const at = optionAt(key)

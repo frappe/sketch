@@ -313,7 +313,13 @@ class TestCanvas(IntegrationTestCase):
 	def test_a_set_of_the_same_name_in_another_file_is_left_alone(self):
 		self.assertEqual(
 			self.answer["sameName"],
-			{"own": True, "other": False, "defaults": ["var:layout-b2c3:compact", "var:layout-ijc3:roomy"]},
+			{
+				"own": True,
+				"other": False,
+				"defaults": ["var:layout-b2c3:compact", "var:layout-ijc3:roomy"],
+				# Listed as open: before the delete, after it, and after Undo.
+				"open": [1, 0, 1],
+			},
 			self.say(),
 		)
 
@@ -417,6 +423,7 @@ class TestCanvas(IntegrationTestCase):
 				"edit": [1, 0],
 				"edited": "Shorter rows please and wider",
 				"cancelled": [1, 0],
+				"cleared": [1, 0, "Shorter rows please and wider"],
 				"sent": [1, 0],
 			},
 			self.say(),

@@ -149,6 +149,8 @@ const crop = ref()
     <button @click="notes = [...all, { x: 80, y: 80, width: 10, height: 10, text: 'Four' }]">More</button>
     <button @click="notes = all.slice(0, 1), crop = { x: 0, y: 0, width: 50, height: 25 }">Crop</button>
     <section id="changing"><Screen :src="drawn(1200, 800)" alt="Changing" :notes="notes" :crop="crop" /></section>
+    <section id="long"><Screen :src="drawn(1280, 5000)" alt="Long" :notes="[all[0]]" /></section>
+    <section id="tall"><Screen :src="drawn(390, 844)" alt="Tall" :notes="[all[0]]" /></section>
     <section id="page"><Fix title="Whole page" :now="{ src: drawn(1280, 3200), alt: 'Page', crop: { x: 0, y: 0, width: 25, height: 5 } }">New</Fix></section>
     <section id="phone"><Fix title="Phone" :now="{ src: drawn(1170, 2532), alt: 'Phone', crop: { x: 0, y: 0, width: 50, height: 5 } }">New</Fix></section>
     <section id="told"><Fix title="Told" :now="{ src: drawn(1600, 900), alt: 'Told', screen: 800, crop: { x: 0, y: 0, width: 50, height: 5 } }">New</Fix></section>
@@ -380,6 +382,11 @@ class TestPageParts(IntegrationTestCase):
 	def test_now_is_as_large_as_it_was_on_its_own_screen(self):
 		for seen in self.on_every_runtime("changing"):
 			self.assertEqual(seen["1280"]["now"], {"page": 320, "phone": 195, "told": 400})
+
+	def test_a_screen_fits_the_window_and_a_whole_page_can_be_read(self):
+		for seen in self.on_every_runtime("changing"):
+			self.assertLessEqual(seen["1280"]["tall"]["height"], 602)
+			self.assertGreaterEqual(seen["1280"]["long"]["width"], 558)
 
 	def test_a_fix_stands_in_the_middle(self):
 		for seen in self.on_every_runtime("changing"):

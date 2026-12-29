@@ -13,7 +13,7 @@ from unittest.mock import patch
 import frappe
 import requests
 from frappe.tests import IntegrationTestCase, set_user
-from PIL import Image, PngImagePlugin
+from PIL import Image, ImageCms, PngImagePlugin
 
 from sketch import assets, pictures, prototype_files
 from sketch.mcp import tools
@@ -155,6 +155,43 @@ class TestSending(IntegrationTestCase):
 				data, size = pictures.redraw(picture(kind=kind, icc_profile=profile))
 				self.assertEqual(size, (40, 30))
 				self.assertNotIn(b"taken-at-home", data)
+
+	def test_a_jpeg_of_endless_scans_is_refused_before_it_is_decoded(self):
+		"""Each scan is 36 bytes and goes over the whole picture again: 4 MB held the server for minutes."""
+		real = picture((400, 300), "JPEG", progressive=True)
+		self.assertEqual(pictures.redraw(real)[1], (400, 300))
+		last = real.rindex(pictures.SCAN)
+		endless = real[:last] + real[last:-2] * (pictures.MAX_SCANS + 1) + real[-2:]
+		with patch.object(Image.Image, "load", side_effect=AssertionError("decoded")):
+			with self.assertRaisesRegex(pictures.Refused, "too many layers"):
+				pictures.redraw(endless)
+
+	def test_the_colours_of_another_screen_become_the_webs(self):
+		# sRGB with red and green changed places, so a red says it is a green.
+		profile = bytearray(ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes())
+		red, green = profile.index(b"rXYZ"), profile.index(b"gXYZ")
+		profile[red : red + 4], profile[green : green + 4] = b"gXYZ", b"rXYZ"
+		data = pictures.redraw(picture(colour=(255, 0, 0), icc_profile=bytes(profile)))[0]
+		seen = Image.open(io.BytesIO(data))
+		self.assertGreater(seen.getpixel((5, 5))[1], 200)
+		self.assertNotIn("icc_profile", seen.info)
+		data = pictures.redraw(picture(colour=(255, 0, 0), icc_profile=b"no profile"))[0]
+		self.assertGreater(Image.open(io.BytesIO(data)).getpixel((5, 5))[0], 240)
+
+	def test_only_a_picture_one_can_see_through_is_kept_smaller(self):
+		for alpha, height in ((255, 6000), (128, 4000)):
+			out = io.BytesIO()
+			Image.new("RGBA", (300, 6000), (9, 9, 9, alpha)).save(out, "PNG")
+			self.assertEqual(pictures.redraw(out.getvalue())[1][1], height)
+
+	def test_a_busy_server_says_so(self):
+		with (
+			patch.object(pictures, "_receive", side_effect=frappe.ServiceUnavailableError),
+			patch.object(frappe.local, "request", frappe._dict(get_data=lambda: b""), create=True),
+		):
+			answer = pictures.receive("x")
+		self.assertEqual(answer.status_code, 503)
+		self.assertIn("again in a few seconds", answer.get_data(as_text=True))
 
 	def test_a_picture_that_never_fits_is_refused(self):
 		with patch.object(assets, "MAX_ASSET_BYTES", 10):

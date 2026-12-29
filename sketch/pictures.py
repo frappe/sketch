@@ -20,7 +20,7 @@ from contextlib import contextmanager
 
 import frappe
 from frappe.concurrency_limiter import concurrent_limit
-from PIL import Image, ImageOps
+from PIL import Image, ImageCms, ImageOps
 from werkzeug.wrappers import Response
 
 from sketch import assets, throttle
@@ -39,8 +39,15 @@ MAX_TRIES = 5
 MAX_SENT_BYTES = 10_000_000
 MAX_PIXELS = 20_000_000
 
-#: Decoding one takes a few hundred MB for a moment, whatever the file weighs.
-MAX_DRAWN_AT_ONCE = 2
+#: Drawing one takes up to 700 MB for a moment, whatever the file weighs. The rest wait their turn.
+MAX_DRAWN_AT_ONCE = 1
+
+#: A JPEG may go over its picture again and again, at 36 bytes each time. A real one does it about 10 times.
+MAX_SCANS = 100
+SCAN = b"\xff\xda"
+
+#: A display's profile is under 4 KB. A larger one is not worth reading.
+MAX_PROFILE_BYTES = 16_000
 
 #: Longer than drawing one can take. A server that dies half way leaves its address shut for this long.
 LOCK_SECONDS = 120
@@ -48,6 +55,9 @@ LOCK_SECONDS = 120
 #: Wide enough to stay sharp when a page shows only a part of it.
 MAX_WIDTH = 2400
 MAX_HEIGHT = 8000
+
+#: One you can see through takes twice the memory to write.
+MAX_CLEAR_HEIGHT = 4000
 
 #: How often one is made a quarter smaller before it is refused. The last is under a fifth as wide.
 MAX_SHRINKS = 6
@@ -100,6 +110,8 @@ def receive(id: str = "") -> Response:
 		width, height = _receive(id, frappe.request.get_data())
 	except Refused as e:
 		return _answer(400, {"error": str(e)})
+	except frappe.ServiceUnavailableError:
+		return _answer(503, {"error": "Busy with other pictures. Send it again in a few seconds."})
 	return _answer(200, {"id": id, "width": width, "height": height})
 
 
@@ -141,7 +153,8 @@ def _answer(status: int, body: dict) -> Response:
 def redraw(raw: bytes) -> tuple[bytes, tuple[int, int]]:
 	"""The picture as WebP, small enough for a tree, and its size in pixels.
 
-	Its colour profile goes with everything else the file says: it is the sender's bytes, of any size.
+	Its colour profile goes with everything else the file says: it is the sender's bytes. The colours are
+	turned into the web's own first, so a screenshot of a Mac looks as it did there.
 	"""
 	if not raw:
 		raise Refused("No picture arrived. Send the file itself as the body: curl -T <file> <address>")
@@ -153,6 +166,9 @@ def redraw(raw: bytes) -> tuple[bytes, tuple[int, int]]:
 			# The header alone says how large it will be, before anything is decoded.
 			if image.width * image.height > MAX_PIXELS:
 				raise Refused(f"A picture may hold at most {MAX_PIXELS // 1_000_000} million pixels.")
+			if image.format in ("JPEG", "MPO") and raw.count(SCAN) > MAX_SCANS:
+				raise Refused("That JPEG is built in too many layers. Save it again, or send a PNG.")
+			profile = image.info.get("icc_profile")
 			drawn = ImageOps.exif_transpose(image)
 			drawn = drawn.convert("RGBA" if drawn.has_transparency_data else "RGB")
 	except Refused:
@@ -161,7 +177,12 @@ def redraw(raw: bytes) -> tuple[bytes, tuple[int, int]]:
 		# Pillow answers a broken file with whatever its parser hit: OSError, ValueError, SyntaxError, struct.error.
 		raise Refused("That is not a PNG, JPEG or WebP picture.") from None
 
-	drawn.thumbnail((MAX_WIDTH, MAX_HEIGHT), Image.Resampling.LANCZOS)
+	# A Mac's screenshot says it can be seen through, and nowhere can.
+	if drawn.mode == "RGBA" and drawn.getchannel("A").getextrema()[0] == 255:
+		drawn = drawn.convert("RGB")
+	tallest = MAX_CLEAR_HEIGHT if drawn.mode == "RGBA" else MAX_HEIGHT
+	drawn.thumbnail((MAX_WIDTH, tallest), Image.Resampling.LANCZOS)
+	drawn = _web_colours(drawn, profile)
 	for _i in range(MAX_SHRINKS + 1):
 		for quality in (90, 75):
 			out = io.BytesIO()
@@ -171,6 +192,18 @@ def redraw(raw: bytes) -> tuple[bytes, tuple[int, int]]:
 				return out.getvalue(), drawn.size
 		drawn = drawn.resize((max(1, drawn.width * 3 // 4), max(1, drawn.height * 3 // 4)))
 	raise Refused("That picture cannot be made small enough. Send a part of it.")
+
+
+def _web_colours(drawn: Image.Image, profile: bytes | None) -> Image.Image:
+	"""The picture in sRGB. As it is when its profile is broken, or of another kind of picture."""
+	if not profile or len(profile) > MAX_PROFILE_BYTES:
+		return drawn
+	try:
+		return ImageCms.profileToProfile(
+			drawn, io.BytesIO(profile), ImageCms.createProfile("sRGB"), outputMode=drawn.mode
+		)
+	except (ImageCms.PyCMSError, OSError, ValueError):
+		return drawn
 
 
 # --------------------------------------------------------------------- taking

@@ -103,6 +103,9 @@ async function changing(page) {
 		}, place)
 	const click = async (name) => (await page.getByRole('button', { name, exact: true }).click(), page.waitForTimeout(SETTLE_MS))
 	const seen = { first: await look([0.1, 0.1, 0.1, 0.1]) }
+	for (const id of ['long', 'tall']) {
+		seen[id] = await page.evaluate((i) => document.querySelector(`#${i} figure button`).getBoundingClientRect().toJSON(), id)
+	}
 	for (const name of ['Fewer', 'More']) {
 		await click(name)
 		seen[name.toLowerCase()] = await look([0.1, 0.1, 0.1, 0.1])

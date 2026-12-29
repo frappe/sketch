@@ -79,6 +79,9 @@ export function arrow(from: Point, to: Point): string {
 
 const MARGIN = 212
 const REACH = 40
+// Longer than any screen, a phone's too: a whole page. It would be a sliver at the height of a window.
+const LONG = 0.45
+const READABLE = 560
 
 type Size = { width: number; height: number }
 
@@ -123,7 +126,7 @@ export function lay(sides: Side[], sizes: Size[], places: Box[], width: number, 
   const tallest = (side: Side) => Math.max(0, ...on(side).map((i) => sizes[i].height + REACH))
   const margins = [on('left').length ? MARGIN : 0, on('right').length ? MARGIN : 0]
   const room = width - margins[0] - margins[1]
-  const wide = Math.min(room, limit * ratio)
+  const wide = Math.min(room, ratio < LONG ? Math.max(limit * ratio, READABLE) : limit * ratio)
   const picture = { left: margins[0] + (room - wide) / 2, top: tallest('top'), width: wide, height: wide / ratio }
   const height = bottom(picture) + tallest('bottom')
 

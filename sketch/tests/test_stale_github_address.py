@@ -125,14 +125,23 @@ class TestStaleGithubAddress(SharedCase):
 		self.assert_out(self.bob)
 		self.assert_in(cal)
 
-	def test_a_removal_counts_for_an_address_only_github_named(self):
-		self.github(self.work_address("bob"), self.stale, user=self.bob)
-		self.remove(self.ana, "bob")
-		frappe.set_user("Administrator")
-		utils.drop_user(self.bob)
-		again = self.existing_user("again")
-		organisation.confirm(again, self.stale, organisation.CODE)
-		self.assert_out(again)
+	def test_whoever_is_given_the_mailbox_after_a_removal_is_in(self):
+		"""GitHub alone named it for the person who was removed: in its list, or as what they sign in with."""
+		for label, signs_in_with_it in (("one", False), ("two", True)):
+			with self.subTest(signs_in_with_it=signs_in_with_it):
+				stale, proved = self.work_address(f"left-{label}"), self.work_address(f"eve-{label}")
+				eve = self.github(*((stale,) if signs_in_with_it else (self.private(), stale)))
+				self.confirm_as(eve, proved)
+				self.assert_in(eve)
+				self.remove(self.ana, f"eve-{label}")
+				self.assert_out(eve)
+				frappe.set_user("Administrator")
+				self.assertEqual(frappe.get_all(organisation.REMOVED, {"user": eve}, pluck="email"), [proved])
+
+				hired = self.existing_user("hired")
+				self.assertTrue(organisation.confirm(hired, stale, organisation.CODE))
+				self.assert_in(hired)
+				self.assert_out(eve)
 
 	def test_colleagues_never_read_it(self):
 		"""An admin is named by the address they proved, in the log and to the people they invite."""

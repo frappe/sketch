@@ -22,9 +22,9 @@ read, so a change to that list needs no data change.
 An admin can remove somebody (`sketch.organisation_people`). `Sketch Organisation Removal` keeps
 that by mailbox (`mailbox`) and by account, and `_rows` leaves out what it names. Every question
 about membership is answered through `_rows`, or in SQL through `MEMBERS`, so no caller has to
-know about removals. The address stays confirmed: it still signs in to its account. A removal is
-about the person, so an address that GitHub alone names for them that day counts in it. One GitHub
-names later removes nobody and nothing: it made nobody a member, so there is nobody to keep out.
+know about removals. The address stays confirmed: it still signs in to its account. An address that
+GitHub alone names for a removed person counts in no removal, that day or later: it made nobody a
+member, and whoever is given that mailbox next must not be kept out by it.
 """
 
 import frappe
@@ -330,15 +330,13 @@ def _theirs(domain: str, user: str) -> set[str]:
 
 
 def _known_at(domain: str, user: str) -> set[str]:
-	"""Their addresses at `domain`, and the one they sign in with: confirming it later must not bring them back."""
+	"""What they proved at `domain`, and the one they sign in with: confirming it later must not bring them back.
+
+	Unless GitHub's word is all there is for that one (`unproved`): the mailbox may be somebody else's.
+	"""
 	own = (frappe.db.get_value(USER, user, "email") or "").lower()
-	theirs = {own} if personal_email.domain_of(own) == domain and is_plain(own) else set()
-	return _named_at(domain, user) | theirs
-
-
-def _named_at(domain: str, user: str) -> set[str]:
-	"""`addresses_at`, and the ones that GitHub alone names."""
-	return {row.name for row in _named(user) if personal_email.domain_of(row.name) == domain}
+	counts = personal_email.domain_of(own) == domain and is_plain(own) and own not in unproved(user)
+	return addresses_at(domain, user) | ({own} if counts else set())
 
 
 def _record_removal(domain: str, user: str, emails: set[str]) -> None:

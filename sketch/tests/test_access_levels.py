@@ -214,7 +214,8 @@ class TestLevels(IntegrationTestCase):
 	def test_a_link_visitor_gets_only_the_files_the_page_is_drawn_from(self):
 		drawn = {
 			"src/App.vue": "<script setup>\nimport { a } from './data'\n</script>\n"
-			'<template><img src="./assets/logo.js" srcset="./assets/small.js 1x, ./assets/big.js 2x" /></template>\n',
+			'<template><img src="./assets/logo.js" srcset="./assets/small.js 1x, ./assets/big.js 2x" />'
+			'<img src="./assets/my logo (1).js" /><use href="./icons.svg#home" /><img src="./my%20map.svg" /></template>\n',
 			"src/router.ts": "import Home from \"./pages/Home.vue\"\nexport default [Home, () => import('../src/late')]\n",
 			"src/pages/Home.vue": "<!-- see ../../README.md, once import '../old' -->\n"
 			"<script setup>\n// import { secret } from '../old'\n/* import '../older' */\n"
@@ -226,6 +227,7 @@ class TestLevels(IntegrationTestCase):
 			"src/data/index.ts": "export * from './deep.js'\n",
 			"src/data/deep.js": "export const a = 1\n",
 			"src/assets/logo.js": "export default 'x'\n",
+			"src/assets/my logo (1).js": "export default 'x'\n",
 			"src/assets/small.js": "export default 'x'\n",
 			"src/assets/big.js": "export default 'x'\n",
 			"src/late.ts": "export default 1\n",
@@ -235,10 +237,14 @@ class TestLevels(IntegrationTestCase):
 			"src/old.ts": "import './older'\nexport const secret = 1\n",
 			"src/older.ts": "export {}\n",
 			"notes/plan.md": "a private word\n",
+			"src/icons.svg": "<svg></svg>\n",
+			"src/my map.svg": "<svg></svg>\n",
 			"src/unnamed.ts": "export {}\n",
 		}
-		# Named in a comment and not loaded: `boot.js` needs the file to be there, so it comes empty.
-		empty = dict.fromkeys(("README.md", "src/old.ts", "src/older.ts"), "")
+		# Named and not loaded: `boot.js` needs the file to be there, so it comes empty.
+		empty = dict.fromkeys(
+			("README.md", "src/old.ts", "src/older.ts", "src/icons.svg", "src/my map.svg"), ""
+		)
 		cut, whole = {**drawn, **empty}, {**drawn, **kept_back}
 		prototype_files.write_files(
 			self.doc.name, [{"path": p, "content": c} for p, c in {**drawn, **kept_back}.items()]
@@ -274,7 +280,7 @@ class TestLevels(IntegrationTestCase):
 
 	def test_a_file_made_to_be_slow_to_read_is_not(self):
 		"""A visit reads every file, so one crafted for the search must not hold a worker."""
-		for text in ("<!--", "/*\n", "//\n", "from '", "import(", "./", " "):
+		for text in ("<!--", "/*\n", "//\n", "from '", "'.#", "./", "-./", " "):
 			with self.subTest(text):
 				started = time.monotonic()
 				drawn_files.only({"src/App.vue": "from" + text * (1_000_000 // len(text))})

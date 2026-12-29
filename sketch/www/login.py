@@ -18,7 +18,7 @@ from urllib.parse import unquote
 import frappe
 from frappe.www.login import get_context as get_core_context
 
-from sketch import prototype, sharing
+from sketch import github_sign_in, prototype, sharing
 from sketch.www.sketch import AFTER_LOGIN_COOKIE
 
 no_cache = True
@@ -29,7 +29,7 @@ def get_context(context):
 
 	`signup_form_template` is a rendered email and password form
 	(`frappe/templates/signup.html`). Sketch signs people in with an email code
-	or a provider, never a password, so that form is never offered:
+	or GitHub, never a password, so that form is never offered:
 	`disable_user_pass_login` is 1 once the GitHub key is enabled
 	(`sketch/install.py`, `disable_email_login`). Dropping it here means no
 	template can print it by accident.
@@ -55,6 +55,10 @@ def get_context(context):
 	context.title = "Sign in"
 	context.signup_form_template = None
 	context.reason = reason()
+	# GitHub only: its callback is the one that checks the address (`sketch/github_sign_in.py`).
+	context.provider_logins = [
+		one for one in context.provider_logins if one["name"] == github_sign_in.PROVIDER
+	]
 
 	return context
 

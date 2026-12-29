@@ -8,8 +8,8 @@ when each has a confirmed address at exactly the same domain, so `sub.acme.com` 
 `acme.com`. A free or personal provider is never one (`sketch.personal_email`).
 
 An address is confirmed in two ways only: a code Sketch sent to it came back
-(`sketch.sign_in`, `sketch.work_email`), or the provider a person signed in with says it is
-verified (`sketch.provider_sign_in`). `User.email` alone proves nothing, because Desk can
+(`sketch.sign_in`, `sketch.work_email`), or GitHub says it is verified when a person signs
+in with it (`sketch.github_sign_in`). `User.email` alone proves nothing, because Desk can
 write any address there. Each confirmed address is one `Sketch Confirmed Email` row, and
 only this module writes them. One at a personal provider is kept too, marked `personal`: it
 opens what that address was invited to (`sketch.email_invites`) and counts for nothing else.
@@ -23,8 +23,9 @@ from sketch import personal_email
 CONFIRMED = "Sketch Confirmed Email"
 USER = "User"
 
-#: How an address was confirmed: a code from Sketch, or the provider's name.
+#: How an address was confirmed: a code from Sketch, or GitHub.
 CODE = "Code"
+GITHUB = "GitHub"
 
 
 def of(user: str) -> dict | None:

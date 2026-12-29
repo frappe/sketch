@@ -69,14 +69,16 @@ def verify_code(email: str, code: str) -> dict:
 	name = organisation.account_of(email)
 	if name and (name in SYSTEM_USERS or not frappe.db.get_value("User", name, "enabled")):
 		frappe.throw(_("This account can't sign in here."), frappe.PermissionError)
-	if name and should_run_2fa(name):
-		# `login_as` below never asks for the second step, so a code alone would skip it.
+
+	name = name or _make_user(email)
+	if should_run_2fa(name):
+		# `login_as` below never asks for the second step, so a code alone would skip it. An account made just now has the
+		# roles that can ask for one too, and goes again with this refusal.
 		frappe.throw(
 			_("This account needs a second step to sign in, so an email code is not enough."),
 			frappe.PermissionError,
 		)
 
-	name = name or _make_user(email)
 	organisation.confirm(name, email, organisation.CODE)
 	frappe.local.login_manager.login_as(name)
 	return {"redirect": welcome.landing(name)}
@@ -128,14 +130,13 @@ def get_welcome() -> dict:
 
 
 @frappe.whitelist(methods=["GET"])
-def check_username(username: str, full_name: str = "") -> dict:
+def check_username(username: str) -> dict:
 	"""`{available, message, suggestions}` for a username the signed-in person typed.
 
-	`full_name` is the name typed on the page, if any: suggestions start from it.
+	The suggestions start from their name.
 	"""
 	user = signed_in_user()
-	name = full_name.strip() or frappe.db.get_value("User", user, "full_name") or ""
-	return welcome.check(user, username, name)
+	return welcome.check(user, username, frappe.db.get_value("User", user, "full_name") or "")
 
 
 @frappe.whitelist(methods=["POST"])
@@ -300,6 +301,7 @@ def _refuse_rate(message: str) -> None:
 
 
 def signed_in_user() -> str:
+	"""The session user. A Guest has no profile to read or change."""
 	user = frappe.session.user
 	if user == "Guest":
 		frappe.throw(_("Sign in to use Sketch"), frappe.PermissionError)

@@ -147,7 +147,7 @@ def remember_page() -> None:
 	The cookie that remembers the page can be read by scripts, and `?key=` is out of the address by now
 	(`share_link.before_request`). A good secret has already let this browser in.
 	"""
-	sketch_page._remember_path(frappe.request.full_path.rstrip("?"))
+	sketch_page.remember_path(frappe.request.full_path.rstrip("?"))
 
 
 def url_theme() -> str | None:
@@ -197,6 +197,8 @@ class SketchViewerRenderer(BaseRenderer):
 		self.former_commenter = False
 		self.refused = False
 		self.mode = "shell"
+		#: True only for a signature that verified on this request. `mode` says what was asked for, never who may have it.
+		self.signed = False
 
 	def request_mode(self) -> str:
 		"""Which response this request gets.
@@ -230,10 +232,10 @@ class SketchViewerRenderer(BaseRenderer):
 		if self.mode == "shell":
 			# The one place the secret is read. The frame and everything else come with the cookie it sets.
 			share_link.open_with(self.doc.name, self.doc.link_key)
-		if sharing.can_view(self.doc.name, frappe.session.user):
-			return True
-
-		if signature.verify(self.doc.name, frappe.form_dict.get("exp"), frappe.form_dict.get("sig")):
+		self.signed = signature.verify(
+			self.doc.name, frappe.form_dict.get("exp"), frappe.form_dict.get("sig")
+		)
+		if self.signed or sharing.can_view(self.doc.name, frappe.session.user):
 			return True
 
 		# The frame is never a person's page: the shell around it has already said "made private".
@@ -537,7 +539,7 @@ class SketchViewerRenderer(BaseRenderer):
 		`check`, which shows the design alone.
 		"""
 		tree = prototype_files.read_tree(self.doc.name)
-		if self.mode == "frame" and not sharing.can_take(self.doc.name, frappe.session.user):
+		if not self.signed and not sharing.can_take(self.doc.name, frappe.session.user):
 			tree = drawn_files.only(tree)
 		adopted = sharing.read_adopted(tree)
 		authors, shown = sharing.credited(self.doc.name, tree, adopted)

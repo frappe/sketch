@@ -203,13 +203,13 @@ def _redirect_to_sign_in(request) -> None:
 	# holds the path the visitor typed.
 	back = back.rstrip("?") or "/"
 
-	_remember_path(back)
+	remember_path(back)
 
 	frappe.local.flags.redirect_location = LOGIN_PATH
 	raise frappe.Redirect(302)
 
 
-def _remember_path(path: str) -> None:
+def remember_path(path: str) -> None:
 	"""Store the path to come back to, or store nothing.
 
 	An unsafe path is dropped without a word. The visitor still signs in, and

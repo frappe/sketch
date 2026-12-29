@@ -21,9 +21,10 @@ const adding = ref(false)
 const leaving = ref(false)
 const add = ref<HTMLButtonElement | null>(null)
 
-/** Sign in, then come back to this address. */
+/** Sign in, then come back to this address. The hash is the page inside the prototype. */
 function signIn(): void {
-  rememberAfterLogin(withoutLinkKey(window.location.pathname + window.location.search))
+  const { pathname, search, hash } = window.location
+  rememberAfterLogin(withoutLinkKey(pathname + search) + hash)
   window.location.href = '/login'
 }
 

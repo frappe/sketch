@@ -36,7 +36,7 @@ from zoneinfo import ZoneInfo
 
 import frappe
 
-from sketch import access, badges, organisation, sharing
+from sketch import badges, sharing
 
 PROTOTYPE = "Sketch Prototype"
 COMMENT = "Sketch Comment"
@@ -164,33 +164,6 @@ def full_names(usernames) -> dict:
 	return {u: found[u]["name"] if u in found else u for u in names}
 
 
-def without_access(name: str, usernames) -> set:
-	"""Of these usernames, who cannot open the Prototype now. The owner and the editors always can.
-
-	Their comments stay for the owner and the editors to read (decision 46), marked so. Nobody
-	can say who still has a link, so while a link opens it nobody is marked.
-	"""
-	row = frappe.db.get_value(PROTOTYPE, name, ["owner", "access", "access_domain"], as_dict=True)
-	if not row or row.access in (access.PUBLIC, access.LINK):
-		return set()
-
-	allowed = {sharing.username_of(row.owner), *(e["username"] for e in sharing.editors(name))}
-	rest = {u for u in usernames if u and u not in allowed}
-	return rest - colleagues(row.access_domain, rest) if row.access == access.DOMAIN else rest
-
-
-def colleagues(domain: str | None, usernames) -> set:
-	"""Of these usernames, who has confirmed an address at `domain`."""
-	if not domain or not usernames:
-		return set()
-
-	people = frappe.get_all(
-		"User", filters={"username": ["in", list(usernames)]}, fields=["name", "username"], limit_page_length=0
-	)
-	members = organisation.members(domain, [person.name for person in people])
-	return {person.username for person in people if person.name in members}
-
-
 def outsiders(name: str) -> list[dict]:
 	"""The people who commented here and are neither the owner nor an editor, first to comment first: [{username, full_name}].
 
@@ -250,7 +223,7 @@ def list_threads(name: str) -> list[dict]:
 		limit_page_length=0,
 	)
 	names = full_names(row.author for row in rows)
-	gone = without_access(name, {row.author for row in rows})
+	gone = sharing.without_access(name, {row.author for row in rows})
 	threads, by_id = [], {}
 	for row in rows:
 		if not row.thread:
@@ -317,7 +290,7 @@ def mentionable(name: str) -> list[dict]:
 		return []
 
 	authors = frappe.get_all(COMMENT, filters={"prototype": name}, pluck="author", order_by="creation asc", limit_page_length=0)
-	gone = without_access(name, set(authors))
+	gone = sharing.without_access(name, set(authors))
 	order = [sharing.username_of(owner), *(e["username"] for e in sharing.editors(name))]
 	order += [author for author in authors if author not in gone]
 

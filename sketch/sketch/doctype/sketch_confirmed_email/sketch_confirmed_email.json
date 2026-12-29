@@ -35,12 +35,12 @@
    "search_index": 1
   },
   {
-   "description": "How they proved it: a code Sketch sent there, or the sign-in provider that says it is verified.",
+   "description": "How they proved it: a code Sketch sent there, or GitHub, which says it is verified.",
    "fieldname": "source",
    "fieldtype": "Select",
    "in_list_view": 1,
    "label": "Source",
-   "options": "Code\nGitHub\nGoogle",
+   "options": "Code\nGitHub",
    "read_only": 1,
    "reqd": 1
   },

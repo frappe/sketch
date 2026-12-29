@@ -10,7 +10,7 @@ from frappe.handler import execute_cmd
 from frappe.tests import set_user
 from frappe.utils.oauth import create_oauth_state
 
-from sketch import access, api, organisation, personal_email, provider_sign_in, sign_in, work_email
+from sketch import access, api, github_sign_in, organisation, personal_email, sign_in, work_email
 from sketch.patches.v1_0 import move_is_public_to_access
 from sketch.tests import utils
 from sketch.tests.test_sign_in import GITHUB_CALLBACK, SignInCase
@@ -225,7 +225,7 @@ class TestDomain(OrganisationCase):
 
 
 class TestProvider(OrganisationCase):
-	"""The last step of a provider's callback, with core's login replaced."""
+	"""The last step of GitHub's callback, with core's login replaced."""
 
 	def sign_in(self, info: dict, others: list[str] | None = None, account: str | None = None) -> str:
 		"""Return the address core was given."""
@@ -235,8 +235,8 @@ class TestProvider(OrganisationCase):
 			given["email"] = data["email"]
 			frappe.set_user(data["email"] if frappe.db.exists("User", data["email"]) else "Guest")
 
-		with patch.object(provider_sign_in, "login_oauth_user", side_effect=login):
-			provider_sign_in.finish("google", "Google", info, "state", account=account, others=others)
+		with patch("frappe.utils.oauth.login_oauth_user", side_effect=login):
+			github_sign_in.finish(info, "state", account=account, others=others)
 		return given["email"]
 
 	def test_an_address_not_marked_verified_is_never_used(self):

@@ -1,7 +1,7 @@
 # Copyright (c) 2026, Faris Ansari and contributors
 # For license information, please see license.txt
 
-"""Email-code sign-in, GitHub and Google sign-in, and the username step at /welcome.
+"""Email-code sign-in, GitHub sign-in, and the username step at /welcome.
 
 Every address and IP is new on each run: the send limits count in Redis for an
 hour, and a rerun must not meet the last run's counts.
@@ -20,11 +20,10 @@ from urllib.parse import unquote
 import frappe
 from frappe.tests import IntegrationTestCase
 
-from sketch import comments, prototype, sharing, sign_in, viewer_api, welcome
+from sketch import comments, organisation, prototype, sharing, sign_in, viewer_api, welcome
 from sketch.tests import utils
 from sketch.tests.test_comments import ANCHOR
 
-GOOGLE_KEY = "google"
 GITHUB_CALLBACK = "frappe.integrations.oauth2_logins.login_via_github"
 
 
@@ -293,6 +292,22 @@ class TestEmailCode(SignInCase):
 		asked.assert_called_once_with(email)
 		self.login_manager.login_as.assert_not_called()
 
+	def test_a_new_address_does_not_skip_a_second_step_everybody_needs(self):
+		email = self.new_address("new2fa")
+		settings, role = ("System Settings", "enable_two_factor_auth"), ("Role", "All", "two_factor_auth")
+		self.addCleanup(frappe.db.set_single_value, *settings, frappe.db.get_single_value(*settings))
+		self.addCleanup(frappe.db.set_value, *role, frappe.db.get_value(*role))
+		frappe.db.set_single_value(*settings, 1)
+		frappe.db.set_value(*role, 1)
+		sign_in.send_code(email)
+		self.assert_refused(
+			"needs a second step",
+			frappe.PermissionError,
+			lambda: sign_in.verify_code(email, self.sent[email]),
+		)
+		self.login_manager.login_as.assert_not_called()
+		self.assertIsNone(organisation.of(email))
+
 	def test_administrator_cannot_sign_in_by_code(self):
 		email = frappe.db.get_value("User", "Administrator", "email")
 		self.addCleanup(frappe.cache.delete_value, [sign_in._key(k, email) for k in ("code", "tries")])
@@ -424,74 +439,6 @@ class TestCodeEmail(IntegrationTestCase):
 		with patch.object(frappe, "sendmail", wraps=frappe.sendmail) as sendmail:
 			self.email_for()
 		return sendmail.call_args.kwargs["redact_message_after_send"]
-
-
-class TestGoogle(SignInCase):
-	def google_data(self, email: str) -> dict:
-		return {
-			"id": frappe.generate_hash(length=12),
-			"email": email,
-			"verified_email": True,
-			"email_verified": True,
-			"name": "Grace Hopper",
-			"given_name": "Grace",
-			"family_name": "Hopper",
-			"picture": "https://lh3.googleusercontent.com/a/photo",
-		}
-
-	def allow_google_signups(self):
-		"""A Google key that allows signups. `login_oauth_user` commits, so the cleanup puts back what was there."""
-		frappe.set_user("Administrator")
-		if frappe.db.exists("Social Login Key", GOOGLE_KEY):
-			before = frappe.db.get_value("Social Login Key", GOOGLE_KEY, "sign_ups")
-			self.addCleanup(frappe.db.set_value, "Social Login Key", GOOGLE_KEY, "sign_ups", before)
-			frappe.db.set_value("Social Login Key", GOOGLE_KEY, "sign_ups", "Allow")
-		else:
-			self.addCleanup(
-				frappe.delete_doc, "Social Login Key", GOOGLE_KEY, ignore_permissions=True, force=True
-			)
-			key = frappe.new_doc("Social Login Key")
-			key.get_social_login_provider("Google", initialize=True)
-			key.enable_social_login = 0
-			key.sign_ups = "Allow"
-			key.insert(ignore_permissions=True)
-		frappe.set_user("Guest")
-
-	def test_a_google_signup_takes_the_email_local_part(self):
-		from frappe.utils.oauth import create_oauth_state, login_oauth_user
-
-		self.allow_google_signups()
-		email = self.new_address("g.new")
-		login_oauth_user(self.google_data(email), provider=GOOGLE_KEY, state=create_oauth_state(None))
-
-		user = frappe.get_doc("User", email)
-		self.assertEqual(self.signed_in(), email)
-		self.assertEqual(user.username, email.split("@")[0].replace(".", "-"))
-		self.assertEqual(user.get(welcome.FIELD), 1)
-		self.assertEqual(user.full_name, "Grace Hopper")
-		self.assertEqual(welcome.prefill(email)["full_name"], "Grace Hopper")
-
-	def test_google_with_a_github_users_email_lands_in_that_account(self):
-		from frappe.utils.oauth import create_oauth_state, login_oauth_user
-
-		frappe.set_user("Administrator")
-		email = utils.make_user(
-			f"si-gh-{frappe.generate_hash(length=6)}", f"si-gh-{frappe.generate_hash(length=6)}"
-		)
-		self.addCleanup(self._drop, email)
-		github = frappe.get_doc("User", email)
-		github.set_social_login_userid("github", userid="777", username="octo")
-		github.save(ignore_permissions=True)
-		username = github.username
-		frappe.set_user("Guest")
-
-		login_oauth_user(self.google_data(email), provider=GOOGLE_KEY, state=create_oauth_state(None))
-
-		user = frappe.get_doc("User", email)
-		self.assertEqual(self.signed_in(), email)
-		self.assertEqual(user.username, username)
-		self.assertEqual(user.get(welcome.FIELD), 0)
-		self.assertEqual({row.provider for row in user.social_logins} - {"frappe"}, {"github", "google"})
 
 
 class TestGithubAccountId(SignInCase):

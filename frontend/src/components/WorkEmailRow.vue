@@ -31,6 +31,7 @@ function confirmed(): void {
         @click="adding = true"
       />
     </div>
-    <WorkEmail v-if="adding && !organisation" @cancel="adding = false" @confirmed="confirmed" />
+    <!-- Not `&& !organisation`: the session names it a moment before `confirmed`, which a form already gone can't say. -->
+    <WorkEmail v-if="adding" @cancel="adding = false" @confirmed="confirmed" />
   </div>
 </template>

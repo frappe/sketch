@@ -13,7 +13,7 @@ import re
 import frappe
 from frappe.tests import IntegrationTestCase, set_user
 
-from sketch import access, api, organisation, prototype_files, sharing, thumbnails
+from sketch import access, api, organisation, prototype_files, sharing, signature, thumbnails
 from sketch.mcp import tools
 from sketch.tests import utils
 from sketch.tests.test_comments import ANCHOR
@@ -234,17 +234,28 @@ class TestLevels(IntegrationTestCase):
 		self.addCleanup(lambda: [prototype_files.delete_file(self.doc.name, path) for path in kept_back])
 
 		self.set_level(access.LINK)
+		stale, live = (signature.mint(self.doc.name, ttl_seconds=ttl) for ttl in (-60, 600))
+		unproved = (
+			"frame=1",
+			"sig=x",
+			"sig=x&exp=9999999999",
+			"frame=1&sig=x",
+			f"exp={stale['exp']}&sig={stale['sig']}",
+		)
 		for who, expected in (
 			(GUEST_LINK, set(drawn)),
 			(STRANGER_LINK, set(drawn)),
 			(EDITOR, {*drawn, *kept_back}),
 		):
-			with self.subTest(who=who):
-				cookies = self.link if who in LINK_PEOPLE else {}
-				page = utils.request(
-					"GET", f"{PATH}?frame=1", headers=self.headers.get(who), cookies=cookies
-				).text
-				data = re.search(
-					r'<script[^>]*type="application/json"[^>]*>(.*?)</script>', page, flags=re.DOTALL
-				)
-				self.assertEqual(set(json.loads(data.group(1))["files"]), expected)
+			for query in unproved:
+				with self.subTest(who=who, query=query):
+					self.assertEqual(self.files_at(who, query), expected)
+		with self.subTest("a signature that verifies is the checker's, which draws the whole tree"):
+			signed = f"exp={live['exp']}&sig={live['sig']}"
+			self.assertEqual(self.files_at(GUEST_LINK, signed), {*drawn, *kept_back})
+
+	def files_at(self, who: str, query: str) -> set[str]:
+		"""The paths in the Prototype's own document, as this person's browser gets it."""
+		cookies = self.link if who in LINK_PEOPLE else {}
+		page = utils.request("GET", f"{PATH}?{query}", headers=self.headers.get(who), cookies=cookies)
+		return set(utils.data_slot(page.text)["files"])

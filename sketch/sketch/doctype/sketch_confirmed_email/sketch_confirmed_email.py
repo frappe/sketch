@@ -20,7 +20,7 @@ class SketchConfirmedEmail(Document):
 
 		email: DF.Data
 		personal: DF.Check
-		source: DF.Literal["Code", "GitHub", "Google"]
+		source: DF.Literal["Code", "GitHub"]
 		user: DF.Link
 	# end: auto-generated types
 

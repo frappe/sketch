@@ -30,6 +30,7 @@ from sketch import (
 	checkd,
 	comments,
 	feed,
+	github_sign_in,
 	likes,
 	organisation,
 	profile,
@@ -38,6 +39,7 @@ from sketch import (
 	prototype_theme,
 	shared_list,
 	sharing,
+	sign_in,
 	snapshots,
 	thumbnail,
 	thumbnails,
@@ -305,7 +307,7 @@ def _row(doc_or_dict, username: str | None = None, new_for: str = "") -> dict:
 
 
 def _social_logins() -> list[str]:
-	"""The Social Login Keys a visitor can sign in with: enabled, with every credential set.
+	"""GitHub's Social Login Key, when it is enabled with every credential set. No other provider ever.
 
 	The same test core's login page applies before it draws a button
 	(`frappe/www/login.py`), so this never offers a provider that page would not.
@@ -315,9 +317,8 @@ def _social_logins() -> list[str]:
 
 	keys = frappe.get_all(
 		"Social Login Key",
-		filters={"enable_social_login": 1},
+		filters={"enable_social_login": 1, "name": github_sign_in.PROVIDER},
 		fields=["name", "client_id", "base_url"],
-		order_by="name",
 	)
 	return [
 		key.name
@@ -351,19 +352,18 @@ def sign_in_pressed(place: str = "") -> None:
 
 
 @frappe.whitelist(allow_guest=True, methods=["GET"])
-def continue_sign_in(provider: str = "", place: str = "login") -> None:
-	"""A "Continue with GitHub" button on /login: count the press, then go to the provider.
+def continue_sign_in(provider: str = "") -> None:
+	"""The "Continue with GitHub" button on /login: count the press, then go to the provider.
 
-	`place` names the button (`sketch.visits.SIGN_IN_PLACES`). The answer is the
-	authorize URL core would have printed, with no `redirect-to`: the path to come
-	back to rides in a cookie (`sketch/www/sketch.py`). A provider the site does not
-	offer goes to /login, which lists what there is.
+	The answer is the authorize URL core would have printed, with no `redirect-to`: the path to
+	come back to rides in a cookie (`sketch/www/sketch.py`). A provider the site does not offer
+	goes to /login, which lists what there is.
 	"""
 	from frappe.utils.oauth import get_oauth2_authorize_url
 
 	from sketch import visits
 
-	visits.sign_in_clicked(place)
+	visits.sign_in_clicked("login")
 	location = "/login"
 	if provider in _social_logins():
 		location = get_oauth2_authorize_url(provider, "")
@@ -371,24 +371,16 @@ def continue_sign_in(provider: str = "", place: str = "login") -> None:
 	frappe.local.response["location"] = location
 
 
-def _signed_in_user() -> str:
-	"""The session user. A Guest has no profile to read or change."""
-	user = frappe.session.user
-	if user == "Guest":
-		frappe.throw(frappe._("Sign in to use Sketch"), frappe.PermissionError)
-	return user
-
-
 @frappe.whitelist(methods=["POST"])
 def update_profile_name(full_name: str) -> None:
 	"""Rename the signed-in person. Only ever their own User: no user argument."""
-	profile.set_name(_signed_in_user(), full_name)
+	profile.set_name(sign_in.signed_in_user(), full_name)
 
 
 @frappe.whitelist(methods=["POST"])
 def upload_profile_photo() -> None:
 	"""Make the uploaded file (multipart field `file`) the signed-in person's photo."""
-	user = _signed_in_user()
+	user = sign_in.signed_in_user()
 	upload = frappe.request.files.get("file") if frappe.request else None
 	profile.upload_photo(user, upload.stream.read(profile.PHOTO_MAX_BYTES + 1) if upload else None)
 
@@ -396,13 +388,13 @@ def upload_profile_photo() -> None:
 @frappe.whitelist(methods=["POST"])
 def remove_profile_photo() -> None:
 	"""Drop the signed-in person's uploaded photo, back to their GitHub picture."""
-	profile.remove_photo(_signed_in_user())
+	profile.remove_photo(sign_in.signed_in_user())
 
 
 @frappe.whitelist()
 def get_session() -> dict:
 	"""The signed-in user, plus what the Settings screen needs to render."""
-	user = _signed_in_user()
+	user = sign_in.signed_in_user()
 	full_name, username, user_image, photo_source = frappe.db.get_value(
 		"User", user, ["full_name", "username", "user_image", profile.PHOTO_SOURCE_FIELD]
 	)
@@ -841,7 +833,7 @@ def sign_in_to_comment(back: str = "/") -> None:
 	visits.sign_in_clicked("comment")
 	back = share_link.without_key(back)
 	if back.startswith("/u/") and sketch_page.is_safe_path(back):
-		sketch_page._remember_path(back)
+		sketch_page.remember_path(back)
 
 	frappe.local.response["type"] = "redirect"
 	frappe.local.response["location"] = sketch_page.LOGIN_PATH
@@ -1050,7 +1042,10 @@ def rename_prototype(slug: str, title: str) -> dict:
 
 @frappe.whitelist(methods=["POST"])
 def set_public(slug: str, is_public: bool) -> dict:
-	"""Public, or only invited people. A page loaded before `set_access` existed still calls this."""
+	"""Public, or only invited people. A page loaded before `set_access` existed still calls this.
+
+	Nothing in the app does, so it can go one release after `set_access` ships.
+	"""
 	doc = prototype.resolve_owned(slug)
 	access.set_level(doc, access.PUBLIC if is_public else access.INVITED)
 	return _row(doc.as_dict())
@@ -1065,7 +1060,7 @@ def _share_state(doc) -> dict:
 	# The domain it is shared with now, which a later change of the owner's email leaves alone, else theirs.
 	domain = doc.access_domain or (mine["domain"] if mine else None)
 	commenters = comments.outsiders(doc.name)
-	colleagues = comments.colleagues(domain, {person["username"] for person in commenters})
+	colleagues = sharing.colleagues(domain, {person["username"] for person in commenters})
 	return {
 		"access": doc.access,
 		# The domain the "Anyone at …" level names. None until the owner has confirmed a work email.

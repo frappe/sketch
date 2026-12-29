@@ -119,12 +119,16 @@ class TestOrganisationScreen(IntegrationTestCase):
 		self.assertEqual(self.answer["busyFound"], ["Shared 07"], self.say())
 		self.assertIn('No prototypes match "nothing like it"', self.answer["busyNotFound"], self.say())
 
-	def test_an_old_tab_address_leads_there(self):
-		self.assertEqual(self.answer["busyOldAddress"]["path"], "/organisation", self.say())
-
 	def test_with_no_organisation_the_address_leads_to_my_prototypes(self):
 		page = self.answer["noneScreen"]
 		self.assertEqual((page["path"], page["bar"]), ("/", [OURS, THEIRS]), self.say())
+
+	def test_adding_a_work_email_in_settings_says_it_is_confirmed(self):
+		found = self.answer["workEmail"]
+		self.assertEqual((found["toast"], found["form"]), (1, 0), self.say())
+
+	def test_resend_stays_locked_for_as_long_as_the_server_says(self):
+		self.assertRegex(self.answer["workEmail"]["locked"], "^Resend in [67]s$", self.say())
 
 	def test_the_bar_fits_at_every_width_with_a_long_domain(self):
 		for at in self.answer["busyWidths"]:

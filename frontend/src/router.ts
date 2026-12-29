@@ -79,6 +79,3 @@ export const router = createRouter({
     },
   ],
 })
-
-// It was the gallery's fourth tab once, so an old link lands on the screen it became.
-router.beforeEach((to) => (to.path === '/' && to.query.tab === 'organisation' ? { path: '/organisation' } : true))

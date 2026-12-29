@@ -11,6 +11,7 @@ import {
 } from 'frappe-ui'
 import { logo } from 'sketch:people'
 import Mark from './Mark.vue'
+import { SHELL, type NavWidth } from './surfaces'
 import type { Tone } from './tones'
 
 type NavItem = { label: string; to: string; icon?: string; count?: number | string; company?: string; person?: string }
@@ -30,10 +31,10 @@ const props = defineProps<{
 }>()
 // One page needs no sidebar to reach it.
 const top = computed(() => (props.layout ? props.layout === 'top' : props.nav.length < 2 && !props.bottom?.length))
-provide('sketch-ui-top', top)
 // The bar shares the page's width when there is one page. With several it keeps one width, so the logo stays put.
-const pageWidth = ref('')
-provide('sketch-ui-top-width', { alone: () => groups.value[0].items.length < 2, set: (name: string) => { pageWidth.value = name } })
+const NAV: Record<NavWidth, string> = { shared: 'max-w-6xl', narrow: 'max-w-2xl', default: 'max-w-5xl', edge: 'max-w-none !px-1', fill: 'max-w-none !px-0' }
+const navWidth = ref<NavWidth>('shared')
+provide(SHELL, { top, alone: computed(() => groups.value[0].items.length < 2), fit: (width) => { navWidth.value = width } })
 const Search = defineAsyncComponent(() => import('./Search.vue'))
 const searching = ref(false)
 const found = computed(() => [{ label: 'Pages', items: all.value.filter((n) => !n.company && !n.person) }, ...(Array.isArray(props.search) ? props.search : [])])
@@ -72,7 +73,7 @@ const brand = computed(() => props.logo ?? logo(props.name))
   <div :data-accent="accent" class="h-dvh w-full overflow-hidden bg-surface-base text-ink-gray-9">
     <div v-if="desktop && top" class="flex h-full flex-col">
       <header class="flex h-14 shrink-0 items-center border-b border-outline-gray-1 px-5">
-        <div class="mx-auto flex w-full items-center gap-8 px-3" :class="pageWidth || 'max-w-6xl'">
+        <div class="mx-auto flex w-full items-center gap-8 px-3" :class="NAV[navWidth]">
           <RouterLink to="/" class="flex items-center gap-2.5"><Mark :company="props.logo ? undefined : name" :image="props.logo" size="md" class="!size-7" /><span class="text-lg-semibold text-ink-gray-9">{{ name }}</span></RouterLink>
           <nav v-if="groups[0].items.length > 1" class="flex h-14 items-center gap-6">
             <RouterLink v-for="n in groups[0].items" :key="n.to" :to="n.to" class="relative flex h-full items-center text-base transition-colors hover:text-ink-gray-9" :class="isActive(n) ? 'text-ink-gray-9 after:absolute after:inset-x-0 after:bottom-[-1px] after:h-0.5 after:bg-surface-gray-10' : 'text-ink-gray-6'">{{ n.label }}</RouterLink>

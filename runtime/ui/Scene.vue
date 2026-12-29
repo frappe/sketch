@@ -1,9 +1,9 @@
 <script setup lang="ts">
 // A page led by a picture: a map, a plan or a drawing runs to the edges, full height, and the work stands in a column
 // beside it. `split="half"` gives the two the same room (a form beside a picture). On a phone the picture is on top.
-import { computed, inject, onMounted, provide, ref, type Ref } from 'vue'
+import { computed, inject, onMounted, provide } from 'vue'
 import { Breadcrumbs, PageHeader } from 'frappe-ui'
-import { UNFRAMED, tellLead } from './surfaces'
+import { SHELL, UNFRAMED, tellLead } from './surfaces'
 const props = withDefaults(defineProps<{
   title: string; back?: { label: string; to: string }; heading?: string; sub?: string
   /** `rail`: a list or one record beside a map. `half`: a form, or something to read. */
@@ -15,10 +15,9 @@ defineSlots<{ picture(): any; default(): any; actions(): any }>()
 // The column is one surface with one edge: a panel in it has no frame, and a Lead no box.
 provide(UNFRAMED, computed(() => true))
 tellLead(() => 'gray')
-const top = inject<Ref<boolean> | null>('sketch-ui-top', null)
-const bar = computed(() => !top?.value)
-const shell = inject<{ set: (width: string) => void } | null>('sketch-ui-top-width', null)
-onMounted(() => shell?.set('max-w-none !px-0'))
+const shell = inject(SHELL, null)
+const bar = computed(() => !shell?.top.value)
+onMounted(() => shell?.fit('fill'))
 const lead = computed(() => props.heading ?? (bar.value ? undefined : props.title))
 </script>
 

@@ -8,10 +8,10 @@ import { RouterLink } from 'vue-router'
 import Mark from './Mark.vue'
 import Sparkle from './Sparkle.vue'
 import { read, still, useTimers, type Source } from './chat'
-import { tellGround, useGround, useSurface } from './surfaces'
+import { IN_CHAT, tellGround, useGround, useSurface } from './surfaces'
 const props = defineProps<{ text: string; question?: string; sources?: Source[]; related?: string[]; live?: boolean }>()
 const emit = defineEmits<{ done: []; ask: [question: string]; again: [] }>()
-const framed = !inject('sketch-ui-chat', false)
+const framed = !inject(IN_CHAT, false)
 const ground = useGround()
 const { drawn, card } = useSurface()
 // Without a frame, what is shown under the answer stands on the page.

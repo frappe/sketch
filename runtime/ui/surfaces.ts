@@ -1,7 +1,7 @@
 // The page says how its cards look, outlined or gray, so neighbours always match. A card inside a card is a gray block
 // with no border, and white when it stands on gray: a border never sits inside a border, and no card has both a border
 // and a fill. So a card asks what it stands on, and tells what stands on it.
-import { computed, inject, provide, type ComputedRef } from 'vue'
+import { computed, inject, provide, type ComputedRef, type InjectionKey, type Ref } from 'vue'
 
 export type Surface = 'outline' | 'gray'
 type Drawn = Surface | 'base'
@@ -17,6 +17,14 @@ export const RECORD = 'sketch-ui-record'
 export const BLED = 'sketch-ui-bled'
 /** Set by Board around each card: a BoardCard hands it the page to open. */
 export const BOARD_LINK = 'sketch-ui-board-link'
+/** Set by Chat: an Answer in it has no frame of its own. */
+export const IN_CHAT = 'sketch-ui-chat'
+/** How wide what stands in the top nav is. `shared` is one width for every page, `narrow` and `default` are Page's own,
+    `edge` lines up with a page that runs to the edges of the screen, and `fill` with a board or a picture that does. */
+export type NavWidth = 'shared' | 'narrow' | 'default' | 'edge' | 'fill'
+/** Set by AppShell. `top`: the nav is in a bar across the top, so a page draws no bar of its own. `alone`: there is one
+    page, so the nav takes that page's width. A page says which with `fit`. */
+export const SHELL: InjectionKey<{ top: Readonly<Ref<boolean>>; alone: Readonly<Ref<boolean>>; fit: (width: NavWidth) => void }> = Symbol('sketch-ui-shell')
 const GROUND = 'sketch-ui-ground', CARDS = 'sketch-ui-cards', LEADS = 'sketch-ui-leads'
 const CLASSES: Record<Drawn, string> = {
   outline: 'border border-outline-gray-1 bg-surface-base',

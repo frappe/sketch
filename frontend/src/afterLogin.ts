@@ -18,8 +18,18 @@ export function toSpaPath(path: string): string {
  */
 export const PUBLIC_PAGES = ['/', '/index', '/feed', '/about', '/features', '/changelog']
 
+/** The username step. The server sends whoever needs it there, so coming back to it would only show it twice. */
+const WELCOME = '/welcome'
+
 /** True when a path, with any query, is a page worth returning to after sign-in. */
 export function worthRemembering(path: string): boolean {
   const page = toSpaPath(path.split(/[?#]/)[0]).replace(/\/+$/, '') || '/'
-  return !PUBLIC_PAGES.includes(page)
+  return page !== WELCOME && !PUBLIC_PAGES.includes(page)
+}
+
+/** A path with a shared link's secret (`?key=`) taken out: the cookie it goes into can be read by scripts. */
+export function withoutLinkKey(path: string): string {
+  const [page, query = ''] = path.split('?')
+  const kept = query.split('&').filter((pair) => pair && pair.split('=')[0] !== 'key')
+  return kept.length ? `${page}?${kept.join('&')}` : page
 }

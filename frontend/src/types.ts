@@ -23,9 +23,21 @@ export interface SketchSession {
   agents?: ConnectedAgent[]
   mcp_endpoint: string
   logout_url: string
+  /** The work email they confirmed and its domain, or null (`sketch/organisation.py`). */
+  organisation?: Organisation | null
+  /** How many prototypes are shared with it. Optional because the server field is new. */
+  organisation_total?: number
   /** The account menu offers Reports to a System Manager only. */
   is_system_manager?: boolean
 }
+
+export interface Organisation {
+  email: string
+  domain: string
+}
+
+/** Who can open a prototype (`sketch/access.py`). The words for each are in `access.ts`. */
+export type Access = 'invited' | 'domain' | 'link' | 'public'
 
 /** Someone who made something new on a prototype. `sketch.badges.card`. */
 export interface NewPerson {
@@ -60,7 +72,9 @@ export interface Prototype {
   title: string
   slug: string
   pin: string
-  is_public: boolean
+  access: Access
+  /** The organisation it is shared with, at the `domain` level. */
+  access_domain?: string | null
   file_count: number
   /** Derived on the server. No field stores it (spec 2). */
   description: string
@@ -68,7 +82,7 @@ export interface Prototype {
   updated: string
   /** Same-origin path the Viewer serves. The card links here. */
   viewer_path: string
-  /** Absolute link a visitor can open. */
+  /** Absolute link that works for everyone `access` lets in. At the `link` level it carries the secret. */
   public_url: string
   /**
    * The card picture, one same-origin path per theme.
@@ -104,22 +118,26 @@ export type ConnectStep = 'Waiting' | 'Building' | 'Paused' | 'Arrival'
 
 /** A person as the Share dialog and the shared cards draw them. */
 export interface SharePerson {
+  /** An address invited here whose person has not opened it yet. It is the name too, and there is no username. */
+  email?: string
   username: string
   full_name: string
   /** `User.user_image`, or "" for a user who has none. */
   user_image: string
 }
 
-/** What the Share dialog draws. `sketch.api.share_info`, `invite_editor` and `remove_editor`. */
+/** What the Share dialog draws. `sketch.api.share_info`, `invite_editor`, `remove_editor` and `set_access`. */
 export interface ShareState {
-  is_public: boolean
-  /** The address of the Viewer. It opens for the owner and the people invited, and for anyone when public. */
+  access: Access
+  /** The domain the organisation level names. Null until the owner has confirmed a work email. */
+  domain: string | null
+  /** The address of the Viewer, for everyone `access` lets in. */
   public_url: string
   owner: SharePerson
   /** In the order they were invited. */
   editors: SharePerson[]
-  /** People who commented and are not invited, first to comment first. They lose access when the link goes private. */
-  commenters: { username: string; full_name: string }[]
+  /** People who commented and are not invited, first to comment first. `colleague` is true for one at `domain`. */
+  commenters: { username: string; full_name: string; colleague: boolean }[]
 }
 
 /** A Prototype somebody invited you to edit (`sketch.api.shared_prototypes`), or one you only talked on (`conversations`). */
@@ -127,12 +145,19 @@ export interface SharedPrototype extends Prototype {
   owner: SharePerson
 }
 
+/** One batch of the organisation screen (`sketch.api.organisation_prototypes`). `total` is before any search. */
+export interface OrganisationPage {
+  items: SharedPrototype[]
+  next: string | null
+  total: number
+}
+
 /**
  * One card on /feed: a public Prototype, and who wrote it.
  *
  * Not a `Prototype`. `sketch.api.public_prototypes` answers a different row
  * (`_public_row`): it names the owner, because the feed crosses users, and it
- * drops `pin` and `is_public`, because every row on it is public and the Pin
+ * drops `pin` and `access`, because every row on it is public and the Pin
  * is a build detail. Nothing here may be written, so there is no `name`: the
  * document id is the owner's, and the address is `username` plus `slug`.
  */

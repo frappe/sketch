@@ -8,7 +8,8 @@ export type ShellBoot = {
 	owner_username: string
 	role: 'owner' | 'editor' | 'viewer' | 'guest' | ''
 	me: Person | null
-	is_public: boolean
+	// The address that works now, as a path. At the link level it carries the secret, which never goes to the frame.
+	address: string
 	sign_in: boolean
 	comments_open: number
 	badges: unknown

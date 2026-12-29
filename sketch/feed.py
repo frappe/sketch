@@ -2,6 +2,7 @@
 # For license information, please see license.txt
 
 """The public feed's queries: one batch of public Prototypes, most liked first or newest first.
+The organisation screen pages the same way, over what is shared with one domain.
 
 Keyset paging, not offset. The sort key is (`tree_modified`, `creation`,
 `name`), all descending, and the cursor is the last row's key. A Prototype
@@ -15,7 +16,7 @@ offset instead. Its order is a count that moves under the reader as people
 like things, so no cursor can hold it still: a card that climbs may show
 twice, and the screen drops the second (`feed.ts`).
 
-`is_public` is the whole permission check, as it always was here: it is set
+`access` being public is the whole permission check, as it always was here: it is set
 in this file and never taken from the caller. A row whose owner has no
 username is left out in SQL, because `/u/<username>/<slug>` is the only
 address a Prototype has, and a batch filtered after the query would come back
@@ -28,6 +29,8 @@ import frappe
 from frappe.query_builder import DocType
 from frappe.query_builder.functions import Count
 from frappe.utils import get_datetime
+
+from sketch import access
 
 #: The batch the feed asks for, and the most one call returns.
 DEFAULT_LIMIT = 24
@@ -46,8 +49,21 @@ User = DocType("User")
 
 def batch(limit: int, cursor: str, search: str, owner: str) -> tuple[list[dict], str | None]:
 	"""One batch of public rows after `cursor`, and the cursor for the next, or None at the end."""
+	return _newest(_filtered(_public(), search, owner), limit, cursor)
+
+
+def organisation_batch(domain: str, limit: int, cursor: str, search: str) -> tuple[list[dict], str | None]:
+	"""One batch of what anyone shared with `domain`, newest first. The caller has checked the reader is in it."""
+	return _newest(_filtered(_shared_with(domain), search, ""), limit, cursor)
+
+
+def organisation_count(domain: str) -> int:
+	return _shared_with(domain).select(Count(Prototype.name)).run()[0][0]
+
+
+def _newest(query, limit: int, cursor: str) -> tuple[list[dict], str | None]:
 	limit = min(max(int(limit or DEFAULT_LIMIT), 1), MAX_LIMIT)
-	query = _public().select(
+	query = query.select(
 		Prototype.name,
 		Prototype.title,
 		Prototype.slug,
@@ -59,7 +75,6 @@ def batch(limit: int, cursor: str, search: str, owner: str) -> tuple[list[dict],
 		User.full_name,
 		User.user_image,
 	)
-	query = _filtered(query, search, owner)
 	if cursor:
 		query = query.where(_after(*_parse_cursor(cursor)))
 
@@ -134,12 +149,19 @@ def owners() -> list[dict]:
 
 
 def _public():
-	"""Public Prototypes joined to an owner who has a username."""
+	return _addressed().where(Prototype.access == access.PUBLIC)
+
+
+def _shared_with(domain: str):
+	return _addressed().where(Prototype.access == access.DOMAIN).where(Prototype.access_domain == domain)
+
+
+def _addressed():
+	"""Prototypes joined to an owner who has a username."""
 	return (
 		frappe.qb.from_(Prototype)
 		.join(User)
 		.on(User.name == Prototype.owner)
-		.where(Prototype.is_public == 1)
 		.where(User.username.isnotnull())
 		.where(User.username != "")
 	)

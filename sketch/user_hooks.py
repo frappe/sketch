@@ -21,7 +21,7 @@ import frappe
 from frappe import _
 from frappe.utils.password import delete_all_passwords_for
 
-from sketch import likes
+from sketch import likes, organisation
 
 USERNAME_MIN_LENGTH = 3
 USERNAME_MAX_LENGTH = 30
@@ -117,7 +117,7 @@ def validate_username(doc, method=None) -> None:
 	"""The `User.validate` hook. Sketch users only, see `in_scope`.
 
 	Four jobs:
-	1. Keep the username frozen after sign-up.
+	1. Keep the username frozen after sign-up, once the username step (`sketch.welcome`) is done.
 	2. Turn core's silent blanking of a colliding name into a readable throw.
 	3. Enforce the Sketch format.
 	4. Normalise the stored value to lowercase.
@@ -125,11 +125,15 @@ def validate_username(doc, method=None) -> None:
 	if not in_scope(doc):
 		return
 
+	from sketch import welcome
+
 	before = None if doc.is_new() else doc.get_doc_before_save()
+	# Until the username step at /welcome is done, the signup's username is a placeholder.
+	placeholder = before is not None and before.get(welcome.FIELD)
 
 	# 1. Frozen after sign-up. A collision on a later save also lands here,
 	# because core blanks the field and the value then differs.
-	if before is not None and before.get("username"):
+	if before is not None and before.get("username") and not placeholder:
 		if normalise(doc.username) != normalise(before.username):
 			frappe.throw(
 				_("The username {0} cannot be changed.").format(before.username),
@@ -140,7 +144,7 @@ def validate_username(doc, method=None) -> None:
 
 	# 2. Core blanked the value. For a Website User it says nothing at all.
 	if not doc.username:
-		if doc.is_new():
+		if doc.is_new() or placeholder:
 			frappe.throw(
 				_("A username is required, and it may already be taken."),
 				title=_("Invalid Username"),
@@ -227,8 +231,8 @@ def is_named(value: str) -> bool:
 def on_trash(doc, method=None) -> None:
 	"""The `User.on_trash` hook: what of Sketch's points at the person goes before the row.
 
-	Their token stops working at once. Their editor seats, read marks and likes go, and
-	what they liked is counted again. These
+	Their token stops working at once. Their editor seats, read marks, confirmed
+	addresses, the invites waiting for those and likes go, and what they liked is counted again. These
 	rows are cheap and roll back with the delete if core refuses it (a link
 	elsewhere). Their Prototypes and comments wait for `after_delete`, past every check,
 	because a Prototype's files go when its row does.
@@ -236,12 +240,17 @@ def on_trash(doc, method=None) -> None:
 	Sketch Event rows stay: they are the site's log, trimmed on their own
 	(`ignore_links_on_delete` in hooks.py).
 	"""
+	# It imports `sketch.welcome`, which imports this module.
+	from sketch import email_invites
+
 	for token in frappe.get_all("Sketch Token", filters={"user": doc.name}, pluck="name"):
 		delete_all_passwords_for("Sketch Token", token)
 		frappe.db.delete("Sketch Token", {"name": token})
 
 	frappe.db.delete("Sketch Prototype Editor", {"user": doc.name})
 	frappe.db.delete("Sketch Seen", {"user": doc.name})
+	email_invites.forget_user(doc.name)
+	organisation.forget(doc.name)
 	likes.forget_user(doc.name)
 
 

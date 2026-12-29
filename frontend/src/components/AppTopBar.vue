@@ -32,6 +32,7 @@ import {
   type TabButton,
 } from 'frappe-ui'
 import { vPointerFocus } from '../pointerFocus'
+import { domain, organisationTotal } from '../organisation'
 import { openSettings } from '../settings'
 import { goToLogin, logout, session, sessionSettled, signedIn } from '../store'
 import GithubMark from './GithubMark.vue'
@@ -77,8 +78,19 @@ const account = computed(() =>
 /** Where the mark leads. A Guest has no gallery, so it leads to the feed. */
 const home = computed(() => (account.value ? '/' : '/feed'))
 
+const ORGANISATION = '/organisation'
+
 /**
- * The two galleries, as a segmented switcher in the bar (signed in only).
+ * The names beside the organisation's. Three full names are wider than a phone, whatever the domain, so the two we
+ * wrote get shorter under 768px and the domain is cut to the room that leaves.
+ */
+const BESIDE: Record<string, { full: string; short: string }> = {
+  '/': { full: 'My prototypes', short: 'Mine' },
+  '/feed': { full: 'Public prototypes', short: 'Public' },
+}
+
+/**
+ * The galleries, as a segmented switcher in the bar (signed in only).
  *
  * They were one route each and no way between them: the gallery was the root
  * and the feed was a row inside the account menu, so a user had to open a menu
@@ -88,11 +100,17 @@ const home = computed(() => (account.value ? '/' : '/feed'))
  * `route`, not `onClick`. Each option renders a real `<RouterLink>`
  * (`TabButtons.vue`, `tabElement`), so the pair works with the Back button,
  * with a middle click and with a hover preview, and neither costs a page load.
+ *
+ * Between the two is the reader's organisation, once at least one prototype is
+ * shared with it. The count comes with the session, so it appears once, when
+ * the session answers. `TabButton` has one label and no title, so with three
+ * the names are drawn in its `#prefix` slot.
  */
-const galleries: TabButton[] = [
-  { value: '/', label: 'My prototypes', route: '/' },
-  { value: '/feed', label: 'Public prototypes', route: '/feed' },
-]
+const galleries = computed<TabButton[]>(() => {
+  const named = Boolean(domain.value && organisationTotal.value)
+  const paths = named ? ['/', ORGANISATION, '/feed'] : ['/', '/feed']
+  return paths.map((path) => ({ value: path, label: named ? '' : BESIDE[path].full, route: path }))
+})
 
 /**
  * The route is the model, and the model is read-only.
@@ -100,7 +118,7 @@ const galleries: TabButton[] = [
  * The links do the navigating, so the setter has nothing to do: writing here
  * would move the pill before the route it points at had resolved. /settings
  * is the gallery under the Settings dialog, so it lights My prototypes. On
- * a route outside the two the value matches no option, and TabButtons then
+ * a route outside these the value matches no option, and TabButtons then
  * draws no pill, which is the truth. It has to be a
  * string and not `undefined`, or the component falls back to holding its own
  * selection and the pill stops following the route.
@@ -108,7 +126,7 @@ const galleries: TabButton[] = [
 const gallery = computed<string>({
   get: () => {
     const path = route.path === '/settings' ? '/' : route.path
-    return galleries.some((one) => one.value === path) ? path : ''
+    return galleries.value.some((one) => one.value === path) ? path : ''
   },
   set: () => {},
 })
@@ -231,7 +249,7 @@ const menu = computed<DropdownOptions>(() => [
         own, so there is nothing to switch between and the bar keeps the
         What's new / GitHub / Sign in row instead.
 
-        `ghost` paints no track. The pair reads as two labels on the bar, and
+        `ghost` paints no track. The options read as labels on the bar, and
         only the open one carries a surface. `subtle` boxed them in a grey
         rail, which put a second border across a bar that already has one.
         `sm` is 28px, so the switcher sits inside the 48px bar without setting
@@ -244,7 +262,20 @@ const menu = computed<DropdownOptions>(() => [
         :options="galleries"
         size="sm"
         variant="ghost"
-      />
+      >
+        <template #prefix="{ button }">
+          <span
+            v-if="button.value === ORGANISATION"
+            class="max-w-[calc(100vw-14.5rem)] truncate sm:max-w-40 lg:max-w-60"
+            :title="domain"
+            >{{ domain }}</span
+          >
+          <template v-else-if="!button.label">
+            <span class="md:hidden">{{ BESIDE[String(button.value)].short }}</span>
+            <span class="max-md:hidden">{{ BESIDE[String(button.value)].full }}</span>
+          </template>
+        </template>
+      </TabButtons>
 
       <div class="flex flex-1 basis-0 items-center justify-end gap-2">
         <!--

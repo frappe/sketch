@@ -10,7 +10,7 @@ import re
 import frappe
 from frappe.utils import get_url
 
-from sketch import sharing
+from sketch import access, share_link, sharing
 
 RUNTIMES_PATH = ("public", "runtimes")
 SLUG_STRIP = re.compile(r"[^a-z0-9]+")
@@ -95,7 +95,6 @@ def create(title: str, pin: str | None = None) -> "frappe.model.document.Documen
 	doc = frappe.new_doc("Sketch Prototype")
 	doc.title = (title or "").strip()
 	doc.pin = pin
-	doc.is_public = 0
 	doc.insert()
 	return doc
 
@@ -181,19 +180,17 @@ def resolve_owned(slug: str):
 
 
 def resolve_readable(slug: str, username: str = ""):
-	"""Look a Prototype up for reading source, by owner or by public link.
+	"""Look a Prototype up for reading or copying its source: the caller's own, or somebody else's.
 
 	Two callers, one door. Without `username` this is `resolve_owned`: the
 	gallery names a slug and means its own, and nothing about that read
 	changes. With a `username` the caller is on /feed, looking at somebody
 	else's card, and the answer is the Prototype at `/u/<username>/<slug>`.
 
-	`is_public` is the whole permission check on that second path, the same one
-	the Viewer runs (`sketch/viewer.py`) and the same one the feed listing runs
-	(`sketch.api.public_prototypes`). A Prototype a stranger may render is now
-	a Prototype a stranger may read and take: the feed card carries a Files
-	browser and an Export, so the source is public exactly as far as the
-	rendered page is.
+	`sharing.can_take` is the whole permission check on that second path. A
+	person a Prototype is shared with by who they are may read and take it as
+	well as open it: the card carries a Files browser and an Export. A link
+	only opens it.
 
 	The owner reaches their own private Prototype through this door too, so a
 	signed-in user reading their own card is not refused.
@@ -205,7 +202,7 @@ def resolve_readable(slug: str, username: str = ""):
 		return resolve_owned(slug)
 
 	doc = resolve_public(username, slug)
-	if not doc or not sharing.can_view(doc.name, frappe.session.user):
+	if not doc or not sharing.can_take(doc.name, frappe.session.user):
 		raise frappe.DoesNotExistError(frappe._("No prototype with slug {0}").format(slug))
 
 	return doc
@@ -264,6 +261,21 @@ def site_url() -> str:
 
 
 def public_url(doc) -> str:
-	"""The absolute https://sketch.frappe.io/u/<username>/<slug> URL."""
+	"""The absolute https://sketch.frappe.io/u/<username>/<slug> URL, the one to hand to somebody.
+
+	It carries the secret while anyone with the link can open it. The caller has checked that
+	whoever reads the answer may open the Prototype.
+	"""
 	username = frappe.db.get_value("User", doc.owner, "username")
-	return f"{site_url()}/u/{username}/{doc.slug}"
+	return f"{site_url()}{address(username, doc)}"
+
+
+def address(username: str, doc) -> str:
+	"""The path that opens `doc` for the people its level lets in."""
+	path = f"/u/{username}/{doc.slug}"
+	return f"{path}?{share_link.PARAM}={doc.link_key}" if doc.access == access.LINK else path
+
+
+def robots(doc) -> dict:
+	"""The header that keeps a page or picture out of search engines, for every level but public. No `doc`: kept out."""
+	return {} if doc and doc.access == access.PUBLIC else {"X-Robots-Tag": "noindex"}

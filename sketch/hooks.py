@@ -98,11 +98,13 @@ use_json_request_body = True
 website_route_rules = [
 	{"from_route": "/sketch/<path:app_path>", "to_route": "sketch"},
 	{"from_route": "/settings", "to_route": "sketch"},
+	{"from_route": "/organisation", "to_route": "sketch"},
 	{"from_route": "/feed", "to_route": "sketch"},
 	{"from_route": "/about", "to_route": "sketch"},
 	{"from_route": "/changelog", "to_route": "sketch"},
 	{"from_route": "/features", "to_route": "sketch"},
 	{"from_route": "/reports", "to_route": "sketch"},
+	{"from_route": "/welcome", "to_route": "sketch"},
 ]
 
 # The SPA answers the site root. `website_route_rules` cannot claim "/", because
@@ -255,6 +257,7 @@ doc_events = {
 		"before_insert": [
 			"sketch.oauth_hooks.set_username_for_social_signup",
 			"sketch.visits.stamp_signup",
+			"sketch.welcome.mark_signup",
 		],
 		"after_insert": "sketch.visits.record_signup",
 		"validate": "sketch.user_hooks.validate_username",
@@ -313,8 +316,11 @@ scheduler_events = {
 
 # Overriding Methods
 # ------------------------------
-#
+
+# GitHub's sign-in callback finds the account by its GitHub id before its email, and keeps the
+# addresses GitHub has verified (sketch/github_sign_in.py).
 override_whitelisted_methods = {
+	"frappe.integrations.oauth2_logins.login_via_github": "sketch.github_sign_in.login_via_github",
 	"frappe.desk.search.get_names_for_mentions": "sketch.mention_search.get_names_for_mentions",
 }
 
@@ -345,8 +351,14 @@ ignore_links_on_delete = ["Sketch Event"]
 # or token Authorization scheme (frappe/auth.py:649-651, 734-738). This hook
 # runs inside init_request (frappe/app.py:183-184), ahead of all three. It
 # returns at once on every path but /mcp.
-# The second hook runs on every request and closes core's own @mention search.
-before_request = ["sketch.mcp.http.before_request", "sketch.mention_search.close_core_search"]
+# The second and third keep a shared link's secret out of logs and error reports. The last runs on every
+# request and closes core's own @mention search.
+before_request = [
+	"sketch.mcp.http.before_request",
+	"sketch.error_reports.before_request",
+	"sketch.share_link.before_request",
+	"sketch.mention_search.close_core_search",
+]
 
 # The one /mcp case that is decided before before_request itself. Core parses
 # the request body in make_form_dict (frappe/app.py:302-308) and throws its own

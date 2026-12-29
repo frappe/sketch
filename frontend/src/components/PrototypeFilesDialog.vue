@@ -17,8 +17,8 @@
  *
  * Two cards open this one dialog. The gallery card names a slug and means its
  * own Prototype; the feed card names a `username` too and means somebody
- * else's public one. The server reads the same pair and `is_public` is the
- * check there (`sketch.prototype.resolve_readable`), so this component takes
+ * else's. The server reads the same pair and checks who may read it
+ * (`sketch.prototype.resolve_readable`), so this component takes
  * the address and asserts nothing about who owns it.
  *
  * The highlighter is a lazy chunk. It is fetched when the dialog opens and

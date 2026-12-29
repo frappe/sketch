@@ -112,7 +112,7 @@ Leave notes on elements for your agent, or select one with the Tweak tool and ch
 <br>
 
 **Sharing**<br>
-Invite editors by GitHub username, or turn on a public link that anyone can open read-only, without Sketch chrome.
+Invite editors by email or username, and choose who else can open a prototype: your organisation, anyone with the link, or everyone.
 
 <div align="center">
 <picture>
@@ -159,7 +159,7 @@ There is no backend inside a prototype. Data lives in plain `ref`s in the files,
 
 ### How it works
 
-1. You sign in with GitHub. The same button creates your account.
+1. You sign in with a code sent to your email, or with GitHub. Either one creates your account.
 2. Settings holds a setup prompt with your token in it. Paste it into your agent.
 3. The agent writes Vue files into a prototype: `src/pages`, `src/components`, `src/App.vue`, `src/router.ts`.
 4. The agent checks rendering and interactions in your browser, or with the hosted `check`.
@@ -175,7 +175,7 @@ There is no backend inside a prototype. Data lives in plain `ref`s in the files,
 
 ### Hosted
 
-Sign in with GitHub at [sketch.frappe.io](https://sketch.frappe.io), then connect your agent.
+Sign in at [sketch.frappe.io](https://sketch.frappe.io) with your email or GitHub, then connect your agent.
 
 <a href="https://sketch.frappe.io">
     <picture>
@@ -255,7 +255,11 @@ bench install-app sketch
 
 Sketch needs Frappe 17 (`>=17.0.0-dev,<18.0.0`) and Python 3.14 or later.
 
-People sign in with GitHub. Install creates a disabled GitHub Social Login Key: put your GitHub OAuth App's client id and secret in it and enable it. Until then Administrator signs in with a password; once the key is enabled, password and email-link login turn off.
+People sign in with a 6-digit code sent to their email, or with GitHub.
+
+The code needs an outgoing email account: in Desk, add an Email Account with Enable Outgoing and Default Outgoing on. Without one, `/login` says that Sketch can't send email right now.
+
+For GitHub, install creates a disabled GitHub Social Login Key: put your GitHub OAuth App's client id and secret in it and enable it. Until then Administrator signs in with a password; once the key is enabled, password and email-link login turn off.
 
 The check step needs a browser. `checkd` is a small Node service that drives it; `checkd/sketch-checkd.service` is the systemd unit.
 
@@ -269,7 +273,7 @@ Twenty-two tools. Except for `get_skill`, `list_prototypes`, `list_runtimes`, `c
 | Tool | What it does |
 | --- | --- |
 | `get_skill` | The frappe-ui skill for this server: components, tokens, icons, and the patterns that do not resolve. Read it first |
-| `list_prototypes` | Your prototypes, with slug, pin, public flag and URL |
+| `list_prototypes` | Your prototypes, with slug, pin, who can open each one, and URL |
 | `list_runtimes` | Installed runtime versions, newest first |
 | `set_runtime` | Switch a prototype to an installed runtime version |
 | `create_prototype` | An empty prototype. The slug and the public URL come from the name |
@@ -289,7 +293,8 @@ Twenty-two tools. Except for `get_skill`, `list_prototypes`, `list_runtimes`, `c
 | `add_notes` | Pin a review's findings on the live page as notes |
 | `clear_annotations` | Remove applied notes and tweaks, by id or all. The open page reloads empty |
 | `set_name` | Rename. The slug never moves |
-| `set_public` | Turn the public link on or off |
+| `set_access` | Choose who can open a prototype: `invited`, `domain`, `link` or `public` |
+| `set_public` | The older switch: public, or only invited people |
 
 `create_page` takes `name`, `prompt`, `vue` and optional `files` (`{path, content}` for a data file or a component). It writes `src/App.vue` and `src/router.ts` itself, and makes an ordinary private prototype, so every other tool works on it. If the check finds an error, the files stay, nothing is committed and the reply holds the errors: fix them with `edit_file`, then `check` and `commit`. If the check service is busy or down, the page is committed and the reply names the sizes the page was not looked at in. The page's parts come from `sketch:page` (`runtime/page/`).
 

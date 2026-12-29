@@ -2,15 +2,15 @@
 /**
  * One gallery item: preview, then two rows, two controls (decisions 60, 70).
  *
- * Row one is the name, a gray "Private" Badge only when it is private (public
- * is the default, so it goes unsaid), the editors' stack, then the overflow
+ * Row one is the name, a gray Badge naming who can open it when that is not
+ * everyone (`AccessBadge.vue`), the editors' stack, then the overflow
  * menu. Row two is "Updated 2 hours ago" and nothing else. What is new is a
  * pill on the preview's corner (`PrototypeMarker.vue`). The preview and the
  * name are the ways in, both real links, so there is no Open button.
  *
- * Public/Private is set in the Share dialog, never on the card. Share has one
+ * Who can open it is set in the Share dialog, never on the card. Share has one
  * home, "Share…" in the menu, and "Copy link" sits right after it while there
- * is a public link to copy. The editors' stack says who it is shared with, and
+ * is a link that opens for more than the people invited. The editors' stack says who it is shared with, and
  * opens the same dialog. No editors, no stack.
  *
  * Rename, Files, Export as zip, History and Delete sit in the same menu,
@@ -22,10 +22,11 @@
  * text, so it sits close under the title. No state change moves the card.
  */
 import { computed, ref } from 'vue'
-import { Avatar, Badge, Button, Dropdown, Tooltip, dialog, toast, useCall } from 'frappe-ui'
+import { Avatar, Button, Dropdown, Tooltip, dialog, toast, useCall } from 'frappe-ui'
 import { avatarTheme } from '../../../runtime/shared/avatarTheme'
 import LikeButton from '../../../runtime/shared/LikeButton.vue'
 import type { LikeState } from '../../../runtime/shared/likes'
+import AccessBadge from './AccessBadge.vue'
 import PrototypeFilesDialog from './PrototypeFilesDialog.vue'
 import PrototypeHistoryDialog from './PrototypeHistoryDialog.vue'
 import PrototypeMarker from './PrototypeMarker.vue'
@@ -165,10 +166,10 @@ const askDelete = () => confirmDelete(props.prototype)
 const menuOptions = computed(() => [
   // No Open row: the preview and the name are links.
   //
-  // Share opens the dialog that holds who is invited and whether the link is
-  // public. Copy link follows it while there is a public link to copy.
+  // Share opens the dialog that holds who is invited and whether it is
+  // open to more. Copy link follows it while the link opens for anyone not invited.
   { label: 'Share…', icon: 'lucide-users', onClick: () => (shareOpen.value = true) },
-  ...(props.prototype.is_public ? [{ label: 'Copy link', icon: 'lucide-link', onClick: copyPublicUrl }] : []),
+  ...(props.prototype.access !== 'invited' ? [{ label: 'Copy link', icon: 'lucide-link', onClick: copyPublicUrl }] : []),
   // Above Rename, because it is about the picture the row sits under, and the
   // rows below it are about the Prototype's name and history. It is one row
   // whatever the card is showing: "there is no picture yet" and "the picture
@@ -226,10 +227,8 @@ const menuOptions = computed(() => [
           >{{ prototype.title }}</a
         >
       </h2>
-      <!-- Only the exception is drawn: public is the default. The Share dialog sets it, never the card. -->
-      <Badge v-if="!prototype.is_public" label="Private" size="sm" theme="gray">
-        <template #prefix><span class="lucide-lock size-3" aria-hidden="true" /></template>
-      </Badge>
+      <!-- Only the exception is drawn: public goes unsaid. The Share dialog sets it, never the card. -->
+      <AccessBadge :prototype="prototype" />
       <!--
         Status: who it is shared with, up to three faces and then +n. A click opens the share dialog the menu opens,
         but it draws as faces, not as a Button: no box, no hover fill. The ring is the page's own surface colour
@@ -245,10 +244,10 @@ const menuOptions = computed(() => [
             <span class="flex -space-x-1.5">
               <Avatar
                 v-for="person in sharedWith.shown"
-                :key="person.username"
+                :key="person.email ?? person.username"
                 class="ring-2 ring-[color:var(--surface-base)]"
                 size="sm"
-                :theme="avatarTheme(person.username)"
+                :theme="person.email ? 'gray' : avatarTheme(person.username)"
                 :image="person.user_image"
                 :label="person.full_name"
               />

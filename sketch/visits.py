@@ -179,9 +179,9 @@ CLICK_WINDOW = 600
 def sign_in_clicked(place: str | None) -> None:
 	"""Record one press of a Sign in button, with this visitor's source.
 
-	Called on the server step every Sign in takes before the browser leaves for
-	GitHub, so a person who gives up on GitHub's page is still counted. A bot
-	following the /login link is not a person pressing a button.
+	Called before the browser leaves for /login or GitHub, so a person who gives
+	up there is still counted. A bot following the /login link is not a person
+	pressing a button.
 	"""
 	try:
 		request = getattr(frappe.local, "request", None)

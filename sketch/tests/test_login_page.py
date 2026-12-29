@@ -27,14 +27,25 @@ import frappe
 from frappe.tests import IntegrationTestCase
 from frappe.utils.password import get_decrypted_password
 
+from sketch import api as sketch_api
 from sketch.tests import utils
 
-#: Copy that only Sketch's template has.
-SKETCH_MARKS = (
-	"Sketch renders frappe-ui prototypes that your own agent writes over MCP.",
-	"What is Sketch?",
-	'class="sk-shell"',
+#: Sketch's page: the email step every visitor gets, whatever providers the site has.
+EMAIL_MARKS = (
+	'id="email-form"',
+	'type="email"',
+	"We'll email you a code. No password needed.",
 )
+
+#: The footer, with both documents a visitor agrees to.
+LEGAL_MARKS = (
+	"By continuing, you agree to Sketch's",
+	'href="https://frappe.io/terms"',
+	'href="https://frappe.io/privacy"',
+)
+
+#: A provider button, of any provider.
+PROVIDER_BUTTON = 'href="/api/method/sketch.api.continue_sign_in?provider='
 
 #: Core's login page, mark by mark. Every one of these used to be in the DOM.
 #: `frappe/www/login.html`: the header at :109, the email field at :15, the
@@ -50,6 +61,9 @@ CORE_MARKS = (
 
 #: The one Social Login Key Sketch ships (`sketch/install.py`).
 GITHUB = "github"
+
+#: Another provider core knows.
+OTHER = "google"
 
 TITLE = re.compile(r"<title>(.*?)</title>", re.DOTALL)
 
@@ -82,14 +96,14 @@ class TestLoginPage(IntegrationTestCase):
 	def test_a_guest_gets_the_page(self):
 		"""The one route a signed-out visitor is sent to. It must answer, and
 		it must answer with a page, not a redirect."""
-		self.assertIn('class="sk-shell"', self.get_login())
+		self.assertIn('<main class="auth">', self.get_login())
 
-	def test_the_page_says_what_sketch_is(self):
-		"""One line about the product, before the button. Core's page said
-		nothing about what the visitor is signing in to."""
+	def test_the_page_offers_an_email_code(self):
+		"""Email first, on every site: a code works for a new address and an
+		existing one, so no provider has to be set up for anyone to get in."""
 		body = self.get_login()
 
-		for mark in SKETCH_MARKS:
+		for mark in EMAIL_MARKS:
 			self.assertIn(mark, body)
 
 	def test_no_core_login_markup_is_left_in_the_dom(self):
@@ -115,10 +129,12 @@ class TestLoginPage(IntegrationTestCase):
 		solid button in Sketch on the first screen a visitor sees."""
 		self.assertNotIn('data-variant="solid"', self.get_login())
 
-	def test_the_page_offers_a_way_back_out(self):
-		"""A visitor who is not ready to sign in has somewhere to go. The
-		marketing page is the only other Guest route."""
-		self.assertIn('href="/"', self.get_login())
+	def test_the_footer_names_the_terms_and_privacy_policy(self):
+		"""Continuing makes an account for a new visitor, so the page says what they agree to."""
+		body = self.get_login()
+
+		for mark in LEGAL_MARKS:
+			self.assertIn(mark, body)
 
 	# ------------------------------------------------------ the provider
 
@@ -155,71 +171,62 @@ class TestLoginPage(IntegrationTestCase):
 
 		self.assertNotIn("Sign-in is not set up yet", self.get_login())
 
-	def test_a_site_with_no_credentials_says_so(self):
-		"""The honest empty state. Core drops a provider with no credentials
-		(`frappe/www/login.py:70-92`), and an empty card under the heading reads
-		as a page that failed to load."""
-		enabled, client_id, secret = github_credentials()
-		if enabled and client_id and secret:
-			self.skipTest("this site has GitHub credentials, so the empty state cannot be reached")
+	def test_a_site_with_no_credentials_offers_only_the_email(self):
+		"""Core drops a provider with no credentials (`frappe/www/login.py:70-92`).
+		The email code still works, so the page shows it alone, with no "or"
+		leading to nothing."""
+		if sketch_api._social_logins():
+			self.skipTest("this site has a provider set up, so the email-only page cannot be reached")
 
 		body = self.get_login()
 
-		self.assertIn("Sign-in is not set up yet", body)
-		self.assertNotIn("Continue with", body)
+		self.assertIn('id="email-form"', body)
+		self.assertNotIn(PROVIDER_BUTTON, body)
+		self.assertNotIn('role="separator"', body)
 
-	# ------------------------------------------- skipped when it can be
+	def test_github_is_the_only_provider_even_with_another_key_enabled(self):
+		"""Core's own callback would answer for any other, and it does not check the address the way ours does."""
+		self.lend_github_credentials()
+		self.lend_another_provider()
 
-	def test_a_guest_on_a_private_page_goes_straight_to_the_provider(self):
-		"""With one provider, /login would only hold its button, so a Guest on
-		/settings is sent to GitHub's authorize URL, and back to /settings
-		after (the `sketch_after_login` cookie). /login stays the fallback."""
+		body = self.get_login()
+		response = utils.request(
+			"GET", f"/api/method/sketch.api.continue_sign_in?provider={OTHER}", allow_redirects=False
+		)
+
+		self.assertEqual(
+			re.findall(r"Continue with \w+", body.split("</style>")[-1]), ["Continue with GitHub"]
+		)
+		self.assertEqual(body.count(PROVIDER_BUTTON), 1)
+		self.assertEqual(body.count('role="separator"'), 1)
+		self.assertEqual(response.headers["Location"], "/login")
+
+	# ---------------------------------------------- every way in comes here
+
+	def test_a_guest_on_a_private_page_comes_to_login(self):
+		"""GitHub is never the only way in, so a site with just that key still
+		stops here, where the email field is."""
 		self.lend_github_credentials()
 
 		response = utils.request("GET", "/settings")
 
 		self.assertEqual(response.status_code, 302)
-		location = urlparse(response.headers["Location"])
-		self.assertEqual((location.netloc, location.path), ("github.com", "/login/oauth/authorize"))
-		self.assertIn("state=", location.query)
+		self.assertEqual(response.headers["Location"], "/login")
 		self.assertEqual(response.cookies.get("sketch_after_login"), "/settings")
-		self.assertEqual(response.cookies.get("sketch_sign_in_tried"), "1")
 
-	def test_sign_in_to_comment_goes_straight_to_the_provider(self):
-		"""The Viewer's "Sign in to comment" skips /login like every other Sign
-		in, and still remembers the Prototype to come back to."""
-		self.lend_github_credentials()
-		back = "/u/someone/a-prototype?commenting=1"
-
-		response = utils.request("GET", "/api/method/sketch.api.sign_in_to_comment", params={"back": back})
-
-		self.assertIn(response.status_code, (301, 302, 303, 307))
-		location = urlparse(response.headers["Location"])
-		self.assertEqual((location.netloc, location.path), ("github.com", "/login/oauth/authorize"))
-		self.assertIn("sketch_after_login=", response.headers["Set-Cookie"])
-		self.assertEqual(response.cookies.get("sketch_sign_in_tried"), "1")
-
-	def test_sign_in_to_comment_after_a_failed_trip_lands_on_login(self):
+	def test_sign_in_to_comment_comes_to_login(self):
+		"""And remembers the Prototype to come back to."""
 		self.lend_github_credentials()
 
 		response = utils.request(
 			"GET",
 			"/api/method/sketch.api.sign_in_to_comment",
-			params={"back": "/u/someone/a-prototype"},
-			headers={"Cookie": "sketch_sign_in_tried=1"},
+			params={"back": "/u/someone/a-prototype?commenting=1"},
 		)
 
+		self.assertIn(response.status_code, (301, 302, 303, 307))
 		self.assertEqual(response.headers["Location"], "/login")
-
-	def test_back_from_the_provider_still_signed_out_lands_on_login(self):
-		"""No loop. GitHub approves an app it knows without a click, so a
-		visitor whose session did not stick would bounce for ever."""
-		self.lend_github_credentials()
-
-		response = utils.request("GET", "/settings", headers={"Cookie": "sketch_sign_in_tried=1"})
-
-		self.assertEqual(response.status_code, 302)
-		self.assertEqual(response.headers["Location"], "/login")
+		self.assertIn("sketch_after_login=", response.headers["Set-Cookie"])
 
 	# ------------------------------------------- why you are here
 
@@ -260,7 +267,7 @@ class TestLoginPage(IntegrationTestCase):
 
 	def test_a_plain_visit_to_login_says_only_sign_in(self):
 		body = self.get_login()
-		self.assertIn('<h1 class="text-2xl-semibold">Sign in</h1>', body)
+		self.assertIn('<h1 class="auth-title" id="auth-title">Sign in to Sketch</h1>', body)
 		self.assertNotIn("Sign in to comment", body)
 
 	def test_a_private_prototype_is_never_named_to_a_guest(self):
@@ -322,6 +329,19 @@ class TestLoginPage(IntegrationTestCase):
 		self.addCleanup(self.restore_login_settings, logins)
 		self.addCleanup(self.restore_github_credentials, before)
 		self.write_github_credentials(1, "d2t-client-id", "d2t-client-secret")
+
+	def lend_another_provider(self) -> None:
+		"""An enabled key of another provider, for one case."""
+		if frappe.db.exists("Social Login Key", OTHER):
+			self.skipTest(f"this site has a {OTHER} key of its own")
+		key = frappe.new_doc("Social Login Key")
+		key.get_social_login_provider("Google", initialize=True)
+		key.enable_social_login = 1
+		key.client_id, key.client_secret = "d2t-client-id", "d2t-client-secret"
+		self.addCleanup(frappe.db.commit)
+		self.addCleanup(frappe.delete_doc, "Social Login Key", OTHER, ignore_permissions=True, force=True)
+		key.insert(ignore_permissions=True)
+		frappe.db.commit()
 
 	def restore_login_settings(self, logins: dict) -> None:
 		for field, value in logins.items():

@@ -18,6 +18,7 @@ reason when the server is not up.
 import functools
 import json
 import os
+import re
 import shutil
 import subprocess
 import unittest
@@ -387,7 +388,7 @@ def drop_user(email: str) -> None:
 	frappe.db.commit()
 
 
-def make_prototype(owner: str, slug: str, files: dict | None = None, is_public: bool = False, title: str | None = None):
+def make_prototype(owner: str, slug: str, files: dict | None = None, is_public: bool = False, title: str | None = None, access: str = ""):
 	"""Create one Prototype owned by `owner`, with an optional file tree.
 
 	Frappe writes the session user into `owner` on insert, so the session is
@@ -403,7 +404,7 @@ def make_prototype(owner: str, slug: str, files: dict | None = None, is_public: 
 		doc.title = title or slug
 		doc.slug = slug
 		doc.pin = prototype.newest_pin()
-		doc.is_public = 1 if is_public else 0
+		doc.access = access or ("public" if is_public else "invited")
 		doc.insert(ignore_permissions=True)
 
 	if doc.owner != owner:
@@ -480,6 +481,15 @@ def shell_slot(html: str) -> dict:
 		raise AssertionError("the sketch-shell slot is never closed")
 
 	return json.loads(html[start:end])
+
+
+def closed_slot(html: str) -> dict:
+	"""The boot JSON of the page for a prototype this person can't open (`sketch/viewer.py` render_closed)."""
+	found = re.search(r'<script id="sketch-closed" type="application/json">(.*?)</script', html, re.DOTALL)
+	if not found:
+		raise AssertionError("the served page has no sketch-closed slot")
+
+	return json.loads(found.group(1))
 
 
 def credential_keys(value, path: str = "") -> list[str]:

@@ -24,6 +24,45 @@ def after_install() -> None:
 	setup_github_login()
 	setup_profile_fields()
 	setup_source_field()
+	setup_welcome_field()
+	lock_social_logins()
+
+
+#: On a field that only Sketch and core write. Everyone can save their own User row over REST, and `read_only` is for
+#: the form alone. Code that saves with `ignore_permissions` still writes it.
+LOCKED = {"read_only": 1, "permlevel": 1}
+
+
+def lock_social_logins() -> None:
+	"""Close `User.social_logins`, which says who signs in to the account (`sketch.github_sign_in`). Safe to run again."""
+	from frappe.custom.doctype.property_setter.property_setter import make_property_setter
+
+	make_property_setter("User", "social_logins", "permlevel", 1, "Int", validate_fields_for_doctype=False)
+
+
+def setup_welcome_field() -> None:
+	"""Add `User.sketch_needs_welcome`: the username step at /welcome is still ahead (`sketch.welcome`).
+
+	Every account that exists when it is added holds 0, so nobody who signed up before it sees the step.
+	"""
+	from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
+
+	from sketch import visits, welcome
+
+	create_custom_fields(
+		{
+			"User": [
+				{
+					"fieldname": welcome.FIELD,
+					"label": "Sketch Needs Welcome",
+					"fieldtype": "Check",
+					"default": "0",
+					"insert_after": visits.SOURCE_FIELD,
+					**LOCKED,
+				}
+			]
+		}
+	)
 
 
 def setup_source_field() -> None:
@@ -43,7 +82,7 @@ def setup_source_field() -> None:
 					"label": "Sketch Source",
 					"fieldtype": "Data",
 					"insert_after": profile.PHOTO_SOURCE_FIELD,
-					"read_only": 1,
+					**LOCKED,
 				}
 			]
 		}
@@ -70,7 +109,7 @@ def setup_profile_fields() -> None:
 					"options": f"{profile.GITHUB}\n{profile.UPLOAD}",
 					"default": profile.GITHUB,
 					"insert_after": "user_image",
-					"read_only": 1,
+					**LOCKED,
 				}
 			]
 		}
@@ -130,7 +169,8 @@ def set_branding() -> None:
 	run writes nothing. `WebsiteSettings.on_update` clears the cache
 	(`frappe/website/doctype/website_settings/website_settings.py:145`).
 
-	`disable_signup` stays 1. Sketch signs people in with GitHub only.
+	`disable_signup` stays 1. It closes core's own sign-up form: accounts come
+	from an email code (`sketch.sign_in`) or a provider.
 	"""
 	values = {
 		"app_name": APP_NAME,
@@ -153,8 +193,8 @@ def set_branding() -> None:
 def disable_email_login() -> None:
 	"""Hide the email and password form on `/login`, once GitHub can sign people in.
 
-	Sketch signs people in with GitHub only. System Settings
-	`disable_user_pass_login` hides the form (`frappe/www/login.html:9`) and
+	Sketch signs people in with an email code or a provider, never a password.
+	System Settings `disable_user_pass_login` hides the form (`frappe/www/login.html:9`) and
 	also refuses `/api/method/login` (`frappe/auth.py:151`).
 	`login_with_email_link` goes off with it, because that button carries its
 	own email field.

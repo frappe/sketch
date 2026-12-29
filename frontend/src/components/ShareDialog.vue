@@ -14,17 +14,23 @@
  * there. A new invite lands right under the owner's row, flashes once and
  * scrolls into view, so twenty people never hide it.
  *
- * Under the Public link switch, while it is off, a line names the people who
- * commented and are not invited: they lose access with the link, and their
- * comments stay for the owner and the editors, marked "No access".
+ * An email address can be invited too, for someone whose username the owner does not know. Sketch emails nobody: the
+ * owner sends the link. The address shows as it was typed, "Not opened yet", until its person opens the prototype
+ * and their own name takes its place. The dialog cannot say whether an address has an account, because the server
+ * never does (`sketch.email_invites`).
+ *
+ * Under the people is "Who can open it" (`ShareAccess.vue`). A line there names
+ * the people who commented, are not invited, and would lose access: their
+ * comments stay for the owner and the editors, marked "No access". Copy link
+ * always copies the address that works at the level it is on.
  *
  * Removing is immediate: it can be undone with one click, so there is no
  * confirm. The variants a removed person made stay in the prototype.
  *
- * From two typed characters, a list under the username field suggests up to
- * six people whose username or name starts with them, people the owner has
- * worked with first (`search_people`). Picking one invites them at once.
- * People already invited are not suggested. The list never shows an
+ * From two typed characters, a list under the field suggests up to
+ * six colleagues and people the owner has worked with whose username or name
+ * starts with them (`search_people`). Picking one invites them at once.
+ * People already invited are not suggested, and an address suggests nobody. The list never shows an
  * empty or failed search: Invite and Enter still try the exact username, and
  * a name that is nobody's still reads "No Sketch user called ...".
  */
@@ -37,10 +43,10 @@ import {
   Dropdown,
   ErrorMessage,
   LoadingText,
-  Switch,
   toast,
   useCall,
 } from 'frappe-ui'
+import ShareAccess from './ShareAccess.vue'
 import { avatarTheme } from '../../../runtime/shared/avatarTheme'
 import { matchesQuery } from '../peopleMatch'
 import { UNDO_TOAST_MS, copyText, errorText, method, signedOut } from '../store'
@@ -79,12 +85,6 @@ const withdraw = useCall<ShareState, { slug: string; username: string }>({
   method: 'POST',
   immediate: false,
 })
-const access = useCall<Prototype, { slug: string; is_public: boolean }>({
-  url: method('set_public'),
-  method: 'POST',
-  immediate: false,
-})
-
 const NETWORK = "Couldn't reach Sketch. Check your connection and try again."
 
 /** A refused fetch has the browser's own words. Say what happened instead; a signed-out session says so (store.ts). */
@@ -158,7 +158,7 @@ let lastSearch = 0
 
 watch(query, (value) => {
   clearTimeout(searchTimer)
-  if (value.length < 2) {
+  if (value.length < 2 || value.includes('@')) {
     forgetSuggestions()
     return
   }
@@ -193,22 +193,10 @@ function pick(option: { person?: SharePerson } | null): void {
 /** Newest invite first, so a new person is right under the owner. */
 const editors = computed(() => [...(state.value?.editors ?? [])].reverse())
 const owner = computed(() => state.value?.owner ?? null)
-/**
- * Said while the link is still on, before the switch is turned off: "Turning this off removes access for Arohi and
- * Faris, who commented." With three or more, "for Arohi, Faris and 2 others, who commented." Nothing once it is off.
- */
-const loseAccess = computed(() => {
-  const list = state.value?.commenters ?? []
-  if (!state.value?.is_public || !list.length) return ''
-  const first = (p: { full_name: string; username: string }) => p.full_name.split(/\s+/)[0] || p.username
-  const rest = list.length - 2
-  const names =
-    list.length <= 2
-      ? list.map(first).join(' and ')
-      : `${first(list[0])}, ${first(list[1])} and ${rest} ${rest === 1 ? 'other' : 'others'}`
-  return `Turning this off removes access for ${names}, who commented.`
-})
-const busy = computed(() => invite.loading || withdraw.loading || access.loading)
+const busy = computed(() => invite.loading || withdraw.loading)
+
+/** What the server knows a row by: the username, or the address of someone who has not opened it yet. */
+const nameOf = (person: SharePerson): string => person.email ?? person.username
 
 async function add(name = typed.value): Promise<void> {
   const username = name.trim()
@@ -226,10 +214,11 @@ async function add(name = typed.value): Promise<void> {
 }
 
 /** Light the row of the person just added and bring it into view. */
-async function show(username: string): Promise<void> {
-  const row = state.value?.editors.find((p) => p.username === username)
+async function show(name: string): Promise<void> {
+  const invited = name.replace(/^@/, '').toLowerCase()
+  const row = state.value?.editors.find((person) => nameOf(person) === invited)
   if (!row) return
-  fresh.value = row.username
+  fresh.value = nameOf(row)
   await nextTick()
   if (list.value) list.value.scrollTop = 0
   // One frame lit, then the class goes and the colour fades out over its transition.
@@ -239,7 +228,7 @@ async function show(username: string): Promise<void> {
 async function takeOff(person: SharePerson): Promise<void> {
   if (withdraw.loading) return
   try {
-    state.value = await withdraw.submit({ slug: props.prototype.slug, username: person.username })
+    state.value = await withdraw.submit({ slug: props.prototype.slug, username: nameOf(person) })
     problem.value = ''
     emit('changed')
   } catch (error) {
@@ -254,23 +243,17 @@ async function takeOff(person: SharePerson): Promise<void> {
 
 async function bringBack(person: SharePerson): Promise<void> {
   try {
-    state.value = await invite.submit({ slug: props.prototype.slug, username: person.username })
+    state.value = await invite.submit({ slug: props.prototype.slug, username: nameOf(person) })
     emit('changed')
-    await show(person.username)
+    await show(nameOf(person))
   } catch (error) {
     toast.error(`Couldn't undo. ${words(error)}`)
   }
 }
 
-async function setPublic(value: boolean): Promise<void> {
-  if (!state.value || access.loading) return
-  try {
-    await access.submit({ slug: props.prototype.slug, is_public: value })
-    state.value = { ...state.value, is_public: value }
-    emit('changed')
-  } catch (error) {
-    toast.error(words(error))
-  }
+function accessSaved(next: ShareState): void {
+  state.value = next
+  emit('changed')
 }
 
 async function copyLink(): Promise<void> {
@@ -308,7 +291,7 @@ async function copyLink(): Promise<void> {
               :open-on-click="false"
               class="min-w-0 flex-1"
               label="Invite people"
-              placeholder="GitHub username"
+              placeholder="Email or username"
               autocapitalize="off"
               spellcheck="false"
               @update:open="listOpen = $event"
@@ -371,13 +354,23 @@ async function copyLink(): Promise<void> {
             </li>
             <li
               v-for="person in editors"
-              :key="person.username"
+              :key="nameOf(person)"
               class="-mx-1 flex items-center gap-3 rounded-4 px-1 py-2 transition-colors duration-[1500ms] ease-out motion-reduce:transition-none"
-              :class="fresh === person.username ? 'bg-surface-gray-3' : ''"
+              :class="fresh === nameOf(person) ? 'bg-surface-gray-3' : ''"
             >
-              <Avatar :image="person.user_image" :label="person.full_name" :theme="avatarTheme(person.username)" size="md" />
+              <Avatar
+                :image="person.user_image"
+                :label="person.full_name"
+                :theme="person.email ? 'gray' : avatarTheme(person.username)"
+                size="md"
+              />
+              <!-- An address needs the whole line, so what we know about it goes under it. -->
+              <span v-if="person.email" class="flex min-w-0 flex-1 flex-col">
+                <span class="truncate text-p-base text-ink-gray-8" :title="person.email">{{ person.email }}</span>
+                <span class="text-p-sm text-ink-gray-5">Not opened yet</span>
+              </span>
               <!-- Name and handle share one line at every width, so every row is as tall as the owner's. -->
-              <span class="flex min-w-0 flex-1 items-baseline gap-1.5">
+              <span v-else class="flex min-w-0 flex-1 items-baseline gap-1.5">
                 <span class="min-w-0 truncate text-p-base text-ink-gray-8" :title="person.full_name">
                   {{ person.full_name }}
                 </span>
@@ -388,14 +381,14 @@ async function copyLink(): Promise<void> {
                   @{{ person.username }}
                 </span>
               </span>
-              <!-- The role is the control: its menu holds Remove. -6px lines the text up with Invite and the switch. -->
-              <span class="-mr-1.5 flex shrink-0">
+              <!-- The role is the control: its menu holds Remove. -8px lines the text up with Invite and the select. -->
+              <span class="-mr-2 flex shrink-0">
                 <Dropdown
                   :options="[{ label: 'Remove', onClick: () => takeOff(person) }]"
                   placement="bottom-end"
                 >
                   <!-- Slot content, not `label`: Button lets `label` replace the aria-label. -->
-                  <Button variant="ghost" size="xs" :aria-label="`${person.full_name}: Editor`" :disabled="busy">
+                  <Button variant="ghost" :aria-label="`${person.full_name}: Editor`" :disabled="busy">
                     Editor
                     <template #suffix><span class="lucide-chevron-down size-3.5" aria-hidden="true" /></template>
                   </Button>
@@ -405,18 +398,7 @@ async function copyLink(): Promise<void> {
           </ul>
         </div>
 
-        <Switch
-          :model-value="state.is_public"
-          label="Public link"
-          :description="
-            state.is_public
-              ? 'Anyone with the link can view and comment'
-              : 'Only you and invited people'
-          "
-          :disabled="access.loading"
-          @update:model-value="setPublic"
-        />
-        <p v-if="loseAccess" class="-mt-3 text-p-sm text-ink-gray-6" role="status">{{ loseAccess }}</p>
+        <ShareAccess :slug="prototype.slug" :state="state" :words="words" @saved="accessSaved" />
 
         <div>
           <Button label="Copy link" icon-left="lucide-link" variant="subtle" @click="copyLink" />

@@ -14,8 +14,8 @@ take turns, and each recount reads the rows the other committed. Without the loc
 later request counted from its own older snapshot and wrote a count one short.
 
 Only a public Prototype takes a like, and never from its owner. A private one keeps its
-likes: nothing here deletes a row when the switch goes off, and the count shows again
-when it comes back on. While it is private only the owner sees the number (`visible`).
+likes: nothing here deletes a row when the level changes, and the count shows again
+when it is public again. Until then only the owner sees the number (`visible`).
 
 The rows go with the Prototype (`SketchPrototype.on_trash`) and with the person
 (`sketch.user_hooks.on_trash`, through `forget_user`).
@@ -25,7 +25,7 @@ import frappe
 from frappe import _
 from frappe.query_builder import DocType
 
-from sketch import throttle
+from sketch import access, throttle
 
 LIKE = "Sketch Prototype Like"
 PROTOTYPE = "Sketch Prototype"
@@ -72,7 +72,7 @@ def recount(prototype: str) -> int:
 
 def visible(doc, user: str) -> bool:
 	"""Whether `user` sees `doc`'s heart: anyone on a public Prototype, and its owner always."""
-	return bool(doc.is_public) or doc.owner == user
+	return doc.access == access.PUBLIC or doc.owner == user
 
 
 def state(doc, user: str) -> dict | None:
@@ -134,7 +134,7 @@ def _remove(prototype: str, user: str) -> None:
 def _lock(prototype: str):
 	"""Lock the Prototype's row for this transaction, and read it as committed."""
 	return frappe.db.get_value(
-		PROTOTYPE, prototype, ["name", "owner", "is_public"], as_dict=True, for_update=True
+		PROTOTYPE, prototype, ["name", "owner", "access"], as_dict=True, for_update=True
 	)
 
 
@@ -155,7 +155,7 @@ def _likeable(prototype: str, user: str):
 	Prototype exists. The owner is refused in words, because their heart says why.
 	"""
 	row = _lock(prototype) if prototype else None
-	if not row or not row.is_public:
+	if not row or row.access != access.PUBLIC:
 		raise frappe.DoesNotExistError(_("No such prototype"))
 	if row.owner == user:
 		frappe.throw(_("You can't like your own prototype."), frappe.PermissionError)

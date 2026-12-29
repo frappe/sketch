@@ -9,7 +9,11 @@
  * Shared is findable before anything is shared, and a search sits beside them
  * once the tab holds more than ten. The page opens on
  * Mine, unless the person has nothing of their own yet: then it opens on All, so
- * the shared ones show instead of an empty Mine.
+ * the shared ones show instead of an empty Mine (`landingTab`).
+ *
+ * What anyone shared with the person's organisation has a screen of its own
+ * (`OrganisationScreen.vue`), and counts for nothing here: a person with nothing
+ * of their own and nothing shared with them gets first use, whatever is there.
  *
  * The screen also polls, because this is the screen a new user watches while
  * the agent writes its first Prototype. See the polling block below.
@@ -22,6 +26,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { Button, Skeleton, TabButtons, TextInput, useCall } from 'frappe-ui'
 import FirstUseConnect from '../components/FirstUseConnect.vue'
 import { useFirstUse } from '../firstUse'
+import { landingTab, type Tab } from '../galleryTabs'
 import NewPrototypeDialog from '../components/NewPrototypeDialog.vue'
 import PrototypeCard from '../components/PrototypeCard.vue'
 import SharedCard from '../components/SharedCard.vue'
@@ -43,13 +48,8 @@ const shared = computed(() => {
   const invited = (sharedPrototypes.data ?? []).filter((row) => !gone.has(row.name))
   const named = new Set(invited.map((row) => row.name))
   const talked = (conversationPrototypes.data ?? []).filter((row) => !named.has(row.name) && !gone.has(row.name))
-  return [
-    ...invited.map((row) => ({ row, conversation: false })),
-    ...talked.map((row) => ({ row, conversation: true })),
-  ]
+  return [...invited, ...talked]
 })
-
-type Tab = 'all' | 'mine' | 'shared'
 
 const route = useRoute()
 const router = useRouter()
@@ -105,8 +105,8 @@ const tabs: { value: Tab; label: string }[] = [
 
 /** The cards of the tab, newest update first across both kinds. `modified` is the tree's own stamp. */
 const tabItems = computed(() => {
-  const mine = items.value.map((row) => ({ row, shared: false, conversation: false }))
-  const others = shared.value.map((one) => ({ row: one.row, shared: true, conversation: one.conversation }))
+  const mine = items.value.map((row) => ({ row, shared: false }))
+  const others = shared.value.map((row) => ({ row, shared: true }))
   const rows = tab.value === 'mine' ? mine : tab.value === 'shared' ? others : [...mine, ...others]
   return rows.sort((a, b) => (b.row.modified ?? '').localeCompare(a.row.modified ?? ''))
 })
@@ -122,6 +122,12 @@ const visible = computed(() =>
     : tabItems.value,
 )
 
+
+/** A change to one of their own can be the first, or the last, shared with their organisation, which the top bar shows. */
+function changed(): void {
+  void prototypes.reload()
+  if (session.data?.organisation) void session.reload()
+}
 
 /**
  * True until the first list lands. It latches, and it is not a computed over
@@ -260,7 +266,7 @@ const POLL_MS = 4000
  *
  * The Viewer compares one revision string (`sketch.api.prototype_revision`).
  * There is no list-wide equivalent, so the payload is the revision: it
- * carries `modified`, `is_public` and the file count for every row, which is
+ * carries `modified`, `access` and the file count for every row, which is
  * everything a card draws.
  *
  * The comparison is what keeps the grid still. `prototypes.data` is a
@@ -322,7 +328,7 @@ watch(
   firstLoad,
   (loading) => {
     if (loading) return
-    landing.value = !items.value.length && shared.value.length ? 'all' : 'mine'
+    landing.value = landingTab(counts.value)
   },
   { immediate: true },
 )
@@ -472,12 +478,12 @@ onMounted(() => {
     -->
     <div v-else class="grid gap-6 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
       <template v-for="one in visible" :key="one.row.name">
-        <SharedCard v-if="one.shared" :prototype="one.row" :conversation="one.conversation" />
+        <SharedCard v-if="one.shared" :prototype="one.row as SharedPrototype" />
         <PrototypeCard
           v-else
           :prototype="one.row"
-          @changed="prototypes.reload()"
-          @removed="prototypes.reload()"
+          @changed="changed"
+          @removed="changed"
         />
       </template>
     </div>

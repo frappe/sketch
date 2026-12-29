@@ -1437,6 +1437,8 @@ function signIn() {
 	// The hash is the page the visitor was on; `commenting` opens Comment mode again when they return.
 	const here = new URL(location.href)
 	here.searchParams.set('commenting', '1')
+	// The browser is already let in, and a link's secret has no business in another request's address.
+	here.searchParams.delete('key')
 	const back = here.pathname + here.search + location.hash
 	location.assign(`/api/method/sketch.api.sign_in_to_comment?back=${encodeURIComponent(back)}`)
 }

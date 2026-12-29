@@ -36,7 +36,7 @@ for.
 
 import frappe
 
-from sketch import events, visits
+from sketch import access, events, visits
 
 #: The role every Sketch account holds. It is what makes a User a Sketch user
 #: rather than an Administrator or a system account.
@@ -384,13 +384,19 @@ def top_viewed(since: str, limit: int = 10, source: str | None = None) -> list:
 		FROM `tabSketch Event` e
 		JOIN `tabSketch Prototype` p ON p.name = e.prototype
 		JOIN `tabUser` u ON u.name = p.owner
-		WHERE e.event = %(event)s AND e.detail = 'public' AND p.is_public = 1 AND e.creation >= %(since)s
+		WHERE e.event = %(event)s AND e.detail = 'public' AND p.access = %(public)s AND e.creation >= %(since)s
 			{source_clause}
 		GROUP BY p.name, p.title, u.username, u.full_name, p.slug
 		ORDER BY opens DESC, p.title
 		LIMIT %(limit)s
 		""",
-		{"event": events.VIEWER_OPEN, "since": since, "limit": int(limit), "source": source},
+		{
+			"event": events.VIEWER_OPEN,
+			"public": access.PUBLIC,
+			"since": since,
+			"limit": int(limit),
+			"source": source,
+		},
 		as_dict=True,
 	)
 

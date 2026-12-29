@@ -7,6 +7,8 @@ The rules this file holds:
 
 - Two characters at least, six people at most, matched on the start of the
   username or of a word of the name. A typed % or _ is a letter, not a wildcard.
+- Only colleagues and people the owner knows. A stranger is never suggested, even by
+  their exact username, and an invite still takes that username.
 - The exact username first, then people the owner knows, then username matches,
   then name matches, alphabetical within each.
 - Never the owner, a disabled user, Administrator or Guest, and never an email.
@@ -17,9 +19,12 @@ The rules this file holds:
 import frappe
 from frappe.tests import IntegrationTestCase, set_user
 
-from sketch import api, comments, sharing
+from sketch import api, comments, organisation, sharing
 from sketch.tests import utils
 from sketch.tests.test_comments import ANCHOR
+
+
+WORK = "zq-people-search.test"
 
 
 class PeopleSearchCase(IntegrationTestCase):
@@ -29,7 +34,8 @@ class PeopleSearchCase(IntegrationTestCase):
 		utils.require_runtime()
 		cls.owner = cls.user("psown", "zqown")
 		cls.exact = cls.user("psexact", "zqexa")
-		cls.stranger = cls.user("psstr", "zqexab")
+		cls.colleague = cls.user("pscol", "zqexab")
+		cls.stranger = cls.user("psstr", "zqexaunknown", full_name="Zqexa Unknown")
 		cls.friend = cls.user("psfr", "zqexfriend")
 		cls.boss = cls.user("psboss", "zqexboss")
 		cls.talker = cls.user("pstalk", "zqextalker")
@@ -39,6 +45,8 @@ class PeopleSearchCase(IntegrationTestCase):
 		cls.desk = cls.user("psdesk", "zqexdesk")
 		frappe.db.set_value("User", cls.desk, "username", "zqex_desk")
 		frappe.db.set_value("User", cls.gone, "enabled", 0)
+		for user in (cls.owner, cls.exact, cls.colleague, cls.named, cls.gone, cls.desk):
+			cls.work_at(user, WORK)
 		frappe.db.commit()
 
 		# Someone the owner knows three ways: an editor of their other prototype, the owner of one they
@@ -63,6 +71,13 @@ class PeopleSearchCase(IntegrationTestCase):
 		frappe.db.set_value("User", email, "full_name", full_name or f"Person {username}")
 		return email
 
+	@classmethod
+	def work_at(cls, user, domain):
+		"""They confirm an address at `domain`."""
+		address = f"{user.partition('@')[0]}@{domain}"
+		if not organisation.confirm(user, address, organisation.CODE):
+			raise AssertionError(f"{address} was not confirmed")
+
 	def setUp(self):
 		super().setUp()
 		self.doc = utils.make_prototype(self.owner, "ps-share")
@@ -86,6 +101,48 @@ class PeopleSearchCase(IntegrationTestCase):
 			["zqexboss", "zqexfriend", "zqextalker", "zqexa", "zqexab", "yyplain"],
 		)
 
+	def test_never_suggests_a_stranger_and_still_invites_one(self):
+		for query in ("zqexau", "zqexaunknown", "unknown"):
+			with self.subTest(query=query):
+				self.assertEqual(self.search(query), [])
+
+		with set_user(self.owner):
+			state = api.invite_editor(self.doc.slug, "zqexaunknown")
+
+		self.assertEqual([row["username"] for row in state["editors"]], ["zqexaunknown"])
+
+	def test_someone_you_share_with_is_suggested_on_your_next_prototype(self):
+		other = utils.make_prototype(self.owner, "ps-next")
+		self.addCleanup(utils.drop_prototype, other.name)
+		with set_user(self.owner):
+			api.invite_editor(self.doc.slug, "zqexaunknown")
+			found = api.search_people(other.slug, "zqexau")
+
+		self.assertEqual([row["username"] for row in found], ["zqexaunknown"])
+
+	def test_a_colleague_is_at_exactly_the_owners_organisation(self):
+		for i, domain in enumerate((f"sub.{WORK}", f"not-{WORK}", f"{WORK}.example")):
+			self.work_at(self.user(f"psnear{i}", f"zqnear{i}"), domain)
+
+		self.assertEqual(self.search("zqnear"), [])
+
+	def test_an_owner_with_no_organisation_is_suggested_only_people_they_know(self):
+		theirs = utils.make_prototype(self.boss, "ps-boss")
+		self.addCleanup(utils.drop_prototype, theirs.name)
+		with set_user(self.boss):
+			found = api.search_people(theirs.slug, "zq")
+
+		self.assertEqual([row["username"] for row in found], ["zqown"])
+
+	def test_two_people_at_one_personal_provider_are_not_colleagues(self):
+		people = [self.user(f"pshome{i}", f"zqhome{i}") for i in range(2)]
+		for user in people:
+			organisation.confirm(user, f"{user.partition('@')[0]}@gmail.com", organisation.CODE)
+		doc = utils.make_prototype(people[0], "ps-home")
+		self.addCleanup(utils.drop_prototype, doc.name)
+		with set_user(people[0]):
+			self.assertEqual(api.search_people(doc.slug, "zqhome"), [])
+
 	def test_matches_case_insensitively_and_on_any_word_of_the_name(self):
 		self.assertIn("yyplain", self.usernames("LOVE"))
 		self.assertIn("yyplain", self.usernames("ada"))
@@ -100,7 +157,7 @@ class PeopleSearchCase(IntegrationTestCase):
 
 	def test_answers_with_six_at_most(self):
 		for i in range(8):
-			self.user(f"psmany{i}", f"zqmany{i}")
+			self.work_at(self.user(f"psmany{i}", f"zqmany{i}"), WORK)
 
 		self.assertEqual(self.usernames("zqmany"), [f"zqmany{i}" for i in range(6)])
 

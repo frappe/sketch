@@ -38,7 +38,7 @@ class TestViewerLinkPreview(IntegrationTestCase):
 		return doc
 
 	def head(self, doc) -> str:
-		with set_user("Guest") if doc.is_public else set_user(self.user):
+		with set_user("Guest") if doc.access == "public" else set_user(self.user):
 			renderer = SketchViewerRenderer(path=f"u/{self.username}/{doc.slug}")
 			self.assertTrue(renderer.can_render())
 			html = renderer.render().get_data(as_text=True)

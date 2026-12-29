@@ -6,6 +6,7 @@ export default {
   content: [
     './index.html',
     './viewer.html',
+    './closed.html',
     './src/**/*.{vue,js,ts,jsx,tsx}',
     // The Viewer shell's UI (frontend/src/viewer).
     '../runtime/shell/**/*.{vue,ts}',

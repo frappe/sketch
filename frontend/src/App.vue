@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { Dialog, FrappeUIProvider, useColorScheme } from 'frappe-ui'
 import AppSettings from './components/AppSettings.vue'
 import AppTopBar from './components/AppTopBar.vue'
@@ -22,6 +22,7 @@ import {
 useColorScheme()
 
 const router = useRouter()
+const route = useRoute()
 
 /**
  * One session read at boot, and what a failed one means.
@@ -48,6 +49,8 @@ onMounted(async () => {
     if (!router.currentRoute.value.meta.public) goToLogin()
     return
   }
+  // Sign-in is not finished until the username is picked, so the path they asked for waits for after it.
+  if (router.currentRoute.value.name === 'Welcome') return
   goBackToWhereTheyWere()
   prototypes.reload()
 })
@@ -102,7 +105,8 @@ function goBackToWhereTheyWere(): void {
       default left nothing above the body copy.
     -->
     <div class="h-full w-full overflow-y-auto bg-surface-base text-ink-gray-8">
-      <AppTopBar />
+      <!-- /welcome is part of signing in: the same bare page as /login, with no bar. -->
+      <AppTopBar v-if="route.name !== 'Welcome'" />
       <!--
         The centred column. With no sidebar the content would otherwise run the
         full width of a wide monitor. 1240px fits three cards across from lg and

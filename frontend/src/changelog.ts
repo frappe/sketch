@@ -42,6 +42,34 @@ const clip = (name: string, phoneRatio?: string): Pick<Change, 'video' | 'poster
 
 export const changes: Change[] = [
   {
+    id: 'pages',
+    date: '2026-12-29',
+    kind: 'feature',
+    title: 'Pages',
+    line: 'Reports, plans and reviews your agent makes for you to read and share. Private until you share them.',
+  },
+  {
+    id: 'organisation',
+    date: '2026-12-29',
+    kind: 'feature',
+    title: 'Organisation',
+    line: 'Confirm your work email to share with everyone at your organisation. Admins can invite and remove members.',
+  },
+  {
+    id: 'more-ways-to-share',
+    date: '2026-12-29',
+    kind: 'feature',
+    title: 'More ways to share',
+    line: 'Invite people by email, or share with your organisation or anyone with the link.',
+  },
+  {
+    id: 'email-sign-in',
+    date: '2026-12-29',
+    kind: 'improvement',
+    title: 'Sign in with email',
+    line: 'Get a code by email. GitHub still works.',
+  },
+  {
     id: 'agent-skills',
     date: '2026-12-15',
     kind: 'improvement',

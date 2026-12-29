@@ -47,6 +47,11 @@ Real frappe-ui components and tokens, rendered in the browser and reloaded on ev
 
 <br>
 
+**Pages**<br>
+Reports, plans and reviews made with frappe-ui, with charts and a contents list.
+
+<br>
+
 **Variants and canvas**<br>
 Ask for several options of one component, branch more from the one you like, and see the whole tree side by side on a canvas.
 
@@ -120,6 +125,11 @@ Invite editors by email or username, and choose who else can open a prototype: y
     <img alt="The Share dialog" src="sketch/public/images/features/share-light.webp">
 </picture>
 </div>
+
+<br>
+
+**Organisation**<br>
+Everyone with the same work email domain, in one place. Share with all of them at once.
 
 <br>
 

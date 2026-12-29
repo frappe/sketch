@@ -36,6 +36,12 @@ export const features: Feature[] = [
     shots: [{ name: 'live', alt: 'A live prototype of a sales pipeline', width: 1588, height: 1026 }],
   },
   {
+    id: 'pages',
+    title: 'Pages',
+    line: 'Reports, plans and reviews made with frappe-ui, with charts and a contents list.',
+    shots: [],
+  },
+  {
     id: 'variants',
     title: 'Variants and canvas',
     line: 'Ask for several options of one component, branch more from the one you like, and see the whole tree side by side on a canvas.',
@@ -104,6 +110,12 @@ export const features: Feature[] = [
     title: 'Sharing',
     line: 'Invite editors by email or username, and choose who else can open a prototype: your organisation, anyone with the link, or everyone.',
     shots: [{ name: 'share', alt: 'The Share dialog', width: 1500, height: 660 }],
+  },
+  {
+    id: 'organisation',
+    title: 'Organisation',
+    line: 'Everyone with the same work email domain, in one place. Share with all of them at once.',
+    shots: [],
   },
   {
     id: 'history',

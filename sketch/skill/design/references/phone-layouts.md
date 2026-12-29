@@ -42,23 +42,12 @@ const wide = useMediaQuery('(min-width: 768px)')
 
 ## Shell and header
 
-- `MobileShell`, with a `MobileNav` tab bar on top-level screens only (see
-  app-shell.md). A pushed screen hides the tab bar.
-- `PageHeaderMobile`: the screen's name centred; one ghost icon button each
-  side. Top level: views or menu on the left, new on the right. Pushed screen:
-  `lucide-chevron-left` Back on the left, `lucide-ellipsis` on the right, and a
-  short title (the id, not the whole subject).
+The tab bar, the title that opens every place, Search and Profile are in
+app-shell.md, and `AppShell` from `sketch:ui` draws them all. What a page adds:
 
-```vue
-<PageHeaderMobile :title="view">
-  <template #prefix>
-    <Button variant="ghost" icon="lucide-panel-left" label="Views" @click="viewsOpen = true" />
-  </template>
-  <template #suffix>
-    <Button variant="ghost" icon="lucide-square-pen" label="New ticket" @click="newOpen = true" />
-  </template>
-</PageHeaderMobile>
-```
+- **A record's page** has Back (`lucide-chevron-left`) and a short title (the
+  id, not the whole subject). Its rarer actions are behind `lucide-ellipsis`.
+- **One main action** in the header. A second one goes behind the same menu.
 
 ## Lists
 

@@ -281,7 +281,9 @@ class TestCanvas(IntegrationTestCase):
 	def test_the_canvas_opens_round_the_screen_it_was_opened_from(self):
 		"""Each screen is in the middle at the same size, but for the first one, which stands at the top."""
 		home, two, leads = (self.answer["openedAt"][s] for s in ("home", "two", "leads"))
-		self.assertEqual((two["x"], two["y"], two["width"]), (leads["x"], leads["y"], leads["width"]), self.say())
+		self.assertEqual(
+			(two["x"], two["y"], two["width"]), (leads["x"], leads["y"], leads["width"]), self.say()
+		)
 		self.assertEqual((home["x"], home["width"]), (two["x"], two["width"]), self.say())
 		self.assertLess(home["top"], two["top"], self.say())
 		self.assertGreaterEqual(home["top"], 0, self.say())

@@ -23,7 +23,8 @@ An admin can remove somebody (`sketch.organisation_people`). `Sketch Organisatio
 that by mailbox (`mailbox`) and by account, and `_rows` leaves out what it names. Every question
 about membership is answered through `_rows`, or in SQL through `MEMBERS`, so no caller has to
 know about removals. The address stays confirmed: it still signs in to its account. A removal is
-about the person, so an address that GitHub alone names for them counts in it.
+about the person, so an address that GitHub alone names for them that day counts in it. One GitHub
+names later removes nobody and nothing: it made nobody a member, so there is nobody to keep out.
 """
 
 import frappe
@@ -96,9 +97,13 @@ def members(domain: str | None, users: list[str]) -> set[str]:
 	if not domain or not users:
 		return set()
 
-	return {
-		row.user for row in _rows({"user": ["in", users]}) if personal_email.domain_of(row.name) == domain
-	}
+	return {row.user for row in _at(domain, users)}
+
+
+def _at(domain: str, users: list[str] | set[str]) -> list:
+	"""The addresses that make any of `users` a member of `domain`."""
+	rows = _rows({"user": ["in", sorted(users)]}) if users else []
+	return [row for row in rows if personal_email.domain_of(row.name) == domain]
 
 
 def mailbox(email: str) -> str:
@@ -119,7 +124,7 @@ def standing(email: str) -> str:
 	if frappe.db.exists(REMOVED, {"mailbox": mailbox(email)}):
 		return OUT
 	# Its account was removed, by another address.
-	holder = frappe.db.get_value(CONFIRMED, email, "user")
+	holder = frappe.db.get_value(CONFIRMED, {"name": email, "source": CODE}, "user")
 	domain = personal_email.domain_of(email)
 	return OUT if holder and frappe.db.exists(REMOVED, {"domain": domain, "user": holder}) else ""
 
@@ -130,7 +135,7 @@ def removed_from(domain: str, user: str) -> bool:
 		return False
 	return bool(
 		frappe.db.exists(REMOVED, {"domain": domain, "user": user})
-		or any(standing(email) == OUT for email in _named_at(domain, user))
+		or any(standing(email) == OUT for email in addresses_at(domain, user))
 	)
 
 
@@ -217,32 +222,17 @@ def confirm(user: str, email: str, source: str) -> bool:
 	email = email.lower()
 	if not _record(user, email, source):
 		return False
+	if source != CODE:
+		return True
 
 	domain = personal_email.domain_of(email)
 	if removed_from(domain, user):
 		# A new account with a removed address, or a removed account with a new address: both stay out from now on.
 		_keep_out(domain, user)
-	elif source == CODE:
+	else:
 		frappe.db.delete(INVITE, {"mailbox": mailbox(email)})
 	recount(domain)
 	return True
-
-
-def confirm_all(user: str, emails: list[str], source: str) -> None:
-	"""`confirm` for several addresses proved at once, as GitHub's are.
-
-	One of them may be a removed person's. Then they are that person, whichever address comes
-	first, and none of the others makes them a member. Somebody who already was one stays one: a
-	colleague may take over a leaver's inbox.
-	"""
-	refused = {
-		personal_email.domain_of(email) for email in emails if is_plain(email) and standing(email) == OUT
-	}
-	refused = {domain for domain in refused if not includes(domain, user)}
-	for email in emails:
-		confirm(user, email, source)
-	for domain in refused:
-		_keep_out(domain, user)
 
 
 def _record(user: str, email: str, source: str) -> bool:
@@ -297,19 +287,16 @@ def remove(domain: str, user: str) -> None:
 
 
 def leaving(domain: str, user: str) -> set[str]:
-	"""Who goes when `user` is removed: they, and any other account that is there by the same mailboxes alone."""
+	"""Who goes when `user` is removed: they, and any other member who is one by the same mailboxes alone."""
 	theirs = {mailbox(email) for email in _theirs(domain, user)}
-	others = frappe.get_all(
-		CONFIRMED, filters={"mailbox": ["in", sorted(theirs) or [""]]}, pluck="user", distinct=True
-	)
-	return {user} | {
-		one for one in others if {mailbox(email) for email in addresses_at(domain, one)} <= theirs
-	}
+	others = {row.user for row in _rows({"mailbox": ["in", sorted(theirs) or [""]]})}
+	stay = {row.user for row in _at(domain, others) if mailbox(row.name) not in theirs}
+	return {user} | (others - stay)
 
 
 def _keep_out(domain: str, user: str) -> None:
-	"""Record what a removed person proved, or GitHub named for them, since."""
-	_record_removal(domain, user, _theirs(domain, user))
+	"""Record what a removed person proved since. Not what GitHub names: they may never have had it."""
+	_record_removal(domain, user, _theirs(domain, user) & addresses_at(domain, user))
 
 
 def _theirs(domain: str, user: str) -> set[str]:

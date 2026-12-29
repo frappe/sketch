@@ -409,9 +409,12 @@ class SharedCase(PeopleCase):
 			return False
 		return True
 
-	def assert_out(self, user: str) -> None:
+	def assert_nothing_open(self, user: str) -> None:
 		found = self.ways_in(user)
 		self.assertEqual(found, dict.fromkeys(found, False))
+
+	def assert_out(self, user: str) -> None:
+		self.assert_nothing_open(user)
 		self.assertTrue(organisation.removed_from(self.domain, user))
 
 	def assert_in(self, user: str) -> None:
@@ -496,7 +499,7 @@ class TestRemoval(SharedCase):
 		again = self.signed_in()
 		self.assertEqual(again, email, "a new account")
 		self.assert_out(again)
-		self.assert_out(self.github(self.work_address("bob+gh")))
+		self.assert_nothing_open(self.github(self.work_address("bob+gh")))
 		organisation.confirm(again, self.work_address("bob.new"), organisation.CODE)
 		self.assert_out(again)
 
@@ -572,7 +575,58 @@ class TestRemoval(SharedCase):
 				self.remove(self.ana, label)
 				work = [self.work_address(label), self.work_address(f"unseen{number}")]
 				private = f"{utils.PREFIX}-gh{number}-{frappe.generate_hash(length=6)}@gmail.com"
-				self.assert_out(self.github(private, *(work if removed_first else work[::-1])))
+				again = self.github(private, *(work if removed_first else work[::-1]))
+				self.assert_nothing_open(again)
+				organisation.confirm(again, self.work_address(f"{label}+x"), organisation.CODE)
+				self.assert_out(again)
+
+	def test_github_naming_a_removed_address_keeps_nobody_out_who_was_not_removed(self):
+		"""A shared inbox went with Bob. A new colleague's GitHub lists an alias of it, and their own address."""
+		organisation.confirm(self.bob, self.work_address("support+bob"), organisation.CODE)
+		self.remove(self.ana, "bob")
+		before = self.removals()
+		own, shared = self.work_address("nina"), self.work_address("support+nina")
+		for number, addresses in enumerate(((own, shared), (shared, own))):
+			with self.subTest(first=addresses[0]):
+				private = f"{utils.PREFIX}-nina{number}-{frappe.generate_hash(length=6)}@gmail.com"
+				nina = self.github(private, *addresses)
+				self.assert_nothing_open(nina)
+				self.assertEqual(self.removals(), before)
+				self.assertFalse(organisation.removed_from(self.domain, nina))
+				organisation.confirm(nina, own, organisation.CODE)
+				self.assertTrue(organisation.includes(self.domain, nina))
+				self.drop_account_at(nina)
+
+	def test_nor_does_the_list_of_a_removed_person(self):
+		"""What GitHub names for Bob after the removal may be anybody's by now."""
+		self.remove(self.ana, "bob")
+		before = self.removals()
+		self.github(self.work_address("bob"), self.work_address("newer"), user=self.bob)
+		self.assert_out(self.bob)
+		frappe.set_user("Administrator")
+		utils.drop_user(self.bob)
+		self.assertEqual(self.removals(), before)
+		cal = self.member("newer")
+		self.assertTrue(organisation.includes(self.domain, cal))
+
+	def test_a_colleague_whose_github_names_a_removed_inbox_stays(self):
+		"""They are no member by it, so it is no reason for them to go with Bob."""
+		cal = self.existing_user("cal")
+		self.github(self.work_address("cal"), self.work_address("bob+cal"), user=cal)
+		self.remove(self.ana, "bob")
+		self.assertFalse(frappe.db.exists(organisation.REMOVED, {"user": cal}))
+		self.confirm_as(cal, self.work_address("cal"))
+		self.assertTrue(organisation.includes(self.domain, cal))
+
+	def removals(self) -> list:
+		return sorted(
+			frappe.get_all(
+				organisation.REMOVED,
+				filters={"domain": self.domain},
+				fields=["user", "mailbox"],
+				as_list=True,
+			)
+		)
 
 	def test_github_naming_a_removed_address_costs_a_member_nothing(self):
 		cal = self.member("cal")

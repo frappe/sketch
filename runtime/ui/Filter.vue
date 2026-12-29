@@ -22,21 +22,20 @@ const one = computed({
 })
 const variant = computed(() => (several.value.length ? 'subtle' : 'outline'))
 
-const people = computed(() => props.filter.person ?? props.filter.icon === 'lucide-user')
-const isPerson = (name: string) => people.value && !!name && !/^(unassigned|nobody|none|me|no .*)$/i.test(name)
+const isPerson = (name: string) => !!props.filter.person && !!name && !/^(unassigned|nobody|none|me|no .*)$/i.test(name)
 const face = computed(() => (several.value.length === 1 && isPerson(several.value[0]) ? several.value[0] : undefined))
 </script>
 
 <template>
   <MultiSelect v-if="filter.multiple" v-model="several" :options="options" :placeholder="filter.label" :variant="variant">
     <template #prefix><Mark v-if="face" :person="face" size="sm" class="!size-4" /><span v-else-if="filter.icon" :class="filter.icon" class="size-4 shrink-0 text-ink-gray-5" aria-hidden="true" /></template>
-    <template v-if="people" #item-prefix="{ item }"><Mark v-if="isPerson(String(item.value))" :person="item.label" size="sm" class="!size-4" /></template>
+    <template v-if="filter.person" #item-prefix="{ item }"><Mark v-if="isPerson(String(item.value))" :person="item.label" size="sm" class="!size-4" /></template>
   </MultiSelect>
   <component
     :is="options.length > LONG ? Combobox : Select" v-else v-model="one" :options="withAny" :placeholder="filter.label" :variant="variant"
     v-bind="options.length > LONG ? { trigger: 'button' } : { side: 'bottom' }"
   >
     <template v-if="filter.icon" #prefix><span :class="filter.icon" class="size-4 shrink-0 text-ink-gray-5" aria-hidden="true" /></template>
-    <template v-if="people" #item-prefix="{ item }"><Mark v-if="isPerson(String(item.value))" :person="item.label" size="sm" class="!size-4" /><span v-else :class="item.value ? 'lucide-circle-dashed' : 'lucide-users'" class="size-4 text-ink-gray-5" aria-hidden="true" /></template>
+    <template v-if="filter.person" #item-prefix="{ item }"><Mark v-if="isPerson(String(item.value))" :person="item.label" size="sm" class="!size-4" /><span v-else :class="item.value ? 'lucide-circle-dashed' : 'lucide-users'" class="size-4 text-ink-gray-5" aria-hidden="true" /></template>
   </component>
 </template>

@@ -25,8 +25,8 @@ one primary action. The toolbar under it narrows what the page shows.
   be on at once. Never a `Dropdown`: that is a menu of actions, with no value.
   The property's icon and name show until a value is chosen, then the value
   ("Urgent"), so the bar shows what is applied without a separate chip row.
-  People have their faces in the list. `Toolbar` does all of this from
-  `filters`.
+  People have their faces in the list (`person: true`). `Toolbar` does all
+  of this from `filters`.
 - "Clear filters" appears as a ghost button only while a filter is on.
 - Sort goes last, on the right: `lucide-arrow-up-down` and the current order
   in words ("Due soonest"), not "Sort".

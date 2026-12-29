@@ -22,7 +22,7 @@ import { Button } from 'frappe-ui'
 import { Page, Toolbar } from 'sketch:ui'
 const picked = ref({})
 const filters = [
-  { key: 'owner', label: 'Owner', icon: 'lucide-user', options: ['Asha Rao', 'Mei Lin'] },
+  { key: 'owner', label: 'Owner', icon: 'lucide-user', person: true, options: ['Asha Rao', 'Mei Lin'] },
   { key: 'role', label: 'Role', options: Array.from({ length: 12 }, (_, i) => `Role ${i + 1}`) },
   { key: 'skills', label: 'Skills', options: ['Vue', 'SQL'], multiple: true },
 ]

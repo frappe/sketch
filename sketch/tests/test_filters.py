@@ -1,10 +1,9 @@
 # Copyright (c) 2026, Faris Ansari and contributors
 # For license information, please see license.txt
 
-"""The `Toolbar` part's filters, and the look of an open picker, used in a browser (`filters_frame.mjs`).
+"""The `Toolbar` part's filters, used in a browser (`filters_frame.mjs`).
 
-frappe-ui gives an open Button, Select and Combobox three different looks, and `sketch:ui` makes them one. A filter is
-a Select, a Combobox when its list is long, or a MultiSelect when it takes several values.
+A filter is a Select, a Combobox when its list is long, or a MultiSelect when it takes several values.
 
 Skips when node, Playwright, a built Runtime or the web server is absent. A skip is not a pass.
 """
@@ -19,9 +18,8 @@ from sketch.tests import utils
 
 PAGE = """<script setup>
 import { ref } from 'vue'
-import { Button, Combobox, Dropdown, MultiSelect, Select } from 'frappe-ui'
+import { Button } from 'frappe-ui'
 import { Page, Toolbar } from 'sketch:ui'
-const options = ['One', 'Two']
 const picked = ref({})
 const filters = [
   { key: 'owner', label: 'Owner', icon: 'lucide-user', options: ['Asha Rao', 'Mei Lin'] },
@@ -32,12 +30,6 @@ const filters = [
 
 <template>
   <Page title="Candidates">
-    <div data-test="triggers" class="flex gap-2">
-      <Dropdown :options="[{ label: 'One' }]"><Button variant="outline" label="Button" /></Dropdown>
-      <Select variant="outline" :options="options" placeholder="Select" side="bottom" />
-      <Combobox variant="outline" trigger="button" :options="options" placeholder="Combobox" />
-      <MultiSelect variant="outline" :options="options" placeholder="MultiSelect" />
-    </div>
     <div data-test="bar"><Toolbar v-model:picked="picked" :filters="filters">3 waiting <b>too long</b><template v-if="true"><Button label="Newest first" /></template></Toolbar></div>
     <pre data-test="picked">{{ JSON.stringify(picked) }}</pre>
   </Page>
@@ -80,11 +72,6 @@ class TestFilters(IntegrationTestCase):
 	def test_it_boots_clean(self):
 		self.assertEqual(self.answer["status"], "ok", self.answer)
 		self.assertEqual(self.answer["errors"], [])
-
-	def test_an_open_picker_looks_like_an_open_button(self):
-		button = self.answer["open"]["Button"]
-		for name in ("Select", "Combobox", "MultiSelect"):
-			self.assertEqual(self.answer["open"][name], button, name)
 
 	def test_a_short_list_picks_one_and_shows_the_face(self):
 		self.assertEqual(self.picked["one"], {"owner": "Mei Lin"})

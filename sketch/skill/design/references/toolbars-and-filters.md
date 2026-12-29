@@ -85,5 +85,5 @@ focus rings are not clipped).
 - Chips of applied filters under the toolbar: the button label already shows
   the value.
 - A line of words at the end of the bar ("24 people", "3 waiting too long"):
-  nobody reads it. A count goes on its tab, a total in the page's figures.
+  nobody reads it. A number that matters belongs in the page's figures.
 - Two solid buttons in one header.

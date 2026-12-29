@@ -53,13 +53,6 @@ const CANVAS = `@supports (max-height:calc-size(max-content,size + 1px)){[data-c
 @media (min-width:64rem){:where([data-page]>[data-canvas]:last-child>[data-ground]>.grid){grid-auto-rows:minmax(min-content,clamp(8rem,16dvh,11rem))}
 :where([data-page]>[data-canvas]:last-child>[data-ground]>.grid:has(>:nth-child(25))){grid-auto-rows:minmax(min-content,clamp(5.5rem,14dvh,9rem))}:where([data-page]>[data-canvas]:last-child>[data-ground]>.grid:has(>:nth-child(49))){grid-auto-rows:min-content}}`
 
-// Temporary: a fix that belongs in frappe-ui, and goes when it ships there. Open, a Button, a Select, a Combobox and a
-// MultiSelect should look alike; in 1.3 the first has a gray fill, the second nothing and the other two a ring. The
-// ring stays for the keyboard, and for a Combobox you type in.
-const PICKER = 'button[data-slot=trigger]:is([role=combobox],[aria-haspopup=listbox])'
-const OPEN = `${PICKER}:not(:focus-visible),${PICKER}[data-state=open]{outline:none}${PICKER}[data-state=open]{background:var(--surface-gray-4)}
-${PICKER}[class*=border-outline-gray-2][data-state=open]{border-color:var(--outline-gray-3)}${PICKER}[data-state=open][data-placeholder],${PICKER}[data-state=open] [class*=text-ink-gray-4]{color:var(--ink-gray-6)}`
-
 // An empty page has room to spare, and an empty panel or side column does not.
 const EMPTY = `[data-empty]{padding-block:4.5rem}:is([data-panel-body],aside) [data-empty]{padding-block:2.5rem}`
 
@@ -68,6 +61,6 @@ export function addStyles() {
   if (document.getElementById('sketch-ui')) return
   const style = document.createElement('style')
   style.id = 'sketch-ui'
-  style.textContent = ACCENTS + GAPS + GROUNDS + CANVAS + NARROW + MOTION + OPEN + EMPTY + KANBAN
+  style.textContent = ACCENTS + GAPS + GROUNDS + CANVAS + NARROW + MOTION + EMPTY + KANBAN
   document.head.append(style)
 }

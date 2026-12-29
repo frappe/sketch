@@ -218,6 +218,22 @@ class TestCreatePage(CreatePageCase):
 				self.assertIn("Call check with screenshot at 390x844", page["message"])
 				self.assertNotIn("checked and committed", page["message"])
 
+	def test_a_timeout_says_the_page_may_be_what_hangs(self):
+		"""A slow server gives the same answer, so the page is committed either way."""
+		ways = {
+			"the check did not finish in 30000 ms": True,
+			"page.waitForFunction: Timeout 29870ms exceeded.": True,
+			"the check service is busy": False,
+		}
+		for message, hangs in ways.items():
+			with self.subTest(message):
+				reply = self.create(answer("boot-failed", [{"kind": "checkd", "message": message}]))
+				self.assert_unseen(reply, message)
+				self.assertEqual("The page itself may be what hangs" in reply["content"][0]["text"], hangs)
+
+		with patch.object(requests, "post", side_effect=requests.exceptions.ReadTimeout()):
+			self.assertIn("The page itself may be what hangs", self.made(self.create(checkd.run))["message"])
+
 	def test_an_error_at_the_phone_width_is_an_error(self):
 		error = {"kind": "vue", "message": "No room for the chart"}
 		page = self.made(self.create(in_turn(answer(), answer("errors", [error]))))

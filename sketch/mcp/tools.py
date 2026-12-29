@@ -466,9 +466,10 @@ def page_message(doc, seen: pages.Look) -> str:
 		)
 	if seen.missed:
 		sizes = " and at ".join(f"{v['width']}x{v['height']}" for v in seen.missed)
+		hangs = " The page itself may be what hangs." if checkd.timed_out(seen.reason) else ""
 		return (
 			f"The page is saved and committed: {url} Only the user can open it. Nobody has looked at it yet "
-			f"at {sizes}: {seen.reason.rstrip('.')}. "
+			f"at {sizes}: {seen.reason.rstrip('.')}.{hangs} "
 			f"Call check with screenshot at {sizes} before you give the user the link. "
 			f"To fix something: edit_files ({where}), then commit."
 		)

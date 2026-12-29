@@ -14,6 +14,8 @@ failure. checkd's own failure comes back as a report, and `fault` tells it from
 one about the page. The rest of the report is the caller's to read.
 """
 
+import re
+
 import frappe
 
 from sketch import signature
@@ -107,6 +109,15 @@ def release_slot() -> None:
 		frappe.cache().delete(key)
 	except redis.exceptions.ConnectionError:
 		pass
+
+
+#: How a check that ran out of time reads: this client's own words, checkd's cap, and a wait inside Playwright.
+TIMED_OUT = re.compile(r"did not answer in|did not finish in|Timeout \d+ms exceeded")
+
+
+def timed_out(reason: str) -> bool:
+	"""Whether a `fault` or an `Unavailable` was the clock. Then the page itself may be what hangs."""
+	return bool(TIMED_OUT.search(reason))
 
 
 def fault(report: dict) -> str:

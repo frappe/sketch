@@ -46,7 +46,7 @@ export async function openViewer(context, files, options = {}) {
 		title: 'Harness',
 		slug: 'harness',
 		pin: VERSION,
-		is_public: false,
+		address: '',
 		is_owner: true,
 		theme,
 		...meta,

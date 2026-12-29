@@ -10,8 +10,7 @@ a private file into an `<img src>` for the two callers that may see it.
 It runs the Viewer's access ladder minus the signature (spec 6.3):
 
     path is not a thumbnail path            -> False, so Frappe answers 404
-    is_public                               -> serve
-    caller is the owner or an invited editor -> serve
+    the caller may open the Prototype       -> serve (`sharing.can_view`)
     otherwise                               -> False, so Frappe answers 404
 
 No signature step. A signature exists so `check` can open a private Prototype
@@ -26,7 +25,7 @@ ordinary case and not an error.
 import frappe
 from frappe.website.page_renderers.base_renderer import BaseRenderer
 
-from sketch import prototype, sharing, thumbnails
+from sketch import access, prototype, sharing, thumbnails
 
 #: A year, for the owner's own copy. The URL carries the capture stamp
 #: (`sketch/thumbnails.py` `stamp`), so the bytes at one URL never change and
@@ -34,8 +33,8 @@ from sketch import prototype, sharing, thumbnails
 #: is a new URL.
 IMMUTABLE = "max-age=31536000, immutable"
 
-#: Ten minutes, for a picture anybody may see. `api.set_public` writes the
-#: field and nothing else: no new stamp and no purge. A year of `immutable` in
+#: Ten minutes, for a picture anybody may see. `api.set_access` writes the
+#: level and nothing else: no new stamp and no purge. A year of `immutable` in
 #: a shared cache therefore outlives an unpublish, and a stranger who scraped
 #: the URL off the feed goes on reading the picture after the origin answers
 #: 404 (review 3.8). Ten minutes bounds that window and still keeps the feed
@@ -83,20 +82,21 @@ class SketchThumbnailRenderer(BaseRenderer):
 			# is not a page and there is nobody to read a sentence about it.
 			return self.build_response(b"", 404, {"Cache-Control": "no-store"})
 
-		return self.build_response(data, 200, {"Cache-Control": self.cache_control()})
+		headers = {"Cache-Control": self.cache_control(), **prototype.robots(self.doc)}
+		return self.build_response(data, 200, headers)
 
 	def cache_control(self) -> str:
 		"""How long this picture may be held, and by whom.
 
-		`private` for a Prototype only its owner may see: a shared cache that
+		`private` for a Prototype that is not public: a shared cache that
 		stored it would hand it to the next caller without the ladder above
-		running. That copy may be held for a year, because it sits in one
-		browser and its owner can clear it.
+		running. That copy may be held for a year, because it sits in the
+		browser of somebody who was let in to see it.
 
 		`public` for one anybody may see, so the feed is cheap for everyone,
 		but for ten minutes and never `immutable`. The picture is public
-		because `is_public` is on right now, and nothing tells a shared cache
-		when the owner turns it off.
+		because its level is public right now, and nothing tells a shared cache
+		when the owner changes it.
 
 		Either way it is only cacheable with a stamp in the URL. Without one
 		the same URL would answer with different bytes after a capture, and a
@@ -105,7 +105,7 @@ class SketchThumbnailRenderer(BaseRenderer):
 		if not frappe.form_dict.get("rev"):
 			return "no-cache"
 
-		if self.doc.is_public:
+		if self.doc.access == access.PUBLIC:
 			return f"public, {PUBLIC_MAX_AGE}"
 
 		return f"private, {IMMUTABLE}"

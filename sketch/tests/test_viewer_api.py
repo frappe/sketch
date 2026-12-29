@@ -120,7 +120,7 @@ class ViewerApiCase(IntegrationTestCase):
 			api.remove_editor(self.doc.slug, utils.username_of(user))
 
 	def go_public(self):
-		frappe.db.set_value("Sketch Prototype", self.doc.name, "is_public", 1)
+		frappe.db.set_value("Sketch Prototype", self.doc.name, "access", "public")
 
 	def add_variant(self, user, name="compact.vue", content=COMPACT) -> str:
 		"""An invited editor's agent writes and commits one variant. Returns its option value."""
@@ -380,7 +380,7 @@ class TestComments(ViewerApiCase):
 	def test_a_comment_made_private_closes_the_door_at_once(self):
 		self.go_public()
 		self.call(self.reader, "comment_add", anchor=ANCHOR, text="Hi")
-		frappe.db.set_value("Sketch Prototype", self.doc.name, "is_public", 0)
+		frappe.db.set_value("Sketch Prototype", self.doc.name, "access", "invited")
 		with self.assertRaises(frappe.DoesNotExistError):
 			self.call(self.reader, "comments_list")
 

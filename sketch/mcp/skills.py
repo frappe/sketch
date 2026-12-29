@@ -10,7 +10,8 @@ Two ways out, same files:
   URIs. Each entry's manifest is computed from the bytes `read` serves, so a
   host's digest check always passes.
 - `get_skill`, for clients without the extension: the skills to read before
-  building, in one text. Any other skill or file is one more call away.
+  building, in one text. Any other skill or file is one more call away, and so is
+  a skill in `ALONE`, which the guide only names.
 
 A skill folder holds `SKILL.md` and an optional `references/` folder. The
 folder name is the skill's `name`, and SEP-2640 requires the two to match, so
@@ -36,6 +37,10 @@ GUIDE_REFERENCES = {"design": ("references/example.md",)}
 
 #: Characters. About 9,000 tokens of this mix of prose and code.
 GUIDE_LIMIT = 34_000
+
+#: Skills that are all their job needs. The guide names them first and leaves
+#: their text out: somebody who makes a page needs none of the guide.
+ALONE = ("page",)
 
 MIME_TYPES = {".md": "text/markdown", ".json": "application/json", ".txt": "text/plain"}
 
@@ -170,12 +175,15 @@ def resource_list() -> list[dict]:
 
 
 def guide() -> str:
-	"""What to read before building, for `get_skill` with no arguments."""
+	"""What to read before building a prototype, for `get_skill` with no arguments."""
 	parts = [
 		"# Sketch skills\n\n"
 		"Read all of this before you write a file. A file it names as "
 		"`references/<file>` is one more `get_skill` call away, with "
-		'`{"file": "<skill>/references/<file>"}`.'
+		'`{"file": "<skill>/references/<file>"}`.\n\n'
+		"Something people read, and not an app? One skill is all it needs. Read it with "
+		'`{"file": "<skill>/SKILL.md"}` and skip the rest:\n\n'
+		+ "\n".join(f"- `{name}`: {skill_description(name)}" for name in ALONE)
 	]
 	for name in GUIDE_SKILLS:
 		_, body = frontmatter(read_bytes(name, "SKILL.md").decode("utf-8"))
@@ -183,7 +191,7 @@ def guide() -> str:
 		for path in GUIDE_REFERENCES.get(name, ()):
 			parts.append(f"<!-- {name}/{path} -->\n\n{read_bytes(name, path).decode('utf-8').strip()}")
 
-	others = [name for name in skill_names() if name not in GUIDE_SKILLS]
+	others = [name for name in skill_names() if name not in (*GUIDE_SKILLS, *ALONE)]
 	parts.append(
 		"## Other skills\n\n"
 		'Read one with `{"file": "<skill>"}` when the task calls for it.\n\n'

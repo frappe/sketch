@@ -56,7 +56,7 @@ class TestMcpSkills(IntegrationTestCase):
 		self.assertIn(skills.EXTENSION, capabilities["extensions"])
 
 	def test_the_instructions_point_at_the_skills(self):
-		for name in ("brief", "prototype", "design", "variants", "review", "contribute"):
+		for name in ("brief", "prototype", "design", "variants", "review", "contribute", *skills.ALONE):
 			with self.subTest(skill=name):
 				self.assertIn(name, rpc.INSTRUCTIONS)
 
@@ -180,6 +180,26 @@ class TestMcpSkills(IntegrationTestCase):
 	def test_get_skill_reads_one_skill_by_name(self):
 		result = self.get_skill({"file": "review"})
 		self.assertEqual(result["content"][0]["text"], (ROOT / "review" / "SKILL.md").read_text())
+
+	def test_the_page_skill_is_served_alone(self):
+		"""Everything a page needs in one small file, and none of it in the guide for a prototype."""
+		text = self.get_skill({"file": "page/SKILL.md"})["content"][0]["text"]
+		self.assertEqual(text, (ROOT / "page" / "SKILL.md").read_text())
+		self.assertLess(len(text), 8000, "an agent reads all of it for every page")
+		self.assertNotIn("references/", text, "it is one file")
+		for marker in ("create_page", "sketch:page", "edit_files", "commit"):
+			with self.subTest(marker=marker):
+				self.assertIn(marker, text)
+
+		guide = self.get_skill()["content"][0]["text"]
+		self.assertIn('{"file": "<skill>/SKILL.md"}', guide)
+		self.assertIn("- `page`:", guide)
+		self.assertNotIn("# Making a page", guide)
+
+	def test_the_instructions_say_when_to_make_a_page(self):
+		for marker in ("page/SKILL.md", "create_page", "A Page is", "A Prototype is"):
+			with self.subTest(marker=marker):
+				self.assertIn(marker, rpc.INSTRUCTIONS)
 
 	def test_get_skill_reads_one_file(self):
 		result = self.get_skill({"file": "design/references/lists.md"})

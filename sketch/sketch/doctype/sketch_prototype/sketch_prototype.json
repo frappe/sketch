@@ -11,9 +11,12 @@
   "slug",
   "pin",
   "moved_from_pin",
-  "is_public",
+  "access",
+  "access_domain",
+  "link_key",
   "tree_modified",
   "like_count",
+  "is_page",
   "pending_changes",
   "annotations",
   "annotations_epoch"
@@ -52,10 +55,34 @@
    "read_only": 1
   },
   {
-   "default": "0",
-   "fieldname": "is_public",
-   "fieldtype": "Check",
-   "label": "Is Public"
+   "default": "invited",
+   "description": "Who can open it. The rules are in sketch/access.py and sketch/sharing.py.",
+   "fieldname": "access",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Access",
+   "options": "invited\ndomain\nlink\npublic",
+   "reqd": 1
+  },
+  {
+   "description": "The email domain that can open it while access is domain. Set by the server when the level is chosen.",
+   "fieldname": "access_domain",
+   "fieldtype": "Data",
+   "label": "Access Domain",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "description": "The secret in the address while access is link. Set by the server when the level is chosen, and kept out of the change log.",
+   "fieldname": "link_key",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "ignore_versioning": 1,
+   "label": "Link Key",
+   "no_copy": 1,
+   "print_hide": 1,
+   "read_only": 1,
+   "report_hide": 1
   },
   {
    "description": "When the files last changed: the newest mtime in the tree, or creation for an empty tree. The feed pages on it. Kept by sketch.prototype_files on every write.",
@@ -74,6 +101,14 @@
    "label": "Like Count",
    "read_only": 1,
    "non_negative": 1
+  },
+  {
+   "default": "0",
+   "description": "Made with create_page. My prototypes shows it under Pages.",
+   "fieldname": "is_page",
+   "fieldtype": "Check",
+   "label": "Is Page",
+   "read_only": 1
   },
   {
    "fieldname": "pending_changes",
@@ -100,7 +135,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-15 00:00:00.000000",
+ "modified": "2026-12-29 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Sketch",
  "name": "Sketch Prototype",

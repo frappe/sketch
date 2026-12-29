@@ -136,7 +136,7 @@ class TestInvite(ShareCase):
 		state = self.invite()
 		self.assertEqual([e["username"] for e in state["editors"]], ["d2tshed"])
 		self.assertEqual(state["owner"]["username"], "d2tshown")
-		self.assertFalse(state["is_public"])
+		self.assertEqual(state["access"], "invited")
 		self.assertTrue(state["public_url"].endswith("/u/d2tshown/d2t-share"))
 		with set_user(self.owner):
 			self.assertEqual(api.share_info(self.doc.slug)["editors"], state["editors"])
@@ -170,7 +170,7 @@ class TestInvite(ShareCase):
 		with set_user(self.owner):
 			with self.assertRaises(frappe.ValidationError) as unknown:
 				api.invite_editor(self.doc.slug, "xyz")
-			self.assertIn("No Sketch user called “xyz”", str(unknown.exception))
+			self.assertIn("No Sketch user called “xyz”. Try their email instead.", str(unknown.exception))
 			with self.assertRaises(frappe.ValidationError) as me:
 				api.invite_editor(self.doc.slug, "d2tshown")
 			self.assertIn("That's you", str(me.exception))
@@ -445,6 +445,7 @@ class TestEditorsCannotDecide(ShareCase):
 		self.invite()
 		for tool, args in (
 			("set_public", {"is_public": True}),
+			("set_access", {"access": "link"}),
 			("set_name", {"name": "Mine now"}),
 			("set_runtime", {"version": utils.newest_runtime()}),
 			("restore_version", {"sequence": 1}),
@@ -454,7 +455,7 @@ class TestEditorsCannotDecide(ShareCase):
 				self.assertIn("Only the owner", text)
 
 		self.doc.reload()
-		self.assertFalse(self.doc.is_public)
+		self.assertEqual(self.doc.access, "invited")
 		self.assertEqual(self.doc.title, "d2t-share")
 
 	def test_an_editor_cannot_make_a_default_by_any_door(self):

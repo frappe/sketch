@@ -37,11 +37,32 @@ export const router = createRouter({
       name: 'Settings',
       component: PrototypesScreen,
     },
+    // What is shared with the reader's organisation. Its address names no organisation: the server knows theirs.
+    {
+      path: '/organisation',
+      name: 'Organisation',
+      component: () => import('./pages/OrganisationScreen.vue'),
+    },
     {
       path: '/feed',
       name: 'Feed',
       component: () => import('./pages/FeedScreen.vue'),
       meta: { public: true },
+    },
+    // The one step after a first sign-in: pick the username. A signed-in route (no `meta.public`), drawn with no top
+    // bar (`App.vue`). `hooks.py` `website_route_rules` names it, so a direct load is not a 404.
+    {
+      path: '/welcome',
+      name: 'Welcome',
+      component: () => import('./pages/WelcomeScreen.vue'),
+    },
+    // The link that brings a colleague into an organisation, by its domain: /join/frappe.io. Signed in only, drawn like
+    // the sign-in page. A Guest signs in first, and `sketch/www/sketch.py` answers a domain that can't be one with the
+    // not-found page.
+    {
+      path: '/join/:domain',
+      name: 'Join',
+      component: () => import('./pages/JoinScreen.vue'),
     },
     // /about was a page of its own. Its links moved into the bar, so an old link
     // lands on the feed instead of a 404.

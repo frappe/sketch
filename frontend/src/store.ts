@@ -8,7 +8,7 @@
  */
 import { computed, ref, watch } from 'vue'
 import { call, toast, useCall } from 'frappe-ui'
-import { worthRemembering } from './afterLogin'
+import { withoutLinkKey, worthRemembering } from './afterLogin'
 import { agentRows } from './agentClients'
 import type {
   AgentToken,
@@ -181,7 +181,7 @@ export const connectedAgents = computed(() => agentRows(agentToken.data?.agents 
 export const AFTER_LOGIN_COOKIE = 'sketch_after_login'
 
 /** How long the cookie lives, in seconds. The server uses the same number. */
-const AFTER_LOGIN_MAX_AGE = 600
+const AFTER_LOGIN_MAX_AGE = 1800
 
 /**
  * True for a relative path that stays on this site.
@@ -222,7 +222,7 @@ function clearCookie(name: string): void {
 
 /** Remember where to come back to after login. Stores nothing unsafe, and no public page (`afterLogin.ts`). */
 export function rememberAfterLogin(path: string): void {
-  // Not worth remembering also clears an older cookie, which lives ten minutes: someone who backed out of /settings
+  // Not worth remembering also clears an older cookie, which lives half an hour: someone who backed out of /settings
   // and signs in from the feed must land on My prototypes.
   if (!isSafePath(path) || !worthRemembering(path)) {
     clearCookie(AFTER_LOGIN_COOKIE)
@@ -269,13 +269,16 @@ export const SIGNED_OUT = "You're signed out."
 /** Frappe sets `user_id` to Guest when a session ends; a signed-out browser may have none at all. */
 const guestCookie = () => !/(?:^|;\s*)user_id=(?!Guest(?:;|$))[^;]+/.test(document.cookie)
 
-/** Wraps `fetch` once, at boot: a refused API call from a browser whose session has ended marks it signed out. */
-export function watchSession(): void {
+/**
+ * Wraps `fetch` once, at boot: a refused API call from a browser whose session has ended marks it signed out.
+ * `hadSession` says whether there was one: the gallery asks its own session read.
+ */
+export function watchSession(hadSession = () => Boolean(session.data)): void {
   const original = window.fetch.bind(window)
   window.fetch = async (...args: Parameters<typeof fetch>) => {
     const res = await original(...args)
     const url = String(args[0] instanceof Request ? args[0].url : args[0])
-    if ((res.status === 401 || res.status === 403) && url.includes('/api/') && session.data && guestCookie()) signedOut.value = true
+    if ((res.status === 401 || res.status === 403) && url.includes('/api/') && hadSession() && guestCookie()) signedOut.value = true
     return res
   }
 }
@@ -290,70 +293,25 @@ export function errorText(error: unknown): string {
 }
 
 /**
- * Set when the browser leaves for the provider. A second sign-in inside the window goes to /login instead, so a
- * provider that sends the visitor back still signed out cannot loop: GitHub approves an app it knows without a click.
- * The same name and window as `SIGN_IN_TRIED_COOKIE` in `sketch/www/sketch.py`, which clears it once signed in.
- */
-const SIGN_IN_TRIED_COOKIE = 'sketch_sign_in_tried'
-const SIGN_IN_TRIED_MAX_AGE = 60
-
-/**
- * The server hands out the provider's address, because it carries a single-use state token (`sketch.api.sign_in_url`).
- */
-const signInUrl = useCall<string | null, { place?: SignInPlace }>({
-  url: method('sign_in_url'),
-  method: 'POST',
-  immediate: false,
-})
-
-/**
  * Which button was pressed. The server counts the press with it (`sign_in_clicked`, `sketch.visits.SIGN_IN_PLACES`)
- * before the browser leaves, so a person who gives up on GitHub's page still shows in Reports. No place: not a press,
+ * before the browser leaves, so a person who gives up on the way in still shows in Reports. No place: not a press,
  * e.g. a private page opened signed out.
  */
 export type SignInPlace = 'feed_hero' | 'top_bar' | 'signed_out'
 
-
 /**
- * Sign a visitor in and bring them back to where they were: every Sign in button, the feed's "Continue with GitHub",
- * and a private page opened signed out.
- *
- * The provider's own page when the site has exactly one, else /login, which lists what there is. A failed read is not
- * an error to show: /login is the same way in, one page longer.
+ * Sign a visitor in at /login and bring them back to where they were: every Sign in button, and a private page opened
+ * signed out. A press that could not be counted is not an error to show.
  */
 export async function goToLogin(place?: SignInPlace): Promise<void> {
-  rememberAfterLogin(window.location.pathname + window.location.search)
-  window.location.href = await signInLocation(typeof place === 'string' ? place : undefined)
+  rememberAfterLogin(withoutLinkKey(window.location.pathname + window.location.search))
+  if (typeof place === 'string') await call('sketch.api.sign_in_pressed', { place }).catch(() => null)
+  window.location.href = '/login'
 }
 
 /**
- * The answer a sign-in still waiting on the server will get. A second click shares it: `signInUrl` aborts the request
- * already in flight when it runs again, so the first click would come back empty and go to /login while the second
- * went to the provider.
- */
-let pendingSignIn: Promise<string> | null = null
-
-function signInLocation(place?: SignInPlace): Promise<string> {
-  pendingSignIn ??= findSignInLocation(place).finally(() => {
-    pendingSignIn = null
-  })
-  return pendingSignIn
-}
-
-async function findSignInLocation(place?: SignInPlace): Promise<string> {
-  // A press is asked about even when the loop guard decides, so it is counted either way.
-  const tried = readCookie(SIGN_IN_TRIED_COOKIE) !== undefined
-  if (tried && !place) return '/login'
-
-  const url = await signInUrl.submit(place ? { place } : {}).catch(() => null)
-  if (tried || signInUrl.error || typeof url !== 'string' || !url) return '/login'
-
-  writeCookie(SIGN_IN_TRIED_COOKIE, '1', SIGN_IN_TRIED_MAX_AGE)
-  return url
-}
-
-/**
- * End the session, then send the browser to the public feed, which carries the way back in.
+ * End the session, then send the browser to the public feed, which carries the way back in. `next` names another page:
+ * a join link sends someone to /login to sign in with the account their work email already has.
  *
  * `logout` is POST only, so `call` is the right door: it posts, and it adds
  * the CSRF token that `sketch/www/sketch.py` puts on `window`. The path comes
@@ -363,7 +321,7 @@ async function findSignInLocation(place?: SignInPlace): Promise<string> {
  * browser only moves after the server answers. On an error the user stays put
  * and reads a toast.
  */
-export async function logout(): Promise<void> {
+export async function logout(next = '/feed'): Promise<void> {
   const url = session.data?.logout_url
   if (url) {
     try {
@@ -373,7 +331,7 @@ export async function logout(): Promise<void> {
       return
     }
   }
-  window.location.href = '/feed'
+  window.location.href = next
 }
 
 /**

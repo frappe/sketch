@@ -9,6 +9,7 @@
  "field_order": [
   "prototype",
   "user",
+  "invited_as",
   "annotations",
   "annotations_epoch"
  ],
@@ -35,6 +36,14 @@
    "search_index": 1
   },
   {
+   "description": "The email address the owner invited them by, when it was one (sketch/email_invites.py). Only the owner has seen it.",
+   "fieldname": "invited_as",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "label": "Invited As",
+   "read_only": 1
+  },
+  {
    "description": "This editor's own notes and tweaks for their agent (sketch/annotations.py). Never shown to the owner.",
    "fieldname": "annotations",
    "fieldtype": "Long Text",
@@ -55,7 +64,7 @@
  "in_create": 1,
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-10-29 00:00:00.000000",
+ "modified": "2026-12-29 00:00:00.000000",
  "modified_by": "Administrator",
  "module": "Sketch",
  "name": "Sketch Prototype Editor",

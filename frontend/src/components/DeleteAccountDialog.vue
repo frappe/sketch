@@ -7,11 +7,12 @@
  * the session, so the browser leaves for the feed with a toast that waits for the next page (`flash.ts`).
  */
 import { computed, ref, watch } from 'vue'
-import { Button, Dialog, ErrorMessage, FormControl, LoadingText, useCall } from 'frappe-ui'
+import { Button, ErrorMessage, FormControl, LoadingText, useCall } from 'frappe-ui'
 import { confirms, deleteAccountLines } from '../deleteAccount'
 import { flashAfterReload } from '../flash'
 import { errorText, method, session } from '../store'
 import type { DeleteAccountPreview } from '../types'
+import AppDialog from '../../../runtime/shared/AppDialog.vue'
 
 const open = defineModel<boolean>('open', { required: true })
 
@@ -70,7 +71,7 @@ async function confirm(): Promise<void> {
 </script>
 
 <template>
-  <Dialog v-model:open="open" size="md" title="Delete your account?" :dismissible="!busy">
+  <AppDialog v-model:open="open" size="md" title="Delete your account?" :dismissible="!busy">
     <template #default>
       <div class="min-h-12 space-y-2">
         <LoadingText v-if="preview.loading" />
@@ -106,5 +107,5 @@ async function confirm(): Promise<void> {
         />
       </div>
     </template>
-  </Dialog>
+  </AppDialog>
 </template>

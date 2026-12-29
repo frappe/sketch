@@ -8,7 +8,8 @@
  * with `dry_run: 0`. The caller reloads the list and the usage.
  */
 import { ref, watch } from 'vue'
-import { Button, Dialog, ErrorMessage, LoadingText, useCall } from 'frappe-ui'
+import { Button, ErrorMessage, LoadingText, useCall } from 'frappe-ui'
+import AppDialog from '../../../runtime/shared/AppDialog.vue'
 import { errorText, method } from '../store'
 import type { PrototypeVersion, PruneResult } from '../types'
 
@@ -85,7 +86,7 @@ function versionLabel(count: number): string {
 </script>
 
 <template>
-  <Dialog v-model:open="open" size="md" title="Delete older versions?">
+  <AppDialog v-model:open="open" :busy="prune.loading" size="md" title="Delete older versions?">
     <template #default>
       <div class="min-h-12">
         <LoadingText v-if="dryRun.loading" />
@@ -112,5 +113,5 @@ function versionLabel(count: number): string {
         />
       </div>
     </template>
-  </Dialog>
+  </AppDialog>
 </template>

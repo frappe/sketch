@@ -15,6 +15,7 @@ import { useMediaQuery } from '@vueuse/core'
 import { Badge, Button } from 'frappe-ui'
 import { List, ListCell, ListRow, ListRows } from 'frappe-ui/list'
 import type { Change } from '../changelog'
+import { phone } from '../../../runtime/shared/phone'
 
 const props = defineProps<{ change: Change; playing: boolean; near: boolean }>()
 
@@ -22,7 +23,6 @@ const reduced = useMediaQuery('(prefers-reduced-motion: reduce)')
 const video = ref<HTMLVideoElement | null>(null)
 const panel = ref<HTMLElement | null>(null)
 /** On a phone the panel is narrow, so a clip that has a tighter version plays that one. */
-const phone = useMediaQuery('(max-width: 639px)')
 const source = computed(() => (phone.value && props.change.phone) || props.change)
 /** True from the moment a clip ends until it is left or replayed. */
 const ended = ref(false)

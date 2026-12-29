@@ -1,6 +1,6 @@
 """Sketch's hooks on the core User doctype: the username rules, and what follows a delete or a rename.
 
-`validate_username` is a `doc_events` hook on `User.validate`. `Document.hook`
+`validate_username` is a `doc_events` hook on `User.validate`, and so is `refuse_outside_photo`. `Document.hook`
 composes the doc method first and the app hooks after it, so this code sees the
 value that core's own `validate_username` already wrote or blanked.
 
@@ -21,7 +21,7 @@ import frappe
 from frappe import _
 from frappe.utils.password import delete_all_passwords_for
 
-from sketch import likes
+from sketch import likes, organisation
 
 USERNAME_MIN_LENGTH = 3
 USERNAME_MAX_LENGTH = 30
@@ -117,7 +117,7 @@ def validate_username(doc, method=None) -> None:
 	"""The `User.validate` hook. Sketch users only, see `in_scope`.
 
 	Four jobs:
-	1. Keep the username frozen after sign-up.
+	1. Keep the username frozen after sign-up, once the username step (`sketch.welcome`) is done.
 	2. Turn core's silent blanking of a colliding name into a readable throw.
 	3. Enforce the Sketch format.
 	4. Normalise the stored value to lowercase.
@@ -125,11 +125,15 @@ def validate_username(doc, method=None) -> None:
 	if not in_scope(doc):
 		return
 
+	from sketch import welcome
+
 	before = None if doc.is_new() else doc.get_doc_before_save()
+	# Until the username step at /welcome is done, the signup's username is a placeholder.
+	placeholder = before is not None and before.get(welcome.FIELD)
 
 	# 1. Frozen after sign-up. A collision on a later save also lands here,
 	# because core blanks the field and the value then differs.
-	if before is not None and before.get("username"):
+	if before is not None and before.get("username") and not placeholder:
 		if normalise(doc.username) != normalise(before.username):
 			frappe.throw(
 				_("The username {0} cannot be changed.").format(before.username),
@@ -140,7 +144,7 @@ def validate_username(doc, method=None) -> None:
 
 	# 2. Core blanked the value. For a Website User it says nothing at all.
 	if not doc.username:
-		if doc.is_new():
+		if doc.is_new() or placeholder:
 			frappe.throw(
 				_("A username is required, and it may already be taken."),
 				title=_("Invalid Username"),
@@ -158,6 +162,22 @@ def validate_username(doc, method=None) -> None:
 		)
 
 	doc.username = value
+
+
+def refuse_outside_photo(doc, method=None) -> None:
+	"""A `User.validate` hook: a Sketch user's photo stays on this site or GitHub's (`sharing.photo`).
+
+	Everyone who opens the feed loads it, and an address elsewhere would tell its owner who did. A
+	person can save their own row over REST, and through core's `/update-profile` form, which
+	ignores field permissions. The photo they had stays, and the rest of the save goes on.
+	"""
+	from sketch import sharing
+
+	url = doc.get("user_image") or ""
+	if not url or not in_scope(doc) or sharing.photo(url) or url.startswith("/private/files/"):
+		return
+	before = doc.get_doc_before_save()
+	doc.user_image = sharing.photo(before.user_image) if before else ""
 
 
 # ------------------------------------------------------------------ a username when there is none
@@ -227,8 +247,9 @@ def is_named(value: str) -> bool:
 def on_trash(doc, method=None) -> None:
 	"""The `User.on_trash` hook: what of Sketch's points at the person goes before the row.
 
-	Their token stops working at once. Their editor seats, read marks and likes go, and
-	what they liked is counted again. These
+	Their token stops working at once. Their editor seats, read marks, organisation role, confirmed
+	addresses, the invites waiting for those and likes go, and what they liked is counted again. What an
+	organisation removed them from stays (`organisation.forget`). These
 	rows are cheap and roll back with the delete if core refuses it (a link
 	elsewhere). Their Prototypes and comments wait for `after_delete`, past every check,
 	because a Prototype's files go when its row does.
@@ -236,12 +257,18 @@ def on_trash(doc, method=None) -> None:
 	Sketch Event rows stay: they are the site's log, trimmed on their own
 	(`ignore_links_on_delete` in hooks.py).
 	"""
+	# It imports `sketch.welcome`, which imports this module.
+	from sketch import email_invites, organisation_people
+
 	for token in frappe.get_all("Sketch Token", filters={"user": doc.name}, pluck="name"):
 		delete_all_passwords_for("Sketch Token", token)
 		frappe.db.delete("Sketch Token", {"name": token})
 
 	frappe.db.delete("Sketch Prototype Editor", {"user": doc.name})
 	frappe.db.delete("Sketch Seen", {"user": doc.name})
+	email_invites.forget_user(doc.name)
+	organisation_people.forget(doc.name)
+	organisation.forget(doc.name)
 	likes.forget_user(doc.name)
 
 
@@ -308,6 +335,8 @@ def before_rename(doc, method=None, old: str = "", new: str = "", merge: bool = 
 	System Manager may: anyone else would take an address nobody proved is theirs. The two ways to delete an
 	account rename it as well, and those go through.
 	"""
+	from sketch import organisation_people
+
 	deleting = frappe.flags.in_personal_data_deletion or frappe.flags.retiring_account == old
 	if not deleting and "System Manager" not in frappe.get_roles():
 		frappe.throw(
@@ -326,6 +355,7 @@ def before_rename(doc, method=None, old: str = "", new: str = "", merge: bool = 
 	if held:
 		frappe.db.delete("Sketch Prototype Editor", {"user": old, "prototype": ["in", held]})
 
+	organisation_people.drop_duplicates_on_merge(old, new)
 	likes.drop_duplicates_on_merge(old, new)
 
 
@@ -341,7 +371,12 @@ def after_rename(doc, method=None, old: str = "", new: str = "", merge: bool = F
 	On a merge, core deletes the old User row next; `after_delete` is told so. Their
 	variants move into the folder of the person merged into (`variant_folders.move_to`).
 	"""
-	from sketch import agents, variant_folders
+	from sketch import account, agents, variant_folders
+
+	# A deleted account whose row stays (`account._retire`) keeps its removals under the address it had: a new
+	# account at that address is the same person.
+	if not new.endswith(f"@{account.ANON_DOMAIN}"):
+		organisation.move_removals(old, new)
 
 	if merge:
 		frappe.flags.sketch_merged_users = (frappe.flags.sketch_merged_users or set()) | {old}

@@ -37,6 +37,7 @@ Anything else fails to compile. Write small helpers yourself and use `Intl`.
 | `frappe-ui` | every core component, plus `dialog`, `toast` and the composables |
 | `frappe-ui/list`, `frappe-ui/charts`, `frappe-ui/editor`, `frappe-ui/icons` | the List family, charts, rich text, 8 Frappe icons |
 | `frappe-ui/experimental` | the CommandPalette family, and nothing else |
+| `sketch:page` | the parts of something people read, such as `PageLayout`: see the `page` skill |
 | `vue`, `vue-router`, `dayjs`, `@vueuse/core` | the usual; never `dayjs/plugin/…` |
 
 There is no backend. Data lives in `ref`s. `useList`, `useDoc`, `useCall`,

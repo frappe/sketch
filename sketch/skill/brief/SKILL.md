@@ -16,7 +16,8 @@ costs them ten seconds and saves a build of the wrong thing, so **ask before
 4. **What must be in it**: the two to five things they would miss on day one.
 5. **What bothers them today**: how they do it now, and what goes wrong.
 
-Skip only the ones the request, the chat or a file already answers. Ask nothing
+Skip this skill for something to read, such as a report or a plan: use the `page`
+skill. Skip only the ones the request, the chat or a file already answers. Ask nothing
 at all when they are changing an existing prototype, said "just build it", or you
 are a subagent or a scheduled job. Never ask what you can choose yourself: files,
 components, sample data, colours, where to save it.

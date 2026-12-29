@@ -13,13 +13,14 @@
  * reads as bullets until the person asks to see it.
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { Button, SettingsRow, dialog, toast, useCall } from 'frappe-ui'
+import { Button, Checkbox, SettingsRow, toast, useCall } from 'frappe-ui'
 import AgentLogo from './AgentLogo.vue'
 import { agents as agentLogos } from '../agents'
 import { usePoll } from '../poll'
-import { fillPrompt, SETUP_PROMPT, SETUP_SENTENCE } from '../setupPrompt'
+import { PAGES_LABEL, SETUP_SENTENCE, pagesInSketch, setupPrompt } from '../setupPrompt'
 import { agentToken, connectedAgents, copyText, errorText, method, session } from '../store'
 import type { AgentToken } from '../types'
+import { ask } from '../../../runtime/shared/ask'
 
 const promptOpen = ref(false)
 const revealed = ref(false)
@@ -91,7 +92,7 @@ onMounted(() => agentToken.reload())
 onBeforeUnmount(() => window.clearTimeout(copiedTimer))
 
 /** The prompt with the live endpoint and token in it. This is what Copy sends. */
-const filled = computed(() => fillPrompt(SETUP_PROMPT, endpoint.value, token.value))
+const filled = computed(() => setupPrompt(endpoint.value, token.value))
 
 /** What the open prompt shows: the same text, with the token as bullets until the person asks for it. */
 const shown = computed(() => {
@@ -116,7 +117,7 @@ async function copy(): Promise<void> {
 
 /** Regenerate breaks every connected agent at once, so it asks first. Returning the call keeps the confirm open until the server answers. */
 function askToRegenerate(): void {
-  dialog.confirm({
+  ask.confirm({
     title: 'Regenerate token?',
     message:
       'Every agent that holds the old token stops working at once. You must run the setup prompt again in each client.',
@@ -208,6 +209,7 @@ function askToRegenerate(): void {
           </template>
         </Button>
       </div>
+      <Checkbox v-model="pagesInSketch" class="mt-4" :label="PAGES_LABEL" size="md" />
       <!-- Wraps, never scrolls sideways. `break-words` keeps words whole and still breaks the token. The right padding
            keeps the text clear of Show token. A gray box, the same as the old Settings page; in dark the dialog itself
            is `surface-gray-1`, so the box steps up to gray-2 to stay visible. -->

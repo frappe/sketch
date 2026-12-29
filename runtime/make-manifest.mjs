@@ -36,6 +36,7 @@ writeFileSync(
         'sketch:variants': 'variants.js',
         'sketch:people': 'people.js',
         'sketch:ui': 'ui.js',
+        'sketch:page': 'page.js',
       },
       stylesheets: ['frappe-ui.css', 'frappe-ui-components.css'],
       assets,

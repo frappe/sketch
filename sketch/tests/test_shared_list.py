@@ -163,7 +163,7 @@ class TestRemoveFromShared(CommentCase):
 	def test_the_owner_and_a_stranger_to_a_private_one_cannot_remove_it(self):
 		with self.assertRaises(frappe.DoesNotExistError):
 			self.remove(self.owner)
-		frappe.db.set_value("Sketch Prototype", self.doc.name, "is_public", 0)
+		frappe.db.set_value("Sketch Prototype", self.doc.name, "access", "invited")
 		with self.assertRaises(frappe.DoesNotExistError):
 			self.remove(self.reader)
 

@@ -9,7 +9,8 @@
  *
  * Two panes at a fixed height, so the loading, empty, error and loaded states
  * are all the same size and the dialog never jumps. The tree on the left, one
- * file on the right.
+ * file on the right. On a phone the tree is the sheet's first page, and a file
+ * opens as a page inside it.
  *
  * The list is one stat walk (`sketch.api.list_prototype_files`); source
  * arrives one file at a time (`sketch.api.read_prototype_file`) and is kept
@@ -26,7 +27,10 @@
  * for it, and the source reads in plain ink until it lands.
  */
 import { computed, ref, shallowRef, watch } from 'vue'
-import { Dialog, ErrorMessage, LoadingText, useCall } from 'frappe-ui'
+import { createReusableTemplate } from '@vueuse/core'
+import { ErrorMessage, LoadingText, useCall } from 'frappe-ui'
+import AppDialog from '../../../runtime/shared/AppDialog.vue'
+import { phone } from '../../../runtime/shared/phone'
 import { method, errorText } from '../store'
 import type { PrototypeFile, PrototypeFileSource } from '../types'
 
@@ -87,6 +91,10 @@ const source = useCall<
 
 /** The path on screen. Empty until the first file lands. */
 const selected = ref('')
+/** On a phone: the file's page is open, over the tree. */
+const reading = ref(false)
+/** One file, drawn beside the tree or on a page of its own. */
+const [DefineSource, SourcePane] = createReusableTemplate()
 /** Source by path. One read per file per open. */
 const sources = ref<Record<string, PrototypeFileSource>>({})
 /** Why a read failed, by path. A failed file is not read again on a re-click. */
@@ -151,13 +159,29 @@ watch(open, async (value) => {
   // other, and the source draws as soon as the file lands.
   loadHighlighter()
   selected.value = ''
+  reading.value = false
   sources.value = {}
   failures.value = {}
-  const rows = await files.reload()
-  // The first path in the tree, not a favourite one. `list_files` sorts by
-  // path, so a Vue app opens on src/App.vue without this code knowing that.
-  if (rows?.length) select(rows[0].path)
+  await files.reload()
+  selectFirst()
 })
+// The phone was turned on its side, where the tree has a file beside it.
+watch(phone, selectFirst)
+
+/**
+ * The first path in the tree, not a favourite one. `list_files` sorts by path,
+ * so a Vue app opens on src/App.vue without this code knowing that. A phone
+ * shows the tree alone, and waits for a tap.
+ */
+function selectFirst(): void {
+  const first = files.data?.[0]
+  if (first && open.value && !phone.value && !selected.value) select(first.path)
+}
+
+function read(path: string): void {
+  select(path)
+  reading.value = true
+}
 
 /**
  * Show one file, and read it if this is the first time.
@@ -261,7 +285,45 @@ function formatSize(bytes: number): string {
 </script>
 
 <template>
-  <Dialog v-model:open="open" size="5xl" :title="`${title} files`">
+  <DefineSource>
+    <!-- The source. `min-w-0` is what lets a long line scroll instead
+         of widening the dialog. -->
+    <div class="flex min-w-0 flex-1 flex-col">
+      <!--
+        `h-7` matches the rows in the tree beside it, so the two columns
+        start on the same line and the header cannot move when the size
+        text changes.
+      -->
+      <div class="flex h-7 shrink-0 items-center gap-3">
+        <p class="min-w-0 flex-1 truncate text-sm text-ink-gray-7" :title="selected">
+          {{ selected }}
+        </p>
+        <span class="shrink-0 whitespace-nowrap text-xs text-ink-gray-5">{{ meta }}</span>
+      </div>
+
+      <div
+        class="mt-2 min-h-0 flex-1 overflow-auto rounded-4 bg-surface-gray-1 p-3"
+      >
+        <ErrorMessage v-if="failure" :message="failure" />
+        <LoadingText v-else-if="!current" />
+        <!--
+          `whitespace-pre` and no wrapping: a wrapped line of source
+          hides where the real line ends. Long lines scroll sideways in
+          the box above instead.
+
+          Two branches, one box. The colours arrive when the highlighter
+          chunk lands, and they change no size, no font and no padding,
+          so the swap moves nothing on screen.
+        -->
+        <pre
+          v-else
+          class="sketch-code whitespace-pre font-mono text-xs leading-5 text-ink-gray-8"
+        ><code v-if="highlighted" v-html="highlighted" /><code v-else>{{ current.content }}</code></pre>
+      </div>
+    </div>
+  </DefineSource>
+
+  <AppDialog v-model:open="open" size="5xl" :title="`${title} files`">
     <template #default>
       <!--
         One height for every state, so the loading, empty, error and loaded
@@ -275,7 +337,7 @@ function formatSize(bytes: number): string {
         dialog's own container already does. `min-h-96` is the floor, and it
         is the height the history dialog beside it uses.
       -->
-      <div class="h-[70vh] min-h-96">
+      <div class="sm:h-[70vh] sm:min-h-96">
         <LoadingText v-if="files.loading && !files.data?.length" />
 
         <ErrorMessage v-else-if="files.error" :message="errorText(files.error)" />
@@ -287,7 +349,7 @@ function formatSize(bytes: number): string {
         -->
         <div
           v-else-if="!files.data?.length"
-          class="flex h-full flex-col items-center justify-center gap-3 text-center"
+          class="flex h-full flex-col items-center justify-center gap-3 text-center max-sm:py-10"
         >
           <span
             class="grid size-12 place-items-center rounded-full bg-surface-gray-2 text-ink-gray-5"
@@ -307,11 +369,11 @@ function formatSize(bytes: number): string {
           -->
           <nav
             aria-label="Files"
-            class="w-56 shrink-0 overflow-y-auto border-r border-outline-gray-1 pr-2"
+            class="w-full sm:w-56 sm:shrink-0 sm:overflow-y-auto sm:border-r sm:border-outline-gray-1 sm:pr-2"
           >
             <div v-for="group in groups" :key="group.directory" class="pb-2">
               <p
-                class="flex h-7 items-center gap-1.5 truncate px-2 text-xs text-ink-gray-5"
+                class="flex h-7 items-center gap-1.5 truncate px-2 text-xs text-ink-gray-5 max-sm:text-sm"
                 :title="group.label"
               >
                 <span class="lucide-folder size-3.5 shrink-0" aria-hidden="true" />
@@ -320,7 +382,7 @@ function formatSize(bytes: number): string {
               <button
                 v-for="file in group.files"
                 :key="file.path"
-                class="flex h-7 w-full items-center gap-2 rounded-4 px-2 text-left text-sm hover:bg-surface-gray-2"
+                class="flex h-7 w-full items-center gap-2 rounded-4 px-2 text-left text-sm hover:bg-surface-gray-2 max-sm:h-11 max-sm:text-base max-sm:after:content-none"
                 :class="
                   selected === file.path
                     ? 'bg-surface-gray-3 text-ink-gray-8'
@@ -328,59 +390,27 @@ function formatSize(bytes: number): string {
                 "
                 type="button"
                 :title="file.path"
-                @click="select(file.path)"
+                @click="phone ? read(file.path) : select(file.path)"
               >
                 <span class="min-w-0 flex-1 truncate">{{ fileName(file.path) }}</span>
                 <!--
                   The repeating trailing value, in its own fixed column, so
                   every name ends on the same x (DESIGN.md principle 5).
                 -->
-                <span class="w-12 shrink-0 text-right text-xs text-ink-gray-5">
+                <span class="w-12 shrink-0 text-right text-xs text-ink-gray-5 max-sm:w-16 max-sm:text-sm">
                   {{ formatSize(file.size) }}
                 </span>
               </button>
             </div>
           </nav>
 
-          <!-- The source. `min-w-0` is what lets a long line scroll instead
-               of widening the dialog. -->
-          <div class="flex min-w-0 flex-1 flex-col">
-            <!--
-              `h-7` matches the rows in the tree beside it, so the two columns
-              start on the same line and the header cannot move when the size
-              text changes.
-            -->
-            <div class="flex h-7 shrink-0 items-center gap-3">
-              <p class="min-w-0 flex-1 truncate text-sm text-ink-gray-7" :title="selected">
-                {{ selected }}
-              </p>
-              <span class="shrink-0 whitespace-nowrap text-xs text-ink-gray-5">{{ meta }}</span>
-            </div>
-
-            <div
-              class="mt-2 min-h-0 flex-1 overflow-auto rounded-4 bg-surface-gray-1 p-3"
-            >
-              <ErrorMessage v-if="failure" :message="failure" />
-              <LoadingText v-else-if="!current" />
-              <!--
-                `whitespace-pre` and no wrapping: a wrapped line of source
-                hides where the real line ends. Long lines scroll sideways in
-                the box above instead.
-
-                Two branches, one box. The colours arrive when the highlighter
-                chunk lands, and they change no size, no font and no padding,
-                so the swap moves nothing on screen.
-              -->
-              <pre
-                v-else
-                class="sketch-code whitespace-pre font-mono text-xs leading-5 text-ink-gray-8"
-              ><code v-if="highlighted" v-html="highlighted" /><code v-else>{{ current.content }}</code></pre>
-            </div>
-          </div>
+          <SourcePane v-if="!phone" />
         </div>
       </div>
+
+      <AppDialog v-if="phone" v-model:open="reading" :title="fileName(selected)"><SourcePane /></AppDialog>
     </template>
-  </Dialog>
+  </AppDialog>
 </template>
 
 <!--

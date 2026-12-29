@@ -5,7 +5,8 @@
 
 A toast is 12px above the topmost thing Sketch has in the bottom right corner and flush with its right edge: the pill,
 the annotate bar where that is above the pill, the canvas's zoom pill beside the open panel. The canvas's own toasts, in
-the frame, land in the same place. Copying a link twice says so once.
+the frame, land in the same place. While a sheet is up on a phone they are at the top instead (runtime/shared/toastPlace.ts).
+Copying a link twice says so once.
 
 `toast_place.mjs` opens the pages below and reports what it saw. Screenshots go to `SKETCH_SHOTS` when it is set.
 Skips when node, Playwright, the web server or the built frontend is absent. A skip is not a pass.
@@ -97,8 +98,13 @@ class TestToastPlace(IntegrationTestCase):
 			self.assertAlmostEqual(seen["toast"]["right"], seen["corner"]["right"], delta=1, msg=seen)
 
 	def test_above_the_pill(self):
-		for case in ("page1280", "page1280Closed", "page390", "page390Closed", "design1280"):
+		for case in ("page1280", "page1280Closed", "page390NoSheet", "design1280"):
 			self.assert_stands_on(case, "corner")
+
+	def test_at_the_top_of_a_phone_while_a_sheet_is_up_and_until_it_goes(self):
+		for case in ("page390", "page390Closed"):
+			with self.subTest(case=case):
+				self.assertEqual(self.answer[case]["toast"]["top"], GAP)
 
 	def test_above_the_annotate_bar_where_that_is_on_top(self):
 		for case in ("design390Bar", "design1280BarAbove"):

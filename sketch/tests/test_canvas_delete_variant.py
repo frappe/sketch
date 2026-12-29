@@ -197,7 +197,6 @@ class TestDeleteVariantOnTheCanvas(IntegrationTestCase):
 			self.answer["withComments"],
 			self.answer["plain"],
 			self.answer["longLabel"],
-			self.answer["phoneDialog"],
 		):
 			self.assertEqual(d["focused"], "Cancel", self.say())
 			self.assertEqual([b["label"] for b in d["buttons"]], ["Cancel", "Delete"], self.say())
@@ -263,7 +262,7 @@ class TestDeleteVariantOnTheCanvas(IntegrationTestCase):
 		)
 
 	def test_a_short_name_is_whole_on_one_line(self):
-		for case in ("plain", "withComments", "phoneDialog"):
+		for case in ("plain", "withComments"):
 			d = self.answer[case]
 			with self.subTest(case=case):
 				self.assertEqual(

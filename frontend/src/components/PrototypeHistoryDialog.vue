@@ -25,10 +25,13 @@
  * active row's menu. From ten versions up a search box filters by prompt.
  *
  * The list sits in a fixed-height scroll box, so the loading, empty, error and
- * loaded states all have the same size and the dialog never jumps.
+ * loaded states all have the same size and the dialog never jumps. On a phone the sheet itself scrolls, the count
+ * stands under its title, and Restore and Delete are pages inside it.
  */
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import { Button, Dialog, Dropdown, ErrorMessage, LoadingText, TextInput, toast, useCall } from 'frappe-ui'
+import { Button, Dropdown, ErrorMessage, LoadingText, TextInput, toast, useCall } from 'frappe-ui'
+import AppDialog from '../../../runtime/shared/AppDialog.vue'
+import { phone } from '../../../runtime/shared/phone'
 import PrototypeChangeList from './PrototypeChangeList.vue'
 import PrototypeDeleteVersionsDialog from './PrototypeDeleteVersionsDialog.vue'
 import PrototypeRestoreDialog from './PrototypeRestoreDialog.vue'
@@ -176,6 +179,8 @@ const usageText = computed(() => {
   const megabytes = 1024 * 1024
   return `History uses ${Math.round(data.used_bytes / megabytes)} of ${Math.round(data.cap_bytes / megabytes)} MB`
 })
+
+const countLabel = computed(() => (needle.value ? `${visible.value.length} of ${total.value}` : versionLabel(total.value)))
 
 /** The newest version, whatever the search hides. */
 const currentName = computed(() => history.data?.[0]?.name)
@@ -411,18 +416,19 @@ function fileLabel(count: number): string {
 </script>
 
 <template>
-  <Dialog v-model:open="dialogOpen" size="xl">
+  <AppDialog v-model:open="dialogOpen" size="xl" title="History">
     <!-- Same classes as the Dialog's own title, with the count beside it. -->
     <template #title>
       <h3 class="text-2xl-semibold leading-6 text-ink-gray-8">
         History
         <span v-if="total" class="text-base text-ink-gray-5">
-          {{ needle ? `${visible.length} of ${total}` : versionLabel(total) }}
+          {{ countLabel }}
         </span>
       </h3>
     </template>
 
     <template #default>
+      <p v-if="phone && total" class="-mt-3 mb-4 text-center text-base text-ink-gray-5">{{ countLabel }}</p>
       <TextInput
         v-if="showSearch"
         ref="searchRef"
@@ -444,7 +450,7 @@ function fileLabel(count: number): string {
         The scroll box clips on x, so without it the surface would end flush
         with the text.
       -->
-      <div class="-mx-3 h-96 overflow-y-auto px-3" :class="{ '!h-80': showSearch }">
+      <div class="-mx-3 px-3 sm:h-96 sm:overflow-y-auto" :class="{ 'sm:!h-80': showSearch }">
         <LoadingText v-if="history.loading && !history.data?.length" />
 
         <ErrorMessage v-else-if="history.error" :message="errorText(history.error)" />
@@ -457,7 +463,7 @@ function fileLabel(count: number): string {
         -->
         <div
           v-else-if="!history.data?.length"
-          class="flex h-full flex-col items-center justify-center gap-3 text-center"
+          class="flex h-full flex-col items-center max-sm:py-10 justify-center gap-3 text-center"
         >
           <span
             class="grid size-12 place-items-center rounded-full bg-surface-gray-2 text-ink-gray-5"
@@ -472,7 +478,7 @@ function fileLabel(count: number): string {
 
         <p
           v-else-if="!visible.length"
-          class="flex h-full items-center justify-center px-6 text-center text-p-sm text-ink-gray-5"
+          class="flex h-full items-center justify-center px-6 max-sm:py-10 text-center text-p-sm text-ink-gray-5"
         >
           No versions match &ldquo;{{ query.trim() }}&rdquo;
         </p>
@@ -490,7 +496,7 @@ function fileLabel(count: number): string {
         <template v-else>
         <section v-for="(section, sectionIndex) in sections" :key="section.key" class="-mx-3">
           <h4
-            class="sticky top-0 z-10 bg-surface-elevation-1 px-3 pb-1 text-sm text-ink-gray-5"
+            class="sticky top-0 z-10 bg-surface-elevation-1 px-3 pb-1 max-sm:bg-surface-base text-sm text-ink-gray-5"
             :class="sectionIndex === 0 ? 'pt-0' : 'pt-3'"
           >
             {{ section.label }}
@@ -513,14 +519,14 @@ function fileLabel(count: number): string {
               @keydown="onRowKeydown($event, version)"
             >
               <!--
-                Hidden until the row is hovered or focused, and held visible
+                Hidden until the row is hovered or focused (a finger does neither, so a phone always shows it), and held visible
                 while its menu is open (reka stamps `data-state="open"` on the
                 trigger). Line 1 reserves `pr-8` so the prompt never runs under
                 it. Only the active row's button is a tab stop.
               -->
               <div
                 v-if="menuOptions(version).length"
-                class="absolute right-2 top-2 opacity-0 group-focus-visible:opacity-100 has-[:focus-visible]:opacity-100 group-hover:opacity-100 has-[[data-state=open]]:opacity-100"
+                class="absolute right-2 top-2 opacity-0 max-sm:opacity-100 group-focus-visible:opacity-100 has-[:focus-visible]:opacity-100 group-hover:opacity-100 has-[[data-state=open]]:opacity-100"
                 @click.stop
               >
                 <Dropdown align="end" :options="menuOptions(version)">
@@ -637,5 +643,5 @@ function fileLabel(count: number): string {
         @restored="onRestored"
       />
     </template>
-  </Dialog>
+  </AppDialog>
 </template>

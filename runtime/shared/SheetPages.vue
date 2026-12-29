@@ -18,6 +18,7 @@ const KEYBOARD_FROM = 100
 
 const root = ref<HTMLElement | null>(null)
 const top = computed(() => props.sheet.pages.at(-1))
+const back = computed(() => top.value?.back())
 const surface = () => root.value?.closest<HTMLElement>('[data-slot="content"]') ?? null
 const scroller = () => root.value?.parentElement ?? null
 
@@ -62,6 +63,7 @@ function clearKeyboard(): void {
   const covered = Math.round(window.innerHeight - view.height - view.offsetTop)
   // Zoomed in, the numbers say how much of the page is on screen, not where a keyboard is.
   const up = covered > KEYBOARD_FROM && view.scale < 1.05
+  sheet.toggleAttribute('data-keyboard', up)
   sheet.style.bottom = up ? `${covered}px` : ''
   sheet.style.minHeight = up ? '0' : ''
   sheet.style.maxHeight = up ? `${Math.round(view.height * 0.96)}px` : ''
@@ -89,7 +91,7 @@ onBeforeUnmount(() => {
   <div ref="root" class="overflow-x-clip">
     <!-- Placed on the sheet, beside its title: nothing between the two is positioned, so it stays when the page scrolls. -->
     <Button
-      v-if="sheet.pages.length > 1"
+      v-if="back"
       class="!absolute left-2 top-6 !size-11"
       data-sheet-back
       :disabled="!top?.dismissible()"
@@ -97,7 +99,7 @@ onBeforeUnmount(() => {
       label="Back"
       size="lg"
       variant="ghost"
-      @click="top?.close()"
+      @click="back?.()"
     />
     <div v-for="page in sheet.pages" v-show="page === top" :key="page.id" :ref="page.drawn" />
   </div>
@@ -122,11 +124,20 @@ onBeforeUnmount(() => {
   flex-wrap: nowrap;
   gap: 0.5rem;
 }
-.sheet-actions > div > button {
+.sheet-actions > div button {
   border-radius: 0.75rem;
   font-size: 1rem;
   height: 2.75rem;
   width: 100%;
+}
+/* Two that share a row share its width, and a label is never cut. */
+.sheet-actions > div > div button {
+  flex: 1 1 0;
+  min-width: max-content;
+}
+/* On top of the keyboard there is no finger to make room for, and little room at all. */
+[data-keyboard] .sheet-actions {
+  padding-bottom: 0.75rem;
 }
 
 /* Fields as tall as a thumb wants. iOS zooms the page in on one with smaller text, and the sheet with it. */
@@ -135,6 +146,22 @@ onBeforeUnmount(() => {
 }
 [data-sheet-pages] input:not([type='checkbox'], [type='radio']) {
   height: 2.5rem;
+}
+
+/* While a sheet is up, and until a toast that came with it has gone (toastPlace.ts): off the buttons, at the top. */
+@media (max-width: 639.98px) {
+  html[data-toasts-on-top] [data-sonner-toaster] {
+    bottom: auto !important;
+    top: calc(env(safe-area-inset-top) + 0.75rem) !important;
+  }
+  html[data-toasts-on-top] [data-sonner-toast] {
+    bottom: auto !important;
+    top: 0 !important;
+    --lift: 1 !important;
+  }
+  html[data-toasts-on-top] [data-sonner-toast][data-mounted='false'] {
+    --y: translateY(-100%) !important;
+  }
 }
 
 /* A button inside a page keeps its size and takes a thumb's press from just above and below it. No weight of its own,

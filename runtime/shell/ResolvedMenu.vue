@@ -3,7 +3,8 @@
 // resolved…", which asks first because it cannot be undone. A thread whose canvas tile has gone counts as resolved.
 // Its menu and dialog open in the toolbar's own layer: above the canvas, and outside the page the picking swallows.
 import { computed, ref } from 'vue'
-import { Button, Dialog, Dropdown, providePortalTarget, toast } from 'frappe-ui'
+import { Button, Dropdown, providePortalTarget, toast } from 'frappe-ui'
+import AppDialog from '../shared/AppDialog.vue'
 import { menuBind } from '../shared/menus'
 import { deleteResolved, resolvedCount, showResolved } from './comments'
 import { isOwner } from './host'
@@ -51,5 +52,5 @@ const actions = computed(() => [
 			<span v-if="item.key === 'show' && resolvedCount" class="ml-auto pl-3 tabular-nums text-ink-gray-5">{{ resolvedCount }}</span>
 		</template>
 	</Dropdown>
-	<Dialog v-model:open="open" :title="`Delete ${resolvedThreads(asked)}?`" message="Their replies go too. This can't be undone." size="sm" :actions="actions" />
+	<AppDialog v-model:open="open" :title="`Delete ${resolvedThreads(asked)}?`" message="Their replies go too. This can't be undone." size="sm" :actions="actions" />
 </template>

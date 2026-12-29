@@ -1,14 +1,15 @@
 <script setup lang="ts">
 /**
  * The session ended while the page was open: one place says so, over whatever dialog is up. Mount it only then, so it
- * teleports after any open dialog and stacks above it (every frappe-ui Dialog is z-50).
+ * teleports after any open dialog and stacks above it (every frappe-ui Dialog is z-50). On a phone it is a page over the
+ * sheet that is up, with no way back.
  */
-import { Dialog } from 'frappe-ui'
+import AppDialog from '../../../runtime/shared/AppDialog.vue'
 import { SIGNED_OUT, goToLogin } from '../store'
 </script>
 
 <template>
-  <Dialog
+  <AppDialog
     :open="true"
     :title="SIGNED_OUT"
     size="sm"

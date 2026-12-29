@@ -119,6 +119,20 @@ class TestShareOnPage(IntegrationTestCase):
 		self.assertLess(self.owned("contents")["last"], self.owned("contents")["share"])
 		self.assertEqual(self.answer["readerContentsMargin"], "0px")
 
+	def test_who_can_open_it_is_a_title_with_its_select_at_the_right_edge(self):
+		row = self.owned("accessRow")
+		self.assertAlmostEqual(row["title"]["middle"], row["select"]["middle"], delta=1)
+		self.assertAlmostEqual(row["select"]["right"], row["invite"]["right"], delta=0.5)
+		self.assertGreater(row["select"]["left"], row["title"]["right"] + 8)
+		self.assertEqual(row["described"], "Anyone can view it, and it's listed in public prototypes.")
+		self.assertEqual(row["typing"], "email", "the work email's field keeps the focus")
+
+	def test_a_long_organisation_is_cut_off_in_the_select_and_whole_in_its_list(self):
+		seen = self.owned("longDomain")
+		self.assertLessEqual(seen["share"], 0.601)
+		self.assertEqual((seen["cut"], seen["title"]), ("ellipsis", 1), "and the title is on one line")
+		self.assertEqual(seen["list"], {"inside": True, "cut": 0})
+
 	def test_nobody_else_has_it_or_loads_its_code(self):
 		for who in ("editor", "reader", "guest", "ownPrototype"):
 			with self.subTest(who=who):

@@ -22,7 +22,8 @@
  * text, so it sits close under the title. No state change moves the card.
  */
 import { computed, ref } from 'vue'
-import { Avatar, Button, Dropdown, Tooltip, dialog, toast, useCall } from 'frappe-ui'
+import { Avatar, Button, Dropdown, Tooltip, toast, useCall } from 'frappe-ui'
+import { ask } from '../../../runtime/shared/ask'
 import { avatarTheme } from '../../../runtime/shared/avatarTheme'
 import LikeButton from '../../../runtime/shared/LikeButton.vue'
 import type { LikeState } from '../../../runtime/shared/likes'
@@ -141,7 +142,7 @@ async function exportZip(): Promise<void> {
 }
 
 function askRename(): void {
-  dialog.prompt({
+  ask.prompt({
     title: 'Rename prototype',
     message: 'The link never moves. Only the display name changes.',
     confirmLabel: 'Rename',

@@ -6,8 +6,10 @@
 // Cancel has the focus; Escape and a click outside cancel, except while it saves. The red button saves, and the toast
 // offers Undo (actions.ts). The Delete key's listeners live with the asking (deleting.ts listenForDelete).
 import { computed, ref, watch } from 'vue'
-import { Dialog, toast } from 'frappe-ui'
+import { toast } from 'frappe-ui'
 import { DialogDescription } from 'reka-ui'
+import AppDialog from '../shared/AppDialog.vue'
+import { phone } from '../shared/phone'
 import { deleteFailure, deleteVariant, keepFailure, keepOnly } from './actions'
 import { asking, listenForDelete, type Asking, type Commented } from './deleting'
 
@@ -87,20 +89,21 @@ listenForDelete()
 </script>
 
 <template>
-	<Dialog v-model:open="open" :title="title" :message="message" size="sm" :dismissible="!saving" :actions="actions">
+	<AppDialog v-model:open="open" :title="title" :message="message" size="sm" :dismissible="!saving" :actions="actions">
 		<template #title>
 			<!-- Contained inline size: a long name must not widen the header, so it truncates instead. No whitespace
 			     between the parts, so a short title reads exactly as one string. -->
 			<h3 class="flex pr-3 text-2xl-semibold leading-6 text-ink-gray-8" style="contain: inline-size"><span class="shrink-0 whitespace-pre">{{ lead }}</span><span data-title-name class="min-w-0 truncate" :title="cut ? now?.label : undefined" @pointerenter="measure">{{ now?.label }}</span><span class="shrink-0">”?</span></h3>
 		</template>
-		<!-- Filling the slot drops the Dialog's own DialogDescription, so both lines keep it here: a screen reader reads them. -->
+		<!-- Filling the slot drops the Dialog's own DialogDescription, so both lines keep it here: a screen reader reads them.
+		     A phone's sheet has a title and no description. -->
 		<template v-if="branchLine" #default>
-			<DialogDescription as-child>
+			<component :is="phone ? 'div' : DialogDescription" v-bind="phone ? {} : { asChild: true }">
 				<div class="flex flex-col gap-2">
 					<p class="text-p-base text-ink-gray-7">{{ message }}</p>
 					<p data-branch-line class="text-p-base text-ink-gray-7">{{ branchLine }}</p>
 				</div>
-			</DialogDescription>
+			</component>
 		</template>
-	</Dialog>
+	</AppDialog>
 </template>

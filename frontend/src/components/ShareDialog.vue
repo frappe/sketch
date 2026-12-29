@@ -33,13 +33,14 @@
  * People already invited are not suggested, and an address suggests nobody. The list never shows an
  * empty or failed search: Invite and Enter still try the exact username, and
  * a name that is nobody's still reads "No Sketch user called ...".
+ *
+ * On a phone the people scroll with the sheet, and Copy link is the sheet's button, in reach however many there are.
  */
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import {
   Avatar,
   Button,
   Combobox,
-  Dialog,
   Dropdown,
   ErrorMessage,
   LoadingText,
@@ -47,7 +48,9 @@ import {
   useCall,
 } from 'frappe-ui'
 import ShareAccess from './ShareAccess.vue'
+import AppDialog from '../../../runtime/shared/AppDialog.vue'
 import { avatarTheme } from '../../../runtime/shared/avatarTheme'
+import { phone } from '../../../runtime/shared/phone'
 import { matchesQuery } from '../peopleMatch'
 import { UNDO_TOAST_MS, copyText, errorText, method, signedOut } from '../store'
 import type { Prototype, SharePerson, ShareState } from '../types'
@@ -127,6 +130,8 @@ async function load(): Promise<void> {
     loadFailure.value = words(error)
     return
   }
+  // On a phone that would bring up the keyboard, for somebody who may only want the link.
+  if (phone.value) return
   // The body only exists now, after the dialog took focus for its Close button.
   await nextTick()
   form.value?.querySelector('input')?.focus()
@@ -235,7 +240,8 @@ async function show(name: string): Promise<void> {
   if (!row) return
   fresh.value = nameOf(row)
   await nextTick()
-  if (list.value) list.value.scrollTop = 0
+  if (phone.value) list.value?.children[1]?.scrollIntoView({ block: 'nearest' })
+  else if (list.value) list.value.scrollTop = 0
   // One frame lit, then the class goes and the colour fades out over its transition.
   setTimeout(() => (fresh.value = ''), 120)
 }
@@ -285,8 +291,8 @@ async function copyLink(): Promise<void> {
 </script>
 
 <template>
-  <!-- A fifth of the way down, or higher in a short window: with a full list it is 598px tall and stays 64px clear of the bottom. -->
-  <Dialog v-model:open="open" size="md" title="Share" padding-top="min(20vh, 100dvh - 694px)">
+  <!-- A fifth of the way down, or higher in a short window: with a full list it is 577px tall and stays 64px clear of the bottom. -->
+  <AppDialog v-model:open="open" size="md" title="Share" padding-top="min(20vh, 100dvh - 673px)">
     <template #default>
       <div v-if="loadFailure" class="flex flex-col items-start gap-2">
         <ErrorMessage :message="loadFailure" />
@@ -335,6 +341,7 @@ async function copyLink(): Promise<void> {
             </Combobox>
             <Button
               type="submit"
+              class="max-sm:h-10"
               label="Invite"
               variant="subtle"
               :loading="invite.loading"
@@ -357,7 +364,7 @@ async function copyLink(): Promise<void> {
           <!-- Twenty people scroll inside the dialog, not past it. The 268px cut leaves row 7 half in view. -->
           <ul
             ref="list"
-            class="-mx-2 flex max-h-[268px] flex-col gap-0.5 overflow-y-auto px-2"
+            class="-mx-2 flex flex-col gap-0.5 px-2 sm:max-h-[268px] sm:overflow-y-auto"
             aria-label="People"
           >
             <!-- 44px: the height the Editor button gives every other row. -->
@@ -420,12 +427,15 @@ async function copyLink(): Promise<void> {
 
         <ShareAccess :slug="prototype.slug" :state="state" :words="words" @saved="accessSaved" />
 
-        <div>
+        <div v-if="!phone">
           <Button label="Copy link" icon-left="lucide-link" variant="subtle" @click="copyLink" />
         </div>
       </div>
     </template>
-  </Dialog>
+    <template v-if="phone && state && owner" #actions>
+      <div><Button label="Copy link" icon-left="lucide-link" variant="subtle" @click="copyLink" /></div>
+    </template>
+  </AppDialog>
 </template>
 
 <style>

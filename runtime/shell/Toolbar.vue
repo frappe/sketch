@@ -45,6 +45,7 @@ import { shown as themeShown } from './theme'
 import type { Mode } from '../shared/protocol'
 import { heldDrafts, load, openCount, openThread, read, spotOfThread, startListening, status, stopListening, threadById, type Anchor as PinAnchor, type Thread } from './comments'
 import { host, isGuest, pageNameOf } from './host'
+import { sheetHost } from '../shared/sheet'
 import CountButton from './CountButton.vue'
 import { CORNERS, localAnchor, useCorner, type Corner } from './corner'
 import { DIVIDER, TOOLBAR } from './floating'
@@ -92,6 +93,8 @@ const sheetMode = computed(() => (canvasOpen.value ? canvas.phone : vw.value < 6
 const menuHost = ref<HTMLElement | null>(null)
 const portalHost = ref<HTMLElement | null>(null)
 providePortalTarget(() => portalHost.value ?? undefined)
+// On a phone every dialog of the shell is a sheet in the same layer as the menus.
+watch(menuHost, (el) => (sheetHost.value = el), { flush: 'sync' })
 
 // Picking (hover, box, measuring) runs in the frame for the two tools that pin things to the page.
 // A phone's comments sheet covers the page, so nothing is picked while it is open. Over the canvas a click picks a

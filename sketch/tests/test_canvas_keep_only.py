@@ -129,7 +129,7 @@ class TestKeepOnlyOnTheCanvas(IntegrationTestCase):
 		self.assertFalse(d["titleOverflows"] or d["dialogOverflows"] or d["messageOverflows"], self.say())
 
 	def test_a_long_name_truncates_on_one_line_and_keeps_the_full_name(self):
-		for case in ("keepLong", "phoneLong", "deleteLong"):
+		for case in ("keepLong", "deleteLong"):
 			d = self.answer[case]
 			with self.subTest(case=case):
 				self.assertEqual(d["titleLines"], 1, self.say())
@@ -145,7 +145,15 @@ class TestKeepOnlyOnTheCanvas(IntegrationTestCase):
 		d = self.answer["phoneShort"]
 		self.assertEqual(d["title"], "Keep only “Bars”?", self.say())
 		self.assertEqual(d["accessibleName"], d["title"], self.say())
-		self.assertEqual((d["titleLines"], d["nameTruncated"], d["tailInside"]), (1, False, True), self.say())
+		self.assertEqual(d["titleLines"], 1, self.say())
+
+	def test_a_phones_sheet_wraps_a_long_name_and_cuts_nothing(self):
+		d = self.answer["phoneLong"]
+		self.assertGreater(d["titleLines"], 1, self.say())
+		self.assertFalse(d["titleOverflows"] or d["dialogOverflows"], self.say())
+		self.assertEqual(
+			(d["accessibleName"], d["title"]), (self.answer["keepLong"]["title"],) * 2, self.say()
+		)
 
 	def test_the_kept_options_own_comment_is_not_counted(self):
 		d = self.answer["keepBars"]

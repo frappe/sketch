@@ -3,6 +3,7 @@
 // There is one sheet at a time. The first dialog to open brings it up; every one that opens over it is a page in it,
 // so a phone never shows two sheets on top of each other.
 import { shallowReactive, shallowRef } from 'vue'
+import { liftToasts, lowerToasts } from './toastPlace'
 
 export interface SheetPage {
   id: number
@@ -11,6 +12,8 @@ export interface SheetPage {
   dismissible: () => boolean
   /** Asks the dialog's owner to close it. */
   close: () => void
+  /** What Back does, when there is a way back. */
+  back: () => (() => void) | undefined
   /** Where the dialog draws itself, once the sheet has drawn the page (`drawn`, one function for the page's life). */
   host: HTMLElement | null
   drawn: (element: unknown) => void
@@ -28,10 +31,14 @@ export interface Sheet {
 const current = shallowRef<Sheet | null>(null)
 let ids = 0
 
+/** What the sheet is drawn in, where that is not the page itself: the Viewer shell's own layer (Toolbar.vue). */
+export const sheetHost = shallowRef<HTMLElement | null>(null)
+
 /** A page on the sheet that is up, or on a new one. */
-export function openPage(asks: Pick<SheetPage, 'title' | 'dismissible' | 'close'>): { sheet: Sheet; page: SheetPage } {
+export function openPage(asks: Pick<SheetPage, 'title' | 'dismissible' | 'close' | 'back'>): { sheet: Sheet; page: SheetPage } {
   current.value ??= shallowReactive({ id: ++ids, open: true, pages: shallowReactive<SheetPage[]>([]) })
   const sheet = current.value
+  liftToasts()
   const drawn = (element: unknown) => void (page.host = element as HTMLElement | null)
   const page = shallowReactive<SheetPage>({ ...asks, id: ++ids, host: null, drawn, scrollTop: 0, pressed: null })
   sheet.pages.push(page)
@@ -57,7 +64,9 @@ export function closeSheet(sheet: Sheet, asker?: SheetPage): void {
 /** No longer the sheet dialogs open in. Nobody is told: past a phone's width its dialogs go on as dialogs. */
 export function abandonSheet(sheet: Sheet): void {
   sheet.open = false
-  if (current.value === sheet) current.value = null
+  if (current.value !== sheet) return
+  current.value = null
+  lowerToasts()
 }
 
 /** Whether the last press was on a toast. It is outside every dialog, and must not close one. */

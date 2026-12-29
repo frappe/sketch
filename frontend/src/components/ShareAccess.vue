@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /**
- * The Share dialog's "Who can open it": one select over the four levels (`access.ts`), saved on choosing.
+ * The Share dialog's "Who can open it": one select over the four levels (`access.ts`), saved on choosing. The title and
+ * the select share a row, and what is said about the choice stands under both.
  *
  * The select shows the choice at once and goes back to the real level when the server refuses it. "Anyone at your
  * organisation" needs a confirmed work email: with none, choosing it opens that step under the select, and the level
@@ -69,18 +70,60 @@ function confirmed(organisation: Organisation): void {
 
 <template>
   <div class="flex flex-col gap-3" @focusin="keepFocusInStep">
-    <!-- `side` opens the list under the field: over it, the first choices would cover the people above. -->
+    <!--
+      The select's own label and description, laid out as a row and a line under it: the select is as wide as its choice,
+      up to 60% of the row, where a long organisation is cut off. `side` opens the list under the select: over it, the
+      first choices would cover the people above.
+    -->
     <Select
-      class="w-full"
-      label="Who can open it"
+      class="share-access"
+      align="end"
       side="bottom"
       :description="help"
       :disabled="save.loading"
       :model-value="shown"
       :options="options"
+      :title="options.find((one) => one.value === shown)?.label"
       @update:model-value="choose($event as Access)"
-    />
+    >
+      <template #label><span class="whitespace-nowrap text-p-base-medium text-ink-gray-8">Who can open it</span></template>
+      <template #item-label="{ item }"><span class="share-access-choice block [overflow-wrap:anywhere]">{{ item.label }}</span></template>
+    </Select>
     <WorkEmail v-if="confirming" ref="step" @cancel="confirming = false" @confirmed="confirmed" />
     <p v-if="loseAccess" class="text-p-sm text-ink-gray-6" role="status">{{ loseAccess }}</p>
   </div>
 </template>
+
+<style>
+.share-access {
+  align-items: center;
+  display: grid;
+  gap: 0.375rem 0.75rem;
+  grid-template-columns: 1fr minmax(0, 60%);
+}
+.share-access > * {
+  margin: 0 !important;
+}
+.share-access > [data-slot='description'] {
+  grid-column: 1 / -1;
+}
+.share-access > [data-slot='trigger'] {
+  justify-self: end;
+  max-width: 100%;
+  width: auto;
+}
+/* The select sizes this box to its whole label, which then has no edge to be cut off at. */
+.share-access > [data-slot='trigger'] > .grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (max-width: 639.98px) {
+  .share-access > [data-slot='trigger'] {
+    height: 2.5rem;
+  }
+}
+
+/* The list is as wide as its longest choice, and no wider than the dialog is between its edges. */
+[data-slot='content']:has(.share-access-choice) {
+  max-width: min(400px, 100vw - 2.5rem);
+}
+</style>

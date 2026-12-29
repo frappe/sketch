@@ -14,12 +14,13 @@ const answer = { errors: [] }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const browser = await chromium.launch({ args: [`--host-resolver-rules=MAP ${host} 127.0.0.1`] })
 
-async function open(path, width) {
+async function open(path, width, before = async () => {}) {
 	const context = await browser.newContext({ viewport: { width, height: HEIGHT[width] }, permissions: ['clipboard-read', 'clipboard-write'] })
 	await context.addCookies([{ name: 'sid', value: sid, url: ORIGIN }])
 	const page = await context.newPage()
 	page.setDefaultTimeout(15000)
 	page.on('pageerror', (e) => answer.errors.push(String(e).slice(0, 300)))
+	await before(page)
 	await page.goto(ORIGIN + path, { waitUntil: 'load', timeout: BOOT_MS })
 	await page.frameLocator('iframe').getByText('Plain card').first().waitFor({ timeout: BOOT_MS })
 	await sleep(1500)
@@ -89,8 +90,8 @@ try {
 		await page.locator('[data-sonner-toast][data-front="true"]').hover()
 		await sleep(700)
 		answer[`apart${width}`] = await page.evaluate(() => {
-			const [front, back] = [...document.querySelectorAll('[data-sonner-toast]')].map((t) => t.getBoundingClientRect())
-			return Math.round(front.top - back.bottom)
+			const [upper, lower] = [...document.querySelectorAll('[data-sonner-toast]')].map((t) => t.getBoundingClientRect()).sort((a, b) => a.top - b.top)
+			return Math.round(lower.top - upper.bottom)
 		})
 		await page.screenshot({ path: `${shots}/toast-two-dialog-hover-${width}.png` })
 		await page.keyboard.press('Escape')
@@ -119,13 +120,18 @@ try {
 		await context.close()
 	}
 	{
-		// A tap says no key, so the toast is Copy's own on a Page, with the bar open.
-		const { context, page } = await open(pagePath, 390)
+		// A toast with no sheet up: Share's code never comes. First on the pill alone, then with the bar open.
+		const { context, page } = await open(pagePath, 390, (page) => page.route(/PageShare/, (route) => route.abort()))
+		const press = async () => {
+			await page.locator('[data-sketch-ui="share"] button').click()
+			await page.locator('[data-sonner-toast]').waitFor()
+			await sleep(700)
+		}
+		await press()
+		answer.page390NoSheet = await measure(page)
 		await page.keyboard.press('n')
 		await sleep(500)
-		await page.locator('[data-sketch-ui="share"] button').click()
-		await page.getByRole('dialog', { name: 'Share' }).getByRole('button', { name: 'Copy link' }).click()
-		await sleep(700)
+		await press()
 		answer.design390Bar = await measure(page)
 		await page.screenshot({ path: `${shots}/toast-bar-390.png` })
 		await context.close()

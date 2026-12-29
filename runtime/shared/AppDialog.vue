@@ -11,28 +11,43 @@
  *   Dialog's alone.
  * - One that opens while a sheet is up becomes a page inside it, with a Back button. No caller asks for that.
  * - The buttons are full width at the bottom, in one row's order from right to left: the main action, last in a
- *   Dialog, is on top.
+ *   Dialog, is on top. A row of two inside them stays a row.
+ * - `back` is a step back inside the dialog itself, on the same Back button, and none while it is undefined. With
+ *   `showCloseButton` false there is no way back to the page before.
  * - It is at least half the screen high (`SheetPages.vue`), with space under what comes last.
- * - `dismissible` false (it is sending, or deleting) holds the whole sheet: no Back, no swipe, no tap outside.
+ * - `dismissible` false holds the whole sheet: no Back, no swipe, no tap outside. `busy` (it is sending, or deleting)
+ *   does the same on a phone alone, where a stray swipe is easy.
  *
  * A question asked from code (`dialog.confirm`) goes through `ask.ts`.
  */
-import { computed, onBeforeUnmount, reactive, shallowRef, useSlots, watch } from 'vue'
-import { BottomSheet, Button, Dialog } from 'frappe-ui'
+import { computed, nextTick, onBeforeUnmount, reactive, shallowRef, watch } from 'vue'
+import { BottomSheet, Button, Dialog, providePortalTarget, usePortalTarget } from 'frappe-ui'
 import type { DialogAction } from 'frappe-ui'
 import SheetPages from './SheetPages.vue'
 import { phone } from './phone'
-import { abandonSheet, closeSheet, dropPage, openPage, pressedToast } from './sheet'
+import { abandonSheet, closeSheet, dropPage, openPage, pressedToast, sheetHost } from './sheet'
 import type { Sheet, SheetPage } from './sheet'
 
 defineOptions({ inheritAttrs: false })
 const props = withDefaults(
-  defineProps<{ open?: boolean; title?: string; message?: string; actions?: DialogAction[]; dismissible?: boolean }>(),
-  { dismissible: true },
+  defineProps<{
+    open?: boolean
+    title?: string
+    message?: string
+    actions?: DialogAction[]
+    dismissible?: boolean
+    showCloseButton?: boolean
+    busy?: boolean
+    back?: () => void
+  }>(),
+  { dismissible: true, showCloseButton: true },
 )
 const emit = defineEmits<{ 'update:open': [value: boolean]; 'after-leave': [] }>()
 
 const close = () => emit('update:open', false)
+
+const inherited = usePortalTarget()
+providePortalTarget(() => (phone.value && sheetHost.value) || inherited.value)
 
 const place = shallowRef<{ sheet: Sheet; page: SheetPage } | null>(null)
 /** The first page's dialog is the one that draws the sheet. */
@@ -42,7 +57,12 @@ const host = computed(() => place.value?.page.host)
 function enter(): void {
   // Opened again while its last sheet was still sliding away.
   place.value?.sheet.pages.splice(0)
-  place.value = openPage({ title: () => props.title ?? '', dismissible: () => props.dismissible, close })
+  place.value = openPage({
+    title: () => props.title ?? '',
+    dismissible: () => props.dismissible && !props.busy,
+    close,
+    back: () => props.back ?? (props.showCloseButton && !sheet.value ? close : undefined),
+  })
 }
 
 /** Its owner closed it, or it is a Dialog now. The first page takes the sheet with it. */
@@ -73,6 +93,8 @@ watch(
     if (length !== 0) return
     place.value = null
     emit('after-leave')
+    // Its owner never lets it close, and the sheet it was a page of went with another dialog.
+    void nextTick(() => props.open && phone.value && !place.value && enter())
   },
 )
 onBeforeUnmount(() => {
@@ -105,8 +127,6 @@ const buttons = computed(() =>
     return button
   }),
 )
-const slots = useSlots()
-const hasButtons = computed(() => Boolean(slots.actions) || buttons.value.length > 0)
 </script>
 
 <template>
@@ -117,6 +137,7 @@ const hasButtons = computed(() => Boolean(slots.actions) || buttons.value.length
     :dismissible="dismissible"
     :message="message"
     :open="open"
+    :show-close-button="showCloseButton"
     :title="title"
     @after-leave="emit('after-leave')"
     @update:open="emit('update:open', $event)"
@@ -139,13 +160,13 @@ const hasButtons = computed(() => Boolean(slots.actions) || buttons.value.length
 
     <Teleport v-if="host" :to="host">
       <!-- What comes last stands clear of the screen's edge, for the finger. -->
-      <div class="px-5 pt-2" :class="hasButtons ? 'pb-5' : 'pb-[calc(2.5rem+env(safe-area-inset-bottom))]'">
+      <div class="px-5 pt-2" :class="$slots.actions || buttons.length ? 'pb-5' : 'pb-[calc(2.5rem+env(safe-area-inset-bottom))]'">
         <slot :close="close">
           <p v-if="message" class="text-p-base text-ink-gray-7">{{ message }}</p>
         </slot>
       </div>
       <div
-        v-if="hasButtons"
+        v-if="$slots.actions || buttons.length"
         class="sheet-actions sticky bottom-0 bg-surface-base px-5 pb-[calc(2rem+env(safe-area-inset-bottom))] pt-1"
         data-slot="actions"
       >

@@ -125,6 +125,21 @@ try {
 		answer.address.linkAgain = await choose(page, 'Anyone with the link')
 		answer.address.public = await choose(page, 'Public')
 
+		// The title and the select share a row; the step for a work email opens under both, with the focus in its field.
+		const select = dialogOn(page).getByRole('combobox', { name: 'Who can open it', exact: true })
+		const box = (where) => where.evaluate((el) => (({ left, right, top, bottom }) => ({ left, right, middle: (top + bottom) / 2 }))(el.getBoundingClientRect()))
+		answer.accessRow = {
+			title: await box(dialogOn(page).getByText('Who can open it', { exact: true })),
+			select: await box(select),
+			invite: await box(dialogOn(page).getByRole('button', { name: 'Invite', exact: true })),
+			described: await select.evaluate((el) => document.getElementById(el.getAttribute('aria-describedby'))?.textContent.trim()),
+		}
+		await select.click()
+		await page.getByRole('option', { name: 'Anyone at your organisation' }).click()
+		await sleep(600)
+		answer.accessRow.typing = await page.evaluate(() => document.activeElement.type)
+		await dialogOn(page).getByRole('button', { name: 'Cancel' }).click()
+
 		// Both toasts sit outside the dialog.
 		await dialogOn(page).getByRole('combobox', { name: 'Invite people' }).fill(WAITING)
 		await dialogOn(page).getByRole('button', { name: 'Invite', exact: true }).click()
@@ -182,6 +197,34 @@ try {
 		await dialogOn(page).locator('li', { hasText: '(you)' }).waitFor()
 		// The owner and the editor; the address invited above is not counted.
 		answer.failedRead.people = await dialogOn(page).locator('li', { hasNotText: WAITING }).count()
+		await context.close()
+	}
+
+	// ---- An organisation with a long address
+	{
+		const { context, page } = await open(pagePath, ownerSid, 390, (page) =>
+			page.route(/share_info/, async (route) => {
+				const response = await route.fetch()
+				const json = await response.json()
+				Object.assign(json.data, { access: 'domain', domain: 'international-procurement-and-logistics.example-holdings.co.uk' })
+				await route.fulfill({ response, json })
+			}),
+		)
+		await shareOn(page).waitFor({ timeout: BOOT_MS })
+		await openShare(page)
+		await sleep(400)
+		const select = dialogOn(page).getByRole('combobox', { name: 'Who can open it', exact: true })
+		answer.longDomain = await select.evaluate((el) => {
+			const row = el.parentElement
+			const text = [...el.querySelectorAll('span')].find((one) => one.scrollWidth > one.clientWidth + 1)
+			return { share: el.offsetWidth / row.offsetWidth, cut: text && getComputedStyle(text).textOverflow, title: row.querySelector('label span').getClientRects().length }
+		})
+		await select.click()
+		await sleep(400)
+		answer.longDomain.list = await page.getByRole('listbox').evaluate((el) => {
+			const box = el.getBoundingClientRect()
+			return { inside: box.left >= 0 && box.right <= innerWidth, cut: [...el.querySelectorAll('*')].filter((one) => one.clientWidth && one.scrollWidth > one.clientWidth + 1).length }
+		})
 		await context.close()
 	}
 

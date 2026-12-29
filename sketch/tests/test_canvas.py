@@ -133,7 +133,19 @@ STATES = [
 		"app": False,
 		"pic": "st:leads:data:empty",
 		"path": "/leads?s=data.empty",
-	}
+	},
+	{
+		"screen": "home",
+		"kind": "state",
+		"name": "Data",
+		"key": "data@spend-summary-totals",
+		"option": "Empty",
+		"app": False,
+		"pic": "st:spend-summary-xof4:totals:data:empty",
+		"path": "/?s=data.empty",
+		"set": "var:spend-summary-xof4",
+		"of": "totals",
+	},
 ]
 
 
@@ -274,7 +286,18 @@ class TestCanvas(IntegrationTestCase):
 	def test_make_default_is_written_and_undone(self):
 		self.assertEqual(self.answer["madeDefault"]["badge"], ["Bars"], self.say())
 		self.assertNotEqual(self.answer["madeDefault"]["source"], HOME, self.say())
-		self.assertEqual(self.answer["defaultUndone"], {"badge": ["Totals"], "source": HOME}, self.say())
+		self.assertEqual(
+			self.answer["defaultUndone"],
+			{"badge": ["Totals"], "source": HOME, "links": ["/", "/?s=data.empty"]},
+			self.say(),
+		)
+
+	def test_the_option_that_was_the_default_is_named_in_its_address(self):
+		self.assertEqual(
+			self.answer["madeDefault"]["links"],
+			["/?v=spend-summary.totals", "/?s=data.empty&v=spend-summary.totals"],
+			self.say(),
+		)
 
 	def test_delete_asks_and_is_undone(self):
 		d = self.answer["delete"]

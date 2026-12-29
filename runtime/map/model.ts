@@ -1,6 +1,7 @@
 // The recording, as the canvas and the panel read it: the screens by area, the flows, the sets of variants in the order of
 // the sitemap, and the states of each screen.
 import { computed } from 'vue'
+import { linkTo } from '../record/address'
 import type { OptionSet, Rect4, Screen, SetOption, StateLook } from '../record/types'
 import { askKey, asks, slug } from './asks'
 import { editedSets, isEdited } from './edits'
@@ -66,11 +67,13 @@ function inOrder(options: SetOption[]): SetOption[] {
 	options.forEach(add)
 	return out
 }
+// The recording gives the default a plain address. One that was the default until a moment ago needs its own.
+const addressOf = (set: OptionSet, o: SetOption, path: string) => (path && isEdited(set.id) && !o.isDefault ? linkTo(path, 'v', set.key, o.value) : path)
 export const sets = computed<MapSet[]>(() =>
 	editedSets(recording.value?.map.sets ?? [])
 		// One option is no choice. One that was cut down to it here stays in sight until the next recording.
 		.filter((s) => s.options.length > 1 || (s.options.length && isEdited(s.id)))
-		.map((s) => ({ ...s, options: inOrder(s.options), where: model.value.screens.get(s.screen)?.name ?? s.page, frame: frameOf(s), isPart: !!s.part }))
+		.map((s) => ({ ...s, options: inOrder(s.options).map((o) => ({ ...o, path: addressOf(s, o, o.path) })), where: model.value.screens.get(s.screen)?.name ?? s.page, frame: frameOf(s), isPart: !!s.part }))
 		.sort((a, b) => rankOf(a.screen) - rankOf(b.screen) || 0),
 )
 // None of its options is on a page (runtime/record/views.ts): a leftover of the code, or for a page that is switched off. It
@@ -110,7 +113,7 @@ function lineOf(id: string, screen: Screen, title: string, first: Omit<StateTile
 		option,
 		tiles: [
 			{ ...first, line: id, of: '' },
-			...drawn.map((l) => ({ key: l.pic, line: id, name: stateName(l), of: several && l.kind === 'state' ? l.name : '', pic: l.pic, path: l.path, live: l.live, why: l.why ?? '', look: l })),
+			...drawn.map((l) => ({ key: l.pic, line: id, name: stateName(l), of: several && l.kind === 'state' ? l.name : '', pic: l.pic, path: option ? addressOf(option.set, option.option, l.path) : l.path, live: l.live, why: l.why ?? '', look: l })),
 			...asked.map((a) => ({ key: askKey(screen.id, a.state), line: id, name: a.state, of: '', pic: '', path: '', why: '', note: a.note })),
 		],
 		same,

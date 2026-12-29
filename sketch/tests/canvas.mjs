@@ -290,8 +290,28 @@ try {
 	await said(owner, 'Bars')
 	await sleep(SETTLE_MS)
 	answer.madeDefault = { badge: await isDefault(owner), source: await source(owner) }
+	// Totals was the default a moment ago, and its address and the ones of its states did not have to name it.
+	const linkOf = async (tile) => {
+		await owner.locator(tile).click()
+		const href = await back(owner)
+		await owner.keyboard.press('Escape')
+		return href.split('#')[1]
+	}
+	const rail = (label) => owner.locator('[data-slot=sidebar-rail]').getByRole('button', { name: label }).click()
+	const totalsEmpty = '[data-tile-id="st:spend-summary-xof4:totals:data:empty"]'
+	const links = async () => {
+		const option = await linkOf(tileOf('totals'))
+		await rail('States')
+		await owner.locator(totalsEmpty).waitFor({ timeout: 10000 })
+		await sleep(SETTLE_MS)
+		const state = await linkOf(totalsEmpty)
+		await rail('Variants')
+		await sleep(SETTLE_MS)
+		return [option, state]
+	}
+	answer.madeDefault.links = await links()
 	await undo(owner, 'Bars', 'Default restored')
-	answer.defaultUndone = { badge: await isDefault(owner), source: await source(owner) }
+	answer.defaultUndone = { badge: await isDefault(owner), source: await source(owner), links: await links() }
 
 	await canvas(owner, SPEND)
 	await menu(owner, 'bars')

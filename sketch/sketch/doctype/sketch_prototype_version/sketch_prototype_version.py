@@ -3,8 +3,10 @@
 
 from frappe.model.document import Document
 
+from sketch.silent_save import SilentSave
 
-class SketchPrototypeVersion(Document):
+
+class SketchPrototypeVersion(SilentSave, Document):
 	# begin: auto-generated types
 	# This code is auto-generated. Do not modify anything in this block.
 
@@ -26,5 +28,3 @@ class SketchPrototypeVersion(Document):
 		sequence: DF.Int
 		summary: DF.Data | None
 	# end: auto-generated types
-
-	pass

@@ -11,8 +11,9 @@ An address is confirmed in two ways only: a code Sketch sent to it came back
 (`sketch.sign_in`, `sketch.work_email`), or GitHub says it is verified when a person signs
 in with it (`sketch.github_sign_in`). `User.email` alone proves nothing, because Desk can
 write any address there. Each confirmed address is one `Sketch Confirmed Email` row, and
-only this module writes them. One at a personal provider is kept too, marked `personal`: it
-opens what that address was invited to (`sketch.email_invites`) and counts for nothing else.
+only this module writes them. One at a personal provider is kept too: it opens what that
+address was invited to (`sketch.email_invites`) and counts for nothing else. Which providers
+are personal is asked each time a row is read, so a change to that list needs no data change.
 """
 
 import frappe
@@ -67,12 +68,14 @@ def is_plain(email: str) -> bool:
 
 
 def account_of(email: str) -> str | None:
-	"""The account `email` signs in to: the one with that address, else the one that confirmed it."""
+	"""The account `email` signs in to: the one with that address, else the one that confirmed it as a work email."""
 	if not is_plain(email):
 		return None
-	return frappe.db.get_value(USER, {"email": email}, "name") or frappe.db.get_value(
-		CONFIRMED, {"name": email, "personal": 0}, "user"
-	)
+
+	account = frappe.db.get_value(USER, {"email": email}, "name")
+	if account or personal_email.is_personal(email):
+		return account
+	return frappe.db.get_value(CONFIRMED, email, "user")
 
 
 def addresses(user: str) -> set[str]:
@@ -114,9 +117,9 @@ def _keep_personal(user: str, email: str, source: str) -> None:
 	"""The account that signs in with the address has it. With none, the first person to prove it does."""
 	held = frappe.db.get_value(CONFIRMED, email, "user")
 	if not held:
-		frappe.get_doc(
-			{"doctype": CONFIRMED, "email": email, "user": user, "source": source, "personal": 1}
-		).insert(ignore_permissions=True, ignore_if_duplicate=True)
+		frappe.get_doc({"doctype": CONFIRMED, "email": email, "user": user, "source": source}).insert(
+			ignore_permissions=True, ignore_if_duplicate=True
+		)
 	elif held != user and account_of(email) == user:
 		frappe.db.set_value(CONFIRMED, email, {"user": user, "source": source})
 
@@ -127,9 +130,8 @@ def forget(user: str) -> None:
 
 
 def _rows(filters: dict) -> list:
-	return frappe.get_all(
-		CONFIRMED,
-		filters={**filters, "personal": 0},
-		fields=["name", "user", "source", "creation"],
-		limit_page_length=0,
+	"""The confirmed work addresses."""
+	rows = frappe.get_all(
+		CONFIRMED, filters=filters, fields=["name", "user", "source", "creation"], limit_page_length=0
 	)
+	return [row for row in rows if not personal_email.is_personal(row.name)]

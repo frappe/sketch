@@ -167,6 +167,18 @@ class TestDomain(OrganisationCase):
 			with self.subTest(domain=domain):
 				self.assertFalse(personal_email.is_personal(f"a@{domain}"))
 
+	def test_a_provider_added_to_the_list_later_stops_being_an_organisation(self):
+		user, colleague = self.existing_user("before"), self.existing_user("colleague")
+		organisation.confirm(user, self.work_address(), organisation.CODE)
+		organisation.confirm(colleague, self.work_address("colleague"), organisation.CODE)
+		self.assertTrue(organisation.includes(self.domain, colleague))
+
+		with patch.object(personal_email, "_DOMAINS", personal_email._DOMAINS | {self.domain}):
+			self.assertIsNone(organisation.of(user))
+			self.assertFalse(organisation.includes(self.domain, colleague))
+			self.assertIsNone(organisation.account_of(self.work_address()))
+			self.assertEqual(organisation.addresses(user), {self.work_address()}, "its invites still open")
+
 	def test_the_audience_stays_when_the_owners_email_changes(self):
 		utils.require_runtime()
 		owner = self.existing_user("moves")

@@ -291,16 +291,17 @@ function openFlow(l: Layout) {
 	Object.assign(v, { k, x: a.l - b.x * k, y: a.t + Math.max(0, a.b - a.t - b.h * k) / 2 - b.y * k })
 	apply(false)
 }
-// Someone who comes from a page of the prototype has its screen in the middle, large enough to know it by and with its
-// neighbours round it. The first screen hangs over all the others, so it stands at the top. A map that is that large as a
-// whole is left whole.
+// Someone who comes from a page of the prototype has its screen in the middle, at full size or as wide as a phone allows. The
+// first screen hangs over all the others, so it stands at the top. A map that is that large as a whole is left whole.
 export function openAt(key: string, first: boolean) {
 	const cell = placed(key)?.cell
 	const l = layout.value
-	const k = 0.5 * U
-	if (!cell || !l || fitK(l) >= k) return
+	if (!cell || !l) return
+	const a = freeArea()
+	const k = Math.min(U, (a.r - a.l) / cell.w)
+	if (fitK(l) >= k) return
 	centreOn(centreOf(cell), k)
-	if (first) v.y = freeArea().t - l.bounds.y * k
+	if (first) v.y = a.t - l.bounds.y * k
 	apply(false)
 }
 // Everything in view, packed again into the room there is now. The new packing is drawn first, then fitted.

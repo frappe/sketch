@@ -218,4 +218,3 @@ export function names(f: { steps: unknown[]; main: number; forks: Fork[] }) {
   }
   return out
 }
-export type { Do }

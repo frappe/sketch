@@ -117,7 +117,7 @@ export type Recording = {
   states: StateLook[]
   pending?: boolean
   problems: string[]
-  // The time was up before every screen was opened and every flow played.
-  unfinished: boolean
+  // The time was up before every screen was opened, every flow played, and every option and state drawn.
+  unfinished?: boolean
   ms: Record<string, number>
 }

@@ -192,7 +192,7 @@ def sign_in_clicked(place: str | None) -> None:
 		if not found["visitor"] or is_test(request, found) or is_automated():
 			return
 		if not throttle.allow_client(
-			"sign-in-click", client_ip(request), CLICKS_PER_CLIENT, CLICKS_PER_SITE, CLICK_WINDOW
+			"sign-in-click", client_id(request), CLICKS_PER_CLIENT, CLICKS_PER_SITE, CLICK_WINDOW
 		):
 			return
 		events.record(events.SIGN_IN_CLICKED, user="", detail=place, **found)
@@ -242,6 +242,12 @@ def daily_id(ip: str, user_agent: str) -> str | None:
 		return None
 	message = "|".join((frappe.local.site or "", ip or "", user_agent or ""))
 	return hmac.new(salt.encode(), message.encode(), hashlib.sha256).hexdigest()[:32]
+
+
+def client_id(request) -> str | None:
+	"""This request's client, for a limit that counts per client (`throttle.allow_client`): `daily_id` of
+	the IP alone, so one that changes its User-Agent is still one. None when there is no salt today."""
+	return daily_id(client_ip(request), "")
 
 
 def client_ip(request) -> str:

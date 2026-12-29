@@ -283,7 +283,7 @@ def error_response(error: str) -> Response:
 	from sketch import api, events, throttle, visits
 
 	status, message, challenge = ERRORS[error]
-	client = visits.client_ip(getattr(frappe.local, "request", None))
+	client = visits.client_id(getattr(frappe.local, "request", None))
 	if throttle.allow_client(
 		"mcp-auth-failed", client, AUTH_FAILED_ROWS_PER_CLIENT, AUTH_FAILED_ROWS_PER_SITE, AUTH_FAILED_WINDOW
 	):

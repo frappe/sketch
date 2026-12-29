@@ -106,7 +106,7 @@ try {
 	{
 		const { context, page } = await open(busySid)
 		answer.busyHome = await load(page, '/')
-		await page.locator('header [role="radio"]').nth(1).click()
+		await page.locator('header [role="radio"]').last().click()
 		await page.waitForURL('**/organisation')
 		await sleep(1500)
 		answer.busyPicked = await read(page)

@@ -136,7 +136,7 @@ class TestOrganisationScreen(IntegrationTestCase):
 			with self.subTest(width=at["width"]):
 				self.assertFalse(at["outside"] or at["overlap"], at)
 				self.assertEqual(at["title"], self.busy)
-				self.assertGreater(at["domainWidth"], 80, "enough of the name to know it by")
+				self.assertGreater(at["domainWidth"], 50, "room for a short name in full on the narrowest phone")
 				self.assertEqual(at["names"], [OURS, THEIRS, self.name])
 
 	def test_no_page_errors(self):

@@ -10,7 +10,7 @@ import { bringTile } from './camera'
 import { tileEl } from './keys'
 import { PAGE } from './layout'
 import { bar, canvasColours } from './look'
-import { optionAt } from './model'
+import { optionAt, pictureOf, shownOf } from './model'
 import { busyTile } from './actions'
 import { canMakeDefault, setDefault } from './options'
 import { picUrl } from './recording'
@@ -30,8 +30,14 @@ const nameOf = (key: string) => optionAt(key)?.option.label ?? ''
 // ---- How large
 const { width, height } = useWindowSize()
 const [BOTTOM, GAP] = [72, 24]
-const part = computed(() => (set.value?.isPart ? set.value.frame : undefined))
-const full = computed(() => part.value ?? PAGE)
+const part = computed(() => !!set.value?.isPart)
+const partOf = (key: string) => (part.value ? shownOf(set.value!, optionAt(key)!.option) : undefined)
+// Room for the largest option of the set: each stands at the top of that, in the middle, and all at one scale, so the one side
+// and the bars stay where they are when the other side steps on.
+const full = computed(() => {
+	const all = keys.value.map((key) => partOf(key) ?? PAGE)
+	return { w: Math.max(...all.map((p) => p.w)), h: Math.max(...all.map((p) => p.h)) }
+})
 // The bar under a small part is wider than the part.
 const LEAST = 240
 const top = computed(() => (narrow.value ? 112 : 64))
@@ -47,7 +53,26 @@ const pages = computed(() => {
 	const y = top.value + (height.value - top.value - BOTTOM - h) / 2
 	const apart = Math.max(w, LEAST) + GAP
 	const x = (width.value - w - apart) / 2
-	const page = (s: Side, left: number) => ({ side: s, key: keyOf(s), x: left, y })
+	const page = (s: Side, left: number) => {
+		const key = keyOf(s)
+		const { option } = optionAt(key) ?? {}
+		const own = option && partOf(key)
+		const px = (n: number) => `${n * scale.value}px`
+		const inFrom = (w - (own ?? PAGE).w * scale.value) / 2
+		return {
+			side: s,
+			key,
+			x: left + inFrom,
+			y,
+			middle: left + w / 2,
+			nameW: Math.max(w, LEAST) - inFrom,
+			part: own,
+			sheet: own && option.part ? pictureOf(set.value!, option) : undefined,
+			// A card has its own corners, edge and shadow.
+			card: !!option?.card && !!picUrl(key, 's'),
+			box: { width: px((own ?? PAGE).w), height: px((own ?? PAGE).h), borderRadius: option?.card?.map(px).join(' ') },
+		}
+	}
 	return narrow.value ? [page(side.value, (width.value - w) / 2)] : [page('a', x), page('b', x + apart)]
 })
 
@@ -137,17 +162,18 @@ onBeforeUnmount(() => {
 		<div class="compare-shade absolute inset-0 bg-black/40 backdrop-blur-[6px]" @click="close" />
 
 		<template v-for="p in pages" :key="p.side">
-			<div v-if="!narrow" class="absolute flex h-7 items-center gap-2 px-2.5" :class="bar" :style="{ left: `${p.x}px`, top: `${p.y - 36}px`, maxWidth: `${Math.max(size.w, LEAST)}px` }">
+			<div v-if="!narrow" class="absolute flex h-7 items-center gap-2 px-2.5" :class="bar" :style="{ left: `${p.x}px`, top: `${p.y - 36}px`, maxWidth: `${p.nameW}px` }">
 				<span class="min-w-0 truncate text-base-medium text-ink-gray-9" :title="nameOf(p.key)">{{ nameOf(p.key) }}</span>
 				<Badge v-if="optionAt(p.key)?.option.isDefault" class="shrink-0" variant="subtle" size="sm" label="Default" />
 			</div>
 			<div
 				data-compare-page
-				class="absolute overflow-hidden rounded-[10px] bg-surface-base shadow-2xl ring-1 ring-outline-gray-2"
-				:style="{ left: `${p.x}px`, top: `${p.y}px`, width: `${size.w}px`, height: `${size.h}px` }"
+				class="absolute"
+				:class="p.card ? '' : 'overflow-hidden rounded-[10px] bg-surface-base shadow-2xl ring-1 ring-outline-gray-2'"
+				:style="{ left: `${p.x}px`, top: `${p.y}px`, ...p.box }"
 				@pointerdown.capture="side = p.side"
 			>
-				<Pic :pic="p.key" :name="nameOf(p.key)" :problem="picUrl(p.key, 's') ? '' : optionAt(p.key)?.option.why" :part="part" sharp :reach="!part" @page="(doc: Document | null) => (drawn[p.side] = doc)" />
+				<Pic :pic="p.key" :name="nameOf(p.key)" :problem="picUrl(p.key, 's') ? '' : optionAt(p.key)?.option.why" :part="p.part" :sheet="p.sheet" :card="p.card" sharp :reach="!part" @page="(doc: Document | null) => (drawn[p.side] = doc)" />
 				<Scrolls v-if="!part" ref="scrolls" :page="drawn[p.side]" :scale="scale" :glows="[]" :beat="0" />
 			</div>
 
@@ -156,7 +182,7 @@ onBeforeUnmount(() => {
 				v-if="keys.length > 2 || canMakeDefault(p.key) || narrow"
 				class="absolute flex -translate-x-1/2 items-center gap-1 p-1"
 				:class="[bar, !narrow && side === p.side && keys.length > 2 ? '!border-outline-gray-5' : '']"
-				:style="{ left: `${p.x + size.w / 2}px`, top: `${p.y + size.h + 12}px` }"
+				:style="{ left: `${p.middle}px`, top: `${p.y + size.h + 12}px` }"
 				role="toolbar"
 				:aria-label="`${narrow ? '' : p.side === 'a' ? 'Left: ' : 'Right: '}${nameOf(p.key)}`"
 				@pointerdown.capture="side = p.side"

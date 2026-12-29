@@ -1,13 +1,13 @@
 // Where the tiles of Variants and States go. A whole page is TILE_W wide in the canvas's units, everywhere; what differs is the
 // scale a view opens at (`openK`). The room for words is given in pixels on screen at that scale, and shrinks and grows with
 // the canvas from there.
-import { TILE_W, noLayout, pageH, type Head, type Layout, type Placed, type Rect, type Row } from './layout'
-import type { MapSet, StateLine, StateScreen } from './model'
+import { NAME, TILE_W, noLayout, pageH, type Head, type Layout, type Placed, type Rect, type Row } from './layout'
+import { isFitted, shownOf, type MapSet, type StateLine, type StateScreen } from './model'
 
 export type Box = { w: number; h: number }
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n))
 const wrapLayout = (key: string, tiles: Map<string, Placed>, bounds: Rect, wrap: Layout['wrap']): Layout => ({ ...noLayout(key), kind: 'wrap', tiles, bounds, cellW: TILE_W, wrap })
-const at = (x: number, y: number, w: number, h: number): Placed => ({ body: { x, y, w, h }, cell: { x, y, w, h } })
+const at = (x: number, y: number, w: number, h: number, cell = w): Placed => ({ body: { x, y, w, h }, cell: { x, y, w: cell, h } })
 // The name of a section stands over its first tiles, under a hairline (SectionHead.vue). Zoomed out it holds 11px, so an
 // overview keeps this much clear over its first one.
 const OVER = 20
@@ -16,6 +16,52 @@ const OVER = 20
 const COLUMN_MIN = 56 / TILE_W
 // From the tiles up to the name of what they are of, on screen.
 export const FOOT = { set: 26, screen: 20, area: 52, own: 42 }
+
+// ---- The tiles of a set, on screen at the scale it opens at. `cell`: the room one takes in its row, with its name.
+export type Tile = { w: number; h: number; cell: number }
+// `by`: how much larger or smaller than in the prototype, the same for all of them, so their sizes compare. `name`: the least
+// room for a name over or under an option that is smaller than that.
+export function tilesOf(set: MapSet, by: number, name: number): Tile[] {
+	const least = isFitted(set) ? name : 0
+	const tiles = set.options.map((o) => {
+		const { w, h } = shownOf(set, o)
+		return { w: w * by, h: h * by, cell: Math.max(w * by, least) }
+	})
+	// Options that are as wide as each other stand in columns, also when some have an edge of ours and others have none.
+	const widths = set.options.flatMap((o) => (o.part ? [o.part[2]] : []))
+	const cell = Math.max(...tiles.map((t) => t.cell))
+	return Math.max(...widths) - Math.min(...widths) <= 1 ? tiles.map((t) => ({ ...t, cell })) : tiles
+}
+// Side by side from left to right with their tops in line, until the row is `wide` or has `cols` of them. A row is as tall as
+// its tallest tile, and the next one is `drop` under that.
+export function inRows(tiles: Tile[], gap: number, drop: number, wide: number, cols = Infinity) {
+	const spots: { x: number; y: number }[] = []
+	let [x, y, tall, count, right] = [0, 0, 0, 0, 0]
+	for (const t of tiles) {
+		if (count && (count === cols || x + t.cell > wide + 0.5)) {
+			y += tall + drop
+			x = tall = count = 0
+		}
+		spots.push({ x, y })
+		x += t.cell + gap
+		count++
+		tall = Math.max(tall, t.h)
+		right = Math.max(right, x - gap)
+	}
+	return { spots, w: right, h: y + tall }
+}
+export const placeAt = (spot: { x: number; y: number }, t: Tile, k: number) => at(spot.x / k, spot.y / k, t.w / k, t.h / k, t.cell / k)
+// The largest size up to `most` that still fits.
+export function largest(most: number, fits: (size: number) => boolean) {
+	if (fits(most)) return most
+	let [lo, hi] = [0, most]
+	for (let i = 0; i < 30; i++) {
+		const size = (lo + hi) / 2
+		if (fits(size)) lo = size
+		else hi = size
+	}
+	return lo
+}
 
 // ---- Every set of variants: each is a section of its own, under a hairline, and starts a new line.
 const S = { head: 60, gap: 16, set: 72, row: 22, cap: 24 }
@@ -47,12 +93,13 @@ export function layoutSets(sets: MapSet[], box: Box): Layout {
 	for (const set of sets) {
 		const t = set.isPart ? partSize(set, page) : { w: page, h: pageH(page) }
 		t.w = Math.min(t.w, box.w)
-		const across = Math.max(1, Math.floor((box.w + S.gap + 0.5) / (t.w + S.gap)))
+		// The size of the largest option is what all of them are drawn by.
+		const all = isFitted(set) ? tilesOf(set, Math.min(1, t.w / set.frame.w, t.h / set.frame.h), NAME.under) : set.options.map(() => ({ ...t, cell: t.w }))
+		const { spots, w, h } = inRows(all, S.gap, S.cap + S.row, box.w)
 		y += S.head
 		const top = y
-		set.options.forEach((o, i) => tiles.set(o.pic, at(u((i % across) * (t.w + S.gap)), u(y + Math.floor(i / across) * (t.h + S.cap + S.row)), u(t.w), u(t.h))))
-		y += Math.ceil(set.options.length / across) * (t.h + S.cap + S.row) - S.row
-		const w = Math.min(across, set.options.length) * (t.w + S.gap) - S.gap
+		set.options.forEach((o, i) => tiles.set(o.pic, placeAt({ x: spots[i].x, y: y + spots[i].y }, all[i], k)))
+		y += h + S.cap
 		right = Math.max(right, w)
 		rows.push({ id: set.id, x: 0, y: u(top), w: 0, bottom: u(y) })
 		y += S.set
@@ -132,7 +179,41 @@ export function opened(key: string, tiles: Map<string, Placed>, rows: Row[], w: 
 }
 // The proportions of a set's tiles when it is open, and how large they get on screen.
 export const pageOfSet = (set: MapSet) => ({ ratio: set.frame.h / set.frame.w, most: set.isPart ? clamp(set.frame.w * 1.25, 200, 800) : 800 })
+// Options at their own sizes, by the same rules as above. `size` is how wide the largest one's tile is on screen.
+const MUCH = 1.1
+function layoutFitted(set: MapSet, box: Box, narrow: boolean): Layout {
+	const { most } = pageOfSet(set)
+	const least = Math.min(W.least, most)
+	const count = set.options.length
+	const tilesAt = (size: number) => tilesOf(set, size / set.frame.w, NAME.over)
+	const rowsAt = (size: number, cols: number, wide = Infinity) => inRows(tilesAt(size), W.gap, W.name + W.gap, wide, cols)
+	const sizeAt = (cols: number, wide?: number) =>
+		largest(most, (size) => {
+			const { w, h } = rowsAt(size, cols, wide)
+			return w <= box.w + 0.5 && h + W.title + W.name <= box.h
+		})
+	// They are there to be seen side by side: fewer in a row only when that shows them a good deal larger, and no larger than
+	// in the prototype. The last way is as many in each row as go in it, for options of very different widths.
+	let [size, cols, wide] = [sizeAt(count), count, Infinity]
+	const better = (other: number) => Math.min(other, set.frame.w) >= size * MUCH
+	for (let c = count - 1; c >= 1; c--) if (better(sizeAt(c))) [size, cols] = [sizeAt(c), c]
+	if (better(sizeAt(count, box.w))) [size, cols, wide] = [sizeAt(count, box.w), count, box.w]
+	if (size < least && size >= W.whole) {
+		const spareAt = (c: number) => Math.ceil(count / c) * c - count
+		if (wide === Infinity) for (let c = 1; c <= count; c++) if (sizeAt(c) >= W.whole && spareAt(c) < spareAt(cols)) cols = c
+		size = sizeAt(cols, wide)
+	} else if (size < least) [size, cols, wide] = [Math.min(least, box.w), count, box.w]
+	if (narrow && rowsAt(size, cols, wide).spots.every(({ x }) => !x)) [size, cols] = [Math.min(box.w, most), 1]
+	const k = size / TILE_W
+	const all = tilesAt(size)
+	const { spots, w, h } = rowsAt(size, cols, wide)
+	const tiles = new Map(set.options.map((o, i) => [o.pic, placeAt(spots[i], all[i], k)]))
+	// The title has room over a column of small ones.
+	const room = Math.max(w, Math.min(box.w, 360)) / k
+	return opened(`set ${set.id} ${[...tiles.keys()].join()}`, tiles, [{ id: set.id, x: 0, y: 0, w: room, bottom: h / k }], room, k, box)
+}
 export function layoutSet(set: MapSet, box: Box, narrow: boolean): Layout {
+	if (isFitted(set)) return layoutFitted(set, box, narrow)
 	const { ratio, most } = pageOfSet(set)
 	return layoutOne(`set ${set.id}`, [{ id: set.id, keys: set.options.map((o) => o.pic) }], ratio, most, box, narrow, false)
 }

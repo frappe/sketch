@@ -20,6 +20,25 @@ function boxesOf(e: Element): Side[] {
   return r.width && r.height ? [r] : [...e.children].flatMap(boxesOf)
 }
 
+// The corners of a set that draws its own card, else null: one element with a background of its own and an edge to it, a
+// visible border or a shadow.
+const clear = (c: string) => c === 'transparent' || /(^rgba\(.*,|\/)\s*0(\.0+)?\s*\)$/.test(c)
+export function cardOf(els: Element[]): Rect4 | null {
+  if (els.length !== 1) return null
+  const css = getComputedStyle(els[0])
+  if (clear(css.backgroundColor)) return null
+  const edged = (['Top', 'Right', 'Bottom', 'Left'] as const).some((side) => !/none|hidden/.test(css[`border${side}Style`]) && parseFloat(css[`border${side}Width`]) > 0 && !clear(css[`border${side}Color`]))
+  if (!edged && css.boxShadow === 'none') return null
+  const { width: w, height: h } = els[0].getBoundingClientRect()
+  const [a, b, c, d] = (['TopLeft', 'TopRight', 'BottomRight', 'BottomLeft'] as const).map((corner) => {
+    const r = css[`border${corner}Radius`]
+    return /^[\d.]+%/.test(r) ? (parseFloat(r) * w) / 100 : parseFloat(r)
+  })
+  // Two that are larger together than their side are drawn smaller, as a pill's are.
+  const fit = Math.min(1, w / (a + b), h / (b + c), w / (c + d), h / (d + a))
+  return [a, b, c, d].map((r) => Math.round(r * fit)) as Rect4
+}
+
 // Scrolls what it is in so that the top of it is `top` from the window's, or at the top of what scrolls where that is lower.
 export function scrollTo(els: Element[], top: number) {
   const box = boxOf(els)

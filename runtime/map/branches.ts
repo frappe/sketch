@@ -1,7 +1,7 @@
 // A set where an option is a take on another one, open on its own: a tree, each round under the one it came from, with the
 // options that have nothing to do with it in a grid on its left. The map of the screens has the same lines.
-import { opened, pageOfSet, W, type Box } from './grid'
-import { TILE_W, type Layout, type Placed } from './layout'
+import { inRows, largest, opened, pageOfSet, placeAt, tilesOf, W, type Box } from './grid'
+import { NAME, TILE_W, type Layout, type Placed } from './layout'
 import { originOf, type MapSet } from './model'
 import type { SetOption } from '../record/types'
 
@@ -31,16 +31,6 @@ function treeOf(options: SetOption[]): Node[] {
 const isFamily = (n: Node) => n.kids.length > 0
 const between = (a: Node, b: Node) => (isFamily(a) || isFamily(b) ? GAP.family : W.gap)
 const roundsOf = (n: Node): number => 1 + Math.max(0, ...n.kids.map(roundsOf))
-// How wide some of them are side by side, each as wide as what branches from it: so many tiles, and so much between them.
-function across(row: Node[]): { tiles: number; gaps: number } {
-	return row.reduce(
-		(sum, n, i) => {
-			const own = isFamily(n) ? across(n.kids) : { tiles: 1, gaps: 0 }
-			return { tiles: sum.tiles + own.tiles, gaps: sum.gaps + own.gaps + (i ? between(row[i - 1], n) : 0) }
-		},
-		{ tiles: 0, gaps: 0 },
-	)
-}
 
 // Null when no option branches from another one.
 export function layoutTree(set: MapSet, box: Box): Layout | null {
@@ -49,67 +39,77 @@ export function layoutTree(set: MapSet, box: Box): Layout | null {
 	if (!families.length) return null
 
 	const rest = top.filter((n) => !isFamily(n))
-	const { ratio, most } = pageOfSet(set)
-	const wide = across(families)
+	const { most } = pageOfSet(set)
 	const rounds = Math.max(...families.map(roundsOf))
-	// The width of a tile that shows all of it, with the rest in `cols` columns.
-	const sizeAt = (cols: number) => {
-		const lines = cols && Math.ceil(rest.length / cols)
-		const besideIt = cols ? (cols - 1) * W.gap + GAP.family : 0
-		return Math.min(
-			most,
-			(box.w - wide.gaps - besideIt) / (wide.tiles + cols),
-			(box.h - W.title - W.name - (rounds - 1) * (GAP.round + W.name)) / rounds / ratio,
-			lines ? (box.h - W.title - W.name - (lines - 1) * (W.gap + W.name)) / lines / ratio : most,
-		)
+	// All of it, on screen, with tiles for a largest option that is `size` wide and the rest in `cols` columns.
+	const measure = (size: number, cols: number) => {
+		const all = tilesOf(set, size / set.frame.w, NAME.over)
+		const tileOf = new Map(set.options.map((o, i) => [o, all[i]]))
+		const tile = (n: Node) => tileOf.get(n.o)!
+		// Side by side, each as wide as itself or as what branches from it.
+		const across = (row: Node[]): number => row.reduce((w, n, i) => w + roomOf(n) + (i ? between(row[i - 1], n) : 0), 0)
+		const roomOf = (n: Node) => Math.max(tile(n).cell, across(n.kids))
+		// The tops of a round are in line, under the tallest of the one before.
+		const tops = [0]
+		for (let [round, n] = [families, 1]; n <= rounds; n++) {
+			tops.push(tops[n - 1] + Math.max(...round.map((m) => tile(m).h)) + GAP.round + W.name)
+			round = round.flatMap((m) => m.kids)
+		}
+		const grid = inRows(rest.map(tile), W.gap, W.name + W.gap, Infinity, cols)
+		const start = rest.length ? grid.w + GAP.family : 0
+		return { tile, across, roomOf, tops, grid, start, w: start + across(families), h: Math.max(grid.h, tops[rounds] - GAP.round - W.name) }
 	}
-	let cols = rest.length && 1
+	// The width of a tile that shows all of it.
+	const sizeAt = (cols: number) =>
+		largest(most, (size) => {
+			const { w, h } = measure(size, cols)
+			return w <= box.w && h + W.title + W.name <= box.h
+		})
+	let cols = 1
 	for (let c = 2; c <= rest.length; c++) if (sizeAt(c) > sizeAt(cols) + 0.5) cols = c
 	// One that is too large for that opens at its top left, at a size its options can be read at.
-	const k = Math.max(sizeAt(cols), Math.min(LEAST, most)) / TILE_W
-	const u = (px: number) => px / k
-	const h = TILE_W * ratio
+	const size = Math.max(sizeAt(cols), Math.min(LEAST, most))
+	const k = size / TILE_W
+	const { tile, across, roomOf, tops, grid, start, w, h } = measure(size, cols)
 
 	const tiles = new Map<string, Placed>()
-	const place = (n: Node, x: number, y: number) => {
-		const body = { x, y, w: TILE_W, h }
-		tiles.set(n.o.pic, { body, cell: body })
-	}
-	rest.forEach((n, i) => place(n, (i % cols) * (TILE_W + u(W.gap)), Math.floor(i / cols) * (h + u(W.name + W.gap))))
+	const place = (n: Node, x: number, y: number) => tiles.set(n.o.pic, placeAt({ x, y }, tile(n), k))
+	rest.forEach((n, i) => place(n, grid.spots[i].x, grid.spots[i].y))
 
 	const paths: string[] = []
-	const widthOf = (row: Node[]) => across(row).tiles * TILE_W + u(across(row).gaps)
-	// `left`: where the room of this row starts. An option stands over the middle of what branches from it.
-	function lay(row: Node[], left: number, y: number) {
-		row.forEach((n, i) => {
-			if (i) left += u(between(row[i - 1], n))
-			const room = isFamily(n) ? widthOf(n.kids) : TILE_W
-			const middle = left + room / 2
-			place(n, middle - TILE_W / 2, y)
+	// In the middle of `room` from `left`, and as far to the left of that as its name needs.
+	const spotIn = (n: Node, left: number, room: number) => Math.max(left, Math.min(left + room - tile(n).cell, left + (room - tile(n).w) / 2))
+	// The row is in the middle of the room `wide` from `left`. An option stands over the middle of what branches from it. Says
+	// where a line to each of them ends: in its middle, or straight down `from` the one tile over it.
+	function lay(row: Node[], left: number, wide: number, round: number, from = NaN): number[] {
+		const alone = row.length === 1
+		if (!alone) left += (wide - across(row)) / 2
+		return row.map((n, i) => {
+			if (i) left += between(row[i - 1], n)
+			const room = alone ? wide : roomOf(n)
+			const x = spotIn(n, left, room)
+			const middle = x + tile(n).w / 2
+			place(n, x, tops[round])
 			if (isFamily(n)) {
-				const next = y + h + u(GAP.round + W.name)
-				lay(n.kids, left, next)
-				const ends = n.kids.map((kid) => tiles.get(kid.o.pic)!.body.x + TILE_W / 2)
-				paths.push(forks(middle, y + h + u(GAP.line), next - u(W.name + GAP.line), ends, u(GAP.corner)))
+				const ends = lay(n.kids, left, room, round + 1, middle)
+				const names = tops[round + 1] - W.name
+				paths.push(forks(middle / k, (tops[round] + tile(n).h + GAP.line) / k, (names - GAP.round / 2) / k, (names - GAP.line) / k, ends.map((end) => end / k), GAP.corner / k))
 			}
 			left += room
+			return alone && Math.abs(from - middle) < tile(n).w / 2 - GAP.corner ? from : middle
 		})
 	}
-	const start = rest.length ? cols * TILE_W + u((cols - 1) * W.gap + GAP.family) : 0
-	lay(families, start, 0)
+	lay(families, start, across(families), 0)
 
-	const w = start + widthOf(families)
-	const bottom = Math.max(...[...tiles.values()].map((t) => t.body.y + h))
 	const key = `tree ${set.id} ${set.options.map((o) => `${o.pic}<${o.from ?? ''}`).join()}`
-	return { ...opened(key, tiles, [{ id: set.id, x: 0, y: 0, w, bottom }], w, k, box), tree: paths.join('') }
+	return { ...opened(key, tiles, [{ id: set.id, x: 0, y: 0, w: w / k, bottom: h / k }], w / k, k, box), tree: paths.join('') }
 }
 
-// Down from (x, y), across, and down to each of `ends` at `bottom`.
-function forks(x: number, y: number, bottom: number, ends: number[], r: number): string {
-	const mid = (y + bottom) / 2
+// Down from (x, y), across at `mid`, and down to each of `ends` at `bottom`.
+function forks(x: number, y: number, mid: number, bottom: number, ends: number[], r: number): string {
 	return ends
 		.map((end) => {
-			const turn = Math.min(r, Math.abs(end - x) / 2, (bottom - y) / 2)
+			const turn = Math.min(r, Math.abs(end - x) / 2, bottom - mid)
 			if (turn < 0.5) return `M${x} ${y}V${bottom}`
 			const to = Math.sign(end - x)
 			return `M${x} ${y}V${mid - turn}Q${x} ${mid} ${x + to * turn} ${mid}H${end - to * turn}Q${end} ${mid} ${end} ${mid + turn}V${bottom}`

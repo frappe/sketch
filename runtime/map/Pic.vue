@@ -4,14 +4,15 @@
 // shows no flash. A page with no picture is an empty frame with its name.
 // One that could not be kept has a large picture for that.
 // `part`: only this part of the page, which has one picture at twice its size, or else is cut out of the page's. The tile
-// of a flat one is higher than it is (grid.ts), and it stays in its own proportions there.
+// of a flat one is higher than it is (grid.ts), and it stays in its own proportions there. `sheet`: what of the page that
+// picture has on it, when that is more than the part. `card`: it is a card by itself, on a picture with nothing behind it.
 // `reach`: `page` hands over the page that is drawn, for what scrolls on it (Scrolls.vue).
 import { computed, ref, watch } from 'vue'
 import { PAGE, type Rect } from './layout'
 import { copyAt, picUrl } from './recording'
 import Copy from './Copy.vue'
 
-const props = defineProps<{ pic: string; name: string; problem?: string; sharp?: boolean; part?: Rect; reach?: boolean }>()
+const props = defineProps<{ pic: string; name: string; problem?: string; sharp?: boolean; part?: Rect; sheet?: Rect; card?: boolean; reach?: boolean }>()
 defineEmits<{ page: [doc: Document | null] }>()
 
 const cutOut = computed(() => (props.part ? picUrl(props.pic, 'p') : ''))
@@ -32,14 +33,16 @@ const picture = 'pointer-events-none absolute inset-0 h-full w-full max-w-none s
 const percent = (n: number, of: number) => `${(n / of) * 100}%`
 const place = computed(() => {
 	const p = props.part
-	return p && !cutOut.value ? { width: percent(PAGE.w, p.w), height: percent(PAGE.h, p.h), left: percent(-p.x, p.w), top: percent(-p.y, p.h) } : undefined
+	const on = cutOut.value ? props.sheet : { x: 0, y: 0, ...PAGE }
+	return p && on ? { width: percent(on.w, p.w), height: percent(on.h, p.h), left: percent(on.x - p.x, p.w), top: percent(on.y - p.y, p.h) } : undefined
 })
+const alone = computed(() => props.card && !!cutOut.value)
 </script>
 
 <template>
-	<div class="absolute inset-0" style="background: var(--canvas-2)">
+	<div class="absolute inset-0 [border-radius:inherit]" :class="alone ? '' : 'overflow-hidden'" :style="{ background: alone ? undefined : 'var(--canvas-2)' }">
 		<template v-if="small">
-			<img :src="small" alt="" draggable="false" decoding="async" :class="[picture, cutOut && 'object-contain']" :style="place" />
+			<img :src="small" alt="" draggable="false" decoding="async" :class="[picture, cutOut && !sheet && 'object-contain']" :style="place" />
 			<div v-if="copied" class="absolute inset-0" :style="place"><Copy :pic="pic" :reach="reach" @page="(doc: Document | null) => $emit('page', doc)" /></div>
 			<img v-else-if="large" :key="large" :src="large" alt="" draggable="false" decoding="async" :class="picture" :style="place" />
 		</template>

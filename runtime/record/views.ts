@@ -6,7 +6,7 @@ import type { Declared } from '../variants/recorder'
 import { paintOf, type Paint } from '../variants/zoom'
 import { act, labelFor, layer, popups, visible } from './act'
 import { linkTo } from './address'
-import { boxOf, isWhole, partsOf, scrollTo } from './boxes'
+import { boxOf, cardOf, isWhole, partsOf, scrollTo } from './boxes'
 import { OWN, still } from './capture'
 import { specOf, titleOf } from './explore'
 import { through } from './gate'
@@ -44,7 +44,7 @@ const UNUSED = 'No page of the prototype uses it.'
 const SAME = 'Looks the same as the default'
 
 class Late extends Error {}
-type Shot = { snap: Snap; box: Rect4 | null; paint: Paint; sign: number; path: string; live: boolean; top: number; why?: string }
+type Shot = { snap: Snap; box: Rect4 | null; card?: Rect4 | null; paint: Paint; sign: number; path: string; live: boolean; top: number; why?: string }
 
 export class Views {
   snaps: Record<string, Snap> = {}
@@ -229,6 +229,7 @@ export class Views {
       delete o.why
       delete o.reason
       delete o.part
+      delete o.card
       delete this.snaps[o.pic]
       delete this.crops[o.pic]
       if (s.path) o.path = s.path
@@ -241,7 +242,10 @@ export class Views {
       if (!part) continue
       const at = own?.[good.indexOf(s)]
       if (at) o.part = at
-      this.crops[o.pic] = at ? { at, size: [part[2], part[3]] } : { at: part }
+      // Cut off by the edge of the window, it is no whole card.
+      const card = at && s.card && String(at) === String(s.box)
+      if (card) o.card = s.card!
+      this.crops[o.pic] = at ? { at, size: [part[2], part[3]], ...(card ? { card } : {}) } : { at: part }
     }
     if (!good.length) return 'none'
     if (!quiet && !differ && good.length > 1) this.plain.push({ row, set })
@@ -284,7 +288,7 @@ export class Views {
       this.note(world, m, chosen)
       this.env.quiet()
       const [paint, sign] = [paintOf(document.documentElement, set?.elements ?? []), signature()]
-      return { snap: await still(this.env), box, paint, sign, path: this.address(world, { ...m.picks, ...chosen.picks }), live, top: scrollY, ...(why ? { why } : {}) }
+      return { snap: await still(this.env), box, card: cardOf(own), paint, sign, path: this.address(world, { ...m.picks, ...chosen.picks }), live, top: scrollY, ...(why ? { why } : {}) }
     } catch (e: any) {
       if (e instanceof Late) throw e
       return { snap: { html: '', scroll: [] }, box: null, paint: { w: 0, h: 0, items: [], own: 0 }, sign: 0, path: '', live: false, top: 0, why: `It could not be drawn: ${e?.message ?? e}` }

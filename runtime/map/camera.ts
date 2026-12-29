@@ -462,12 +462,14 @@ export const tabStop = computed(() => {
 // The nearest tile in a direction: what is ahead counts once, what is off to the side counts more.
 export function nextTile(from: string | null, dx: number, dy: number): string | null {
 	const start = from && placed(from)
-	const at = start ? centreOf(start.body) : worldAt(middle())
+	// The tops of a row are in line, and its tiles can be of any height.
+	const spot = (b: Rect) => ({ x: b.x + b.w / 2, y: b.y + (start ? 0 : b.h / 2) })
+	const at = start ? spot(start.body) : worldAt(middle())
 	let best: string | null = null
 	let least = Infinity
 	for (const key of layout.value?.tiles.keys() ?? []) {
 		if (key === from) continue
-		const p = centreOf(placed(key)!.body)
+		const p = spot(placed(key)!.body)
 		const ahead = (p.x - at.x) * dx + (p.y - at.y) * dy
 		if (start && ahead < 1) continue
 		const aside = Math.abs((p.x - at.x) * dy) + Math.abs((p.y - at.y) * dx)

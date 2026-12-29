@@ -267,6 +267,24 @@ class TestMapClean(IntegrationTestCase):
 			map_recording.clean({**kept, "v": 1}, {**map_recording.pictures(FILES), "2-p": WEBP}), kept
 		)
 
+	def test_the_corners_of_a_card_are_four_whole_numbers_and_need_its_box(self):
+		at = [244, 159, 636, 144]
+		given = {
+			"round": {"part": at, "card": [16, 16, 0, 4]},
+			"square": {"part": at, "card": [0, 0, 0, 0]},
+			"no-box": {"card": [16, 16, 16, 16]},
+			"three": {"part": at, "card": [16, 16, 16]},
+			"words": {"part": at, "card": ["16px", 16, 16, 16]},
+			"huge": {"part": at, "card": [10**9, 0, 0, 0]},
+			"yes": {"part": at, "card": True},
+		}
+		kept = self.clean(sets=[variants(options=[option(value, **more) for value, more in given.items()])])
+
+		self.assertEqual(
+			{o["value"]: o["card"] for o in kept["sets"][0]["options"] if "card" in o},
+			{"round": [16, 16, 0, 4], "square": [0, 0, 0, 0]},
+		)
+
 	def test_what_is_still_to_come_has_no_reason_yet(self):
 		kept = self.clean(sets=[variants()], pending=True)
 
@@ -1316,6 +1334,29 @@ PRESSED = {
 	f"<div v-if='up'><button role='tab' @click='tab = &quot;notes&quot;'>Notes</button><div v-if='tab === &quot;notes&quot;'>{variants_of('Notes', ('list', '<p>List</p>'), ('wall', '<p>Wall</p>'))}</div></div></section></main></template>\n",
 }
 
+# Options that draw their own card, and ones that only look a little like it.
+EDGE = "border:1px solid rgb(0, 0, 0)"
+CARDS = {
+	"src/App.vue": "<template><RouterView /></template>\n",
+	"src/router.ts": "import Home from './pages/Home.vue'\nexport default [{ path: '/', component: Home }]\n",
+	"src/pages/Home.vue": f"<script setup lang='ts'>\n{USES}</script>\n<template><main style='padding:40px;background:#eee'>"
+	+ variants_of(
+		"Card",
+		*(
+			(slot, f"<div style='box-sizing:border-box;width:{width}px;height:100px;{css}'></div>{after}")
+			for slot, width, css, after in (
+				("edged", 200, f"background:rgb(0, 0, 0);border-radius:16px;{EDGE}", ""),
+				("raised", 300, "background:#fff;border-radius:999px 999px 0 0;box-shadow:0 4px 12px #0006", ""),
+				("flat", 200, "background:#fff;border-radius:16px", ""),
+				("bare", 200, f"border-radius:16px;{EDGE}", ""),
+				("two", 200, f"background:#fff;{EDGE}", "<p>And a line</p>"),
+				("cut", 3000, f"background:#fff;{EDGE}", ""),
+			)
+		),
+	)
+	+ "</main></template>\n",
+}
+
 
 class TestMapRecording(MapCase):
 	"""Real recordings, in checkd's browser."""
@@ -1573,6 +1614,24 @@ class TestMapRecording(MapCase):
 		self.assertIsNone(options["Whole/Dark"]["in"]["part"])
 		self.assertNotIn(options["Whole/Dark"]["pic"], found["parts"])
 		self.assertLess(self.shade(f"{found['pics'][options['Whole/Dark']['pic']][0]}-s", (320, 200)), 60)
+
+	def test_a_card_is_known_by_its_own_background_and_edge_and_drawn_on_nothing(self):
+		found, options, _states = self.viewed(CARDS)
+
+		self.assertEqual(
+			{name: o["card"] for name, o in options.items() if "card" in o},
+			{"Card/Edged": [16, 16, 16, 16], "Card/Raised": [100, 100, 0, 0]},
+		)
+		stamp = maps.meta(self.doc.name)["stamp"]
+		clear, solid = (
+			Image.open(maps.file_path(self.doc.name, stamp, f"{found['parts'][options[name]['pic']][0]}-p.webp"))
+			for name in ("Card/Edged", "Card/Flat")
+		)
+		with clear, solid:
+			# 64 pixels around the card at two to one, and nothing in its corners.
+			self.assertEqual([clear.convert("RGBA").getpixel(at)[3] for at in ((40, 40), (130, 130))], [0, 0])
+			self.assertEqual(clear.convert("RGBA").getpixel((300, 200)), (0, 0, 0, 255))
+			self.assertEqual(solid.convert("RGBA").getpixel((10, 10))[3], 255)
 
 	def test_a_role_is_listed_on_a_screen_only_when_more_than_the_bars_of_the_app_changes(self):
 		use = f"<script setup lang='ts'>\n{USES}const role = useDemoState('Role', ['Employee', 'Manager'])\n</script>\n"

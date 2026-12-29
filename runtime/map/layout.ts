@@ -5,8 +5,8 @@
 import type { Decision } from './shape'
 
 export type Rect = { x: number; y: number; w: number; h: number }
-// `cell`: the tile with its name. `trunk`: how far in from each side the name stays clear of a tree line that leaves from
-// the bottom edge of the tile.
+// `cell`: the tile with its name, which needs more room than a small option has (`nameRoom`). `trunk`: how far in from each
+// side the name stays clear of a tree line that leaves from the bottom edge of the tile.
 export type Placed = { body: Rect; cell: Rect; trunk?: number }
 // `w`: the room its heading has.
 export type Group = { area: string; rect: Rect; w: number; ids: string[] }
@@ -86,6 +86,11 @@ export function union(rects: Rect[], margin: number): Rect {
 // On screen a name under a tile is 11px near the fit, grows with the zoom to its 13px at 100%, and holds there. This is its
 // scale on a canvas drawn at scale k.
 export const nameScale = (k: number) => Math.max(11, 13 * Math.min(1, k / U_MAP)) / (13 * k)
+// How wide the name of a tile of Variants or States is on screen, on a canvas drawn at scale k. Over the tile, the three dots
+// take the last DOTS of it (TileDots.vue).
+export const DOTS = 28
+export const NAME = { over: 160 + DOTS, under: 120 }
+export const nameRoom = ({ body, cell }: Placed, k: number, over = false) => Math.max(body.w * k, Math.min(over ? NAME.over : NAME.under, cell.w * k))
 // Whether a tile this wide has room for its name.
 export const namesFit = (cellW: number, k: number) => cellW * k >= 60
 // The headings: 14px at 100% and above, shrinking with the canvas below it, but not under 11px.

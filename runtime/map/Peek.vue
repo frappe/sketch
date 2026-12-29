@@ -9,9 +9,10 @@ import { Badge, Button, Tooltip } from 'frappe-ui'
 import type { Spot } from '../record/types'
 import { askDelete } from './deleting'
 import { tileEl } from './keys'
-import { PAGE } from './layout'
+import { PAGE, type Rect } from './layout'
 import { bar, canvasColours, surface } from './look'
 import { openPrototype } from './menu'
+import { optionAt, shownOf } from './model'
 import { canDelete } from './options'
 import { peek, peekBefore, peekGo, peekIndex, peekItem, peekItems, peekNext, peekTo } from './peek'
 import { narrow, state } from './store'
@@ -57,15 +58,23 @@ function onPage() {
 
 // ---- It grows out of its tile and shrinks back into it.
 const MOTION = { duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 200, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)', fill: 'both' as const }
+// The page drawn so that what the tile shows of it is right over the tile, and the rest cut off: a part of any proportions
+// grows into its page without being stretched.
+function asOn(r: DOMRect): Keyframe {
+	const at = optionAt(peek.value)
+	const b = box.value
+	const px = (p: Rect) => ({ x: p.x * scale.value, y: p.y * scale.value, w: p.w * scale.value, h: p.h * scale.value })
+	const p = px(at?.set.isPart ? shownOf(at.set, at.option) : { x: 0, y: 0, ...PAGE })
+	const by = Math.min(r.width / p.w, r.height / p.h)
+	const [w, h] = [r.width / by, r.height / by]
+	const [x, y] = [p.x + (p.w - w) / 2, p.y + (p.h - h) / 2]
+	return { transform: `translate(${r.left - b.x - x * by}px, ${r.top - b.y - y * by}px) scale(${by})`, clipPath: `inset(${y}px ${b.w - x - w}px ${b.h - y - h}px ${x}px round 0px)` }
+}
 function fly(out: boolean) {
 	const steps = (from: Keyframe, to: Keyframe) => (out ? [to, from] : [from, to])
 	const r = peek.value ? tileEl(peek.value)?.querySelector('[data-page]')?.getBoundingClientRect() : undefined
 	const inSight = r && r.right > 0 && r.bottom > 0 && r.left < width.value && r.top < height.value
-	const b = box.value
-	frame.value!.animate(
-		inSight ? steps({ transform: `translate(${r.left - b.x}px, ${r.top - b.y}px) scale(${r.width / b.w}, ${r.height / b.h})` }, { transform: 'none' }) : steps({ opacity: 0 }, { opacity: 1 }),
-		MOTION,
-	)
+	frame.value!.animate(inSight ? steps(asOn(r), { transform: 'none', clipPath: 'inset(-80px round 10px)' }) : steps({ opacity: 0 }, { opacity: 1 }), MOTION)
 	return shade.value!.animate(steps({ opacity: 0 }, { opacity: 1 }), MOTION).finished
 }
 const closing = ref(false)

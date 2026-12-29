@@ -121,9 +121,26 @@ SETS = [
 	option_set("layout", "ijc3", "Layout", "two", "src/pages/Two.vue", "/two", LAYOUT),
 	option_set("layout", "b2c3", "Layout", "home", "src/components/Side.vue", "/", LAYOUT),
 	option_set("old-card", "zz9a", "Old card", "home", "src/components/Old.vue", "/", ["plain", "boxed"]),
+	option_set(
+		"panel", "p4rt", "Panel", "leads", "src/components/Panel.vue", "/leads", ["big", "small", "plain", "lost"]
+	),
 ]
-for left_over in SETS[-1]["options"]:
+for left_over in SETS[-2]["options"]:
 	left_over |= {"why": "No page of the prototype uses it.", "reason": "no-page"}
+#: A set whose options have sizes of their own, on the page of ON_THE_PAGE: a card as large as the panel, one as large as
+#: the button in it, the same without being a card, and one that could not be drawn.
+SETS[-1]["part"] = [320, 200, 640, 400]
+for option, more in zip(
+	SETS[-1]["options"],
+	(
+		{"part": [320, 200, 640, 400], "card": [16, 16, 16, 16]},
+		{"part": [560, 360, 160, 80], "card": [8, 8, 0, 0]},
+		{"part": [560, 360, 160, 80]},
+		{"why": "It could not be drawn."},
+	),
+	strict=True,
+):
+	option |= more
 STATES = [
 	{
 		"screen": "home",
@@ -473,11 +490,67 @@ class TestCanvas(IntegrationTestCase):
 	def test_an_option_behind_a_click_stays_a_picture(self):
 		self.assertEqual(self.answer["live"]["table"], {"is": False, "words": "", "frames": 0}, self.say())
 
+	def test_a_tile_is_as_large_as_its_option(self):
+		"""All of a set by one scale. One that is no card has the page around it, as one without a picture has."""
+		for view in ("open", "overview"):
+			tiles = self.answer["fitted"][view]
+			by = tiles["big"]["w"] / 640
+			for option, (w, h) in {
+				"big": (640, 400),
+				"small": (160, 80),
+				"plain": (208, 128),
+				"lost": (688, 448),
+			}.items():
+				with self.subTest(view=view, option=option):
+					self.assertAlmostEqual(tiles[option]["w"], w * by, delta=0.5, msg=self.say())
+					self.assertAlmostEqual(tiles[option]["h"], h * by, delta=0.5, msg=self.say())
+
+	def test_a_card_has_its_own_corners_and_no_edge_of_ours(self):
+		tiles = self.answer["fitted"]["open"]
+		by = tiles["big"]["w"] / 640
+		for corner, want in zip(tiles["small"]["corners"], (8, 8, 0, 0), strict=True):
+			self.assertAlmostEqual(corner, want * by, delta=0.1, msg=self.say())
+		self.assertEqual(
+			{option: tile["edge"] for option, tile in tiles.items()},
+			{"big": False, "small": False, "plain": True, "lost": True},
+			self.say(),
+		)
+
+	def test_the_tiles_of_a_row_are_in_line_and_the_next_row_is_under_the_tallest(self):
+		tiles = self.answer["fitted"]["open"]
+		rows = {}
+		for tile in tiles.values():
+			rows.setdefault(round(tile["y"]), []).append(tile)
+		self.assertGreater(len(rows), 1, self.say())
+		tops = sorted(rows)
+		for above, under in zip(tops, tops[1:], strict=False):
+			# Its name and the gap.
+			self.assertAlmostEqual(under - max(t["y"] + t["h"] for t in rows[above]), 52, delta=1, msg=self.say())
+		for row in rows.values():
+			for left, right in zip(row, row[1:], strict=False):
+				self.assertGreaterEqual(right["x"], left["x"] + max(left["w"], left["name"]), self.say())
+		self.assertGreaterEqual(tiles["small"]["name"], 160, self.say())
+
+	def test_a_pin_on_a_tile_of_its_own_size_is_on_its_element(self):
+		"""The middle of the button, which is the middle of the panel: from now, and from when the tile had a frame."""
+		self.assertEqual(self.answer["fitted"]["target"], "Save", self.say())
+		for pin in ("new", "old"):
+			for side in ("x", "y"):
+				self.assertAlmostEqual(self.answer["fitted"][pin][side], 0.5, delta=0.02, msg=self.say())
+
+	def test_the_arrow_keys_go_along_the_row_and_to_the_next(self):
+		self.assertEqual(self.answer["fitted"]["keys"], ["small", "big", "lost"], self.say())
+
+	def test_two_options_are_compared_at_one_scale(self):
+		big, small = self.answer["fitted"]["compared"]
+		self.assertAlmostEqual(small["w"] / big["w"], 160 / 640, delta=0.01, msg=self.say())
+		self.assertAlmostEqual(small["y"], big["y"], delta=0.5, msg=self.say())
+
 	def test_a_set_no_page_has_is_off_the_canvas_and_at_the_end_of_the_list(self):
 		self.assertEqual(
 			self.answer["unused"],
 			{
-				"all": "3",
+				"all": "4",
 				"tiles": 0,
 				"folded": True,
 				"opened": ["Not used on any page · 1", "Old card"],

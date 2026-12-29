@@ -190,6 +190,72 @@ try {
 	for (const text of Object.keys(left)) if (await owner.getByText(text).count()) answer.elsewhere.push(text)
 	for (const comment of Object.values(left)) await call(owner, 'comment_delete', { comment })
 
+	// ---- Options with sizes of their own
+	const PANEL = '&view=variants&pick=var:panel-p4rt'
+	const panel = (option) => `[data-tile-id="var:panel-p4rt:${option}"]`
+	const sizes = () =>
+		owner.locator('[data-tile-id^="var:panel-p4rt:"]').evaluateAll((all) =>
+			Object.fromEntries(
+				all.map((tile) => {
+					const page = tile.querySelector('[data-page]')
+					const { x, y, width: w, height: h } = page.getBoundingClientRect()
+					const k = w / page.offsetWidth
+					const css = getComputedStyle(page)
+					const edge = getComputedStyle(tile.querySelector('[aria-hidden=true] > [style*=box-shadow]')).color !== 'rgba(0, 0, 0, 0)'
+					const corners = ['TopLeft', 'TopRight', 'BottomRight', 'BottomLeft'].map((c) => parseFloat(css[`border${c}Radius`]) * k)
+					const name = tile.querySelector('.items-center').getBoundingClientRect().width
+					return [tile.dataset.tileId.split(':')[2], { x, y, w, h, edge, name, corners }]
+				}),
+			),
+		)
+	await canvas(owner, '&view=variants')
+	const inOverview = await sizes()
+	await canvas(owner, PANEL)
+	answer.fitted = { overview: inOverview, open: await sizes(), keys: [] }
+	await owner.screenshot({ path: `${shots}/fitted.png` })
+	await owner.locator(panel('big')).click()
+	for (const key of ['ArrowRight', 'ArrowLeft', 'ArrowDown']) {
+		await owner.keyboard.press(key)
+		await sleep(SETTLE_MS)
+		answer.fitted.keys.push((await place(owner))[2].split(':')[2])
+	}
+	await owner.locator(panel('big')).click()
+	await owner.locator(panel('small')).click({ modifiers: ['Shift'] })
+	await owner.getByRole('button', { name: 'Compare' }).click()
+	await sleep(SETTLE_MS)
+	await owner.screenshot({ path: `${shots}/fitted-compare.png` })
+	answer.fitted.compared = await owner.locator('[data-compare-page]').evaluateAll((all) => all.map((e) => e.getBoundingClientRect()).map(({ y, width }) => ({ y, w: width })))
+	await owner.keyboard.press('Escape')
+	const pinOnBig = () =>
+		owner.evaluate((tile) => {
+			const [r, on] = [document.querySelector(`${tile} [data-page]`).getBoundingClientRect(), document.querySelector('[data-annotate-pin]').parentElement.getBoundingClientRect()]
+			return { x: (on.left - r.left) / r.width, y: (on.top - r.top) / r.height }
+		}, panel('big'))
+	await canvas(owner, PANEL)
+	await owner.getByRole('button', { name: 'Comment', exact: true }).click()
+	await owner.locator(`${panel('big')} [data-page]`).click()
+	await sleep(400)
+	await owner.keyboard.type('Larger button')
+	await owner.keyboard.press('Meta+Enter')
+	await sleep(1500)
+	const onBig = (await call(owner, 'comments_list')).threads.find((t) => t.anchor.tile.option === 'big')
+	answer.fitted.target = onBig.anchor.target?.text
+	// A comment opened on its own has the only pin.
+	const alone = async (id) => {
+		await canvas(owner, `${PANEL}&comment=${id}`)
+		await owner.locator('[data-annotate-pin]').first().waitFor({ timeout: 10000 })
+		await sleep(SETTLE_MS)
+		return pinOnBig()
+	}
+	answer.fitted.new = await alone(onBig.id)
+	await call(owner, 'comment_delete', { comment: onBig.id })
+	// From when the tile was the panel with 24px of the page round it, on a button that had another place in the page.
+	const before = { ...onBig.anchor, offset: { x: (320 + 24) / 688, y: (200 + 24) / 448 }, target: { ...onBig.anchor.target, selector: ':nth-child(9)' } }
+	const older = (await call(owner, 'comment_add', { anchor: JSON.stringify(before), text: 'From before' })).id
+	answer.fitted.old = await alone(older)
+	await owner.screenshot({ path: `${shots}/fitted-pin.png` })
+	await call(owner, 'comment_delete', { comment: older })
+
 	// ---- A note on an option
 	await canvas(owner, '&view=variants&pick=var:layout-ijc3')
 	await owner.getByRole('button', { name: 'Note', exact: true }).click()

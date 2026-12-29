@@ -7,6 +7,7 @@ import { Button, Dropdown } from 'frappe-ui'
 import { follow, layout, vSized } from './camera'
 import { tileItems } from './menu'
 import { stateAt } from './model'
+import { nameRoom } from './layout'
 import { state, tileInfo } from './store'
 
 const LEAST = 120
@@ -29,19 +30,26 @@ watch(
 // The place of a state that is asked for has its one button in the middle.
 const has = (k: string | null) => !!k && !!layout.value?.tiles.has(k) && !(state.view === 'states' && stateAt(k)?.tile.note)
 const key = computed(() => held.value ?? [state.hovered ?? left.value, state.focused, state.selected].find(has) ?? null)
-const page = computed(() => (key.value ? layout.value?.tiles.get(key.value)?.body : undefined))
+const tile = computed(() => (key.value ? layout.value?.tiles.get(key.value) : undefined))
+const page = computed(() => tile.value?.body)
 const row = computed(() => layout.value?.flow?.row.get(key.value ?? '') ?? 0)
 
 // A newer recording can take the tile away under its open menu.
 watch(layout, (l) => held.value && !l?.tiles.has(held.value) && (open.value = false))
 
 const scale = ref(1)
-const room = computed(() => (page.value?.w ?? 0) * scale.value >= LEAST)
+// Half a pixel for what the layout is off by.
+const fits = (k: number) => (tile.value?.cell.w ?? 0) * k >= LEAST - 0.5
+const room = computed(() => fits(scale.value))
 const stop = follow((k) => {
 	// Only told when it matters, so a zoom does not draw this again at every step.
-	const w = page.value?.w ?? 0
-	if (w * k >= LEAST !== w * scale.value >= LEAST) scale.value = k
+	if (fits(k) !== fits(scale.value)) scale.value = k
 })
+// Over a small option, at the end of its name.
+const place = (k: number) => {
+	const over = !!layout.value?.wrap && !layout.value.wrap.overview
+	return { transform: `scale(${1 / k}) translateX(${over ? nameRoom(tile.value!, k, true) - page.value!.w * k : 0}px)` }
+}
 onBeforeUnmount(() => {
 	stop()
 	clearTimeout(timer)
@@ -53,7 +61,7 @@ onBeforeUnmount(() => {
 		v-if="page && (room || open)"
 		data-tile-menu
 		data-no-pan
-		v-sized="(k) => ({ transform: `scale(${1 / k})` })"
+		v-sized="place"
 		class="absolute z-[5] size-0 origin-top-left"
 		:style="{ left: `${page.x + page.w}px`, top: row ? `calc(${row} * var(--pitch))` : `${page.y}px` }"
 	>

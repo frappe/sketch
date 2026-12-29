@@ -52,6 +52,18 @@ export function onPage([x, y, w, h]: Rect4): Rect {
 	const [l, t] = [Math.max(0, x - PART_EDGE), Math.max(0, y - PART_EDGE)]
 	return { x: l, y: t, w: Math.max(16, Math.min(PAGE.w, x + w + PART_EDGE) - l), h: Math.max(16, Math.min(Math.max(PAGE.h, y + h), y + h + PART_EDGE) - t) }
 }
+// Every option of it is shown at its own size, and not all in the same area of the page.
+export const isFitted = (set: MapSet) => set.isPart && set.options.some((o) => o.part)
+const round = ([x, y, w, h]: Rect4, by: number): Rect => ({ x: x - by, y: y - by, w: w + 2 * by, h: h + 2 * by })
+// What the tile of an option shows, in the page's own pixels. A card is its own box, and has nothing of ours round it.
+export const shownOf = (set: MapSet, o: SetOption): Rect => (set.isPart && o.part ? round(o.part, o.card ? 0 : PART_EDGE) : set.frame)
+// What the picture of that part has on it: it is as large as the largest option needs, and a card's has room for its shadow
+// (checkd/record-lib.mjs `SHADOW`).
+const SHADOW = 64
+export function pictureOf(set: MapSet, o: SetOption): Rect {
+	if (!set.part || !o.part) return set.frame
+	return round([o.part[0], o.part[1], set.part[2], set.part[3]], o.card ? SHADOW : PART_EDGE)
+}
 // The option another one is a take on, by its value or as its name is written.
 export const originOf = (options: SetOption[], o: SetOption) => (o.from ? options.find((x) => x !== o && (x.value === o.from || slug(x.label) === slug(o.from))) : undefined)
 // A take on another option comes right after it.

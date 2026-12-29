@@ -19,7 +19,7 @@ import re
 import frappe
 
 #: Counted up when the recorder learns to do better, so maps made before are made again when they are next opened.
-RECORDER = 9
+RECORDER = 10
 
 MAX_PICTURE = 1_500_000
 #: One bundle of stills, as it is compressed. checkd holds it to 16 MB when it is not (checkd/copies.mjs).
@@ -193,11 +193,13 @@ def _sets(raw: dict, known: set[str]) -> list[dict]:
 			if view and view["pic"].startswith(f"{key}:"):
 				texts = {name: text(option.get(name), 160) for name in ("value", "label", "author", "from")}
 				part = _box(option.get("part"))
+				card = part and _corners(option.get("card"))
 				options.append(
 					{
 						**texts,
 						"isDefault": option.get("isDefault") is True,
 						**({"part": part} if part else {}),
+						**({"card": card} if card else {}),
 						**view,
 					}
 				)
@@ -255,9 +257,14 @@ def _pairs(given, keys: list[str], files: dict, size: str) -> dict:
 	return pairs
 
 
+def _corners(raw) -> list[int] | None:
+	four = [_whole(side, 4000) for side in raw] if isinstance(raw, list) and len(raw) == 4 else [None]
+	return four if None not in four else None
+
+
 def _box(raw) -> list[int] | None:
-	box = [_whole(side, 4000) for side in raw] if isinstance(raw, list) and len(raw) == 4 else [None]
-	return box if None not in box and box[2] and box[3] else None
+	box = _corners(raw)
+	return box if box and box[2] and box[3] else None
 
 
 def _copies(raw, pics: dict, files: dict) -> dict:

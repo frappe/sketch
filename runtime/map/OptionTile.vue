@@ -9,7 +9,7 @@ import { nameOf } from '../shell/comments'
 import { sharp } from './camera'
 import type { Placed } from './layout'
 import { openPrototype } from './menu'
-import { originOf, pending, type MapSet } from './model'
+import { originOf, pending, pictureOf, shownOf, type MapSet } from './model'
 import { busyTile } from './actions'
 import { picUrl } from './recording'
 import { narrow } from './store'
@@ -21,6 +21,9 @@ import TruncText from './TruncText.vue'
 const props = defineProps<{ set: MapSet; option: SetOption; at: Placed; above: boolean; fade?: number }>()
 
 const has = computed(() => !!picUrl(props.option.pic, 's'))
+const part = computed(() => (props.set.isPart ? shownOf(props.set, props.option) : undefined))
+// Its corners, as large as it is drawn.
+const card = computed(() => (has.value && part.value ? props.option.card?.map((r) => (r * props.at.body.w) / part.value!.w) : undefined))
 const isNew = computed(() => !!props.option.author && !!badges.fresh[props.option.value] && !badges.clicked[props.option.value])
 const from = computed(() => originOf(props.set.options, props.option)?.label)
 const by = computed(() => (props.option.author ? nameOf(props.option.author) : ''))
@@ -28,14 +31,14 @@ const label = computed(() => [`${props.set.name} › ${props.option.label}`, pro
 </script>
 
 <template>
-	<TileBox :id="option.pic" :at="at" :label="label" :above="above" :fade="fade">
-		<Pic v-if="has" :pic="option.pic" :name="option.label" :part="set.isPart ? set.frame : undefined" :sharp="sharp.has(option.pic)" />
+	<TileBox :id="option.pic" :at="at" :label="label" :above="above" :fade="fade" :card="card">
+		<Pic v-if="has" :pic="option.pic" :name="option.label" :part="part" :sheet="option.part && pictureOf(set, option)" :card="!!card" :sharp="sharp.has(option.pic)" />
 		<Skeleton v-else-if="pending" class="absolute inset-0 !rounded-none" />
 		<template v-else>
 			<div class="absolute inset-0" style="background: var(--canvas-2)" />
 			<EmptyTile :at="at.body" title="No picture" :text="option.why" action="Open" icon="lucide-arrow-up-right" @act="openPrototype(option.pic)" />
 		</template>
-		<div v-if="busyTile === option.pic" class="absolute inset-0 animate-pulse bg-surface-gray-5 opacity-30" />
+		<div v-if="busyTile === option.pic" class="absolute inset-0 animate-pulse bg-surface-gray-5 opacity-30 [border-radius:inherit]" />
 		<template #words="{ on }">
 			<TruncText
 				:text="option.label"

@@ -3,22 +3,27 @@
 // when it is one of a few that are open on their own. The keys on a tile (Enter, Space, the arrows) are in keys.ts.
 import { computed, ref } from 'vue'
 import { near, tabStop, vSized, view } from './camera'
-import { tileRadius, type Placed } from './layout'
+import { DOTS, nameRoom, tileRadius, type Placed } from './layout'
 import { state } from './store'
 import DashedEdge from './DashedEdge.vue'
 import TileEdge from './TileEdge.vue'
 
 // `above`: its words stand over it, and keep clear of the three dots (TileDots.vue). `dashed`: it is a place, not a page.
-const props = defineProps<{ id: string; at: Placed; label: string; above?: boolean; dashed?: boolean; fade?: number }>()
+// `card`: the corners of an option that is a card by itself. It has no edge until it is pointed at or picked, and its shadow
+// is not cut off.
+const props = defineProps<{ id: string; at: Placed; label: string; above?: boolean; dashed?: boolean; fade?: number; card?: number[] }>()
 
 const focused = ref(false)
 const drawn = computed(() => near.has(props.id))
 const on = computed(() => state.selected === props.id || state.second === props.id || focused.value)
 const radius = computed(() => tileRadius(props.at.body.w))
-const DOTS = 28
+const corners = computed(() => props.card ?? [radius.value])
+// A few pixels round a tiny option are still it.
+const TINY = 64
+const halo = (k: number) => ({ inset: `${-8 / k}px` })
 const words = (k: number) => {
-	const { w, h } = props.at.body
-	return { width: `${w * k - (props.above ? DOTS : 0)}px`, transform: `scale(${1 / k})`, top: props.above ? 'auto' : `${h + 6 / k}px`, bottom: props.above ? `${h + 8 / k}px` : 'auto' }
+	const { h } = props.at.body
+	return { width: `${nameRoom(props.at, k, props.above) - (props.above ? DOTS : 0)}px`, transform: `scale(${1 / k})`, top: props.above ? 'auto' : `${h + 6 / k}px`, bottom: props.above ? `${h + 8 / k}px` : 'auto' }
 }
 </script>
 
@@ -34,9 +39,10 @@ const words = (k: number) => {
 		@focus="focused = ($event.target as HTMLElement).matches(':focus-visible')"
 		@blur="focused = false"
 	>
-		<div data-page class="absolute inset-0 overflow-hidden" :style="{ borderRadius: `${radius}px` }"><slot v-if="drawn" /></div>
+		<div v-if="drawn && Math.min(at.body.w, at.body.h) < TINY" v-sized="halo" class="absolute" />
+		<div data-page class="absolute inset-0" :class="card ? '' : 'overflow-hidden'" :style="{ borderRadius: corners.map((r) => `${r}px`).join(' ') }"><slot v-if="drawn" /></div>
 		<DashedEdge v-if="dashed && drawn" :w="at.body.w" :h="at.body.h" :r="radius" :tone="on ? 'border-outline-gray-5' : 'border-outline-gray-4 group-hover:border-outline-gray-5'" />
-		<TileEdge v-if="drawn" :on="on" :r="radius" :bare="dashed" />
+		<TileEdge v-if="drawn" :on="on" :corners="corners" :bare="dashed" :card="!!card" />
 		<div v-if="view.words && drawn" v-sized="words" class="absolute left-0 flex min-h-[18px] items-center gap-1.5" :class="above ? 'origin-bottom-left text-sm font-medium' : 'origin-top-left text-xs'"><slot name="words" :on="on" /></div>
 	</div>
 </template>

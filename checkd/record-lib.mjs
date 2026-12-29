@@ -36,6 +36,8 @@ const MAX_ELEMENTS = 500
 // A part of a page, at two pixels to one, with a little of the page around it.
 const PART = { scale: 2, quality: 78 }
 const AROUND = 24
+// An option that is a card by itself has nothing behind it but its shadow, which reaches further.
+const SHADOW = 64
 
 // The page the stills are drawn in: no Prototype, no Runtime. It answers from here, so the site never sees the request,
 // and it is on the site's origin so the Runtime's font files are its own.
@@ -242,8 +244,12 @@ class Drawer {
 				await page.evaluate(setUpCopies, LIMITS)
 				await work({
 					page,
-					take: async ({ scale, quality }, { x, y, width, height } = { x: 0, y: 0, ...SIZE }) =>
-						(await cdp.send('Page.captureScreenshot', { format: 'webp', quality, clip: { x, y, width, height, scale } })).data,
+					take: async ({ scale, quality, clear }, { x, y, width, height } = { x: 0, y: 0, ...SIZE }) => {
+						if (clear) await cdp.send('Emulation.setDefaultBackgroundColorOverride', { color: { r: 0, g: 0, b: 0, a: 0 } })
+						const { data } = await cdp.send('Page.captureScreenshot', { format: 'webp', quality, clip: { x, y, width, height, scale } })
+						if (clear) await cdp.send('Emulation.setDefaultBackgroundColorOverride')
+						return data
+					},
 				})
 				await page.close()
 			}),
@@ -325,7 +331,7 @@ class Drawer {
 
 	// One option by itself: what is around it is taken away, and it is put at the top left of a picture that is as large for
 	// every option of its set. One wider than the window is drawn smaller and taken larger, so it is as sharp.
-	async takePart(page, take, { at, size }) {
+	async takePart(page, take, { at, size, card }) {
 		if (!isSize(size)) {
 			// Moved to the corner: a full Chrome (not the headless shell) now and then repeats the top of a cut from mid-page.
 			const { x, y, ...cut } = around(at)
@@ -334,10 +340,12 @@ class Drawer {
 			await page.evaluate(() => window.__together())
 			return part
 		}
-		const [width, height] = size.map((n) => n + 2 * AROUND)
+		const clear = card === true
+		const edge = clear ? SHADOW : AROUND
+		const [width, height] = size.map((n) => n + 2 * edge)
 		const fit = Math.min(1, SIZE.width / width, SIZE.height / height)
-		await page.evaluate((a) => window.__alone(a), { at, fit, around: AROUND })
-		const part = await take({ ...PART, scale: PART.scale / fit }, { x: 0, y: 0, width: width * fit, height: height * fit })
+		await page.evaluate((a) => window.__alone(a), { at, fit, around: edge, clear })
+		const part = await take({ ...PART, scale: PART.scale / fit, clear }, { x: 0, y: 0, width: width * fit, height: height * fit })
 		await page.evaluate(() => window.__together())
 		return part
 	}
@@ -442,8 +450,9 @@ function setUp({ css, fonts, pictures, box: names, size }) {
 	// ---- One option of a set, without what is around it
 	const marked = (name) => root.querySelectorAll(`[${name}]`)
 	const nextFrame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
-	// The colour right behind the set goes under all of the picture. What is behind it without words, a photo, stays.
-	window.__alone = ({ at: [x, y, w, h], fit, around }) => {
+	// The colour right behind the set goes under all of the picture. What is behind it without words, a photo, stays. With
+	// `clear` all of it goes.
+	window.__alone = ({ at: [x, y, w, h], fit, around, clear }) => {
 		const own = [...marked('data-map-own')]
 		const holds = (e) => own.some((o) => e.contains(o))
 		const covers = (e) => {
@@ -451,7 +460,7 @@ function setUp({ css, fonts, pictures, box: names, size }) {
 			const r = e.getBoundingClientRect()
 			return r.left <= x && r.top <= y && r.right >= x + w && r.bottom >= y + h
 		}
-		let solid = ''
+		let solid = clear ? 'transparent' : ''
 		for (const o of own)
 			for (let kid = o, e = o.parentElement; e && kid !== box; kid = e, e = e.parentElement) {
 				if (e.hasAttribute('data-behind')) continue

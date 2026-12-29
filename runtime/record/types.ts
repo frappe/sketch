@@ -83,13 +83,15 @@ export type Snap = { html: string; dark?: string; scroll: [number, number, numbe
 export type Rect4 = [number, number, number, number]
 // The part of a still that has a picture of its own. With `size` that picture is as large as `size` for every option of
 // the set, and shows this one alone, at its top left.
-export type Crop = { at: Rect4; size?: [number, number] }
+// `card`: it is a card by itself (boxes.ts), so nothing at all is behind it there.
+export type Crop = { at: Rect4; size?: [number, number]; card?: boolean }
 // Why something has no picture, where the Canvas does more than say it: no page of the prototype has the set, or the state
 // looks the same as the default.
 export type Reason = 'no-page' | 'same'
 // One option of a <Variants> set. `pic` is its key in `pics`; no picture under that key means it could not be drawn, and `why` says so in words.
-// `part`: its own box on its picture, when it has one (OptionSet.part). `live`: its address alone shows it, with nothing to press first.
-export type SetOption = { value: string; label: string; author: string; isDefault: boolean; from: string; pic: string; path: string; live?: boolean; part?: Rect4; why?: string; reason?: Reason }
+// `part`: its own box on its picture, when it has one (OptionSet.part). `card`: that box is a card's, with these corners: from the top
+// left one round, in the page's pixels. `live`: its address alone shows it, with nothing to press first.
+export type SetOption = { value: string; label: string; author: string; isDefault: boolean; from: string; pic: string; path: string; live?: boolean; part?: Rect4; card?: Rect4; why?: string; reason?: Reason }
 // `screen`: the screen it is drawn on ('' when none). `under`: what had to be chosen or done first, in words ("Seen as Manager", "In New lead").
 // `part`: null when the set is the page. With a `part` on its options, its size is that of the largest of them, and each has a picture of
 // that size with nothing but itself on it. Without, it is the one box all of them share on the page: the options change something around

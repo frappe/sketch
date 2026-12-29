@@ -63,7 +63,7 @@ const room = computed(() => {
 const blank = computed(() => (props.rows.length < 6 ? [] : shown.value.slice(1).filter((c) => props.rows.filter((r) => ['', '–', '-', '—'].includes(text(c, r).trim())).length > props.rows.length * 0.6)).map((c) => c.label))
 const phoneColumn = computed(() => onPhone(shown.value.slice(1)))
 const template = computed(() => ({
-  base: ['minmax(0,1fr)', ...(phoneColumn.value ? ['minmax(5.5rem,7rem)'] : [])],
+  base: ['minmax(0,1fr)', ...(phoneColumn.value ? [phoneColumn.value.type === 'progress' ? 'minmax(5.5rem,7rem)' : 'fit-content(7rem)'] : [])],
   md: [...tracks(shown.value, props.rows, text, room.value), ...(hasActions.actions ? [`${buttons.value.toFixed(2)}rem`] : [])],
 }))
 const twoLines = computed(() => shown.value[0]?.sub)

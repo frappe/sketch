@@ -516,15 +516,17 @@ watch(
 	},
 )
 
-// The tiles that show their large picture: in the window, and wider than the small picture is sharp for. One that is far out
-// of the window, or small again, lets go of it. Worked out when the canvas has come to rest.
+// The tiles that show the page itself (Copy.vue): in the window, and wider than the small picture is sharp for. One that is
+// far out of the window, or small again, lets go of it, and so do the furthest when there are too many: each is a document
+// of its own. Worked out when the canvas has come to rest.
 const SHARP_FROM = 600
+const MOST_SHARP = 32
 export const sharp = shallowRef(new Set<string>())
 watch(
 	() => view.moving,
 	(moving) => {
 		if (moving) return
-		const next = new Set<string>()
+		const found: [string, number][] = []
 		for (const key of layout.value?.tiles.keys() ?? []) {
 			const b = placed(key)!.body
 			const had = sharp.value.has(key)
@@ -535,8 +537,9 @@ watch(
 			}
 			const [x, y] = [b.x * v.k + v.x, b.y * v.k + v.y]
 			const away = Math.max(-x - b.w * v.k, x - v.w, -y - b.h * v.k, y - v.h)
-			if (away < (had ? v.w : 0)) next.add(key)
+			if (away < (had ? v.w : 0)) found.push([key, away])
 		}
+		const next = new Set(found.sort((a, b) => a[1] - b[1]).slice(0, MOST_SHARP).map(([key]) => key))
 		if (next.size !== sharp.value.size || [...next].some((key) => !sharp.value.has(key))) sharp.value = next
 	},
 )

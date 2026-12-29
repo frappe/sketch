@@ -1,17 +1,20 @@
 <script setup lang="ts">
 // The picture of a page. The small one is there at once, and stays until the one of a newer recording or of the other theme
-// is decoded; the large one is put over it once it is decoded, and only while the
-// tile is big enough for it (`sharp`), so the swap shows no flash. A page with no picture is an empty frame with its name.
+// is decoded; the page itself is drawn over it only while the tile is big enough for it (`sharp`, Copy.vue), so the swap
+// shows no flash. A page with no picture is an empty frame with its name.
 // `part`: only this part of the page, which has one picture at twice its size, or else is cut out of the page's. The tile
 // of a flat one is higher than it is (grid.ts), and it stays in its own proportions there.
+// `reach`: `page` hands over the page that is drawn, for what scrolls on it (Scrolls.vue).
 import { computed, ref, watch } from 'vue'
 import { PAGE, type Rect } from './layout'
-import { picUrl } from './recording'
+import { copyAt, picUrl } from './recording'
+import Copy from './Copy.vue'
 
-const props = defineProps<{ pic: string; name: string; problem?: string; sharp?: boolean; part?: Rect }>()
+const props = defineProps<{ pic: string; name: string; problem?: string; sharp?: boolean; part?: Rect; reach?: boolean }>()
+defineEmits<{ page: [doc: Document | null] }>()
 
 const cutOut = computed(() => (props.part ? picUrl(props.pic, 'p') : ''))
-const wanted = computed(() => cutOut.value || picUrl(props.pic, props.part ? 'l' : 's'))
+const wanted = computed(() => cutOut.value || picUrl(props.pic, 's'))
 const small = ref(wanted.value)
 watch([wanted, () => props.pic], async ([url, pic], [, was]) => {
 	if (url && small.value && pic === was) {
@@ -21,19 +24,7 @@ watch([wanted, () => props.pic], async ([url, pic], [, was]) => {
 	}
 	if (url === wanted.value) small.value = url
 })
-const large = computed(() => (props.sharp && !props.part ? picUrl(props.pic, 'l') : ''))
-const ready = ref('')
-watch(
-	large,
-	async (url) => {
-		if (!url || ready.value === url) return
-		const img = new Image()
-		img.src = url
-		await img.decode().catch(() => {})
-		if (url === large.value && img.naturalWidth) ready.value = url
-	},
-	{ immediate: true },
-)
+const copied = computed(() => props.sharp && !cutOut.value && !!copyAt(props.pic))
 const picture = 'pointer-events-none absolute inset-0 h-full w-full max-w-none select-none'
 const percent = (n: number, of: number) => `${(n / of) * 100}%`
 const place = computed(() => {
@@ -46,7 +37,7 @@ const place = computed(() => {
 	<div class="absolute inset-0" style="background: var(--canvas-2)">
 		<template v-if="small">
 			<img :src="small" alt="" draggable="false" decoding="async" :class="[picture, cutOut && 'object-contain']" :style="place" />
-			<img v-if="large && ready === large" :src="large" alt="" draggable="false" :class="picture" />
+			<div v-if="copied" class="absolute inset-0" :style="place"><Copy :pic="pic" :reach="reach" @page="(doc: Document | null) => $emit('page', doc)" /></div>
 		</template>
 		<!-- Its words are sized by the frame, so they fit a tile and the enlarged page alike. -->
 		<div v-else class="flex h-full w-full items-center justify-center" style="container-type: inline-size">

@@ -3,7 +3,7 @@
 // of its own to change it, and the arrow keys change the side that was used last (its bar has a darker edge). What one page
 // scrolls the other scrolls too. A set that is a part of the page is compared as that part, as on its tiles. In a narrow window there is one page and a switch, at the same place, so what is different
 // jumps out.
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowReactive, watch } from 'vue'
 import { useWindowSize } from '@vueuse/core'
 import { Badge, Button, TabButtons, Tooltip } from 'frappe-ui'
 import { bringTile } from './camera'
@@ -76,6 +76,7 @@ watch(
 
 // ---- The keys: Esc closes, the arrows step, Tab stays in here, and no other key reaches the canvas behind.
 const scrolls = ref<InstanceType<typeof Scrolls>[]>([])
+const drawn = shallowReactive<Record<Side, Document | null>>({ a: null, b: null })
 function onWheel(e: WheelEvent) {
 	e.preventDefault()
 	if (e.ctrlKey || part.value) return
@@ -146,8 +147,8 @@ onBeforeUnmount(() => {
 				:style="{ left: `${p.x}px`, top: `${p.y}px`, width: `${size.w}px`, height: `${size.h}px` }"
 				@pointerdown.capture="side = p.side"
 			>
-				<Pic :pic="p.key" :name="nameOf(p.key)" :problem="picUrl(p.key, 's') ? '' : optionAt(p.key)?.option.why" :part="part" sharp />
-				<Scrolls v-if="!part" ref="scrolls" :pic="p.key" :scale="scale" :glows="[]" :beat="0" />
+				<Pic :pic="p.key" :name="nameOf(p.key)" :problem="picUrl(p.key, 's') ? '' : optionAt(p.key)?.option.why" :part="part" sharp :reach="!part" @page="(doc: Document | null) => (drawn[p.side] = doc)" />
+				<Scrolls v-if="!part" ref="scrolls" :page="drawn[p.side]" :scale="scale" :glows="[]" :beat="0" />
 			</div>
 
 			<!-- Under each page: which one it is, and what to do with it. A set of two has nothing to step through. -->

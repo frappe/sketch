@@ -162,7 +162,6 @@ STATES = [
 ]
 
 
-#: The first step is a page that scrolls, with the control that leads on in the part that does. The second is not.
 FLOW = {
 	"id": "go",
 	"name": "Go",
@@ -174,9 +173,6 @@ FLOW = {
 		step("Three", "leads") | {"at": {"x": 40, "y": 40, "w": 120, "h": 32, "r": 8}},
 	],
 	"forks": [],
-}
-TALL = {
-	"flow:go:0": {"over": [], "parts": [{"at": [200, 60, 1000, 700], "top": 0, "full": 1800, "pics": [0, 0]}]}
 }
 
 
@@ -192,7 +188,7 @@ def record(name: str) -> None:
 	screens = [screen("home", route="/", path="/"), screen("two"), screen("leads")]
 	pics = {s["id"]: [0, 0] for s in screens} | {f"flow:go:{i}": [0, 0] for i in range(3)}
 	answer = {
-		"files": {"0-s": PICTURE, "0-l": PICTURE, "0-t": PICTURE, "0-e": listed(ON_THE_PAGE)},
+		"files": {"0-s": PICTURE, "0-e": listed(ON_THE_PAGE)},
 		"map": {
 			"v": 1,
 			"size": {"w": 1280, "h": 800},
@@ -201,7 +197,6 @@ def record(name: str) -> None:
 			"areas": [{"name": "All", "ids": [s["id"] for s in screens]}],
 			"links": [],
 			"flows": [FLOW],
-			"tall": TALL,
 			"pics": pics,
 		},
 	}

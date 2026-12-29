@@ -3,7 +3,7 @@
 // dimmed, blurred and out of reach. Left and right step to the tile before and after; on a step of a flow the control that
 // leads on glows, and a click on it goes there. A page that scrolls in the prototype scrolls here too. An option or a state
 // becomes the prototype's own page a moment after it opens, where its address alone shows it.
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useWindowSize } from '@vueuse/core'
 import { Badge, Button, Tooltip } from 'frappe-ui'
 import type { Spot } from '../record/types'
@@ -105,6 +105,7 @@ function onTab(back: boolean) {
 }
 // The page scrolls where the prototype's does. The map behind it never moves, and a pinch does not zoom the browser.
 const scrolls = ref<InstanceType<typeof Scrolls>>()
+const page = shallowRef<Document | null>(null)
 function onWheel(e: WheelEvent) {
 	if (!e.ctrlKey && (e.target as Element).closest('[data-scrolls]')) return
 	e.preventDefault()
@@ -149,9 +150,9 @@ const ROUND =
 		>
 			<template v-if="peekItem">
 				<div class="absolute inset-0" @click="onPage">
-					<Pic :key="peekItem.key" :pic="peekItem.pic" :name="peekItem.name" :problem="peekItem.problem" sharp />
+					<Pic :key="peekItem.key" :pic="peekItem.pic" :name="peekItem.name" :problem="peekItem.problem" sharp reach @page="(doc: Document | null) => (page = doc)" />
 				</div>
-				<Scrolls :key="peekItem.key" ref="scrolls" :pic="peekItem.pic" :scale="scale" :glows="glows" :beat="beat" @page="onPage" @next="(key: string) => go(() => peekTo(key))" />
+				<Scrolls :key="peekItem.key" ref="scrolls" :page="page" :scale="scale" :glows="glows" :beat="beat" @page="onPage" @next="(key: string) => go(() => peekTo(key))" />
 				<Live v-if="peekItem.live && !narrow && !closing" :key="`${peekItem.key} live`" :path="peekItem.live" :name="peekItem.name" :scale="scale" @ready="liveKey = peekItem.key" @close="close" />
 				<!-- The part the tile was about, for a moment: from there the eye takes in the rest of the page. -->
 				<div v-if="outline" :key="`${peekItem.key} part`" class="peek-part pointer-events-none absolute rounded-[8px] border-2 border-outline-blue-6" :style="outline" aria-hidden="true" />

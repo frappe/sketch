@@ -314,14 +314,14 @@ try {
 	await owner.getByText('Padding and gap').waitFor({ timeout: BOOT_MS })
 	answer.tweaks.opened = new URL(owner.url()).hash
 
-	// ---- The enlarged steps of a flow: the control that glows goes on, in a part of the page that scrolls and outside one
+	// ---- The enlarged steps of a flow: the control that glows goes on
 	await canvas(owner, '&view=flows')
 	await owner.locator('[data-tile-id="step-0"]').dblclick()
 	answer.glow = []
 	for (let i = 0; i < 3; i++) {
 		await sleep(700)
 		answer.glow.push(await owner.getByRole('dialog').getAttribute('aria-label'))
-		// Step 2 is a page that does not scroll: its glow is placed on the picture itself.
+		// Without its still the page is its picture, and the glow is placed on that.
 		if (i === 1)
 			answer.round = await owner.evaluate(() => {
 				const box = (e) => e.getBoundingClientRect()

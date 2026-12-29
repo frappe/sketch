@@ -1,0 +1,117 @@
+// The pages of the recording themselves, drawn where a small picture is not sharp enough: a tile looked at closely, and the
+// enlarged page. They come in bundles, each with the sheet its pages share (checkd/copies.mjs).
+//
+// A copy is a stranger's markup, on a page that acts as the reader. So it is only ever drawn in a frame of its own whose
+// sandbox runs no script, sends no form and opens nothing, and whose CSP lets nothing in but Sketch's own fonts. It is never
+// put in this document. `reach` gives the frame our origin, to scroll its page from here; that must never join allow-scripts.
+import { view } from './camera'
+import { PAGE } from './layout'
+import type { CopyAt } from './recording'
+import { watch } from 'vue'
+
+type Scroll = [number, number, number]
+type Still = { html: string; scroll: Scroll[] }
+type Bundle = { box: string; head: string; pictures: string[]; stills: Still[][] }
+type Head = { box: string; sheet: number[]; stills: { length: number; scroll: Scroll[] }[][] }
+
+const FONTS = `${location.origin}/sketch-runtime/`
+const CSP = `default-src 'none'; base-uri 'none'; form-action 'none'; img-src data:; font-src data: ${FONTS}; style-src 'unsafe-inline'`
+// The page is as it was for the picture: no scrollbars, nothing under way, and an edge that nothing scrolls past.
+const BASE = `html,body{margin:0;overflow:hidden;background:#fff}
+#copy{position:relative;width:${PAGE.w}px;height:${PAGE.h}px;overflow:hidden}
+*,*::before,*::after{transition:none!important;animation:none!important;scrollbar-width:none!important;scroll-behavior:auto!important;scroll-snap-type:none!important}`
+
+// ---- The bundles
+// Text of a few MB each, so only the last ones are held; the browser's cache has the others.
+const HELD = 4
+const bundles = new Map<string, Promise<Bundle>>()
+function bundleAt(url: string): Promise<Bundle> {
+	const held = bundles.get(url) ?? fetch(url, { credentials: 'same-origin' }).then(async (r) => (r.ok ? read(await r.text()) : Promise.reject(new Error(String(r.status)))))
+	bundles.delete(url)
+	bundles.set(url, held)
+	held.catch(() => bundles.delete(url))
+	if (bundles.size > HELD) bundles.delete(bundles.keys().next().value!)
+	return held
+}
+const xml = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;')
+const filled = (text: string, pictures: string[]) => text.replace(/sketch-pic-(\d+)(?!\d)/g, (was, n) => pictures[n] ?? was)
+function read(text: string): Bundle {
+	let at = text.indexOf('\n') + 1
+	const { box, sheet, stills }: Head = JSON.parse(text.slice(0, at))
+	const next = (length: number) => text.slice(at, (at += length))
+	const [css, fonts, ...pictures] = sheet.map(next)
+	const styles = [fonts, filled(css, pictures), BASE].map((s) => `<style>${xml(s)}</style>`).join('')
+	return {
+		box,
+		head: `<head><meta http-equiv="Content-Security-Policy" content="${CSP}"/>${styles}</head>`,
+		pictures: pictures.map(xml),
+		stills: stills.map((themes) => themes.map(({ length, scroll }) => ({ html: next(length), scroll }))),
+	}
+}
+// XHTML, as it was recorded (runtime/record/capture.ts).
+const pageOf = ({ box, head, pictures }: Bundle, { html }: Still, theme: string) =>
+	`<html xmlns="http://www.w3.org/1999/xhtml" data-theme="${theme}">${head}<body><div id="copy" class="${xml(box).replace(/"/g, '&quot;')}" data-theme="${theme}">${filled(html, pictures)}</div></body></html>`
+
+// ---- Drawing one
+const PATIENCE = 8000
+function loaded(frame: HTMLIFrameElement, html: string, into: HTMLElement) {
+	const url = URL.createObjectURL(new Blob([html], { type: 'application/xhtml+xml' }))
+	return new Promise<boolean>((done) => {
+		frame.onload = () => done(true)
+		setTimeout(() => done(false), PATIENCE)
+		frame.src = url
+		into.append(frame)
+	}).finally(() => URL.revokeObjectURL(url))
+}
+const painted = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+
+// Draws a page into an element, unseen, and shows it once it is painted: until then what is under it stays. Null when it is
+// not to be had, or not wanted any more.
+export async function drawCopy(at: CopyAt, into: HTMLElement, reach: boolean, wanted: () => boolean): Promise<HTMLIFrameElement | null> {
+	const bundle = await bundleAt(at.url)
+	const themes = bundle.stills[at.i]
+	const still = (at.theme === 'dark' && themes?.[1]) || themes?.[0]
+	if (!still || !wanted()) return null
+	const frame = document.createElement('iframe')
+	// Without `reach` or a place to scroll to, it has an origin of its own: Chrome then draws it in another process, and the canvas never waits for it.
+	frame.setAttribute('sandbox', reach || still.scroll.length ? 'allow-same-origin' : '')
+	frame.setAttribute('referrerpolicy', 'no-referrer')
+	frame.setAttribute('aria-hidden', 'true')
+	frame.inert = true
+	frame.tabIndex = -1
+	frame.style.cssText = `position:absolute;left:0;top:0;width:${PAGE.w}px;height:${PAGE.h}px;border:0;pointer-events:none;opacity:0`
+	const ok = await loaded(frame, pageOf(bundle, still, at.theme), into)
+	if (ok && wanted()) {
+		scrollBack(frame, still.scroll)
+		await painted()
+	}
+	if (ok && wanted()) {
+		frame.style.opacity = ''
+		return frame
+	}
+	frame.remove()
+	return null
+}
+function scrollBack(frame: HTMLIFrameElement, scroll: Scroll[]) {
+	const box = scroll.length ? frame.contentDocument?.getElementById('copy') : null
+	if (!box) return
+	const all = box.querySelectorAll('*')
+	for (const [i, top, left] of scroll) (i < 0 ? box : all[i])?.scrollTo(left, top)
+}
+
+// ---- Whose turn it is
+// The copies of tiles are drawn one after the other, and none while the canvas moves.
+let line = Promise.resolve<unknown>(null)
+const atRest = () =>
+	new Promise<void>((done) => {
+		if (!view.moving) return done()
+		const stop = watch(
+			() => view.moving,
+			(moving) => moving || (stop(), done()),
+		)
+	})
+export function inTurn<T>(draw: () => Promise<T>): Promise<T> {
+	const turn = line.then(atRest).then(draw)
+	line = turn.catch(() => {})
+	return turn
+}

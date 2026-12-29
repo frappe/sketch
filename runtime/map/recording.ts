@@ -2,16 +2,17 @@
 // is asked how far it is.
 import { ref, shallowRef, watch } from 'vue'
 import { toast } from 'frappe-ui'
-import type { Rect4, Recording, Tall } from '../record/types'
+import type { Recording } from '../record/types'
 import { call } from '../shell/api'
 import { shown } from '../shell/theme'
 import { boot, type MapState } from './boot'
 
 // `pics`: the number of a tile's picture in light and in dark, by its key (sketch/map_recording.py `clean`).
-// `tall`: what scrolls on it. `parts`: the same pair for the part of the page a set of variants is, cut out of its picture.
+// `parts`: the same pair for the part of the page a set of variants is, cut out of its picture. `copies`: where the page
+// itself is, the number of a bundle and its place in there (copies.ts).
 // A recording made before options and states were drawn has neither `sets` nor `states`.
 type Pair = [number, number]
-type Stored = Omit<Recording, 'sets' | 'states'> & Partial<Pick<Recording, 'sets' | 'states'>> & { pics: Record<string, Pair>; parts?: Record<string, Pair>; tall?: Record<string, Tall> }
+type Stored = Omit<Recording, 'sets' | 'states'> & Partial<Pick<Recording, 'sets' | 'states'>> & { pics: Record<string, Pair>; parts?: Record<string, Pair>; copies?: Record<string, Pair> }
 
 const POLL_MS = 2500
 const RETRY_MS = 15000
@@ -98,20 +99,19 @@ export async function retry() {
 	schedule()
 }
 
-// A picture of a tile: small (640 by 400), large (2560 by 1600), or only the part of the page it is about, at twice its
-// size. '' when the recording has none.
-export function picUrl(key: string, size: 's' | 'l' | 'p') {
+// A picture of a tile: the page, small (640 by 400), or only the part of it the tile is about, at twice its size. '' when
+// the recording has none.
+export function picUrl(key: string, size: 's' | 'p') {
 	const r = recording.value
 	const n = (size === 'p' ? r?.map.parts : r?.map.pics)?.[key]?.[shown.value === 'dark' ? 1 : 0]
 	return r && n !== undefined ? `${boot.base}${r.stamp}/${n}-${size}.webp` : ''
 }
 
-// What scrolls on that picture, each with the address of its tall one.
-export type Scrolls = { over: Rect4[]; parts: { at: Rect4; top: number; full: number; url: string }[] }
-export function scrollsOf(key: string): Scrolls {
+// The page itself, for a tile looked at closely: the bundle it is in and its place there. Null for one that was too large to
+// keep. A prototype that sets its own theme has it here too.
+export type CopyAt = { url: string; i: number; theme: 'light' | 'dark' }
+export function copyAt(key: string): CopyAt | null {
 	const r = recording.value
-	const tall = r?.map.tall?.[key]
-	if (!r || !tall) return { over: [], parts: [] }
-	const theme = shown.value === 'dark' ? 1 : 0
-	return { over: tall.over, parts: tall.parts.map(({ at, top, full, pics }) => ({ at, top, full, url: `${boot.base}${r.stamp}/${pics[theme]}-t.webp` })) }
+	const at = r?.map.copies?.[key]
+	return r && at ? { url: `${boot.base}${r.stamp}/${at[0]}-c.br`, i: at[1], theme: r.map.theme || shown.value } : null
 }

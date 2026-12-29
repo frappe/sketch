@@ -130,14 +130,13 @@ def get_welcome() -> dict:
 
 
 @frappe.whitelist(methods=["GET"])
-def check_username(username: str, full_name: str = "") -> dict:
+def check_username(username: str) -> dict:
 	"""`{available, message, suggestions}` for a username the signed-in person typed.
 
-	`full_name` is the name typed on the page, if any: suggestions start from it.
+	The suggestions start from their name.
 	"""
 	user = signed_in_user()
-	name = full_name.strip() or frappe.db.get_value("User", user, "full_name") or ""
-	return welcome.check(user, username, name)
+	return welcome.check(user, username, frappe.db.get_value("User", user, "full_name") or "")
 
 
 @frappe.whitelist(methods=["POST"])

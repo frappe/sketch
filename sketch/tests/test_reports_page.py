@@ -80,9 +80,8 @@ class TestSignInClicked(IntegrationTestCase):
 		fake_request()
 		api.continue_sign_in(provider="not-a-provider")
 		self.assertEqual(frappe.local.response["location"], "/login")
-		api.continue_sign_in(provider="github", place="feed_hero")
 		api.sign_in_to_comment(back="/feed")
-		self.assertEqual([row["detail"] for row in self.pressed()], ["login", "feed_hero", "comment"])
+		self.assertEqual([row["detail"] for row in self.pressed()], ["login", "comment"])
 
 	def test_a_press_goes_to_pulse(self):
 		from unittest.mock import patch

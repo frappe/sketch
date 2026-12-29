@@ -20,7 +20,7 @@ from urllib.parse import unquote
 import frappe
 from frappe.tests import IntegrationTestCase
 
-from sketch import comments, prototype, sharing, sign_in, viewer_api, welcome
+from sketch import comments, organisation, prototype, sharing, sign_in, viewer_api, welcome
 from sketch.tests import utils
 from sketch.tests.test_comments import ANCHOR
 
@@ -292,6 +292,22 @@ class TestEmailCode(SignInCase):
 			)
 		asked.assert_called_once_with(email)
 		self.login_manager.login_as.assert_not_called()
+
+	def test_a_new_address_does_not_skip_a_second_step_everybody_needs(self):
+		email = self.new_address("new2fa")
+		settings, role = ("System Settings", "enable_two_factor_auth"), ("Role", "All", "two_factor_auth")
+		self.addCleanup(frappe.db.set_single_value, *settings, frappe.db.get_single_value(*settings))
+		self.addCleanup(frappe.db.set_value, *role, frappe.db.get_value(*role))
+		frappe.db.set_single_value(*settings, 1)
+		frappe.db.set_value(*role, 1)
+		sign_in.send_code(email)
+		self.assert_refused(
+			"needs a second step",
+			frappe.PermissionError,
+			lambda: sign_in.verify_code(email, self.sent[email]),
+		)
+		self.login_manager.login_as.assert_not_called()
+		self.assertIsNone(organisation.of(email))
 
 	def test_administrator_cannot_sign_in_by_code(self):
 		email = frappe.db.get_value("User", "Administrator", "email")

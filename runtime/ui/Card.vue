@@ -4,6 +4,7 @@
 // Other looks of the same facts: `figure` leads with the number, `side` puts the mark beside the text.
 import { Progress } from 'frappe-ui'
 import { RouterLink } from 'vue-router'
+import { keepClick } from './clicks'
 import Facts from './Facts.vue'
 import Mark from './Mark.vue'
 import People from './People.vue'
@@ -31,13 +32,13 @@ const { drawn, card, hover } = useSurface()
         <h3 class="line-clamp-2 !leading-snug text-ink-gray-9" :class="look === 'figure' ? 'text-base-medium' : 'text-lg-semibold'">{{ title }}</h3>
         <p v-if="look === 'side' && text" class="mt-0.5 truncate text-base text-ink-gray-6">{{ text }}</p>
       </div>
-      <div class="flex shrink-0 items-center gap-2"><slot name="end"><Status v-if="status" :label="status" :tone="statusTone" /></slot></div>
+      <div class="flex shrink-0 items-center gap-2" @click="keepClick"><slot name="end"><Status v-if="status" :label="status" :tone="statusTone" /></slot></div>
     </div>
     <template v-if="look === 'mark'">
       <h3 class="mt-4 line-clamp-2 text-lg-semibold text-ink-gray-9">{{ title }}</h3>
       <p v-if="text" class="mt-1.5 line-clamp-2 text-p-sm text-ink-gray-6">{{ text }}</p>
     </template>
-    <div v-if="value" class="mt-4 flex items-baseline justify-between gap-3"><span class="tabular-nums text-ink-gray-9" :class="look === 'figure' ? 'text-2xl-semibold' : 'text-2xl-semibold'">{{ value }}</span><span v-if="note" class="truncate text-sm tabular-nums text-ink-gray-6">{{ note }}</span></div>
+    <div v-if="value" class="mt-4 flex items-baseline justify-between gap-3"><span class="text-2xl-semibold tabular-nums text-ink-gray-9">{{ value }}</span><span v-if="note" class="truncate text-sm tabular-nums text-ink-gray-6">{{ note }}</span></div>
     <p v-if="look === 'figure' && text" class="mt-2 line-clamp-2 text-p-sm text-ink-gray-6">{{ text }}</p>
     <Facts v-if="facts?.length" :items="facts" class="mt-4" />
     <slot />

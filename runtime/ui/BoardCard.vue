@@ -3,22 +3,17 @@
 // short fact a line, each with its icon. The slot holds an Inset: what happens next, or what holds it up.
 import { computed, inject, useSlots, watchEffect } from 'vue'
 import { RouterLink } from 'vue-router'
+import { keepClick } from './clicks'
 import Facts from './Facts.vue'
 import Mark from './Mark.vue'
 import { BOARD_LINK, tellGround } from './surfaces'
 type Fact = { icon?: string; label: string; person?: boolean; late?: boolean }
-const props = defineProps<{ title: string; sub?: string; person?: string; company?: string; icon?: string; to?: string; fact?: string; owner?: string; date?: string; late?: boolean; facts?: Fact[] }>()
+const props = defineProps<{ title: string; person?: string; company?: string; icon?: string; to?: string; fact?: string; facts?: Fact[] }>()
 const slots = useSlots()
 tellGround(computed(() => 'base'))
-// `sub`, `date` and `owner` are lines too, and so is a `fact` too long for the head.
+// A `fact` too long for the head is a line too.
 const long = computed(() => (props.fact?.length ?? 0) > 12)
-const lines = computed<Fact[]>(() => [
-  ...(props.sub ? [{ icon: props.sub === props.company ? 'lucide-building-2' : 'lucide-text', label: props.sub }] : []),
-  ...(long.value ? [{ icon: 'lucide-info', label: props.fact! }] : []),
-  ...(props.facts ?? []),
-  ...(props.date ? [{ icon: 'lucide-calendar', label: props.date, late: props.late }] : []),
-  ...(props.owner ? [{ icon: 'lucide-user', label: props.owner, person: true }] : []),
-])
+const lines = computed<Fact[]>(() => [...(long.value ? [{ icon: 'lucide-info', label: props.fact! }] : []), ...(props.facts ?? [])])
 const inBoard = inject<((to?: string) => void) | undefined>(BOARD_LINK, undefined)
 watchEffect(() => inBoard?.(props.to))
 </script>
@@ -34,6 +29,6 @@ watchEffect(() => inBoard?.(props.to))
       <span v-if="$slots.fact || (fact && !long)" class="flex shrink-0 items-center gap-1.5 text-base tabular-nums text-ink-gray-7"><slot name="fact">{{ fact }}</slot></span>
     </div>
     <Facts v-if="lines.length" :items="lines" class="px-4 pb-3.5 pt-3 !text-ink-gray-6 [&>li+li]:!mt-3.5" />
-    <div v-if="$slots.default" class="px-2.5 pb-2.5 [&>:not([data-ground])]:px-1.5" :class="lines.length ? '-mt-0.5' : 'pt-3'"><slot /></div>
+    <div v-if="$slots.default" class="px-2.5 pb-2.5 [&>:not([data-ground])]:px-1.5" :class="lines.length ? '-mt-0.5' : 'pt-3'" @click="keepClick"><slot /></div>
   </component>
 </template>

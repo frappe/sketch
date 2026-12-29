@@ -1065,7 +1065,7 @@ def _share_state(doc) -> dict:
 	# The domain it is shared with now, which a later change of the owner's email leaves alone, else theirs.
 	domain = doc.access_domain or (mine["domain"] if mine else None)
 	commenters = comments.outsiders(doc.name)
-	colleagues = comments.colleagues(domain, {person["username"] for person in commenters})
+	colleagues = sharing.colleagues(domain, {person["username"] for person in commenters})
 	return {
 		"access": doc.access,
 		# The domain the "Anyone at …" level names. None until the owner has confirmed a work email.

@@ -109,7 +109,8 @@ def can_view(name: str, user: str) -> bool:
 	"""May this user open the Prototype, and comment on it once signed in?
 
 	This and `can_take` are the whole rule for the four levels (`sketch.access`). Everything
-	that serves a Prototype asks one of them, and nothing else reads the level to decide.
+	that serves a Prototype asks one of them, and `without_access` answers for a set of people.
+	No other code decides who may open one.
 	A link lets in the browser that opened it, signed in or not (`sketch.share_link`).
 	"""
 	row = _access_row(name)
@@ -142,6 +143,34 @@ def _admits(row, user: str) -> bool:
 		return True
 
 	return row.access == access.DOMAIN and organisation.includes(row.access_domain, user)
+
+
+def without_access(name: str, usernames) -> set:
+	"""Of these usernames, who cannot open the Prototype now. The owner and the editors always can.
+
+	The rule of `can_view` for a set of people, as the owner and the editors may see it.
+	Their comments stay for the owner and the editors to read (decision 46), marked so. Nobody
+	can say who still has a link, so while a link opens it nobody is marked.
+	"""
+	row = frappe.db.get_value(PROTOTYPE, name, ["owner", "access", "access_domain"], as_dict=True)
+	if not row or row.access in (access.PUBLIC, access.LINK):
+		return set()
+
+	allowed = {username_of(row.owner), *(e["username"] for e in editors(name))}
+	rest = {u for u in usernames if u and u not in allowed}
+	return rest - colleagues(row.access_domain, rest) if row.access == access.DOMAIN else rest
+
+
+def colleagues(domain: str | None, usernames) -> set:
+	"""Of these usernames, who has confirmed an address at `domain`."""
+	if not domain or not usernames:
+		return set()
+
+	people = frappe.get_all(
+		"User", filters={"username": ["in", list(usernames)]}, fields=["name", "username"], limit_page_length=0
+	)
+	members = organisation.members(domain, [person.name for person in people])
+	return {person.username for person in people if person.name in members}
 
 
 def role_of(name: str, user: str) -> str:

@@ -112,6 +112,7 @@ def release_slot() -> None:
 
 
 #: How a check that ran out of time reads: this client's own words, checkd's cap, and a wait inside Playwright.
+#: The cap's sentence is written in checkd/checkd.mjs: change both together.
 TIMED_OUT = re.compile(r"did not answer in|did not finish in|Timeout \d+ms exceeded")
 
 

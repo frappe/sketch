@@ -3,8 +3,8 @@
 
 """One inline browser run per account, and the slot always comes back.
 
-`checkd.run` is a blocking POST on the web worker. Two doors reach it with a
-session: the `check` tool and `api.refresh_preview`. Without a claim, one
+`checkd.run` is a blocking POST on the web worker. Three doors reach it with a
+session: the `check` and `create_page` tools and `api.refresh_preview`. Without a claim, one
 account with many agents pins every worker on the site for the whole checkd
 deadline.
 
@@ -17,10 +17,9 @@ claim itself:
 - Only the request that took the claim gives it back. A background thumbnail
   job calls `run` without claiming, and must not free an inline check's slot.
 
-No case here starts a browser. The three cases that could reach `checkd.run`
-point `checkd.URL` at a closed port, so the POST fails on connect and the
-release path still runs. No other case reaches `run`: the claim is taken
-already, or the tree has no revision, or the slug belongs to somebody else.
+No case here starts a browser. A case that reaches `checkd.run` points
+`checkd.URL` at a closed port or replaces the POST, so the release path still
+runs.
 
 The last class is not about the lock. It covers the other half of a failed
 check: the line the agent reads.

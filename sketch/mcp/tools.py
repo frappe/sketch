@@ -547,7 +547,7 @@ def do_write_files(args: dict) -> ToolResult:
 	written = prototype_files.write_files(doc.name, files)
 	versions.note_write(doc.name, written, existed, by)
 	text = "Wrote {0} file(s): {1}".format(len(written), ", ".join(written))
-	if hand_built(doc.name, files):
+	if not doc.is_page and hand_built(doc.name, files):
 		text += "\n" + PARTS_NOTE
 	return ToolResult(text=text)
 
@@ -1006,7 +1006,9 @@ def do_check(args: dict) -> ToolResult:
 	options = {key: args[key] for key in ("routes", "viewport", "full_page") if key in args}
 	report = checkd.run(doc, screenshot=screenshot, thumbnails=False, **options)
 
-	report["looks"] = [*(report.get("looks") or []), *custom_sizes.looks(prototype_files.read_tree(doc.name))]
+	# A Page has the page skill's own sizes. The kit's scale is for app screens.
+	if not doc.is_page:
+		report["looks"] = [*(report.get("looks") or []), *custom_sizes.looks(prototype_files.read_tree(doc.name))]
 	content = picture_blocks(report)
 	uncommitted = versions.pending_count(doc.name, editor_of(role))
 	report["uncommitted"] = uncommitted

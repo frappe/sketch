@@ -125,6 +125,9 @@ def look(doc) -> Look:
 			return Look(reports, str(e))
 		if checkd.fault(report):
 			return Look(reports, checkd.fault(report))
+		# The walk gives up on a page that hangs while it draws, and says so here: nobody saw it.
+		if report.get("status") == "ok" and not report.get("visited") and report.get("skipped"):
+			return Look(reports, report["skipped"][0]["reason"])
 		reports.append(report)
 		if report.get("status") != "ok":
 			break

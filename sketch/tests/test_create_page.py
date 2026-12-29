@@ -49,7 +49,7 @@ def answer(status: str = "ok", errors: list | None = None):
 			"status": status,
 			"errors": errors or [],
 			"consoleErrors": [],
-			"visitedRoutes": ["/"],
+			"visited": ["/"],
 			"screenshots": [shot],
 		}
 
@@ -247,6 +247,17 @@ class TestCreatePage(CreatePageCase):
 				self.assertIn("Call check with screenshot at 390x844", page["message"])
 				self.assertNotIn("checked and committed", page["message"])
 
+	def test_a_page_that_hangs_while_it_draws_was_not_seen(self):
+		"""The walk leaves such a page and answers "ok" with no route visited."""
+		skipped = [{"route": "/", "reason": "the check ran out of time with this route open: pass it alone"}]
+
+		def stuck(doc, **options):
+			return {**answer()(doc, **options), "visited": [], "skipped": skipped, "screenshots": []}
+
+		reply = self.create(stuck)
+		self.assert_unseen(reply, "ran out of time with this route open")
+		self.assertIn("The page itself may be what hangs", reply["content"][0]["text"])
+
 	def test_a_timeout_says_the_page_may_be_what_hangs(self):
 		"""A slow server gives the same answer, so the page is committed either way."""
 		ways = {
@@ -345,3 +356,5 @@ class TestCreatePageForReal(CreatePageCase):
 		page = self.made(self.create(vue=example, files=[]))
 
 		self.assertEqual((page["check"]["status"], page["check"]["errors"]), ("ok", []))
+		# A page keeps the page skill's own sizes: the rules for app screens say nothing about it.
+		self.assertEqual(page["check"]["looks"], [])

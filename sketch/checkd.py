@@ -111,9 +111,10 @@ def release_slot() -> None:
 		pass
 
 
-#: How a check that ran out of time reads: this client's own words, checkd's cap, and a wait inside Playwright.
-#: The cap's sentence is written in checkd/checkd.mjs: change both together.
-TIMED_OUT = re.compile(r"did not answer in|did not finish in|Timeout \d+ms exceeded")
+#: How a check that ran out of time reads: this client's own words, checkd's cap, a wait inside Playwright,
+#: and the walk giving up on a route. The cap's sentence is in checkd/checkd.mjs and the walk's in checkd/check-lib.mjs:
+#: change them together with this.
+TIMED_OUT = re.compile(r"did not answer in|did not finish in|Timeout \d+ms exceeded|the check ran out of time")
 
 
 def timed_out(reason: str) -> bool:

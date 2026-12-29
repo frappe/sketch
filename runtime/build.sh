@@ -106,15 +106,18 @@ echo "[6/6] viewer + manifest"
 BOOT_VERSION=$(md5sum "$WORK/viewer/boot.js" | cut -c1-8)
 # The stylesheets are cached for a year, so they are named by hash the same way.
 CSS_VERSION=$(md5sum "$STAGE/frappe-ui.css" | cut -c1-8)
-# So are the bundles that gain parts: a warm client must not miss one an agent already uses.
+# So are the bundles that gain parts or classes: a warm client must not miss one an agent already uses.
 PAGE_VERSION=$(md5sum "$STAGE/page.js" | cut -c1-8)
 PEOPLE_VERSION=$(md5sum "$STAGE/people.js" | cut -c1-8)
 UI_VERSION=$(md5sum "$STAGE/ui.js" | cut -c1-8)
+EXPERIMENTAL_VERSION=$(md5sum "$STAGE/frappe-ui-experimental.js" | cut -c1-8)
+TAILWIND_VERSION=$(md5sum "$STAGE/tailwind.js" | cut -c1-8)
 COMPONENTS_VERSION=$(md5sum "$STAGE/frappe-ui-components.css" | cut -c1-8)
 sed -e "s#RUNTIME#$BASE#g" -e "s#SKETCH_DATA_SLOT#$DATA_SLOT#" \
   -e "s#BOOT_VERSION#$BOOT_VERSION#" \
   -e "s#CSS_VERSION#$CSS_VERSION#" -e "s#COMPONENTS_VERSION#$COMPONENTS_VERSION#" \
   -e "s#PAGE_VERSION#$PAGE_VERSION#" -e "s#PEOPLE_VERSION#$PEOPLE_VERSION#" -e "s#UI_VERSION#$UI_VERSION#" \
+  -e "s#EXPERIMENTAL_VERSION#$EXPERIMENTAL_VERSION#" -e "s#TAILWIND_VERSION#$TAILWIND_VERSION#" \
   "$WORK/viewer/viewer.html" > "$STAGE/viewer.html"
 cp "$WORK/viewer/boot.js" "$STAGE/boot.js"
 node "$WORK/make-manifest.mjs" "$VERSION" "$STAGE/manifest.json"

@@ -442,7 +442,9 @@ export function measureLooks() {
 		tintedBoxes,
 		mixedCards,
 	]
-	for (const rule of rules) rule()
+	// Something to read (`sketch:page`) has its own type and layout, so there only what is broken counts.
+	const broken = [pageTooWide, unknownClasses, cutText, textOverlaps, headersOff, paleText]
+	for (const rule of document.querySelector('[data-reading]') ? broken : rules) rule()
 
 	// The same fault repeats on every row, so two of a kind say enough. The second says how many `more` there were.
 	const seen = {}

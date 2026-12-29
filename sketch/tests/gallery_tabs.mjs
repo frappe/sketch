@@ -104,6 +104,10 @@ try {
 		await page.setViewportSize({ width: 390, height: 844 })
 		await load(page)
 		answer.phoneWidth = await page.evaluate(() => document.documentElement.scrollWidth)
+		// The page clips what is too wide, so its own width never shows it.
+		answer.phoneTabsEnd = await page.evaluate(() =>
+			Math.max(...[...document.querySelectorAll('h1.sr-only ~ div [role="radio"]')].map((tab) => tab.getBoundingClientRect().right)),
+		)
 		await page.screenshot({ path: `${shots}/gallery-phone.png` })
 		await context.close()
 	}

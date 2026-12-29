@@ -90,6 +90,13 @@ const tabs: { value: Tab; label: string }[] = [
   { value: 'shared', label: 'Shared' },
 ]
 
+const TAB_ICONS: Record<Tab, string> = {
+  all: 'lucide-layout-grid',
+  prototypes: 'lucide-panels-top-left',
+  pages: 'lucide-file-text',
+  shared: 'lucide-users',
+}
+
 /** Newest update first across every kind. `modified` is the tree's own stamp. */
 const tabItems = computed(() =>
   [...byTab.value[tab.value]].sort((a, b) => (b.row.modified ?? '').localeCompare(a.row.modified ?? '')),
@@ -358,6 +365,10 @@ onMounted(() => {
     -->
     <div v-if="!firstLoad && !setup && !firstUse" class="mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
       <TabButtons v-if="showTabs" v-model="tabModel" :options="tabs" size="sm">
+        <!-- Four icons do not fit beside the names on a phone, and `iconLeft` shows at every width. -->
+        <template #prefix="{ button }">
+          <span aria-hidden="true" class="size-4 max-sm:hidden" :class="TAB_ICONS[button.value as Tab]" />
+        </template>
         <template #suffix="{ button }">
           <span class="ml-1 tabular-nums text-ink-gray-5">{{ byTab[button.value as Tab].length }}</span>
         </template>

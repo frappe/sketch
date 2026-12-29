@@ -144,6 +144,7 @@ class TestGalleryTabs(IntegrationTestCase):
 
 	def test_the_four_tabs_fit_a_phone(self):
 		self.assertEqual(self.answer["phoneWidth"], 390, self.say())
+		self.assertLessEqual(self.answer["phoneTabsEnd"], 390, self.say())
 
 	def test_no_page_errors(self):
 		self.assertEqual(self.answer["errors"], [], self.say())

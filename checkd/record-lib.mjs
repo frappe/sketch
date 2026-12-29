@@ -454,8 +454,21 @@ function setUp({ css, fonts, pictures, box: names, size }) {
 	const marked = (name) => root.querySelectorAll(`[${name}]`)
 	const nextFrame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
 	// The colour right behind the set goes under all of the picture. What is behind it without words, a photo, stays. With
-	// `clear` all of it goes.
+	// `clear` all of it goes, and one that shows the page through itself (runtime/record/cards.ts) has that colour inside its corners.
+	const dot = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true })
+	const under = (e) => {
+		const colours = []
+		for (let on = e; on; on = on.parentElement) colours.unshift(getComputedStyle(on).backgroundColor)
+		for (const c of ['#fff', ...colours]) {
+			dot.fillStyle = c
+			dot.fillRect(0, 0, 1, 1)
+		}
+		return `rgb(${dot.getImageData(0, 0, 1, 1).data.slice(0, 3).join()})`
+	}
+	let fills = []
 	window.__alone = ({ at: [x, y, w, h], fit, around, clear }) => {
+		fills = clear ? [...marked('data-map-fill')].map((e) => [e, e.getAttribute('style'), under(e)]) : []
+		for (const [e, , colour] of fills) e.style.setProperty('background-color', colour, 'important')
 		const own = [...marked('data-map-own')]
 		const holds = (e) => own.some((o) => e.contains(o))
 		const covers = (e) => {
@@ -495,6 +508,7 @@ function setUp({ css, fonts, pictures, box: names, size }) {
 		marked('data-away').forEach((e) => e.removeAttribute('data-away'))
 		marked('data-behind').forEach((e) => e.removeAttribute('data-behind'))
 		marked('data-words').forEach((e) => e.replaceWith(...e.childNodes))
+		for (const [e, was] of fills) was === null ? e.removeAttribute('style') : e.setAttribute('style', was)
 		document.body.style.background = host.style.cssText = ''
 	}
 }

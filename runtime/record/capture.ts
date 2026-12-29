@@ -95,18 +95,22 @@ export function capture(): Snap {
 const THEMED = /useColorScheme|useResolvedColorScheme|data-theme|dataset\.theme/
 export const readsTheme = (files: Record<string, string>) => Object.entries(files).some(([file, text]) => /\.(vue|ts|js)$/.test(file) && THEMED.test(text))
 const CHART = 'canvas,[_echarts_instance_]'
+// What is there with the page dark for a moment.
+export async function inDark<T>(env: Env, look: () => T, turned: () => Promise<unknown> = () => sleep(0)): Promise<T> {
+  const was = env.scheme()
+  env.paint('dark')
+  await turned()
+  const seen = look()
+  env.paint(was)
+  await turned()
+  return seen
+}
 export async function still(env: Env): Promise<Snap> {
   if (env.world) env.saw?.(env.world)
   const snap = capture()
   const chart = document.querySelector(CHART)
   if (!env.themed && !(chart && env.themed !== null)) return snap
-  const turned = () => (chart ? frames(3) : sleep(0))
-  const was = env.scheme()
-  env.paint('dark')
-  await turned()
-  const dark = capture().html
-  env.paint(was)
-  await turned()
+  const dark = await inDark(env, () => capture().html, () => (chart ? frames(3) : sleep(0)))
   if (dark !== snap.html) snap.dark = dark
   return snap
 }

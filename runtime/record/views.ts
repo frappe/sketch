@@ -6,8 +6,9 @@ import type { Declared } from '../variants/recorder'
 import { paintOf, type Paint } from '../variants/zoom'
 import { act, labelFor, layer, popups, visible } from './act'
 import { linkTo } from './address'
-import { boxOf, cardOf, isWhole, partsOf, scrollTo } from './boxes'
+import { boxOf, isWhole, partsOf, scrollTo } from './boxes'
 import { OWN, still } from './capture'
+import { cardOf } from './cards'
 import { specOf, titleOf } from './explore'
 import { through } from './gate'
 import { signature } from './look'
@@ -288,7 +289,9 @@ export class Views {
       this.note(world, m, chosen)
       this.env.quiet()
       const [paint, sign] = [paintOf(document.documentElement, set?.elements ?? []), signature()]
-      return { snap: await still(this.env), box, card: cardOf(own), paint, sign, path: this.address(world, { ...m.picks, ...chosen.picks }), live, top: scrollY, ...(why ? { why } : {}) }
+      // It marks what the still is to be drawn with.
+      const card = why ? null : await cardOf(own, this.env)
+      return { snap: await still(this.env), box, card, paint, sign, path: this.address(world, { ...m.picks, ...chosen.picks }), live, top: scrollY, ...(why ? { why } : {}) }
     } catch (e: any) {
       if (e instanceof Late) throw e
       return { snap: { html: '', scroll: [] }, box: null, paint: { w: 0, h: 0, items: [], own: 0 }, sign: 0, path: '', live: false, top: 0, why: `It could not be drawn: ${e?.message ?? e}` }

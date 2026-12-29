@@ -83,7 +83,7 @@ export type Snap = { html: string; dark?: string; scroll: [number, number, numbe
 export type Rect4 = [number, number, number, number]
 // The part of a still that has a picture of its own. With `size` that picture is as large as `size` for every option of
 // the set, and shows this one alone, at its top left.
-// `card`: it is a card by itself (boxes.ts), so nothing at all is behind it there.
+// `card`: it is a card by itself (cards.ts), so nothing is behind it there but the colour of the page inside its corners.
 export type Crop = { at: Rect4; size?: [number, number]; card?: boolean }
 // Why something has no picture, where the Canvas does more than say it: no page of the prototype has the set, or the state
 // looks the same as the default.

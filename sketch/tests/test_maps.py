@@ -1334,33 +1334,82 @@ PRESSED = {
 	f"<div v-if='up'><button role='tab' @click='tab = &quot;notes&quot;'>Notes</button><div v-if='tab === &quot;notes&quot;'>{variants_of('Notes', ('list', '<p>List</p>'), ('wall', '<p>Wall</p>'))}</div></div></section></main></template>\n",
 }
 
-# Options that draw their own card, and ones that only look a little like it.
 EDGE = "border:1px solid rgb(0, 0, 0)"
-CARDS = {
-	"src/App.vue": "<template><RouterView /></template>\n",
-	"src/router.ts": "import Home from './pages/Home.vue'\nexport default [{ path: '/', component: Home }]\n",
-	"src/pages/Home.vue": f"<script setup lang='ts'>\n{USES}</script>\n<template><main style='padding:40px;background:#eee'>"
-	+ variants_of(
-		"Card",
-		*(
-			(slot, f"<div style='box-sizing:border-box;width:{width}px;height:100px;{css}'></div>{after}")
-			for slot, width, css, after in (
-				("edged", 200, f"background:rgb(0, 0, 0);border-radius:16px;{EDGE}", ""),
-				(
-					"raised",
-					300,
-					"background:#fff;border-radius:999px 999px 0 0;box-shadow:0 4px 12px #0006",
-					"",
-				),
-				("flat", 200, "background:#fff;border-radius:16px", ""),
-				("bare", 200, f"border-radius:16px;{EDGE}", ""),
-				("two", 200, f"background:#fff;{EDGE}", "<p>And a line</p>"),
-				("cut", 3000, f"background:#fff;{EDGE}", ""),
-			)
-		),
+#: In dark the page is another colour, `--fades` is that of the page, and `--faint` is an edge that is not there.
+THEMED = (
+	"<style>:root{--page:#eee;--fades:#fff;--faint:#000}"
+	"[data-theme=dark]{--page:#123;--fades:#123;--faint:transparent}</style>"
+)
+PHOTO = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3E{}%3C/svg%3E"
+WHOLE, HOLED = (
+	PHOTO.format(shape)
+	for shape in (
+		"%3Crect width='8' height='8' fill='red'/%3E",
+		"%3Ccircle cx='4' cy='4' r='2' fill='red'/%3E",
 	)
-	+ "</main></template>\n",
+)
+
+
+def block(css: str = "", inside: str = "", width: int = 200, height: int = 100) -> str:
+	return f'<div style="box-sizing:border-box;width:{width}px;height:{height}px;{css}">{inside}</div>'
+
+
+#: What draws its own card, by a background with an edge to it. The first two were cards before any other was.
+CARDS = {
+	"edged": block(f"background:rgb(0, 0, 0);border-radius:16px;{EDGE}"),
+	"raised": block("background:#fff;border-radius:999px 999px 0 0;box-shadow:0 4px 12px #0006", width=300),
+	"cut": block(f"background:#fff;{EDGE}", width=3000),
 }
+#: By an edge all round it alone, or by a fill of its own.
+RINGED = {
+	"bare": block(f"border-radius:16px;{EDGE}"),
+	"dashed": block("border:2px dashed #888"),
+	"outline": block("border-radius:8px;outline:1px solid #888"),
+	"ring": block("box-shadow:0 0 #0000, 0 0 0 1px #0003"),
+	"wrapped": block("", block(f"border-radius:12px;{EDGE}")),
+}
+FILLED = {
+	"flat": block("background:#fff;border-radius:16px"),
+	"tint": block("background:rgba(0, 0, 0, 0.5)"),
+	"gradient": block("background:linear-gradient(90deg, #0000, #60c)"),
+	"image": block(f"background:url(&quot;{WHOLE.replace(chr(39), '%27')}&quot;) 0 0 / cover"),
+	"photo": block(
+		"overflow:hidden;border-radius:9px", f'<img src="{WHOLE}" style="width:100%;height:100%">'
+	),
+	"tall": block("overflow:hidden;border-radius:9px", f'<img src="{WHOLE}" alt="" style="width:100%">'),
+}
+#: What needs a box round it, since nothing of its own says where it ends.
+PLAIN = {
+	"words": block(),
+	"divider": block("border-bottom:1px solid #000"),
+	"sides": block("border:1px solid #000;border-width:1px 0"),
+	"unseen": block("border:1px solid transparent"),
+	"same": block("border:1px solid #eee"),
+	"as_page": block("background:#eee"),
+	"inner": block("padding:12px", block(EDGE, width=176, height=76)),
+	"two": block(f"background:#fff;{EDGE}") + "<p>And a line</p>",
+	"soft": block("box-shadow:0 2px 8px #0006"),
+	"holed": block("", f'<img src="{HOLED}" style="width:100%;height:100%">'),
+	"cut_edge": block("overflow:hidden", block(f"margin:-2px;{EDGE}", width=204, height=104)),
+	# The canvas has this colour, so nobody would see where it ends there.
+	"as_canvas": block("background:#f8f8f8"),
+	# Of one theme alone.
+	"fades": block("background:var(--fades)"),
+	"faint": block("border:1px solid var(--faint)"),
+}
+
+
+def cards_on(css: str, **sets: dict) -> dict:
+	"""A page of sets, each on a background of its own."""
+	shown = "".join(
+		f'<section style="padding:40px;{css}">{variants_of(name, *options.items())}</section>'
+		for name, options in sets.items()
+	)
+	return {
+		"src/App.vue": "<template><RouterView /></template>\n",
+		"src/router.ts": "import Home from './pages/Home.vue'\nexport default [{ path: '/', component: Home }]\n",
+		"src/pages/Home.vue": f"<script setup lang='ts'>\n{USES}</script>\n<template><main>{shown}</main></template>\n{THEMED}\n",
+	}
 
 
 class TestMapRecording(MapCase):
@@ -1398,11 +1447,14 @@ class TestMapRecording(MapCase):
 		return found, options, {f"{s.get('set', s['screen'])}/{s['option']}": s for s in found["states"]}
 
 	def shade(self, picture: str, at: tuple[int, int]) -> int:
-		"""How light a stored picture is at a place on it, 0 to 255."""
+		"""How light a stored picture is at a place on it, on white, 0 to 255."""
 		with Image.open(
 			maps.file_path(self.doc.name, maps.meta(self.doc.name)["stamp"], f"{picture}.webp")
 		) as opened:
-			return opened.convert("L").getpixel(at)
+			whole = opened.convert("RGBA")
+			return (
+				Image.alpha_composite(Image.new("RGBA", whole.size, "white"), whole).convert("L").getpixel(at)
+			)
 
 	def test_the_screens_the_links_and_both_ways_of_a_decision_are_found(self):
 		found = self.recorded(LIVE)
@@ -1603,7 +1655,7 @@ class TestMapRecording(MapCase):
 			(options["Row/Wide"]["author"], options["Row/Wide"]["value"]), ("d2tmaplive", "@d2tmaplive/wide")
 		)
 
-		# Each alone, with 24 pixels around it at two to one, on a picture as large as the largest.
+		# Each alone, with the 64 pixels a card has around it at two to one, on a picture as large as the largest.
 		self.assertEqual(options["Row/Card"]["in"]["part"], [40, 40, 400, 100])
 		self.assertEqual(options["Row/Card"]["part"][:2], [40, 40])
 		self.assertLess(options["Row/Card"]["part"][2], 400)
@@ -1614,7 +1666,7 @@ class TestMapRecording(MapCase):
 		self.assertLess(self.shade(wide, (700, 150)), 60)
 		self.assertGreater(self.shade(wide, (20, 150)), 200)
 		# Not with the black bar that is right under it on the page.
-		self.assertGreater(self.shade(wide, (300, 270)), 200)
+		self.assertGreater(self.shade(wide, (300, 400)), 200)
 
 		self.assertIsNone(options["Whole/Dark"]["in"]["part"])
 		self.assertNotIn(options["Whole/Dark"]["pic"], found["parts"])
@@ -1623,30 +1675,79 @@ class TestMapRecording(MapCase):
 	def test_options_with_nothing_to_draw_still_say_why(self):
 		lost = "src/components/Lost.vue"
 		home = {"src/pages/Home.vue": "<template><p>Hi</p></template>\n"}
-		_found, options, _states = self.viewed({**CARDS, **home, lost: PLACES[lost]})
+		_found, options, _states = self.viewed({**cards_on("", Card=CARDS), **home, lost: PLACES[lost]})
 
 		self.assertEqual({o["reason"] for o in options.values()}, {"no-page"})
 		self.assertEqual(set(options), {"Lost/A", "Lost/B"})
 
+	def cards(self, options: dict) -> dict:
+		return {name: o["card"] for name, o in options.items() if "card" in o}
+
+	def parts(self, found: dict, option: dict) -> list:
+		"""The picture of an option alone, in light and in dark."""
+		stamp = maps.meta(self.doc.name)["stamp"]
+		return [
+			Image.open(maps.file_path(self.doc.name, stamp, f"{n}-p.webp")).convert("RGBA")
+			for n in found["parts"][option["pic"]]
+		]
+
 	def test_a_card_is_known_by_its_own_background_and_edge_and_drawn_on_nothing(self):
-		found, options, _states = self.viewed(CARDS)
+		found, options, _states = self.viewed(cards_on("background:var(--page)", Card={**CARDS, **PLAIN}))
 
 		self.assertEqual(
-			{name: o["card"] for name, o in options.items() if "card" in o},
-			{"Card/Edged": [16, 16, 16, 16], "Card/Raised": [100, 100, 0, 0]},
+			self.cards(options), {"Card/Edged": [16, 16, 16, 16], "Card/Raised": [100, 100, 0, 0]}
 		)
-		stamp = maps.meta(self.doc.name)["stamp"]
-		clear, solid = (
-			Image.open(
-				maps.file_path(self.doc.name, stamp, f"{found['parts'][options[name]['pic']][0]}-p.webp")
+		clear, solid = (self.parts(found, options[name])[0] for name in ("Card/Edged", "Card/Words"))
+		# 64 pixels around the card at two to one, and nothing in its corners.
+		self.assertEqual([clear.getpixel(at)[3] for at in ((40, 40), (130, 130))], [0, 0])
+		self.assertEqual(clear.getpixel((300, 200)), (0, 0, 0, 255))
+		self.assertEqual(solid.getpixel((10, 10))[3], 255)
+
+	def test_one_with_an_edge_all_round_or_a_fill_is_a_card_with_the_page_in_it(self):
+		found, options, _states = self.viewed(
+			cards_on("background:var(--page)", Edge={**RINGED, "words": block()}, Fill=FILLED)
+		)
+
+		rounded = {
+			"Edge/Bare": 16,
+			"Edge/Dashed": 0,
+			"Edge/Outline": 8,
+			"Edge/Ring": 0,
+			"Edge/Wrapped": 12,
+			"Fill/Flat": 16,
+			"Fill/Tint": 0,
+			"Fill/Gradient": 0,
+			"Fill/Image": 0,
+			"Fill/Photo": 9,
+		}
+		self.assertEqual(self.cards(options), {name: [r] * 4 for name, r in rounded.items()})
+		# The page of each theme inside it, and nothing in the corners or round it.
+		for name in ("Edge/Bare", "Edge/Dashed", "Edge/Outline", "Edge/Ring", "Edge/Wrapped"):
+			for picture, page in zip(
+				self.parts(found, options[name]), ((238, 238, 238), (17, 34, 51)), strict=True
+			):
+				self.assertEqual(picture.getpixel((40, 40))[3], 0, name)
+				inside = picture.getpixel((328, 228))
+				self.assertEqual(inside[3], 255, name)
+				for is_, should in zip(inside, page, strict=False):
+					self.assertAlmostEqual(is_, should, delta=2, msg=name)
+		self.assertEqual(self.parts(found, options["Edge/Bare"])[0].getpixel((130, 130))[3], 0)
+		light, dark = self.parts(found, options["Fill/Tint"])
+		self.assertAlmostEqual(light.getpixel((328, 228))[0], 119, delta=2)
+		self.assertAlmostEqual(dark.getpixel((328, 228))[2], 26, delta=2)
+
+	def test_one_that_shows_a_picture_through_itself_is_no_card(self):
+		found, options, _states = self.viewed(
+			cards_on(
+				"background:linear-gradient(red, blue)",
+				Card={"bare": RINGED["bare"], "flat": FILLED["flat"], "edged": CARDS["edged"]},
 			)
-			for name in ("Card/Edged", "Card/Flat")
 		)
-		with clear, solid:
-			# 64 pixels around the card at two to one, and nothing in its corners.
-			self.assertEqual([clear.convert("RGBA").getpixel(at)[3] for at in ((40, 40), (130, 130))], [0, 0])
-			self.assertEqual(clear.convert("RGBA").getpixel((300, 200)), (0, 0, 0, 255))
-			self.assertEqual(solid.convert("RGBA").getpixel((10, 10))[3], 255)
+
+		self.assertEqual(set(self.cards(options)), {"Card/Flat", "Card/Edged"})
+		self.assertEqual(
+			self.parts(found, options["Card/Flat"])[0].getpixel((328, 228)), (255, 255, 255, 255)
+		)
 
 	def test_a_role_is_listed_on_a_screen_only_when_more_than_the_bars_of_the_app_changes(self):
 		use = f"<script setup lang='ts'>\n{USES}const role = useDemoState('Role', ['Employee', 'Manager'])\n</script>\n"

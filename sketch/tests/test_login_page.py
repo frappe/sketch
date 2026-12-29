@@ -37,11 +37,10 @@ EMAIL_MARKS = (
 	"We'll email you a code. No password needed.",
 )
 
-#: The footer, with both documents a visitor agrees to.
+#: The footer. Frappe's policy covers every site under frappe.io. Its terms are for Frappe Cloud, so they are not here.
 LEGAL_MARKS = (
-	"By continuing, you agree to Sketch's",
-	'href="https://frappe.io/terms"',
-	'href="https://frappe.io/privacy"',
+	"By continuing, you agree to our",
+	'href="https://docs.frappe.io/legal/policies/privacy-policy"',
 )
 
 #: A provider button, of any provider.
@@ -129,7 +128,7 @@ class TestLoginPage(IntegrationTestCase):
 		solid button in Sketch on the first screen a visitor sees."""
 		self.assertNotIn('data-variant="solid"', self.get_login())
 
-	def test_the_footer_names_the_terms_and_privacy_policy(self):
+	def test_the_footer_names_the_privacy_policy(self):
 		"""Continuing makes an account for a new visitor, so the page says what they agree to."""
 		body = self.get_login()
 

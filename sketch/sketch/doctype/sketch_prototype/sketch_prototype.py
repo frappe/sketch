@@ -4,6 +4,8 @@
 import frappe
 from frappe.model.document import Document
 
+from sketch.silent_save import SilentSave
+
 #: Fields Sketch alone writes, through `frappe.db.set_value`, with what a new Prototype starts with.
 SERVER_FIELDS = {
 	"pending_changes": None,
@@ -14,7 +16,7 @@ SERVER_FIELDS = {
 }
 
 
-class SketchPrototype(Document):
+class SketchPrototype(SilentSave, Document):
 	# begin: auto-generated types
 	# This code is auto-generated. Do not modify anything in this block.
 
@@ -92,10 +94,6 @@ class SketchPrototype(Document):
 
 		for field in (*SERVER_FIELDS, "tree_modified"):
 			self.set(field, before.get(field))
-
-	def notify_update(self):
-		"""Send nothing. Core's message names who saved, by email, to everyone who may list this DocType,
-		and a Sketch User may list each one whose rows they own."""
 
 	def on_trash(self):
 		"""Delete the on-disk tree. Without this, orphan directories build up.

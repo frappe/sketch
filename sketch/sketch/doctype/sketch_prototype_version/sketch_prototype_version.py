@@ -3,8 +3,10 @@
 
 from frappe.model.document import Document
 
+from sketch.silent_save import SilentSave
 
-class SketchPrototypeVersion(Document):
+
+class SketchPrototypeVersion(SilentSave, Document):
 	# begin: auto-generated types
 	# This code is auto-generated. Do not modify anything in this block.
 
@@ -26,7 +28,3 @@ class SketchPrototypeVersion(Document):
 		sequence: DF.Int
 		summary: DF.Data | None
 	# end: auto-generated types
-
-	def notify_update(self):
-		"""Send nothing. Core's message names who saved, by email, to everyone who may list this DocType,
-		and a Sketch User may list each one whose rows they own."""

@@ -10,10 +10,12 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils.password import get_decrypted_password
 
+from sketch.silent_save import SilentSave
+
 TOKEN_PREFIX = "sk_"
 
 
-class SketchToken(Document):
+class SketchToken(SilentSave, Document):
 	# begin: auto-generated types
 	# This code is auto-generated. Do not modify anything in this block.
 
@@ -55,10 +57,6 @@ class SketchToken(Document):
 			frappe.throw(_("A Sketch Token is minted by the server only."), frappe.PermissionError)
 		if self.user != self.owner:
 			frappe.throw(_("A Sketch Token belongs to its owner."), frappe.PermissionError)
-
-	def notify_update(self):
-		"""Send nothing. Core's message names who saved, by email, to everyone who may list this DocType,
-		and a Sketch User may list each one whose rows they own."""
 
 
 def new_token() -> str:

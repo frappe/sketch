@@ -13,15 +13,6 @@ function hashPath() {
 		return ''
 	}
 }
-// What a link of the first canvas had in the hash, `#/leads?canvas=set:leads/lead-card`: read once the recording is there
-// (store.ts `arrivedAt`).
-function oldPick(hash: string) {
-	const [path, query] = hash.split('?')
-	const q = new URLSearchParams(query)
-	const canvas = q.get('canvas') ?? ''
-	q.delete('canvas')
-	return { path: q.size ? `${path}?${q}` : path, canvas }
-}
 export function savedLink() {
 	const q = new URLSearchParams(location.search)
 	return {
@@ -31,7 +22,10 @@ export function savedLink() {
 		panel: q.get('panel') !== 'closed',
 		comment: q.get('comment') ?? '',
 		note: q.get('note') ?? '',
-		...oldPick(hashPath()),
+		// What to open of that page, by the names the prototype's page has for it (store.ts `placeOf`): read once the recording
+		// is there.
+		open: q.get('open') ?? '',
+		path: hashPath(),
 	}
 }
 
@@ -44,6 +38,7 @@ export function linkTo({ view, pick, at, panel }: Place) {
 	put('panel', !panel && 'closed')
 	put('comment', null)
 	put('note', null)
+	put('open', null)
 	url.hash = ''
 	return url.href.replace(/#$/, '')
 }

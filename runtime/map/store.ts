@@ -240,11 +240,11 @@ export function arrivedAt(shows: (key: string) => boolean): { key: string | null
 	return { key: screenAt(saved.path)?.id ?? null, linked: false }
 }
 
-// A link of the first canvas, and the ways in from the prototype (runtime/shell/DemoPill.vue), name what they open as that
-// canvas did: a set of a page, one option of it (its states), a page (its states), or `auto`, the first thing there is
-// on the page, or else in the prototype. A set that is gone is looked for among all of them. Null when the recording has nothing of it.
-export function placeOf(canvas: string, path: string): Omit<Place, 'panel'> | null {
-	const [kind, rest = ''] = [canvas.split(':')[0], canvas.slice(canvas.indexOf(':') + 1)]
+// The ways in from the prototype, a link of the first canvas among them (runtime/shell/canvasPage.ts), name what they open: a
+// set of a page, one option of it (its states), a page (its states), or `auto`, the first thing there is on the page, or else
+// in the prototype. A set that is gone is looked for among all of them. Null when the recording has nothing of it.
+export function placeOf(open: string, path: string): Omit<Place, 'panel'> | null {
+	const [kind, rest = ''] = [open.split(':')[0], open.slice(open.indexOf(':') + 1)]
 	const screen = screenAt(kind === 'page' ? rest : path)
 	if (kind === 'set' || kind === 'opt') {
 		const [page, key, ...named] = rest.split('/')
@@ -275,10 +275,10 @@ export function goTo({ view, pick, at }: Omit<Place, 'panel'>, keepTalk = false)
 watch(
 	recording,
 	(now) => {
-		if (!now || !saved.canvas) return
-		const place = placeOf(saved.canvas, saved.path)
+		if (!now || !saved.open) return
+		const place = placeOf(saved.open, saved.path)
 		if (!place && pending.value) return
-		saved.canvas = ''
+		saved.open = ''
 		if (place) goTo(place)
 	},
 	{ immediate: true, flush: 'sync' },

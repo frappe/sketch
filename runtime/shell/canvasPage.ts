@@ -1,5 +1,5 @@
 // The way from the prototype's own page to its Canvas (runtime/map), which is this address with `map=1`: at the page shown
-// here, at one thing of it, or at a comment or a note.
+// here (its hash), at one thing of it (`open`), or at a comment or a note.
 import { urlTheme } from './theme'
 import { host } from './host'
 import { saveNow } from './notes'
@@ -13,10 +13,10 @@ export function canvasUrl(path: string, { pick, comment, note }: Target = {}) {
 	const query = new URLSearchParams({ map: '1' })
 	const theme = urlTheme()
 	if (theme) query.set('theme', theme)
+	if (pick) query.set('open', pick)
 	if (comment) query.set('comment', comment)
 	if (note) query.set('note', note)
-	const at = pick ? `${path}${path.includes('?') ? '&' : '?'}canvas=${encodeURIComponent(pick)}` : path
-	return `${location.pathname}?${query}#${at}`
+	return `${location.pathname}?${query}#${path}`
 }
 
 // A link from when the canvas was drawn over the page, `#/leads?canvas=set:leads/lead-card`: its address now, else null. A

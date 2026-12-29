@@ -263,7 +263,7 @@ const menu = computed<DropdownOptions>(() => [
         <template #prefix="{ button }">
           <span
             v-if="button.value === ORGANISATION"
-            class="max-w-[calc(100vw-14.5rem)] truncate sm:max-w-40 lg:max-w-60"
+            class="max-w-[calc(100vw-16.5rem)] truncate sm:max-w-40 lg:max-w-60"
             :title="domain"
             >{{ organisationName(domain) }}</span
           >

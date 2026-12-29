@@ -24,7 +24,7 @@ renderer only exist inside a real request.
 import frappe
 from frappe.tests import IntegrationTestCase, set_user
 
-from sketch.api import public_prototypes
+from sketch.api import public_owners, public_prototypes
 from sketch.tests import utils
 
 #: Proof the SPA bundle was served. Both come from sketch/www/sketch.html.
@@ -116,6 +116,17 @@ class TestFeedListing(IntegrationTestCase):
 			title="D2t Feed Private",
 		)
 		cls.addClassCleanup(utils.drop_prototype, cls.private.name)
+
+	def test_a_photo_on_another_site_reaches_nobody(self):
+		"""Stored before Sketch refused them (`user_hooks.refuse_outside_photo`)."""
+		self.addCleanup(frappe.db.set_value, "User", self.user, "user_image", None, update_modified=False)
+		github = "https://avatars.githubusercontent.com/u/1?v=4"
+		for stored, shown in (("https://photos.example/me.png", ""), (github, github)):
+			frappe.db.set_value("User", self.user, "user_image", stored, update_modified=False)
+			with self.subTest(stored=stored), set_user("Guest"):
+				row = next(one for one in self.rows() if one["slug"] == self.public.slug)
+				owner = next(one for one in public_owners() if one["username"] == "d2tfeed")
+				self.assertEqual((row["user_image"], owner["user_image"]), (shown, shown))
 
 	def rows(self) -> list[dict]:
 		"""The listing as a Guest reads it, every batch."""

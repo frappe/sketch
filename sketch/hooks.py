@@ -261,7 +261,7 @@ doc_events = {
 			"sketch.welcome.mark_signup",
 		],
 		"after_insert": "sketch.visits.record_signup",
-		"validate": "sketch.user_hooks.validate_username",
+		"validate": ["sketch.user_hooks.validate_username", "sketch.user_hooks.refuse_outside_photo"],
 		# `Sketch Agent.user` is Data, so nothing else removes a deleted user's agent rows.
 		"on_trash": ["sketch.user_hooks.on_trash", "sketch.agents.on_user_trash"],
 		"after_delete": "sketch.user_hooks.after_delete",
@@ -430,4 +430,3 @@ require_type_annotated_api_methods = True
 # ------------
 # List of apps whose translatable strings should be excluded from this app's translations.
 # ignore_translatable_strings_from = []
-

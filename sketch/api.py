@@ -631,7 +631,7 @@ def _public_row(row, liked: bool = False, own: bool = False) -> dict:
 		"title": row.title,
 		"username": username,
 		"full_name": row.full_name or username,
-		"user_image": row.user_image or "",
+		"user_image": sharing.photo(row.user_image),
 		"slug": row.slug,
 		"file_count": count,
 		"viewer_path": f"/u/{username}/{row.slug}",

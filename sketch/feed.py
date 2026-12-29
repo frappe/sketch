@@ -30,7 +30,7 @@ from frappe.query_builder import DocType
 from frappe.query_builder.functions import Count
 from frappe.utils import get_datetime
 
-from sketch import access
+from sketch import access, sharing
 
 #: The batch the feed asks for, and the most one call returns.
 DEFAULT_LIMIT = 24
@@ -139,7 +139,7 @@ def owners() -> list[dict]:
 			{
 				"username": row.username,
 				"full_name": row.full_name or row.username,
-				"user_image": row.user_image or "",
+				"user_image": sharing.photo(row.user_image),
 				"count": row.count,
 			}
 			for row in rows

@@ -6,6 +6,7 @@
 Everyone can save their own User row over REST, so each door is tried as the browser or an agent would.
 """
 
+import itertools
 import json
 
 import frappe
@@ -50,6 +51,11 @@ class TestLockedUserFields(IntegrationTestCase):
 			f"{method}desk.form.save.savedocs",
 			{"doc": json.dumps({**self.row(), **values}), "action": "Save"},
 		)
+
+	def profile_form(self, **values):
+		"""Core's own page for this, /update-profile. It ignores field permissions."""
+		form = {"web_form": "edit-profile", "data": json.dumps({**self.row(), **values})}
+		yield "POST", "/api/method/frappe.website.doctype.web_form.web_form.accept", form
 
 	def row(self) -> dict:
 		return json.loads(frappe.get_doc("User", self.user).as_json())
@@ -106,6 +112,41 @@ class TestLockedUserFields(IntegrationTestCase):
 				self.assertFalse(welcome.pending(self.user))
 				self.send("PUT", f"/api/resource/User/{self.user}", {"username": "d2t-lock-other"})
 				self.assertEqual(utils.username_of(self.user), self.username)
+
+	def test_nobody_points_their_photo_at_another_site(self):
+		"""Everyone who opens the feed would load it. The rest of what they save is saved."""
+		mine = "https://avatars.githubusercontent.com/u/1?v=4"
+		for photo in (mine, ""):
+			frappe.db.set_value("User", self.user, "user_image", photo, update_modified=False)
+			frappe.db.commit()
+			values = {"user_image": "https://photos.example/me.png", "last_name": "Newname"}
+			for door in itertools.chain(self.doors(**values), self.profile_form(**values)):
+				with self.subTest(photo=photo, path=door[1]):
+					self.assertEqual(self.send(*door), 200)
+					saved = frappe.db.get_value("User", self.user, ["user_image", "last_name"])
+					self.assertEqual((saved[0] or "", saved[1]), (photo, "Newname"))
+					frappe.db.set_value("User", self.user, "last_name", "", update_modified=False)
+					frappe.db.commit()
+
+	def test_a_photo_here_or_at_github_is_saved(self):
+		for photo in ("/files/me.png", "https://avatars.githubusercontent.com/u/2?v=4"):
+			for door in self.doors(user_image=photo):
+				with self.subTest(photo=photo, path=door[1]):
+					self.assertEqual(self.send(*door), 200)
+					self.assertEqual(frappe.db.get_value("User", self.user, "user_image"), photo)
+					frappe.db.set_value("User", self.user, "user_image", "", update_modified=False)
+					frappe.db.commit()
+
+	def test_a_desk_user_keeps_the_photo_an_admin_gives_them(self):
+		"""The rule is for people who sign up to Sketch, not for the site's own staff."""
+		staff = frappe.get_doc(
+			{"doctype": "User", "email": f"d2t-staff-{self.username}@example.com", "first_name": "Staff"}
+		)
+		staff.append("roles", {"role": "System Manager"})
+		staff.user_image = "https://photos.example/staff.png"
+		staff.insert(ignore_permissions=True)
+		self.addCleanup(utils.drop_user, staff.name)
+		self.assertEqual(frappe.db.get_value("User", staff.name, "user_image"), staff.user_image)
 
 	def test_nobody_writes_the_other_fields_sketch_adds(self):
 		for field, value in (

@@ -587,6 +587,8 @@ class SketchViewerRenderer(BaseRenderer):
 			"name": self.doc.name,
 			"title": self.doc.title,
 			"slug": self.doc.slug,
+			# A Page's owner shares it from the page itself (runtime/shell/ShareButton.vue).
+			"is_page": bool(self.doc.is_page),
 			"owner_username": self.username,
 			"role": role,
 			"me": sharing.person(frappe.session.user) if signed_in else None,

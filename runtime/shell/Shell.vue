@@ -14,7 +14,8 @@ import type { ShellBoot } from './boot'
 import { showAddress } from './address'
 import { applyTheme, chooseTheme, initTheme, preferenceNow, resolveTheme, urlTheme } from './theme'
 import { startLiveReload, type LiveReload } from './liveReload'
-import { initActions, placeToasts } from './actions'
+import { initActions } from './actions'
+import { placeToasts } from './toasts'
 import { initApi } from './api'
 import { reportAutomated } from '../shared/automated'
 import { freshOptions, initBadges } from './badges'
@@ -26,6 +27,7 @@ import DemoPill from './DemoPill.vue'
 import MovedNotice from './MovedNotice.vue'
 import TileMenu from './TileMenu.vue'
 import ZoomMenu from './ZoomMenu.vue'
+import ShareButton from './ShareButton.vue'
 import Toolbar from './Toolbar.vue'
 import PhoneStage from './PhoneStage.vue'
 import { phone, toShell, view } from './view'
@@ -67,6 +69,8 @@ if (toolbar) {
 }
 // The toolbar comes once the Prototype has drawn, as it did in the frame, and stays through a live reload.
 const shown = ref(false)
+// Share is on the owner's own Page, never on a Prototype, whose corners belong to the design.
+const shares = boot.role === 'owner' && boot.is_page
 // The pill is there for everyone once the Prototype has drawn, and stays through a live reload; nothing on a status screen.
 const pillShown = ref(false)
 watch(
@@ -179,8 +183,7 @@ initActions({
 	reload: reloadFrame,
 	hold: async () => (live ? live.hold() : async () => {}),
 })
-// The owner's toasts stand clear of the pill and the toolbar's trigger from the start.
-if (boot.role === 'owner') placeToasts()
+placeToasts()
 // Where the frame's screen is on the shell, and how much it is scaled: what maps its rects onto ours (view.ts). It moves
 // with the device, the zoom, the window and the backdrop's scroll; the frame is asked to say where everything is again.
 const { width: vw, height: vh } = useWindowSize()
@@ -246,6 +249,7 @@ onBeforeUnmount(() => {
 			<ConfirmVariantDialog />
 			<ZoomMenu />
 			<Toolbar v-if="shown" :noter="noter" />
+			<ShareButton v-if="shown && shares" :slug="boot.slug" :csrf-token="boot.csrf_token" />
 		</div>
 	</FrappeUIProvider>
 </template>

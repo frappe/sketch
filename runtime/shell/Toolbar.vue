@@ -48,7 +48,7 @@ import { host, isGuest, pageNameOf } from './host'
 import CountButton from './CountButton.vue'
 import { CORNERS, localAnchor, useCorner, type Corner } from './corner'
 import { DIVIDER, TOOLBAR } from './floating'
-import { chrome, phone, screenClip, toShellRect, toFrameRect, view } from './view'
+import { belowShare, chrome, phone, screenClip, toShellRect, toFrameRect, view } from './view'
 import CanvasComments from './CanvasComments.vue'
 import CanvasNotes from './CanvasNotes.vue'
 import CommentPopover from './CommentPopover.vue'
@@ -978,7 +978,7 @@ function onKey(k: Key, prevent: () => void) {
 		// One of our dialogs or menus takes its own Escape first. Then our box closes, then the tool goes off, then the
 		// toolbar closes, one layer for each Escape; only with no tool on, or the toolbar closed, does the page's open
 		// layer get it (with the focus here the page never heard it, so it is sent on).
-		if (document.querySelector('[role="dialog"][data-state="open"]') || ownMenuOpen()) return
+		if (ownDialogOpen() || ownMenuOpen()) return
 		if (k.layer && (!enabled.value || !toolOn.value)) {
 			if (!k.fromFrame) post('escape', {})
 			return
@@ -1013,6 +1013,8 @@ function onKey(k: Key, prevent: () => void) {
 // One of our own menus is open (a comment's ⋯, the panel's ⋯).
 const ownMenuOpen = () => !!document.querySelector('[role="menu"][data-state="open"]')
 const layerNow = () => page.dialogOpen || page.pageLayerOpen
+// A dialog of ours is open: a letter pressed in it is no tool key.
+const ownDialogOpen = () => !!document.querySelector('[role="dialog"][data-state="open"]')
 
 useEventListener(document, 'keydown', (e: KeyboardEvent) => {
 	keys.value = { alt: e.altKey, shift: e.shiftKey }
@@ -1022,7 +1024,7 @@ useEventListener(document, 'keydown', (e: KeyboardEvent) => {
 		if (e.defaultPrevented) return
 		return onKey({ key: e.key, meta: e.metaKey, ctrl: e.ctrlKey, alt: e.altKey, repeat: e.repeat, layer: layerNow(), fromFrame: false }, () => e.preventDefault())
 	}
-	if (!typing(e.target)) onKey({ key: e.key, meta: e.metaKey, ctrl: e.ctrlKey, alt: e.altKey, repeat: e.repeat, layer: false, fromFrame: false }, () => e.preventDefault())
+	if (!typing(e.target) && !ownDialogOpen()) onKey({ key: e.key, meta: e.metaKey, ctrl: e.ctrlKey, alt: e.altKey, repeat: e.repeat, layer: false, fromFrame: false }, () => e.preventDefault())
 	if (e.defaultPrevented) return
 	// Parent and child, only while nothing is typed. Enter on a focused button stays that button's.
 	const d = draft.value
@@ -1080,6 +1082,7 @@ const {
 	snapping,
 	slide,
 	ready,
+	rest: barRest,
 	pos,
 	width: bw,
 	height: bh,
@@ -1150,9 +1153,15 @@ function place(a: Anchor, avoid = true) {
 	const left = h === 'left' ? INSET : h === 'right' ? room - slotW.value - INSET - corner : (room - slotW.value) / 2
 	const top = v === 'top' ? INSET : vh.value - bh.value - INSET - navH.value
 	const q = { left: clamp(left, 0, Math.max(0, vw.value - bw.value)), top: clamp(top, 0, Math.max(0, vh.value - bh.value)) }
-	return avoid ? clearOfPill(q) : q
+	return avoid ? clearOfPill(belowShare(q, bw.value)) : q
 }
 const barBox = computed(() => ({ left: pos.value.left, top: pos.value.top, right: pos.value.left + bw.value, bottom: pos.value.top + bh.value }))
+watch(
+	[barRest, bw, bh, ready],
+	() => (chrome.bar = ready.value ? { ...barRest.value, right: barRest.value.left + bw.value, bottom: barRest.value.top + bh.value } : null),
+	{ immediate: true },
+)
+onBeforeUnmount(() => (chrome.bar = null))
 // The pill never moves for the bar; when the pill's place changes, the bar slides to follow.
 watch(() => chrome.pill && `${chrome.pill.left},${chrome.pill.top}`, () => ready.value && !barDragging.value && slide())
 // The panel opening or closing slides the toolbar to its new place.

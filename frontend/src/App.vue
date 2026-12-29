@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Dialog, FrappeUIProvider, useColorScheme } from 'frappe-ui'
+import { FrappeUIProvider, useColorScheme } from 'frappe-ui'
 import AppSettings from './components/AppSettings.vue'
 import AppTopBar from './components/AppTopBar.vue'
+import SignedOutDialog from './components/SignedOutDialog.vue'
 import { showFlash } from './flash'
 import { toSpaPath } from './afterLogin'
 import {
@@ -13,7 +14,6 @@ import {
   sessionSettled,
   signedIn,
   signedOut,
-  SIGNED_OUT,
   takeAfterLogin,
 } from './store'
 
@@ -122,16 +122,6 @@ function goBackToWhereTheyWere(): void {
     </div>
     <!-- Settings, signed in only: the gear and a /settings link open it (`settings.ts`). -->
     <AppSettings v-if="signedIn" />
-    <!-- The session ended while the gallery was open: one place says so, over whatever dialog is up. Mounted only then,
-         so it teleports after any open dialog and stacks above it (every frappe-ui Dialog is z-50). -->
-    <Dialog
-      v-if="signedOut"
-      :open="true"
-      :title="SIGNED_OUT"
-      size="sm"
-      :dismissible="false"
-      :show-close-button="false"
-      :actions="[{ label: 'Sign in', variant: 'solid', onClick: () => goToLogin('signed_out') }]"
-    />
+    <SignedOutDialog v-if="signedOut" />
   </FrappeUIProvider>
 </template>

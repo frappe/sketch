@@ -1,22 +1,25 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { Button } from 'frappe-ui'
 
 // A screenshot, or the `crop` of it. A click opens the whole of it large. For `Screen` and `Fix`.
-// `actual` keeps it at the size it had on its own screen, beside something drawn at that size.
+// `actual` keeps it at the size it had on its own screen, beside something drawn at that size. `screen` is how many px wide
+// that screen was, for when the picture does not tell.
 export type Part = { x: number; y: number; width: number; height: number }
-const props = defineProps<{ src: string; alt: string; crop?: Part; actual?: boolean }>()
+const props = defineProps<{ src: string; alt: string; crop?: Part; actual?: boolean; screen?: number }>()
 const emit = defineEmits<{ sized: [ratio: number] }>()
 const size = ref<[number, number]>()
 const dialog = ref<HTMLDialogElement>()
 const large = ref(false)
 
 const frame = computed(() => props.crop && { aspectRatio: size.value ? (size.value[0] * props.crop.width) / (size.value[1] * props.crop.height) : 2 })
-// A screenshot of a sharp screen has two or three dots for each px. How wide it is tells: a phone, or past 1800 a laptop.
+// A screenshot of a sharp screen has two or three dots for each px. Its width tells: twice or three times a phone's, or a
+// laptop's from 1800. A tall one of 1280 is a whole page of a laptop, not a phone.
+const phone = (width: number) => (width >= 720 && width <= 880) || (width >= 1080 && width <= 1320 && width !== 1280)
 const actualWidth = computed(() => {
   if (!props.actual || !size.value) return
   const [width, height] = size.value
-  const screen = height > width && width > 600 ? 390 : width > 1800 ? 1280 : width
+  const screen = props.screen ?? (height > width && phone(width) ? 390 : width >= 1800 ? 1280 : width)
   return `${Math.round((screen * (props.crop?.width ?? 100)) / 100)}px`
 })
 const picture = computed(() => {
@@ -27,9 +30,10 @@ const picture = computed(() => {
 function measure(event: Event) {
   const image = event.target as HTMLImageElement
   size.value = [image.naturalWidth || 1, image.naturalHeight || 1]
-  const { width, height } = props.crop ?? { width: 100, height: 100 }
-  emit('sized', (size.value[0] * width) / (size.value[1] * height))
 }
+// The shape of what shows. The crop can change after the picture is there.
+const ratio = computed(() => size.value && (size.value[0] * (props.crop?.width ?? 100)) / (size.value[1] * (props.crop?.height ?? 100)))
+watch(ratio, (now) => now && emit('sized', now))
 async function open() {
   large.value = true
   await nextTick()

@@ -94,7 +94,7 @@ echo "[5/6] shell agent, variants and page"
 # the frappe-ui step because it shares that step's output folder (emptyOutDir is off in both).
 RUNTIME_OUT="$STAGE" "$NM/.bin/vite" build -c "$WORK/vite.annotate.config.js" >/dev/null
 # The heading face and the pen of `sketch:page`, one weight each, Latin. OFL, licenses beside them in fonts/.
-cp "$WORK/fonts/Newsreader.woff2" "$WORK/fonts/Caveat.woff2" "$STAGE/"
+cp "$WORK/fonts/Newsreader.woff2" "$WORK/fonts/Caveat-SemiBold.woff2" "$STAGE/"
 
 echo "[6/6] viewer + manifest"
 # boot.js is cached by the browser and by Cloudflare. The document names it

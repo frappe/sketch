@@ -104,6 +104,31 @@ class TestSending(IntegrationTestCase):
 			self.refused(held, huge, "million pixels")
 		self.refused(held, b"x" * (pictures.MAX_SENT_BYTES + 1), "MB")
 
+	def test_two_at_once_to_one_address_are_one_picture(self):
+		held = pictures.offer(1)[0]
+		redraw = pictures.redraw
+
+		def while_another_arrives(raw):
+			self.refused(held, picture(colour="blue"), "on its way")
+			return redraw(raw)
+
+		with patch.object(pictures, "redraw", while_another_arrives):
+			pictures._receive(held, picture((20, 20)))
+		self.assertEqual(opened(pictures.take(held)).size, (20, 20))
+
+	def test_an_address_of_someone_disabled_takes_nothing(self):
+		gone = utils.make_user("picsgone", "d2tpicsgone")
+		self.addCleanup(utils.drop_user, gone)
+		with set_user(gone):
+			held = pictures.offer(1)[0]
+		frappe.db.set_value("User", gone, "enabled", 0)
+		self.refused(held, picture(), "not valid")
+
+	def test_the_whole_site_can_only_ask_for_so_many(self):
+		with patch.object(pictures.throttle, "allow", side_effect=lambda key, *_: key != "pictures"):
+			with self.assertRaisesRegex(frappe.ValidationError, "Too many pictures"):
+				pictures.offer(1)
+
 	def test_a_person_can_only_ask_for_so_many(self):
 		other = utils.make_user("picsmany", "d2tpicsmany")
 		self.addCleanup(utils.drop_user, other)
@@ -119,6 +144,25 @@ class TestSending(IntegrationTestCase):
 		data, size = pictures.redraw(noise((2400, 1600)))
 		self.assertLessEqual(len(data), assets.MAX_ASSET_BYTES)
 		self.assertLess(size[0], 2400)
+
+	def test_a_huge_colour_profile_does_not_hold_the_server(self):
+		"""It was written into every try, so no try was ever small enough, and the loop had no end."""
+		# Under the 1 MB that Pillow reads of a PNG's, over what a tree takes of one file.
+		profile = b"taken-at-home" * 60_000
+		self.assertGreater(len(profile), assets.MAX_ASSET_BYTES)
+		for kind in ("PNG", "JPEG", "WEBP"):
+			with self.subTest(kind=kind):
+				data, size = pictures.redraw(picture(kind=kind, icc_profile=profile))
+				self.assertEqual(size, (40, 30))
+				self.assertNotIn(b"taken-at-home", data)
+
+	def test_a_picture_that_never_fits_is_refused(self):
+		with patch.object(assets, "MAX_ASSET_BYTES", 10):
+			with self.assertRaisesRegex(pictures.Refused, "small enough"):
+				pictures.redraw(picture())
+
+	def test_drawing_is_limited_for_the_whole_site(self):
+		self.assertTrue(hasattr(pictures.redraw, "__wrapped__"))
 
 	def test_nothing_the_file_says_about_itself_is_kept(self):
 		notes = PngImagePlugin.PngInfo()
@@ -147,6 +191,24 @@ class TestTaking(CreatePageCase):
 
 		module = prototype_files.read_files(page["id"], ["src/assets/before.js"])[0]["content"]
 		self.assertEqual(opened(module).size, (40, 30))
+		with self.assertRaisesRegex(frappe.ValidationError, "No picture has"):
+			pictures.take(held)
+
+	def test_a_name_used_twice_makes_no_page_and_keeps_the_pictures(self):
+		first, second = self.held(), self.held()
+		for held in (first, second):
+			pictures._receive(held, picture())
+		module = {"path": "src/assets/before.js", "content": "export default ''"}
+		before = self.owned()
+		for call in (
+			{"pictures": [{"name": "before", "id": first}, {"name": "before", "id": second}]},
+			{"pictures": [{"name": "before", "id": first}], "files": [module]},
+		):
+			reply = self.create(**call)
+			self.assertTrue(reply["isError"])
+			self.assertIn("is there twice", reply["content"][0]["text"])
+		self.assertEqual(self.owned(), before)
+		self.assertEqual(opened(pictures.take(first)).size, (40, 30))
 
 	def test_a_picture_not_sent_or_not_ones_own_makes_no_page(self):
 		not_sent = self.held()
@@ -157,7 +219,11 @@ class TestTaking(CreatePageCase):
 		pictures._receive(theirs, picture())
 
 		before = self.owned()
-		for held, saying in ((not_sent, "not been sent"), (theirs, "No picture has"), (UNKNOWN, "No picture has")):
+		for held, saying in (
+			(not_sent, "not been sent"),
+			(theirs, "No picture has"),
+			(UNKNOWN, "No picture has"),
+		):
 			reply = self.create(pictures=[{"name": "before", "id": held}])
 			self.assertTrue(reply["isError"])
 			self.assertIn(saying, reply["content"][0]["text"])
@@ -171,7 +237,9 @@ class TestTaking(CreatePageCase):
 				self.assertTrue(self.create(pictures=[{"name": name, "id": held}])["isError"])
 
 	def test_upload_asset_takes_one_too(self):
-		page = self.made(self.create(files=[], vue=PAGE.replace("import { waits } from '../data'", "const waits = 1")))
+		page = self.made(
+			self.create(files=[], vue=PAGE.replace("import { waits } from '../data'", "const waits = 1"))
+		)
 		held = self.held()
 		pictures._receive(held, picture())
 		where = {"prototype": page["slug"], "path": "src/assets/after.js"}

@@ -16,8 +16,10 @@ a page can carry, and never the file that was sent.
 import base64
 import io
 import json
+from contextlib import contextmanager
 
 import frappe
+from frappe.concurrency_limiter import concurrent_limit
 from PIL import Image, ImageOps
 from werkzeug.wrappers import Response
 
@@ -25,19 +27,30 @@ from sketch import assets, throttle
 
 HELD_SECONDS = 30 * 60
 
-#: The most one call may ask for, and one person in each HELD_SECONDS. What is held is in Redis.
+#: The most one call may ask for, and one person and the whole site in each HELD_SECONDS. What is held is in
+#: Redis, which sessions and background jobs need too, so many accounts together must not fill it.
 MAX_AT_ONCE = 8
-MAX_HELD = 40
+MAX_HELD = 20
+MAX_HELD_BY_SITE = 200
 
 #: How often one address may be tried, so a file that was refused can be sent again.
 MAX_TRIES = 5
 
 MAX_SENT_BYTES = 10_000_000
-MAX_PIXELS = 40_000_000
+MAX_PIXELS = 20_000_000
+
+#: Decoding one takes a few hundred MB for a moment, whatever the file weighs.
+MAX_DRAWN_AT_ONCE = 2
+
+#: Longer than drawing one can take. A server that dies half way leaves its address shut for this long.
+LOCK_SECONDS = 120
 
 #: Wide enough to stay sharp when a page shows only a part of it.
 MAX_WIDTH = 2400
 MAX_HEIGHT = 8000
+
+#: How often one is made a quarter smaller before it is refused. The last is under a fifth as wide.
+MAX_SHRINKS = 6
 
 FORMATS = ("PNG", "JPEG", "WEBP")
 KEPT_AS = "image/webp"
@@ -55,7 +68,7 @@ def offer(count: int) -> list[str]:
 	user = frappe.session.user
 	ids = []
 	for _i in range(count):
-		if not throttle.allow(f"pictures|{user}", MAX_HELD, HELD_SECONDS):
+		if not throttle.allow_client("pictures", user, MAX_HELD, MAX_HELD_BY_SITE, HELD_SECONDS):
 			frappe.throw(frappe._("Too many pictures at once. Try again in half an hour."))
 		held = frappe.generate_hash(length=32)
 		frappe.cache().set_value(_owner_key(held), user, expires_in_sec=HELD_SECONDS)
@@ -91,26 +104,45 @@ def receive(id: str = "") -> Response:
 
 
 def _receive(held: str, raw: bytes) -> tuple[int, int]:
-	if not isinstance(held, str) or not frappe.cache().get_value(_owner_key(held), expires=True):
+	owner = frappe.cache().get_value(_owner_key(held), expires=True) if isinstance(held, str) else None
+	if not owner or not frappe.db.get_value("User", owner, "enabled"):
 		raise Refused("This address is not valid any more. Call picture_links for a new one.")
 	if not throttle.allow(f"picture-tries|{held}", MAX_TRIES, HELD_SECONDS):
 		raise Refused("Too many tries. Call picture_links for a new address.")
-	if frappe.cache().get_value(_bytes_key(held), expires=True):
-		raise Refused("This address already has its picture. Call picture_links for another one.")
 
-	data, size = redraw(raw)
-	frappe.cache().set_value(
-		_bytes_key(held), base64.b64encode(data).decode("ascii"), expires_in_sec=HELD_SECONDS
-	)
+	with _alone(held):
+		if frappe.cache().get_value(_bytes_key(held), expires=True):
+			raise Refused("This address already has its picture. Call picture_links for another one.")
+		data, size = redraw(raw)
+		frappe.cache().set_value(
+			_bytes_key(held), base64.b64encode(data).decode("ascii"), expires_in_sec=HELD_SECONDS
+		)
 	return size
+
+
+@contextmanager
+def _alone(held: str):
+	"""One upload at a time to one address. Two at once would both find it empty, and the last would win."""
+	cache = frappe.cache()
+	lock = cache.make_key(f"sketch-picture-lock|{held}")
+	if not cache.set(lock, 1, nx=True, ex=LOCK_SECONDS):
+		raise Refused("A picture is on its way to this address already.")
+	try:
+		yield
+	finally:
+		cache.delete(lock)
 
 
 def _answer(status: int, body: dict) -> Response:
 	return Response(json.dumps(body) + "\n", status=status, mimetype="application/json")
 
 
+@concurrent_limit(limit=MAX_DRAWN_AT_ONCE)
 def redraw(raw: bytes) -> tuple[bytes, tuple[int, int]]:
-	"""The picture as WebP, small enough for a tree, and its size in pixels."""
+	"""The picture as WebP, small enough for a tree, and its size in pixels.
+
+	Its colour profile goes with everything else the file says: it is the sender's bytes, of any size.
+	"""
 	if not raw:
 		raise Refused("No picture arrived. Send the file itself as the body: curl -T <file> <address>")
 	if len(raw) > MAX_SENT_BYTES:
@@ -121,7 +153,6 @@ def redraw(raw: bytes) -> tuple[bytes, tuple[int, int]]:
 			# The header alone says how large it will be, before anything is decoded.
 			if image.width * image.height > MAX_PIXELS:
 				raise Refused(f"A picture may hold at most {MAX_PIXELS // 1_000_000} million pixels.")
-			profile = image.info.get("icc_profile")
 			drawn = ImageOps.exif_transpose(image)
 			drawn = drawn.convert("RGBA" if drawn.has_transparency_data else "RGB")
 	except Refused:
@@ -131,26 +162,36 @@ def redraw(raw: bytes) -> tuple[bytes, tuple[int, int]]:
 		raise Refused("That is not a PNG, JPEG or WebP picture.") from None
 
 	drawn.thumbnail((MAX_WIDTH, MAX_HEIGHT), Image.Resampling.LANCZOS)
-	while True:
+	for _i in range(MAX_SHRINKS + 1):
 		for quality in (90, 75):
 			out = io.BytesIO()
-			drawn.save(out, "WEBP", quality=quality, icc_profile=profile)
+			# Pillow writes the profile it opened the picture with, unless it is told there is none.
+			drawn.save(out, "WEBP", quality=quality, icc_profile=None, exif=b"", xmp=b"")
 			if out.tell() <= assets.MAX_ASSET_BYTES:
 				return out.getvalue(), drawn.size
 		drawn = drawn.resize((max(1, drawn.width * 3 // 4), max(1, drawn.height * 3 // 4)))
+	raise Refused("That picture cannot be made small enough. Send a part of it.")
 
 
 # --------------------------------------------------------------------- taking
 
 
 def take(held: str) -> str:
-	"""The JavaScript module of a picture the session user's agent sent. It stays held, so a call that failed can run again."""
+	"""The JavaScript module of a picture the session user's agent sent. It stays held until `drop`, so a call that failed can run again."""
 	cache = frappe.cache()
 	if cache.get_value(_owner_key(held), expires=True) != frappe.session.user:
-		frappe.throw(frappe._("No picture has the id {0}. Call picture_links and send it again.").format(held))
+		frappe.throw(
+			frappe._("No picture has the id {0}. Call picture_links and send it again.").format(held)
+		)
 	data = cache.get_value(_bytes_key(held), expires=True)
 	if not data:
 		frappe.throw(
 			frappe._("The picture {0} has not been sent yet. Run its curl command first.").format(held)
 		)
 	return assets.image_module(data, KEPT_AS)
+
+
+def drop(ids: list[str]) -> None:
+	"""Let go of pictures that are in a tree now, so they do not sit in Redis until they expire."""
+	for held in ids:
+		frappe.cache().delete_value([_owner_key(held), _bytes_key(held)])

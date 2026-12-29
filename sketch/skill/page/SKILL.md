@@ -124,7 +124,8 @@ import checkout from '../assets/checkout.js'
   each, the way you would scribble them: "Which one is All?", not "The tab counts are inconsistent". Red is a problem,
   `good: true` is green. Crop away what nobody needs, so the rest is larger.
 - `Fix`: the one to three that matter most, redrawn in the slot at its real size, with real frappe-ui and the screen's
-  own words. Your own boxes are `rounded-5 border border-outline-gray-2`.
+  own words. Your own boxes are `rounded-5 border border-outline-gray-2`. "now" the wrong size? Add `screen: 1440` to it,
+  the px width of the screen it was taken on.
 - Two designs: one `Screen` under the other, each with a `label` of its name, and the title says which one wins.
 - Look at the loops in the pictures you get back. One that is off its thing is wrong: correct its numbers.
 - What does not fit in the pen goes in your reply, not on the page.

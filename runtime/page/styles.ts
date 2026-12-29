@@ -12,7 +12,7 @@ const face = (family: string, file: string, weight: number) => `
 
 const style = document.createElement('style')
 style.dataset.sketch = 'page'
-style.textContent = `${face('Newsreader', './Newsreader.woff2', 500)}${face('Caveat', './Caveat.woff2', 500)}
+style.textContent = `${face('Newsreader', './Newsreader.woff2', 500)}${face('Caveat', './Caveat-SemiBold.woff2', 600)}
 .page-heading {
   font-family: Newsreader, Georgia, serif;
   font-weight: 500;
@@ -26,7 +26,7 @@ h1.page-heading {
 }
 .page-pen {
   font-family: Caveat, 'Bradley Hand', cursive;
-  font-weight: 500;
+  font-weight: 600;
   line-height: 1.1;
 }`
 document.head.append(style)

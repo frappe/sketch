@@ -14,7 +14,7 @@ const ORIGIN = `http://${host}:${port}`
 const BOOT_MS = 60000
 const SETTLE_MS = 500
 
-const answer = { outside: [], errors: [], full: {}, fonts: {}, colours: {}, chartRequests: {}, screens: {} }
+const answer = { outside: [], errors: [], full: {}, fonts: {}, colours: {}, chartRequests: {}, screens: {}, changing: {} }
 const browser = await chromium.launch({ args: [`--host-resolver-rules=MAP ${host} 127.0.0.1`] })
 
 async function open(hash, width = 1280, errors = answer.errors, { theme = 'light', before } = {}) {
@@ -87,6 +87,35 @@ async function screens(page) {
 	seen.larger = (await wide('dialog[open] img')) > small
 	await page.keyboard.press('Escape')
 	seen.closed = (await page.locator('dialog[open]').count()) === 0
+	return seen
+}
+
+// The loops there are after each click, and how far the first is from its place.
+async function changing(page) {
+	const look = (place) =>
+		page.evaluate(([x, y, width, height]) => {
+			const box = (e) => e.getBoundingClientRect()
+			const figure = document.querySelector('#changing figure')
+			const [shot, loops] = [box(figure.querySelector('button')), figure.querySelectorAll('[data-pen=loop]')]
+			const loop = box(loops[0])
+			const want = [shot.left + x * shot.width, shot.top + y * shot.height, shot.left + (x + width) * shot.width, shot.top + (y + height) * shot.height]
+			return { loops: loops.length, off: Math.round(Math.max(...[loop.left, loop.top, loop.right, loop.bottom].map((v, n) => Math.abs(v - want[n])))) }
+		}, place)
+	const click = async (name) => (await page.getByRole('button', { name, exact: true }).click(), page.waitForTimeout(SETTLE_MS))
+	const seen = { first: await look([0.1, 0.1, 0.1, 0.1]) }
+	for (const name of ['Fewer', 'More']) {
+		await click(name)
+		seen[name.toLowerCase()] = await look([0.1, 0.1, 0.1, 0.1])
+	}
+	await click('Crop')
+	seen.crop = await look([0.2, 0.4, 0.2, 0.4])
+	const each = (read) => page.evaluate(`Object.fromEntries(['page', 'phone', 'told'].map((id) => [id, (${read})(document.getElementById(id))]))`)
+	seen.now = await each(`(e) => Math.round(e.querySelector('button').getBoundingClientRect().width)`)
+	seen.offMiddle = await each(`(e) => {
+		const whole = e.getBoundingClientRect()
+		const [now, , instead] = [...e.querySelector('h3 + div').children].map((c) => c.getBoundingClientRect())
+		return Math.round(Math.abs(now.left - whole.left - (whole.right - instead.right)))
+	}`)
 	return seen
 }
 
@@ -216,6 +245,7 @@ try {
 		answer.fonts.loaded = await full.evaluate(() => [...document.fonts].filter((f) => f.status === 'loaded' && /Newsreader|Caveat/.test(f.family)).map((f) => f.family.replaceAll('"', '')).sort())
 	}
 	for (const width of [390, 1280]) answer.screens[width] = await screens(await open('#/screens', width))
+	for (const width of [390, 1280]) answer.changing[width] = await changing(await open('#/changing', width))
 	answer.badScreens = []
 	await open('#/bad-screens', 1280, answer.badScreens)
 	answer.colours.dark = await colours(await open('#/full', 1280, answer.errors, { theme: 'dark' }))

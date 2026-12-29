@@ -459,6 +459,7 @@ def do_create_page(args: dict) -> ToolResult:
 	# savepoint this call runs in, so it is opened again.
 	frappe.db.commit()
 	frappe.db.savepoint(SAVEPOINT)
+	pictures.drop([one["id"] for one in args.get("pictures") or []])
 
 	seen = pages.look(doc)
 	content = [block for report in seen.reports for block in picture_blocks(report)]
@@ -600,6 +601,8 @@ def do_upload_asset(args: dict) -> ToolResult:
 	existed = {path} if os.path.isfile(prototype_files.safe_join(doc.name, path)) else set()
 	prototype_files.write_files(doc.name, [{"path": path, "content": content}])
 	versions.note_write(doc.name, [path], existed, by)
+	if args.get("id"):
+		pictures.drop([args["id"]])
 	return ToolResult(
 		text=f"Uploaded {path}. Import its default export and bind it to an image's src. The image works in checks without external requests."
 	)

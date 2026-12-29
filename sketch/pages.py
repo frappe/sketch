@@ -45,8 +45,11 @@ def create(
 	`taken` is the pictures its agent sent before: `{name, id}`, each one module in src/assets/.
 	"""
 	doc = prototype.create(title, is_page=True)
-	files = [*files, *({"path": f"src/assets/{p['name'].strip()}.js", "content": pictures.take(p["id"])} for p in taken or [])]
+	for picture in taken or []:
+		path = f"src/assets/{picture['name'].strip()}.js"
+		files = [*files, {"path": path, "content": pictures.take(picture["id"])}]
 	refuse_own_paths(doc.name, files)
+	refuse_twice(doc.name, files)
 	own = [{"path": path, "content": content} for path, content in {**SETUP, PAGE: vue}.items()]
 	written = prototype_files.write_files(doc.name, [*own, *files])
 	versions.note_write(doc.name, written, set())
@@ -65,6 +68,18 @@ def refuse_own_paths(name: str, files: list[dict]) -> None:
 			frappe.throw(frappe._("files must not hold {0}: pass the page as `vue`.").format(PAGE))
 		if path:
 			frappe.throw(frappe._("files must not hold {0}: Sketch writes it for a page.").format(path))
+
+
+def refuse_twice(name: str, files: list[dict]) -> None:
+	"""Two pictures of one name, or a picture and a file, would leave only the last, and nothing would say so."""
+	seen = set()
+	for entry in files:
+		place = prototype_files.safe_join(name, entry["path"])
+		if place in seen:
+			frappe.throw(
+				frappe._("{0} is there twice. Give each picture and file its own name.").format(entry["path"])
+			)
+		seen.add(place)
 
 
 @dataclass

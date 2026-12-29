@@ -17,7 +17,7 @@ function ink(points: Point[]): string {
     const [dx, dy] = [after[0] - before[0], after[1] - before[1]]
     const long = Math.hypot(dx, dy) || 1
     const done = i / (points.length - 1)
-    const half = 1.25 - done * 0.35 + Math.sin(done * 9) * 0.12
+    const half = 0.75 - done * 0.2 + Math.sin(done * 9) * 0.08
     return [
       [point[0] - (dy / long) * half, point[1] + (dx / long) * half],
       [point[0] + (dy / long) * half, point[1] - (dx / long) * half],
@@ -77,7 +77,7 @@ export function arrow(from: Point, to: Point): string {
 
 // --------------------------------------------------------------- the margins
 
-export const MARGIN = 212
+const MARGIN = 212
 const REACH = 40
 
 type Size = { width: number; height: number }
@@ -117,12 +117,14 @@ export type Drawing = { picture: Box; height: number; notes: { side: Side; box: 
 
 // The picture with a margin on each side that has a note, `sizes` the words of each note, and `places` what they are
 // about, as shares of the picture.
-export function lay(sides: Side[], sizes: Size[], places: Box[], width: number, ratio: number): Drawing {
+// No taller than `limit`, so the whole of it is seen at once.
+export function lay(sides: Side[], sizes: Size[], places: Box[], width: number, ratio: number, limit: number): Drawing {
   const on = (side: Side) => sides.flatMap((one, i) => (one === side ? [i] : []))
   const tallest = (side: Side) => Math.max(0, ...on(side).map((i) => sizes[i].height + REACH))
-  const left = on('left').length ? MARGIN : 0
-  const wide = width - left - (on('right').length ? MARGIN : 0)
-  const picture = { left, top: tallest('top'), width: wide, height: wide / ratio }
+  const margins = [on('left').length ? MARGIN : 0, on('right').length ? MARGIN : 0]
+  const room = width - margins[0] - margins[1]
+  const wide = Math.min(room, limit * ratio)
+  const picture = { left: margins[0] + (room - wide) / 2, top: tallest('top'), width: wide, height: wide / ratio }
   const height = bottom(picture) + tallest('bottom')
 
   const boxes = places.map((place) => ({
@@ -144,7 +146,7 @@ export function lay(sides: Side[], sizes: Size[], places: Box[], width: number, 
   const notes = sides.map((side, i) => {
     const [size, box, start] = [sizes[i], boxes[i], starts[i]]
     const place = {
-      left: { ...size, left: MARGIN - 28 - size.width, top: start },
+      left: { ...size, left: picture.left - 28 - size.width, top: start },
       right: { ...size, left: right(picture) + 28, top: start },
       top: { ...size, left: start, top: picture.top - REACH - size.height },
       bottom: { ...size, left: start, top: bottom(picture) + REACH },
@@ -186,16 +188,16 @@ function mess({ notes }: Drawing): number {
 }
 
 // Each note goes to the margin where the whole is easiest to read. One at a time moves to a better one, until none is.
-export function arrange(sizes: Size[], places: Box[], width: number, ratio: number): Drawing {
+export function arrange(sizes: Size[], places: Box[], width: number, ratio: number, limit: number): Drawing {
   const all: Side[] = ['left', 'right', 'top', 'bottom']
   let sides = places.map((place): Side => (place.left + place.width / 2 < 0.5 ? 'left' : 'right'))
-  let best = lay(sides, sizes, places, width, ratio)
+  let best = lay(sides, sizes, places, width, ratio, limit)
   for (let round = 0; round < 6; round++) {
     const before = best
     for (let i = 0; i < sides.length; i++) {
       for (const side of all) {
         const tried = sides.map((one, n) => (n === i ? side : one))
-        const drawing = lay(tried, sizes, places, width, ratio)
+        const drawing = lay(tried, sizes, places, width, ratio, limit)
         if (mess(drawing) < mess(best) - 1) [sides, best] = [tried, drawing]
       }
     }

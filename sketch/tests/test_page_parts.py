@@ -129,12 +129,42 @@ const long = 'This one goes on for far longer than a note in pen ever should'
 </template>
 """
 
+# Notes and a crop that change after a click, and full page pictures `now` has to find the size of.
+CHANGING = """<script setup lang="ts">
+import { ref } from 'vue'
+import { Fix, PageLayout, Screen } from 'sketch:page'
+const drawn = (width: number, height: number) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="100%" height="100%" fill="silver"/></svg>`)
+const all = [
+  { x: 10, y: 10, width: 10, height: 10, text: 'One' },
+  { x: 60, y: 40, width: 10, height: 10, text: 'Two' },
+  { x: 30, y: 60, width: 10, height: 10, text: 'Three', good: true },
+]
+const notes = ref(all)
+const crop = ref()
+</script>
+
+<template>
+  <PageLayout wide>
+    <button @click="notes = all.slice(0, 2)">Fewer</button>
+    <button @click="notes = [...all, { x: 80, y: 80, width: 10, height: 10, text: 'Four' }]">More</button>
+    <button @click="notes = all.slice(0, 1), crop = { x: 0, y: 0, width: 50, height: 25 }">Crop</button>
+    <section id="changing"><Screen :src="drawn(1200, 800)" alt="Changing" :notes="notes" :crop="crop" /></section>
+    <section id="page"><Fix title="Whole page" :now="{ src: drawn(1280, 3200), alt: 'Page', crop: { x: 0, y: 0, width: 25, height: 5 } }">New</Fix></section>
+    <section id="phone"><Fix title="Phone" :now="{ src: drawn(1170, 2532), alt: 'Phone', crop: { x: 0, y: 0, width: 50, height: 5 } }">New</Fix></section>
+    <section id="told"><Fix title="Told" :now="{ src: drawn(1600, 900), alt: 'Told', screen: 800, crop: { x: 0, y: 0, width: 50, height: 5 } }">New</Fix></section>
+  </PageLayout>
+</template>
+"""
+
 BAD_SCREENS = """<script setup lang="ts">
 import { PageLayout, Screen } from 'sketch:page'
 </script>
 
 <template>
-  <PageLayout wide><Screen src="" alt="Gone" :notes="[{ x: 640, y: 20, width: 90, height: 40, text: 'In pixels' }]" /></PageLayout>
+  <PageLayout wide>
+    <Screen src="" alt="Gone" :notes="[{ x: 640, y: 20, width: 90, height: 40, text: 'In pixels' }]" />
+    <Screen src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='9'/%3E" alt="Part" :crop="{ x: 50, y: 50, width: 50, height: 50 }" :notes="[{ x: 10, y: 10, width: 9, height: 4, text: 'Cut away' }]" />
+  </PageLayout>
 </template>
 """
 
@@ -143,10 +173,10 @@ TREE = {
 	"src/router.ts": (
 		"import Long from './pages/Long.vue'\nimport Missing from './pages/Missing.vue'\nimport Full from './pages/Full.vue'\n"
 		"import Chart from './pages/Chart.vue'\nimport Screens from './pages/Screens.vue'\n"
-		"import BadScreens from './pages/BadScreens.vue'\n\n"
+		"import BadScreens from './pages/BadScreens.vue'\nimport Changing from './pages/Changing.vue'\n\n"
 		"export default [\n  { path: '/', component: Long },\n  { path: '/report/:year', component: Long },\n"
 		"  { path: '/missing', component: Missing },\n  { path: '/full', component: Full },\n  { path: '/chart', component: Chart },\n"
-		"  { path: '/screens', component: Screens },\n  { path: '/bad-screens', component: BadScreens },\n]\n"
+		"  { path: '/screens', component: Screens },\n  { path: '/bad-screens', component: BadScreens },\n  { path: '/changing', component: Changing },\n]\n"
 	),
 	"src/pages/Long.vue": LONG,
 	"src/pages/Missing.vue": MISSING,
@@ -154,6 +184,7 @@ TREE = {
 	"src/pages/Chart.vue": CHART,
 	"src/pages/Screens.vue": SCREENS,
 	"src/pages/BadScreens.vue": BAD_SCREENS,
+	"src/pages/Changing.vue": CHANGING,
 }
 
 
@@ -331,9 +362,30 @@ class TestPageParts(IntegrationTestCase):
 
 	def test_a_screenshot_that_is_not_there_and_a_note_outside_it_are_reported(self):
 		for errors in self.on_every_runtime("badScreens"):
-			self.assertEqual(len(errors), 2, errors)
+			self.assertEqual(len(errors), 3, errors)
 			self.assertTrue(any("has no `src`" in e for e in errors), errors)
 			self.assertTrue(any("0 to 100): In pixels" in e for e in errors), errors)
+			self.assertTrue(any("0 to 100): Cut away" in e for e in errors), errors)
+
+	def test_notes_and_the_crop_can_change_after_a_click(self):
+		for seen in self.on_every_runtime("changing"):
+			for width, state in seen.items():
+				with self.subTest(width=width):
+					self.assertEqual(
+						[state[one]["loops"] for one in ("first", "fewer", "more", "crop")], [3, 2, 4, 1]
+					)
+					for one in ("first", "fewer", "more", "crop"):
+						self.assertLessEqual(state[one]["off"], 12, state)
+
+	def test_now_is_as_large_as_it_was_on_its_own_screen(self):
+		for seen in self.on_every_runtime("changing"):
+			self.assertEqual(seen["1280"]["now"], {"page": 320, "phone": 195, "told": 400})
+
+	def test_a_fix_stands_in_the_middle(self):
+		for seen in self.on_every_runtime("changing"):
+			for one, off in seen["1280"]["offMiddle"].items():
+				with self.subTest(fix=one):
+					self.assertLessEqual(off, 2, seen)
 
 	# --------------------------------------------------------------- the chart
 

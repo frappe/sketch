@@ -72,10 +72,10 @@ Scope tabs with counts (`TaskScopeTabs.vue`):
 
 ## On a phone
 
-The header is in app-shell.md. The toolbar wraps: tabs take the full width in equal parts (`Toolbar` does this), search
-and an icon-only sort share a line, and the filter buttons get their own line
-that scrolls sideways (`overflow-x-auto`, padded `p-1` so focus rings are not
-clipped).
+The header is in app-shell.md. The toolbar wraps: tabs take the full width in
+equal parts (`Toolbar` does this), search and an icon-only sort share a line,
+and the filter buttons get their own line that scrolls sideways
+(`overflow-x-auto`, padded `p-1` so focus rings are not clipped).
 
 ## Pitfalls
 

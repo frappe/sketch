@@ -103,7 +103,6 @@ export type StateLook = { screen: string; kind: 'state' | 'role'; name: string; 
 export type Recording = {
   v: number
   size: { w: number; h: number }
-  title: string
   // The theme the prototype sets itself; '' for one that follows the reader's.
   theme: '' | 'light' | 'dark'
   home: string

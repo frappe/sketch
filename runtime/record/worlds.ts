@@ -15,7 +15,6 @@ export type Env = {
   files: Record<string, string>
   // Every relative import a file makes, resolved.
   imports: Record<string, string[]>
-  title: string
   // The flows written in src/flows, loaded: [file, what it exports].
   flows: () => [file: string, exported: unknown, broken?: string][]
   forget: () => void

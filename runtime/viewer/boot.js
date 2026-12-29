@@ -1030,7 +1030,6 @@ async function run() {
     const env = {
       files,
       imports,
-      title: document.title,
       // Every module new, so nothing a page did before is left. The styles are in the page already.
       fresh: () => {
         wrapped.clear()

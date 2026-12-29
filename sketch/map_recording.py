@@ -318,7 +318,6 @@ def clean(raw: dict, files: dict) -> dict:
 	return {
 		"v": RECORDER,
 		"size": {"w": _whole(size.get("w"), 4000) or 1280, "h": _whole(size.get("h"), 4000) or 800},
-		"title": text(raw.get("title"), 200),
 		"theme": raw.get("theme") if raw.get("theme") in ("light", "dark") else "",
 		"home": home if home in known else "",
 		"screens": screens,

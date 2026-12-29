@@ -52,7 +52,6 @@ export async function record(env: Env, o: Options = {}) {
   const map: Recording = {
     v: 1,
     size: SIZE(),
-    title: env.title,
     theme: site.theme,
     home: site.home,
     screens: site.screens,

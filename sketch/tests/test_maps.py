@@ -78,7 +78,6 @@ def recorded(**more) -> dict:
 		"map": {
 			"v": 1,
 			"size": {"w": 1280, "h": 800},
-			"title": "Leave",
 			"theme": "",
 			"home": "home",
 			"screens": [screen("home"), screen("request", parent="home")],
@@ -373,8 +372,8 @@ class TestMapClean(IntegrationTestCase):
 			self.assertEqual((kept["screens"], kept["flows"], kept["links"], kept["pics"]), ([], [], [], {}))
 
 	def test_half_an_emoji_is_dropped(self):
-		found = self.clean(title="Leave \ud83d", screens=[screen("home", name="\udc00Home")])
-		self.assertEqual((found["title"], found["screens"][0]["name"]), ("Leave ", "Home"))
+		found = self.clean(screens=[screen("home", name="\udc00Home \ud83d")])
+		self.assertEqual(found["screens"][0]["name"], "Home ")
 
 	def test_long_words_are_cut(self):
 		kept = self.clean(screens=[screen("home", name="x" * 5000, path="y" * 5000)])
@@ -460,7 +459,7 @@ class TestMapStore(MapCase):
 		stamp = self.store()
 
 		with open(maps.file_path(self.doc.name, stamp, "map.json"), encoding="utf-8") as handle:
-			self.assertEqual(json.load(handle)["title"], "Leave")
+			self.assertEqual(json.load(handle)["home"], "home")
 		with open(maps.file_path(self.doc.name, stamp, "1-s.webp"), "rb") as handle:
 			self.assertEqual(handle.read(), WEBP)
 
@@ -1143,7 +1142,7 @@ class TestMapAccess(IntegrationTestCase):
 		answer = self.get(f"/m/d2tmapdoor/d2t-map-public/{stamp}/map.json")
 		picture = self.get(f"/m/d2tmapdoor/d2t-map-public/{stamp}/0-s.webp")
 
-		self.assertEqual((answer.status_code, answer.json()["title"]), (200, "Leave"))
+		self.assertEqual((answer.status_code, answer.json()["home"]), (200, "home"))
 		self.assertEqual((picture.status_code, picture.content), (200, WEBP))
 		self.assertEqual(picture.headers["content-type"], "image/webp")
 		self.assertEqual(picture.headers["cache-control"], "public, max-age=600")

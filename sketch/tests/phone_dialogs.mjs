@@ -219,11 +219,12 @@ async function withMouse(browser) {
 	/** The mouse goes down over the sheet from where it opened a list, with no button held. How far the sheet went with it. */
 	const passing = async (opener) => {
 		await still()
+		const before = await top() // a choice's help line may take one line more or less
 		const { x, y, width, height } = await opener.boundingBox()
 		await page.mouse.move(x + width / 2, y + height / 2)
 		await page.mouse.move(x + width / 2, y + height / 2 + 50, { steps: 10 })
 		await sleep(600) // it may be sliding shut
-		return (await sheet.count()) ? (await top()) - rest : 'gone'
+		return (await sheet.count()) ? (await top()) - before : 'gone'
 	}
 	/** Slowly, so it is the distance that counts and not the speed. */
 	const drag = async (from, by) => {

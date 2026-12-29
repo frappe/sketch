@@ -125,11 +125,12 @@ try {
 		answer.address.linkAgain = await choose(page, 'Anyone with the link')
 		answer.address.public = await choose(page, 'Public')
 
-		// The title and the select share a row; the step for a work email opens under both, with the focus in its field.
+		// The title with its help line, and the select beside them; the step for a work email opens under both, with the focus in its field.
 		const select = dialogOn(page).getByRole('combobox', { name: 'Who can open it', exact: true })
-		const box = (where) => where.evaluate((el) => (({ left, right, top, bottom }) => ({ left, right, middle: (top + bottom) / 2 }))(el.getBoundingClientRect()))
+		const box = (where) => where.evaluate((el) => (({ left, right, top, bottom }) => ({ left, right, top, bottom, middle: (top + bottom) / 2 }))(el.getBoundingClientRect()))
 		answer.accessRow = {
 			title: await box(dialogOn(page).getByText('Who can open it', { exact: true })),
+			help: await box(dialogOn(page).locator('.share-access [data-slot=description]')),
 			select: await box(select),
 			invite: await box(dialogOn(page).getByRole('button', { name: 'Invite', exact: true })),
 			described: await select.evaluate((el) => document.getElementById(el.getAttribute('aria-describedby'))?.textContent.trim()),

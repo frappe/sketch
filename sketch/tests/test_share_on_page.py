@@ -119,9 +119,12 @@ class TestShareOnPage(IntegrationTestCase):
 		self.assertLess(self.owned("contents")["last"], self.owned("contents")["share"])
 		self.assertEqual(self.answer["readerContentsMargin"], "0px")
 
-	def test_who_can_open_it_is_a_title_with_its_select_at_the_right_edge(self):
+	def test_who_can_open_it_has_its_help_under_the_title_and_the_select_at_the_right_edge(self):
 		row = self.owned("accessRow")
-		self.assertAlmostEqual(row["title"]["middle"], row["select"]["middle"], delta=1)
+		self.assertAlmostEqual(row["help"]["left"], row["title"]["left"], delta=0.5)
+		self.assertGreaterEqual(row["help"]["top"], row["title"]["bottom"])
+		self.assertLess(row["help"]["right"], row["select"]["left"] - 8, "the help line wraps before the select")
+		self.assertAlmostEqual((row["title"]["top"] + row["help"]["bottom"]) / 2, row["select"]["middle"], delta=2)
 		self.assertAlmostEqual(row["select"]["right"], row["invite"]["right"], delta=0.5)
 		self.assertGreater(row["select"]["left"], row["title"]["right"] + 8)
 		self.assertEqual(row["described"], "Anyone can view it, and it's listed in public prototypes.")

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
- * The Share dialog's "Who can open it": one select over the four levels (`access.ts`), saved on choosing. The title and
- * the select share a row, and what is said about the choice stands under both.
+ * The Share dialog's "Who can open it": one select over the four levels (`access.ts`), saved on choosing. The title,
+ * with what is said about the choice under it, is on the left, and the select on the right.
  *
  * The select shows the choice at once and goes back to the real level when the server refuses it. "Anyone at your
  * organisation" needs a confirmed work email: with none, choosing it opens that step under the select, and the level
@@ -71,9 +71,9 @@ function confirmed(organisation: Organisation): void {
 <template>
   <div class="flex flex-col gap-3" @focusin="keepFocusInStep">
     <!--
-      The select's own label and description, laid out as a row and a line under it: the select is as wide as its choice,
-      up to 60% of the row, where a long organisation is cut off. `side` opens the list under the select: over it, the
-      first choices would cover the people above.
+      The select's own label and description, laid out in a column beside it: the select is as wide as its choice, up to
+      56% of the row, where a long organisation is cut off, and the description wraps before it. `side` opens the list
+      under the select: over it, the first choices would cover the people above.
     -->
     <Select
       class="share-access"
@@ -98,16 +98,19 @@ function confirmed(organisation: Organisation): void {
 .share-access {
   align-items: center;
   display: grid;
-  gap: 0.375rem 0.75rem;
-  grid-template-columns: 1fr minmax(0, 60%);
+  gap: 0.125rem 1rem;
+  grid-template-columns: minmax(0, 1fr) fit-content(56%);
 }
 .share-access > * {
   margin: 0 !important;
 }
 .share-access > [data-slot='description'] {
-  grid-column: 1 / -1;
+  grid-column: 1;
+  text-wrap: pretty;
 }
 .share-access > [data-slot='trigger'] {
+  grid-column: 2;
+  grid-row: 1 / span 2;
   justify-self: end;
   max-width: 100%;
   width: auto;

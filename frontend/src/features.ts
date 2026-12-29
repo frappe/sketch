@@ -121,7 +121,7 @@ export const features: Feature[] = [
         name: 'share',
         alt: 'The Share dialog, with two editors and Who can open it set to Anyone with the link',
         width: 1588,
-        height: 737,
+        height: 749,
       },
     ],
   },

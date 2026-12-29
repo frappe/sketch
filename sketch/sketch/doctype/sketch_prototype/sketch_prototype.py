@@ -87,6 +87,12 @@ class SketchPrototype(Document):
 		for field in (*SERVER_FIELDS, "tree_modified"):
 			self.set(field, before.get(field))
 
+	def on_update(self):
+		from sketch import maps
+
+		if self.is_public and self.has_value_changed("is_public"):
+			maps.published(self.name)
+
 	def on_trash(self):
 		"""Delete the on-disk tree. Without this, orphan directories build up.
 

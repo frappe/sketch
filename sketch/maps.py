@@ -141,7 +141,7 @@ def file_path(name: str, stamp: str, filename: str) -> str | None:
 
 
 def forget(name: str) -> None:
-	"""Delete the map of a Prototype. Called from `on_trash`."""
+	"""Delete the map of a Prototype: with the Prototype itself, or because nobody may see it any more (`published`)."""
 	shutil.rmtree(map_dir(name), ignore_errors=True)
 
 
@@ -238,6 +238,10 @@ def _again_key(name: str) -> str:
 	return f"sketch-map-again|{name}"
 
 
+def _published_key(name: str) -> str:
+	return f"sketch-map-published|{name}"
+
+
 def _owner_key(owner: str) -> str:
 	return f"sketch-map-owner|{owner}"
 
@@ -247,7 +251,7 @@ def recording(name: str) -> bool:
 	from frappe.utils.background_jobs import is_job_enqueued
 
 	try:
-		return is_job_enqueued(job_id(name)) or bool(frappe.cache().get_value(_busy_key(name)))
+		return is_job_enqueued(job_id(name)) or bool(frappe.cache().exists(_busy_key(name)))
 	except Exception:
 		return False
 
@@ -316,6 +320,7 @@ def record(name: str) -> str:
 			# Committed while the browser was still on the tree before. Once: the next commit asks for itself.
 			stamp = _record(doc) or stamp
 	finally:
+		cache.delete_value(_published_key(name))
 		for account in (doc.owner, VISITORS):
 			if cache.get_value(_owner_key(account)) == name:
 				cache.delete_value(_owner_key(account))
@@ -339,6 +344,9 @@ def _record(doc) -> str:
 
 	if not os.path.isdir(prototype_files.prototype_dir(name)):
 		# Deleted meanwhile, its map with it. The database still answers from when this job began.
+		return ""
+	if rev != revision(name) and frappe.cache().exists(_published_key(name)):
+		# Made public meanwhile, and this is the tree from before. See `published`.
 		return ""
 
 	try:
@@ -389,41 +397,48 @@ def request_refresh(name: str, *, after_commit: bool = True, visitor: bool = Fal
 	`after_commit=False` is for a page load, which Frappe never commits.
 	`visitor` is somebody who may only look: the account it counts for is `VISITORS`.
 	"""
-	from sketch import map_views, throttle
-
+	account = VISITORS if visitor else frappe.db.get_value("Sketch Prototype", name, "owner")
+	cache = frappe.cache()
 	try:
-		if recording(name):
-			return True
-		rest = map_views.due(name)
-		if rest and (not visitor or map_views.recording(name)):
-			return map_views.queue(name)
-
-		account = VISITORS if visitor else frappe.db.get_value("Sketch Prototype", name, "owner")
-		other = frappe.cache().get_value(_owner_key(account))
-		if other and other != name and (recording(other) or map_views.recording(other)):
-			return True
-
-		if not throttle.allow(f"maps|{account}", RECORDINGS_PER_ACCOUNT, RECORDING_WINDOW):
-			return False
-
-		if rest:
-			frappe.cache().set_value(_owner_key(account), name, expires_in_sec=ONE_AT_A_TIME)
-			return map_views.queue(name)
-
-		frappe.enqueue(
-			"sketch.maps.record",
-			queue="long",
-			timeout=ONE_AT_A_TIME,
-			name=name,
-			job_id=job_id(name),
-			deduplicate=True,
-			enqueue_after_commit=after_commit,
-		)
-		frappe.cache().set_value(_owner_key(account), name, expires_in_sec=ONE_AT_A_TIME)
-		return True
+		# Whether the account's line is free and taking it are one step: visitors come at the same moment. What is asked in
+		# there is asked of Redis (`exists`): `get_value` would answer from earlier in this request.
+		with cache.lock(cache.make_key(f"sketch-map-line|{account}"), timeout=30, blocking_timeout=5):
+			return _request(name, account, after_commit, visitor)
 	except Exception:
 		frappe.logger("sketch").error(f"map recording not queued for {name}", exc_info=True)
 		return False
+
+
+def _request(name: str, account: str, after_commit: bool, visitor: bool) -> bool:
+	from sketch import map_views, throttle
+
+	if recording(name):
+		return True
+	rest = map_views.due(name)
+	if rest and (not visitor or map_views.recording(name)):
+		return map_views.queue(name)
+
+	other = frappe.cache().get_value(_owner_key(account))
+	if other and other != name and (recording(other) or map_views.recording(other)):
+		return True
+
+	if not throttle.allow(f"maps|{account}", RECORDINGS_PER_ACCOUNT, RECORDING_WINDOW):
+		return False
+
+	frappe.cache().set_value(_owner_key(account), name, expires_in_sec=ONE_AT_A_TIME)
+	if rest:
+		return map_views.queue(name)
+
+	frappe.enqueue(
+		"sketch.maps.record",
+		queue="long",
+		timeout=ONE_AT_A_TIME,
+		name=name,
+		job_id=job_id(name),
+		deduplicate=True,
+		enqueue_after_commit=after_commit,
+	)
+	return True
 
 
 def opened(name: str, *, may_refresh: bool) -> dict:
@@ -443,6 +458,21 @@ def opened(name: str, *, may_refresh: bool) -> dict:
 	if now["state"] == "missing" or (now["state"] == "stale" and (may_refresh or map_views.due(name))):
 		now["recording"] = request_refresh(name, after_commit=False, visitor=not may_refresh)
 	return now
+
+
+def published(name: str) -> None:
+	"""The Prototype was made public. A map from before its last change goes: it may show what was taken out first.
+
+	So does one whose options and states are still those of the map before it
+	(`map_views.carried`), and what a recording under way brings of the tree
+	before a change.
+	"""
+	stored = meta(name)
+	if stored and (stored.get("rev") != revision(name) or stored.get("pending")):
+		forget(name)
+	if recording(name):
+		frappe.cache().set_value(_published_key(name), 1, expires_in_sec=ONE_AT_A_TIME)
+		frappe.cache().set_value(_again_key(name), 1, expires_in_sec=ONE_AT_A_TIME)
 
 
 def changed(name: str) -> None:

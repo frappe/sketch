@@ -13,7 +13,9 @@ real recording. Only the last two need a server, checkd or a Runtime.
 import base64
 import json
 import os
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 
 import frappe
@@ -655,6 +657,70 @@ class TestMapState(MapCase):
 			maps.record(self.doc.name)
 		self.assertFalse(frappe.cache().get_value(visitors))
 
+	def test_visitors_who_come_at_once_get_one_recording(self):
+		others = [utils.make_prototype(self.user, f"d2t-map-crowd-{i}", files=TREE) for i in range(4)]
+		for other in others:
+			self.addCleanup(utils.drop_prototype, other.name)
+		self.addCleanup(frappe.cache().delete_value, maps._owner_key(maps.VISITORS))
+		site, queued, together = frappe.local.site, [], threading.Barrier(len(others))
+
+		def visit(name):
+			frappe.init(site)
+			frappe.connect()
+			try:
+				together.wait()
+				maps.request_refresh(name, after_commit=False, visitor=True)
+			finally:
+				frappe.destroy()
+
+		def enqueue(*_, name, **__):
+			time.sleep(0.05)
+			queued.append(name)
+
+		with (
+			patch.object(maps, "recording", side_effect=lambda name: name in queued),
+			patch.object(frappe, "enqueue", side_effect=enqueue),
+			ThreadPoolExecutor(len(others)) as pool,
+		):
+			list(pool.map(visit, [other.name for other in others]))
+		self.assertEqual(len(queued), 1)
+
+	def publish(self):
+		self.addCleanup(frappe.cache().delete_value, maps._published_key(self.doc.name))
+		self.addCleanup(frappe.cache().delete_value, maps._again_key(self.doc.name))
+		self.doc.reload()
+		self.doc.is_public = 1
+		self.doc.save(ignore_permissions=True)
+
+	def test_going_public_keeps_only_a_map_of_the_tree_as_it_is(self):
+		stamp = self.store()
+		self.publish()
+		self.assertEqual(maps.state(self.doc.name)["stamp"], stamp)
+
+		self.doc.is_public = 0
+		self.doc.save(ignore_permissions=True)
+		self.touch()
+		self.publish()
+		self.assertEqual(maps.state(self.doc.name)["stamp"], "")
+		self.assertFalse(os.path.exists(maps.file_path(self.doc.name, stamp, maps.MAP)))
+
+	def test_a_recording_from_before_going_public_is_not_kept(self):
+		def cleaned_meanwhile(_doc):
+			if checkd.record.call_count == 1:
+				self.touch()
+				with patch.object(maps, "recording", return_value=True):
+					self.publish()
+			return recorded()
+
+		with (
+			patch.object(checkd, "record", side_effect=cleaned_meanwhile),
+			patch.object(maps, "store", wraps=maps.store) as store,
+		):
+			self.assertTrue(maps.record(self.doc.name))
+			self.assertEqual(checkd.record.call_count, 2)
+		store.assert_called_once()
+		self.assertEqual(self.state(), "fresh")
+
 	def test_a_reader_never_sees_the_address_the_browser_opened(self):
 		def said(message, kind="checkd", file=None):
 			return maps.failure({"errors": [{"kind": kind, "file": file, "message": message}]})
@@ -890,6 +956,11 @@ class TestMapSecondPart(MapCase):
 		self.assertEqual(self.second({"status": "stopped", "errors": []}), "")
 		self.assertEqual(self.enqueue.call_args.kwargs["aside"], 1)
 		self.assertEqual(self.seen(), ("fresh", True))
+
+		self.enqueue.reset_mock()
+		with patch.object(checkd, "record_views", return_value={"status": "stopped", "errors": []}):
+			map_views.record(self.doc.name, aside=map_views.STEPS_ASIDE)
+		self.enqueue.assert_not_called()
 
 		wanted = self.asked.args[2]
 		with patch.object(map_views, "_others_wait", return_value=False):

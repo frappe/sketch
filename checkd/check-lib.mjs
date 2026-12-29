@@ -350,7 +350,8 @@ export async function runCheck(
 			await page.evaluate((p) => window.__sketchGoto(p), path)
 			if (option) await page.evaluate((o) => window.__sketchPick(o, o.value), option)
 			const route = await page.evaluate(() => location.hash.slice(1) || '/')
-			const faults = await page.evaluate(measureLooks).catch(() => [])
+			// A page the rules cannot read is said to be unread, so its silence is not taken for "nothing is wrong".
+			const faults = await page.evaluate(measureLooks).catch((e) => [{ kind: 'not-measured', message: `the look of this page could not be measured: ${String(e?.message ?? e).split('\n')[0]}` }])
 			// A route that names an option (`?v=`) is asked for as it is.
 			const asked = option || thumbnails || /[?&]v=/.test(path)
 			const options = asked ? [] : await page.evaluate(() => window.__sketchOptions?.() ?? []).catch(() => [])

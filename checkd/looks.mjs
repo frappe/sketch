@@ -15,7 +15,8 @@ export const MAX_LOOKS = 8
 
 export function measureLooks() {
 	const found = []
-	const quote = (text) => `"${text.trim().replace(/\s+/g, ' ').slice(0, 40)}"`
+	// An svg has no innerText.
+	const quote = (text) => `"${(text || 'with no text').trim().replace(/\s+/g, ' ').slice(0, 40)}"`
 	const add = (kind, message) => found.push({ kind, message })
 
 	// ------------------------------------------------ what the rules read
@@ -275,7 +276,7 @@ export function measureLooks() {
 			const inner = held(el)
 			if (!inner) continue
 			const gap = { left: inner.left - box.left, top: inner.top - box.top, right: box.right - inner.right, bottom: box.bottom - inner.bottom }
-			const name = quote(el.innerText || 'with no text')
+			const name = quote(el.innerText)
 			const scrolls = [el, ...el.querySelectorAll('*')].some((e) => e.scrollHeight > e.clientHeight + 4 && ['auto', 'scroll'].includes(getComputedStyle(e).overflowY))
 			const bleeds = marks.some((m) => m.el.matches('canvas,svg,img') && el.contains(m.el) && m.box.width > box.width * 0.8)
 			const row = [...el.querySelectorAll('a,button,li,div')].find((r) => lit(r) && r.getBoundingClientRect().width > box.width * 0.8)
@@ -293,11 +294,13 @@ export function measureLooks() {
 
 	// Columns side by side end near each other, or the page looks unfinished on one side.
 	const shortColumns = () => {
+		// A column that is itself a picture, or a field, is as long as it is drawn.
+		const solid = (el) => el.matches('img,svg,canvas,video,iframe,textarea,input,button')
 		for (const el of width >= 1024 ? document.body.querySelectorAll('div,main,section') : []) {
 			if (!/grid|flex/.test(getComputedStyle(el).display) || el.children.length < 2 || el.children.length > 3 || el.querySelector(':scope > [data-beside]') || el.closest('nav,aside,header,[role="dialog"]')) continue
 			const columns = [...el.children].map((c) => ({ c, box: c.getBoundingClientRect() })).filter(({ box }) => box.width > 200)
 			if (columns.length !== el.children.length || columns.some(({ c, box }) => Math.abs(box.top - columns[0].box.top) > 4 || c.matches('aside,nav') || [c, ...c.querySelectorAll('*')].some((e) => e.clientHeight > 300 && ['auto', 'scroll'].includes(getComputedStyle(e).overflowY)))) continue
-			const ends = columns.map(({ c, box }) => ({ c, end: drawn(c) ? box.bottom : Math.max(box.top, ...[...c.querySelectorAll('div,section,article,a,li')].filter(drawn).map((d) => d.getBoundingClientRect().bottom), held(c)?.bottom ?? 0), top: box.top })).sort((a, b) => a.end - b.end)
+			const ends = columns.map(({ c, box }) => ({ c, end: solid(c) || drawn(c) ? box.bottom : Math.max(box.top, ...[...c.querySelectorAll('div,section,article,a,li')].filter(drawn).map((d) => d.getBoundingClientRect().bottom), held(c)?.bottom ?? 0), top: box.top })).sort((a, b) => a.end - b.end)
 			const [first, last] = [ends[0], ends[ends.length - 1]]
 			if (last.end - first.end > 260 && first.end - first.top < (last.end - last.top) * 0.62) add('column-short', `the column ${quote(first.c.innerText)} ends ${Math.round(last.end - first.end)}px above the one beside it: let the page be one column, or put what the short one says into the other. Do not add a topic to fill it`)
 		}

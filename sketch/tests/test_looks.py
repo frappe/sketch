@@ -306,6 +306,17 @@ class TestLooks(IntegrationTestCase):
 		self.assertIn("column-short", self.page("d2t-looks-short-col", pair.format(card.format(150), card.format(600))))
 		self.assertNotIn("column-short", self.page("d2t-looks-even-col", pair.format(card.format(560), card.format(600))))
 
+	def test_a_picture_that_is_a_column_is_as_long_as_it_is_drawn(self):
+		text = "<div style='width: 500px; height: 640px'><p>Tidewell</p><p style='margin-top: 560px'>Lisbon</p></div>"
+		pair = "<div style='width: 2000px; display: flex; gap: 16px'>{}{}</div>"
+		for tag in ("svg", "canvas", "img src='data:,'"):
+			with self.subTest(tag=tag):
+				tall = self.page("d2t-looks-picture", pair.format(text, f"<{tag} style='width: 400px; height: 640px' />"))
+				self.assertIn("page-too-wide", tall)
+				self.assertNotIn("column-short", tall)
+				self.assertNotIn("not-measured", tall)
+				self.assertIn("column-short", self.page("d2t-looks-low-picture", pair.format(text, f"<{tag} style='width: 400px; height: 100px' />")))
+
 	def test_titles_cut_on_card_after_card_are_reported(self):
 		card = "<h3 style='width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600'>Maplewood three-bed search {}</h3>"
 		self.assertIn("titles-cut", self.page("d2t-looks-cut-titles", "".join(card.format(n) for n in range(3))))

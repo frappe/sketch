@@ -99,7 +99,7 @@ blue | green | amber | red | violet | cyan | pink | teal | orange`.
 | `Bars` | `items: [{ label, value, display, person or company or icon }]`: a ranking | |
 | `SettingRow` | `title`, `text`, `icon`; the control goes inside | default |
 | `Choices` | `v-model`, `options: [{ value, title, text, end, icon }]`, `columns` | |
-| `Status`, `Tag`, `Priority`, `Mark`, `People`, `EmptyState` | `label` + `tone` (`ring` for a stage); same; `label`; `person` or `company` or `icon`, `size` `sm` to `2xl`; `names`; `icon`, `title`, `text` and a button inside | |
+| `Status`, `Tag`, `Priority`, `Mark`, `People`, `EmptyState` | `label` + `tone` (`ring` for a stage); same; `label`; `person` or `company` or `icon`, `size` `sm` to `2xl`; `names`; `icon`, `title`, `text` and a button inside; when nothing has been added yet, `art` too, a picture of what the page will hold: `list`, `board`, `cards`, `calendar`, `chart`, `chat`, `document`, `map` | |
 
 **An assistant**: `Chat` is the whole conversation, in `<Page fill>` or a side
 column. Read `design/references/assistant.md` first

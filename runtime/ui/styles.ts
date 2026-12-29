@@ -60,11 +60,14 @@ const PICKER = 'button[data-slot=trigger]:is([role=combobox],[aria-haspopup=list
 const OPEN = `${PICKER}:not(:focus-visible),${PICKER}[data-state=open]{outline:none}${PICKER}[data-state=open]{background:var(--surface-gray-4)}
 ${PICKER}[class*=border-outline-gray-2][data-state=open]{border-color:var(--outline-gray-3)}${PICKER}[data-state=open][data-placeholder],${PICKER}[data-state=open] [class*=text-ink-gray-4]{color:var(--ink-gray-6)}`
 
+// An empty page has room to spare, and an empty panel or side column does not.
+const EMPTY = `[data-empty]{padding-block:4.5rem}:is([data-panel-body],aside) [data-empty]{padding-block:2.5rem}`
+
 /** Puts the parts' own rules on the page once. `data-accent` picks a colour, in both themes. */
 export function addStyles() {
   if (document.getElementById('sketch-ui')) return
   const style = document.createElement('style')
   style.id = 'sketch-ui'
-  style.textContent = ACCENTS + GAPS + GROUNDS + CANVAS + NARROW + MOTION + OPEN + KANBAN
+  style.textContent = ACCENTS + GAPS + GROUNDS + CANVAS + NARROW + MOTION + OPEN + EMPTY + KANBAN
   document.head.append(style)
 }

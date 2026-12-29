@@ -101,7 +101,7 @@ const rows = computed(() => invoices.filter((i) => (tab.value === 'all' || i.sta
       { key: 'owner', label: 'Owner', type: 'person' },
       { key: 'amount', label: 'Amount', type: 'money', sortable: true, phone: true },
     ]">
-      <template #empty><EmptyState icon="lucide-receipt-text" title="No invoices found"><Button label="Clear search" @click="query = ''" /></EmptyState></template>
+      <template #empty><EmptyState icon="lucide-search" title="No invoices found"><Button label="Clear search" @click="query = ''" /></EmptyState></template>
     </DataTable>
   </Page>
 </template>

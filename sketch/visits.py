@@ -176,12 +176,6 @@ CLICKS_PER_SITE = 1000
 CLICK_WINDOW = 600
 
 
-def _room_for_click(request) -> bool:
-	return throttle.allow(
-		f"sign-in-click|{client_ip(request)}", CLICKS_PER_CLIENT, CLICK_WINDOW
-	) and throttle.allow("sign-in-click", CLICKS_PER_SITE, CLICK_WINDOW)
-
-
 def sign_in_clicked(place: str | None) -> None:
 	"""Record one press of a Sign in button, with this visitor's source.
 
@@ -197,7 +191,9 @@ def sign_in_clicked(place: str | None) -> None:
 		found = context()
 		if not found["visitor"] or is_test(request, found) or is_automated():
 			return
-		if not _room_for_click(request):
+		if not throttle.allow_client(
+			"sign-in-click", client_ip(request), CLICKS_PER_CLIENT, CLICKS_PER_SITE, CLICK_WINDOW
+		):
 			return
 		events.record(events.SIGN_IN_CLICKED, user="", detail=place, **found)
 	except Exception:
@@ -252,7 +248,7 @@ def client_ip(request) -> str:
 	"""The client's address as Frappe reads it behind its proxy
 	(`frappe.auth.HTTPRequest.set_request_ip`: the first X-Forwarded-For entry,
 	else the socket's). Held in memory for the hash only."""
-	return getattr(frappe.local, "request_ip", None) or request.remote_addr or ""
+	return getattr(frappe.local, "request_ip", None) or getattr(request, "remote_addr", None) or ""
 
 
 #: Marks a visitor id whose browser said it is automated, for the rest of the day.

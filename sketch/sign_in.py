@@ -72,6 +72,7 @@ def verify_code(email: str, code: str, github: bool = False) -> dict:
 
 	`github`: a GitHub sign-in opened this step, so the id that waits for the code is linked (`sketch.github_link`).
 	"""
+	refuse_other_sites()
 	email = clean_email(email)
 	use_code(email, code)
 
@@ -430,6 +431,18 @@ def _key(kind: str, email: str) -> str:
 
 def _refuse_rate(message: str) -> None:
 	frappe.throw(message, frappe.RateLimitExceededError)
+
+
+def refuse_other_sites() -> None:
+	"""Take a JSON body and nothing else, for a call that signs somebody in.
+
+	A form on any page can send the other kinds here, with the code and address of whoever wrote the page. The person
+	who presses its button would then be in that account, and what they do next with it. A browser sends JSON to another
+	site only after asking it, and Sketch says no. In here, so it holds for every URL that names the function.
+	"""
+	request = getattr(frappe.local, "request", None)
+	if request and not (request.is_json and request.get_data()):
+		frappe.throw(_("Invalid Request"), frappe.ValidationError)
 
 
 def signed_in_user() -> str:

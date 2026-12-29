@@ -14,7 +14,7 @@ test('the levels keep their order, and name the domain once there is one', () =>
     'Public',
   ])
   assert.equal(levelChoices('acme.example')[1].label, 'Anyone at acme.example')
-  assert.equal(levelChoices('acme.example')[1].help, 'They can view and comment, and see it listed.')
+  assert.equal(levelChoices('acme.example')[1].help, 'They can view, comment and see it listed.')
 })
 
 test('a card names every level but public', () => {

@@ -126,6 +126,18 @@ for left_over in SETS[-1]["options"]:
 	left_over |= {"why": "No page of the prototype uses it.", "reason": "no-page"}
 STATES = [
 	{
+		"screen": "home",
+		"kind": "state",
+		"name": "Data",
+		"key": "data@layout-roomy",
+		"option": "Empty",
+		"app": False,
+		"pic": "st:layout-b2c3:roomy:data:empty",
+		"path": "/?v=layout.roomy&s=data.empty",
+		"set": "var:layout-b2c3",
+		"of": "roomy",
+	},
+	{
 		"screen": "leads",
 		"kind": "state",
 		"name": "Data",
@@ -284,6 +296,7 @@ class TestCanvas(IntegrationTestCase):
 		self.assertEqual(
 			(two["x"], two["y"], two["width"]), (leads["x"], leads["y"], leads["width"]), self.say()
 		)
+		self.assertAlmostEqual(two["width"], 400, delta=4, msg="at full size")
 		self.assertEqual((home["x"], home["width"]), (two["x"], two["width"]), self.say())
 		self.assertLess(home["top"], two["top"], self.say())
 		self.assertGreaterEqual(home["top"], 0, self.say())
@@ -384,12 +397,24 @@ class TestCanvas(IntegrationTestCase):
 	def test_a_comment_on_a_step_the_recording_lacks_stays_open(self):
 		"""Nobody knows that the step has gone. An option that is not there has gone, and its comment is resolved."""
 		found = self.answer["unknown"]
-		self.assertEqual((found["count"], found["gone"]), ("Comments · 3", 0), self.say())
+		self.assertEqual((found["count"], found["gone"]), ("Comments · 5", 0), self.say())
 		self.assertEqual(found["On a flow that is not there"]["open"], 1, self.say())
 		# It is where the step was.
 		self.assertEqual(
 			found["On a step with another name"],
 			{"place": ["flows", "go", None], "open": 1, "pins": 1},
+			self.say(),
+		)
+
+	def test_a_comment_finds_its_set_from_any_page_and_no_other_of_that_name(self):
+		self.assertEqual(
+			self.answer["elsewhere"],
+			[
+				"On a flow that is not there",
+				"On a step with another name",
+				"On an option seen on another page",
+				"On its state seen on another page",
+			],
 			self.say(),
 		)
 

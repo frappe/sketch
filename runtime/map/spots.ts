@@ -41,15 +41,14 @@ export function spotOf(key: string, view = state.view): TileSpot | null {
 
 // Every tile a pin is on, the one to open it at first.
 export type At = { view: View; pick: string; key: string }
-const base = (key: string) => key.split('@')[0]
 // Sets of two files can have one key, so an option that has gone from the pin's own page is not looked for on another. A set
-// that is on several pages is recorded on one of them, and a pin from another page finds it there. The set of a state is in
-// the end of its key.
+// that is on several pages is recorded on one of them, and a pin from another page finds it there. The key of a state ends in
+// that of its set and the option, and does not say where one stops: in doubt the pin is from another page, and stays open.
 function isAway(route: string, groupKey: string) {
 	const recorded = recording.value?.map.sets ?? []
 	const of = groupKey.slice(groupKey.indexOf('@') + 1)
-	const key = groupKey.includes('@') ? recorded.map((s) => s.key).filter((k) => of.startsWith(`${k}-`)).sort((a, b) => b.length - a.length)[0] : of
-	return !recorded.some((s) => s.key === key && routeOf(s) === route)
+	const keys = recorded.map((s) => s.key).filter((k) => (groupKey.includes('@') ? of.startsWith(`${k}-`) : k === of))
+	return !keys.length || keys.some((key) => !recorded.some((s) => s.key === key && routeOf(s) === route))
 }
 export function tilesOf({ route, tile }: TileSpot): At[] {
 	const { kind, groupKey, option } = tile
@@ -76,8 +75,7 @@ export function tilesOf({ route, tile }: TileSpot): At[] {
 	// A set is on one screen here, and a pin on a state of its option can be from another page that draws it.
 	const there = isAway(route, groupKey) ? stateLines.value.filter((l) => l.option && !here.includes(l)) : []
 	for (const line of [...here, ...there]) {
-		const like = (l: StateLook) => here.includes(line) && groupKey === (line.option ? `${base(l.key)}@${optionKey(line.option)}` : base(l.key))
-		const is = (l?: StateLook) => l?.option === option && (stateKey(line, l.key) === groupKey || like(l))
+		const is = (l?: StateLook) => l?.option === option && stateKey(line, l.key) === groupKey
 		const t = line.tiles.find((t) => is(t.look)) ?? (line.same.some(is) ? line.tiles[0] : undefined)
 		if (t) return [{ view: 'states', pick: line.screen.id, key: t.key }]
 	}

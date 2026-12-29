@@ -156,12 +156,17 @@ try {
 	await owner.screenshot({ path: `${shots}/comment-link.png` })
 
 	// ---- Comments whose tile the recording does not have: a flow it could not play, a step that was renamed, an option
-	const on = (tile) => ({ ...answer.thread.anchor, target: undefined, tile: { ...answer.thread.anchor.tile, ...tile } })
+	const on = ({ route = '/', ...tile }) => ({ ...answer.thread.anchor, route, target: undefined, tile: { ...answer.thread.anchor.tile, ...tile } })
 	const left = {}
 	for (const [text, tile] of Object.entries({
 		'On a flow that is not there': { kind: 'step', view: 'step-0', group: 'Start', groupKey: 'start', option: 'Begin', optionLabel: 'Begin' },
 		'On a step with another name': { kind: 'step', view: 'step-1', group: 'Go', groupKey: 'go', option: 'Second', optionLabel: 'Second' },
 		'On an option that has gone': { option: 'pie', optionLabel: 'Pie' },
+		// The set is on more pages than the one it is recorded on.
+		'On an option seen on another page': { route: '/leads' },
+		'On its state seen on another page': { route: '/leads', kind: 'state', group: 'Data', groupKey: 'data@spend-summary-totals', option: 'Empty', optionLabel: 'Empty' },
+		// The set of that name on this page has no such state, and the one on the first page has.
+		'On a state only its namesake has': { route: '/two', kind: 'state', group: 'Data', groupKey: 'data@layout-roomy', option: 'Empty', optionLabel: 'Empty' },
 	}))
 		left[text] = (await call(owner, 'comment_add', { anchor: JSON.stringify(on(tile)), text })).id
 	const comments = owner.getByRole('button', { name: /^Comments/ })
@@ -178,6 +183,11 @@ try {
 		answer.unknown[text] = { place: await place(owner), open: await owner.locator('[data-comment-popover]', { hasText: text }).count(), pins: await owner.locator('[data-annotate-pin]').count() }
 	}
 	await owner.screenshot({ path: `${shots}/unknown-step.png` })
+	await canvas(owner)
+	await comments.click()
+	await owner.getByText('On an option seen on another page').first().waitFor({ timeout: 10000 })
+	answer.elsewhere = []
+	for (const text of Object.keys(left)) if (await owner.getByText(text).count()) answer.elsewhere.push(text)
 	for (const comment of Object.values(left)) await call(owner, 'comment_delete', { comment })
 
 	// ---- A note on an option

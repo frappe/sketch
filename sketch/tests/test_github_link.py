@@ -220,6 +220,19 @@ class TestGithubLink(IntegrationTestCase):
 				browser.leave_for_github()
 				self.assert_refused(browser.come_back(state), browser)
 
+	def test_cancel_at_github_comes_back_to_login(self):
+		"""GitHub sends an error in place of a `code`. The next press works, by every URL."""
+		user = self.live()
+		for path in GITHUB:
+			with self.subTest(path=path):
+				browser = Browser()
+				state = browser.leave_for_github()
+				said = f"error=access_denied&error_description=The+user+has+denied+access&state={state}"
+				self.assert_refused(browser.request("GET", path + said), browser)
+				self.assert_refused(browser.come_back(state, path), browser)
+				self.assert_signed_in(browser.come_back(browser.leave_for_github(), path), browser, user)
+		self.assert_refused(Browser().request("GET", GITHUB[0]), Browser())
+
 	def test_a_provider_the_database_reads_as_github_is_github(self):
 		"""It takes these for "github", and core then looks for a provider of that very spelling."""
 		self.live()

@@ -42,11 +42,14 @@ REFUSED_PATH = f"{LOGIN_PATH}?github=refused"
 
 
 @frappe.whitelist(allow_guest=True)  # nosemgrep: guest-whitelisted-method
-def login_via_github(code: str, state: str) -> None:
-	"""Sign in to the account that holds this GitHub id. When none does, or two do, the email decides."""
+def login_via_github(code: str = "", state: str = "") -> None:
+	"""Sign in to the account that holds this GitHub id. When none does, or two do, the email decides.
+
+	There is no `code` when the person pressed Cancel at GitHub.
+	"""
 	from rauth.utils import parse_utf8_qsl
 
-	if not github_link.started_here(state):
+	if not github_link.started_here(state) or not code:
 		return go_to(REFUSED_PATH)
 
 	answer = {}
@@ -66,7 +69,7 @@ def login_via_github(code: str, state: str) -> None:
 
 
 @frappe.whitelist(allow_guest=True, methods=["GET", "POST"])  # nosemgrep: guest-whitelisted-method
-def custom(code: str, state: str) -> None:
+def custom(code: str = "", state: str = "") -> None:
 	"""Core's callback for a provider the site added itself. It takes GitHub too, and must not skip `finish`."""
 	from frappe.integrations import oauth2_logins
 

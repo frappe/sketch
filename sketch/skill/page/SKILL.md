@@ -64,7 +64,7 @@ All from `sketch:page`. Text in them takes `` `code` `` and `**strong**`.
 | Part | For | Props |
 |---|---|---|
 | `BigNumber` | the one number | `value` `text`, `count` `of` draw one square per item, `circle` rings it in pen |
-| `Steps` | steps in order, best up to six | `steps: { title, text?, tag? }[]`, `mark` (the red one, counted from 0), `pen` (words pointing at `mark`) |
+| `Steps` | steps in order, up to six | `steps: { title, text?, tag?, example? }[]`, `mark` (the red one, from 0), `pen` (points at `mark`). Explaining a process? Give each an `example`: numbered, room to read. Slot `example-3` draws in the third |
 | `Spans` | what ran when, in one day | `from` `to` `ticks` as "09:00", `rows: { label, text?, spans: { from, to, tone?: 'red' \| 'gap' }[] }[]`, `pen` (points at the red one) |
 | `Bars` | amounts of named things, a split | `bars: { label, value, text?, note?, mark? }[]`, `total` for shares |
 | `Chart` | numbers over days, weeks, months | `points: { label, value, mark? }[]`, `marked` (what the red ones are), `unit`, `kind: 'bar' \| 'line'` |
@@ -78,15 +78,15 @@ All from `sketch:page`. Text in them takes `` `code` `` and `**strong**`.
 | `HandNote` | words in pen beside your own picture | `points: 'down' \| 'up' \| 'left' \| 'right'`, slot |
 | `HandMark` | a pen line under a word | `as: 'underline' \| 'circle'`, slot |
 
-From frappe-ui: `Alert` (`title` of a few words, `description`, `theme`, `:dismissible="false"`) for a warning, `Badge`,
-`Button`, `FormControl`, and other charts from `frappe-ui/charts`. Draw something yourself only when no part fits. No
-other package and no server.
+From frappe-ui: `Alert` (short `title`, `description`, `theme`, `:dismissible="false"`) for a warning, `Badge`,
+`Button`, `FormControl`, and other charts from `frappe-ui/charts`. Draw it yourself only when no part fits. No
+other package, no server.
 
-Outside a review of a screen, pen is optional and most pages need none: under eight words, on a spot in a picture, never the only place a fact is.
+Outside a review of a screen, most pages need no pen: under eight words, on a spot in a picture, never the only place a fact is.
 
 Interactive is optional too. Add it when the reader would ask "what about my case?": a rule with numbers they can
 change, a long list they'd filter. Use `FormControl`, start on a real example with its answer showing, keep every fact
-readable without it, and answer empty or wild input in words, never NaN. Most pages need none.
+readable without it, and answer empty or wild input in words, never NaN.
 
 ## A review of a screen
 

@@ -68,6 +68,9 @@ const twelve = Array.from({ length: 12 }, (_, i) => i)
       <BigNumber id="long-number" value="1,240,000" :text="long" :count="3" :of="1200" circle />
       <BigNumber value="0" text="left" />
       <Steps id="six" :steps="[{ title: 'One' }, ...twelve.slice(0, 5).map((i) => ({ title: `Internationalisation ${i}`, text: long }))]" :mark="5" :pen="pen" />
+      <Steps id="explained" :steps="[{ title: long, text: long, example: 'First' }, { title: 'No example', text: word }, { title: 'Only a picture' }]" :mark="1" :pen="pen">
+        <template #example-3><p id="drawn">Drawn</p></template>
+      </Steps>
       <Steps id="twelve" :steps="twelve.map((i) => ({ title: `Step ${i}` }))" :mark="0" :pen="pen" />
       <Spans id="spans" from="22:00" to="06:00" :ticks="twelve.slice(0, 8).map((i) => `0${i}:00`.slice(-5))" :pen="pen" :rows="[{ label: long, text: long, spans: [{ from: '21:00', to: '23:00' }, { from: '23:30', to: '00:30', tone: 'red' }] }]" />
       <Spans id="midnight" from="00:00" to="24:00" :pen="pen" :rows="[{ label: 'Outage', spans: [{ from: '03:00', to: '03:00' }, { from: '22:30', to: '00:00', tone: 'red' }] }]" />
@@ -218,6 +221,10 @@ class TestPageParts(IntegrationTestCase):
 
 	def on_every_runtime(self, key: str) -> list:
 		return [seen[key] for seen in self.seen.values()]
+
+	def test_a_step_shows_its_picture_without_a_line_of_example(self):
+		for full in self.on_every_runtime("full"):
+			self.assertEqual(full["1280"]["drawn"], "Drawn")
 
 	# ------------------------------------------------------- links to a section
 

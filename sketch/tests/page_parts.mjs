@@ -149,6 +149,7 @@ const parts = (page) =>
 			stepTop: document.querySelector('#six ol').getBoundingClientRect().top,
 			sixLefts: lefts('six'),
 			twelveLefts: lefts('twelve'),
+			drawn: document.getElementById('drawn')?.innerText,
 			cellRoom: Math.min(...[...document.querySelectorAll('[role=cell]')].map((c) => c.closest('[role=row]').getBoundingClientRect().height - c.getBoundingClientRect().height)),
 			marks: marks('marks'),
 			star: marks('star'),

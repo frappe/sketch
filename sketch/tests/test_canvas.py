@@ -119,6 +119,7 @@ SETS = [
 		{"timeline": "bars"},
 	),
 	option_set("layout", "ijc3", "Layout", "two", "src/pages/Two.vue", "/two", LAYOUT),
+	option_set("layout", "b2c3", "Layout", "home", "src/components/Side.vue", "/", LAYOUT),
 	option_set("old-card", "zz9a", "Old card", "home", "src/components/Old.vue", "/", ["plain", "boxed"]),
 ]
 for left_over in SETS[-1]["options"]:
@@ -299,6 +300,13 @@ class TestCanvas(IntegrationTestCase):
 			self.say(),
 		)
 
+	def test_a_set_of_the_same_name_in_another_file_is_left_alone(self):
+		self.assertEqual(
+			self.answer["sameName"],
+			{"own": True, "other": False, "defaults": ["var:layout-b2c3:compact", "var:layout-ijc3:roomy"]},
+			self.say(),
+		)
+
 	def test_delete_asks_and_is_undone(self):
 		d = self.answer["delete"]
 		self.assertEqual(d["title"], "Delete “Bars”?", self.say())
@@ -413,7 +421,7 @@ class TestCanvas(IntegrationTestCase):
 		self.assertEqual(
 			self.answer["unused"],
 			{
-				"all": "2",
+				"all": "3",
 				"tiles": 0,
 				"folded": True,
 				"opened": ["Not used on any page · 1", "Old card"],

@@ -34,7 +34,7 @@ function changed(c?: Change) {
 		const was = before.get(keyOf(c))
 		return was ? showSet(was) : void refresh()
 	}
-	const set = sets.value.find((s) => s.name === c.set && s.options.some((o) => o.value === c.was))
+	const set = sets.value.find((s) => s.name === c.set && s.file === c.file && s.options.some((o) => o.value === c.was))
 	if (!set) return void refresh()
 	before.set(keyOf(c), set)
 	const { where, frame, isPart, ...plain } = set

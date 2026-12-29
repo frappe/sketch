@@ -55,8 +55,8 @@ async function call(page, method, fields = {}) {
 	const r = await page.request.post(`${ORIGIN}/api/method/sketch.viewer_api.${method}`, { form: { name, ...fields }, headers: { 'X-Frappe-CSRF-Token': csrf } })
 	return (await r.json()).message
 }
-async function menu(page, option) {
-	await page.locator(tileOf(option)).click({ button: 'right' })
+async function menu(page, option, tile = tileOf(option)) {
+	await page.locator(tile).click({ button: 'right' })
 	await page.locator('[role="menu"]').first().waitFor({ timeout: 10000 })
 	await sleep(400) // an item acts only on a press 300 ms after the menu opened
 	return (await page.locator('[role="menuitem"]').allInnerTexts()).map((t) => t.split('\n')[0].trim())
@@ -284,6 +284,8 @@ try {
 
 	// ---- What the owner can do with an option
 	await canvas(owner, SPEND)
+	// The recording of this test stays the one on show, where a worker makes another after a change.
+	await owner.route('**/state.json', (route) => route.abort())
 	answer.menus.owner = await menu(owner, 'bars')
 	await owner.screenshot({ path: `${shots}/menu.png` })
 	await choose(owner, 'Make default')
@@ -312,6 +314,32 @@ try {
 	answer.madeDefault.links = await links()
 	await undo(owner, 'Bars', 'Default restored')
 	answer.defaultUndone = { badge: await isDefault(owner), source: await source(owner), links: await links() }
+
+	// Another file has a set of the same name, earlier on the canvas: it is not the one that changes.
+	const [ownRoomy, otherRoomy] = ['ijc3', 'b2c3'].map((mark) => `[data-tile-id="var:layout-${mark}:roomy"]`)
+	const thread = await call(owner, 'comment_add', { anchor: JSON.stringify({ ...answer.thread.anchor, target: undefined, route: '/two', tile: { ...answer.thread.anchor.tile, group: 'Layout', groupKey: 'layout', option: 'roomy', optionLabel: 'Roomy' } }), text: 'Only on the one of Two' })
+	await rail('Comments')
+	await owner.getByText('Only on the one of Two').waitFor({ timeout: 10000 })
+	await rail('Variants')
+	await rail('Variants')
+	await owner.locator(otherRoomy).waitFor({ timeout: 10000 })
+	await sleep(SETTLE_MS)
+	answer.sameName = {}
+	for (const [key, tile] of [['own', ownRoomy], ['other', otherRoomy]]) {
+		await menu(owner, '', tile)
+		await choose(owner, 'Delete variant')
+		answer.sameName[key] = (await question(owner)).words.includes('1 comment on Roomy')
+		await owner.keyboard.press('Escape')
+		await owner.getByRole('dialog').waitFor({ state: 'detached', timeout: 10000 })
+	}
+	await menu(owner, '', ownRoomy)
+	await choose(owner, 'Make default')
+	await said(owner, 'Roomy')
+	await sleep(SETTLE_MS)
+	answer.sameName.defaults = await owner.locator('[data-tile-id^="var:layout-"]:has-text("Default")').evaluateAll((all) => all.map((t) => t.getAttribute('data-tile-id')).sort())
+	await undo(owner, 'Roomy', 'Default restored')
+	await call(owner, 'comment_delete', { comment: thread.id })
+	await owner.unroute('**/state.json')
 
 	await canvas(owner, SPEND)
 	await menu(owner, 'bars')

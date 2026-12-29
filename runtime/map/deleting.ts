@@ -3,10 +3,12 @@
 // button is the click that writes (actions.ts deleteVariant, keepOnly).
 import { shallowRef } from 'vue'
 import { useEventListener } from '@vueuse/core'
+import type { SetOption } from '../record/types'
 import { typing } from '../shared/dom'
 import { isClosed, spotOfThread, threads } from '../shell/comments'
 import { canDelete, isOwner } from './actions'
 import { optionAt, originOf, type OptionAt } from './model'
+import { tilesOf } from './spots'
 import { state } from './store'
 
 // While the set has another option, and no tool is in hand.
@@ -29,23 +31,13 @@ export type Asking = (Asked & { kind: 'delete'; branches: number }) | (Asked & {
 export const asking = shallowRef<Asking | null>(null)
 
 // The set's options that pass `which` and have open threads, in the order the canvas shows them: they count as
-// resolved once the option has gone (comments.ts isGone). An option the canvas does not show comes last.
-function openThreads({ set }: OptionAt, which: (option: string) => boolean): Commented[] {
-	const by = new Map<string, Commented>()
-	for (const th of threads.value) {
-		const s = spotOfThread(th)
-		if (!s || isClosed(th) || s.tile.kind !== 'set' || s.tile.groupKey !== set.key || !which(s.tile.option)) continue
-		const at = by.get(s.tile.option) ?? { label: s.tile.optionLabel || s.tile.option, n: 0 }
-		at.n++
-		by.set(s.tile.option, at)
-	}
-	const rank = (option: string) => {
-		const i = set.options.findIndex((o) => o.value === option)
-		return i < 0 ? set.options.length : i
-	}
-	return [...by.entries()]
-		.sort(([a], [b]) => rank(a) - rank(b))
-		.map(([option, c]) => ({ ...c, label: set.options.find((o) => o.value === option)?.label || c.label }))
+// resolved once the option has gone (comments.ts isGone).
+function openThreads({ set }: OptionAt, which: (option: SetOption) => boolean): Commented[] {
+	const on = threads.value.flatMap((t) => {
+		const spot = isClosed(t) ? null : spotOfThread(t)
+		return (spot && tilesOf(spot)[0]?.key) ?? []
+	})
+	return set.options.filter(which).map((o) => ({ label: o.label || o.value, n: on.filter((key) => key === o.pic).length })).filter((c) => c.n)
 }
 
 // The option `key` while the canvas shows it and nothing is being asked yet.
@@ -56,7 +48,7 @@ export function askDelete(key: string): boolean {
 	const at = askable(key)
 	if (!at || !mayDelete(at)) return false
 	const { options } = at.set
-	asking.value = { at, kind: 'delete', branches: options.filter((o) => originOf(options, o) === at.option).length, comments: openThreads(at, (o) => o === at.option.value) }
+	asking.value = { at, kind: 'delete', branches: options.filter((o) => originOf(options, o) === at.option).length, comments: openThreads(at, (o) => o === at.option) }
 	return true
 }
 
@@ -64,7 +56,7 @@ export function askDelete(key: string): boolean {
 export function askKeep(key: string): boolean {
 	const at = askable(key)
 	if (!at || !mayKeep(at)) return false
-	asking.value = { at, kind: 'keep', others: at.set.options.length - 1, comments: openThreads(at, (o) => o !== at.option.value) }
+	asking.value = { at, kind: 'keep', others: at.set.options.length - 1, comments: openThreads(at, (o) => o !== at.option) }
 	return true
 }
 

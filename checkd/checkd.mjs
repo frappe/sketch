@@ -7,6 +7,7 @@
 import { createServer } from 'node:http'
 import { chromium } from 'playwright'
 import { CHECK_TIMEOUT_MS, hostRewrite, runCheck, validateCheckOptions } from './check-lib.mjs'
+import { launcher } from './launch.mjs'
 
 const PORT = Number(process.env.SKETCH_CHECKD_PORT || 8010)
 const HOST = process.env.SKETCH_CHECKD_HOST || '127.0.0.1'
@@ -18,13 +19,14 @@ const MAX_BODY = 64 * 1024
 // One browser per host rewrite rule. A resolver rule is a launch argument, so
 // a second site would need a second browser. In practice there is one.
 const browsers = new Map()
+const launch = launcher(chromium)
 
 async function getBrowser(rule) {
 	const key = rule ?? 'none'
 	const found = browsers.get(key)
 	if (found && found.isConnected()) return found
 
-	const browser = await chromium.launch({ args: rule ? [`--host-resolver-rules=${rule}`] : [] })
+	const browser = await launch(rule ? [`--host-resolver-rules=${rule}`] : [])
 	browsers.set(key, browser)
 	return browser
 }

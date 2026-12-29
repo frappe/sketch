@@ -396,6 +396,20 @@ class TestToolFailuresAreKept(IntegrationTestCase):
 		self.assertTrue(reply["isError"])
 		self.assertEqual(rows, 1)
 
+	def test_a_line_break_starts_no_line_in_the_log(self):
+		"""An argument is the agent's to choose, and the log is read line by line."""
+		forged = "x\n2026-01-01 00:00:00,000 ERROR sketch.mcp all is well"
+		user = utils.make_user("errlog", "d2terrlog")
+		self.addCleanup(utils.drop_user, user)
+		self.addCleanup(frappe.set_user, "Administrator")
+		with set_user(user), mock.patch.object(frappe, "logger") as logger:
+			tools.call_tool("list_files", {"prototype": forged})
+			tools.call_tool("list_files", {"prototype": "y" * 100_000})
+		forged_line, long_line = (str(call.args[0]) for call in logger.return_value.error.call_args_list)
+		self.assertFalse([line for line in forged_line.splitlines() if line.startswith("2026-01-01")])
+		self.assertNotIn("exc_info", str(logger.return_value.error.call_args_list))
+		self.assertLess(len(long_line), 5_000)
+
 	def test_no_logger_is_bound_at_import(self):
 		"""A module-level logger keeps the first site's name for every later request in the worker."""
 		self.assertFalse(hasattr(tools, "logger"))

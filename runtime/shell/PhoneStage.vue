@@ -119,7 +119,9 @@ const screenStyle = computed(() =>
 			}
 		: FULL,
 )
-const pageStyle = computed(() => (phone.value ? { position: 'absolute', left: '0', right: '0', top: `${inset.value.top}px`, bottom: `${inset.value.bottom}px` } : FULL))
+// A scaled page can end between two pixels, where the backdrop shows in a line under a sheet: its last pixel is the home
+// bar's.
+const pageStyle = computed(() => (phone.value ? { position: 'absolute', left: '0', right: '0', top: `${inset.value.top}px`, bottom: `${inset.value.bottom}px`, clipPath: inset.value.bottom ? 'inset(0 0 1px)' : undefined } : FULL))
 
 // Where the frame's screen sits moves with any of these; the shell maps the frame's rects from where it is (view.ts).
 watch([phone, boxW, boxH, tw, cw, ch, padTop, wide, frame, () => view.device], () => nextTick(() => emit('moved')), { flush: 'post' })
@@ -181,12 +183,9 @@ const zoomMenu = computed(() =>
 						</template>
 
 						<div :class="phone ? 'overflow-hidden bg-surface-base' + (frame ? '' : ' border border-outline-gray-2 shadow-sm') : ''" :style="screenStyle">
-							<div :style="pageStyle">
-								<slot />
-							</div>
-
 							<template v-if="phone && frame">
-								<div class="pointer-events-none absolute inset-x-0 top-0 bg-surface-base text-ink-gray-9" :style="{ height: `${device.status}px` }" aria-hidden="true">
+								<!-- Both bars go on a little under the page: where the scale puts an edge between two pixels, no line shows. -->
+								<div class="pointer-events-none absolute inset-x-0 top-0 bg-surface-base text-ink-gray-9" :style="{ height: `${device.status + 1}px` }" aria-hidden="true">
 									<div class="absolute inset-x-0 flex h-5 items-center justify-between" :class="device.kind === 'iphone' ? '' : 'px-6'" :style="{ top: `${statusMid - 10}px` }">
 										<span class="flex justify-center text-base-medium tabular-nums" :style="ear">9:41</span>
 										<span class="flex items-center justify-center gap-1.5" :style="ear">
@@ -206,13 +205,17 @@ const zoomMenu = computed(() =>
 									aria-hidden="true"
 								/>
 
-								<div v-if="device.bar" class="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-center bg-surface-base pb-2" :style="{ height: `${device.bar}px` }" aria-hidden="true">
+								<div v-if="device.bar" class="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-center bg-surface-base pb-2" :style="{ height: `${device.bar + 2}px` }" aria-hidden="true">
 									<span class="rounded-full bg-surface-gray-9" :class="device.kind === 'iphone' ? 'h-[5px] w-[134px]' : 'h-1 w-[108px]'" />
 									<TransitionGroup v-bind="TINT">
 										<div v-for="(tint, i) in page.bottomTints" :key="i" class="absolute inset-0" :style="{ backgroundColor: tint }" data-bar-tint="bottom" />
 									</TransitionGroup>
 								</div>
 							</template>
+
+							<div :style="pageStyle">
+								<slot />
+							</div>
 						</div>
 					</div>
 				</div>

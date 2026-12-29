@@ -84,4 +84,6 @@ focus rings are not clipped).
   filters people use as buttons, put the rest in a "More" menu.
 - Chips of applied filters under the toolbar: the button label already shows
   the value.
+- A line of words at the end of the bar ("24 people", "3 waiting too long"):
+  nobody reads it. A count goes on its tab, a total in the page's figures.
 - Two solid buttons in one header.

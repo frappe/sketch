@@ -38,7 +38,7 @@ const filters = [
       <Combobox variant="outline" trigger="button" :options="options" placeholder="Combobox" />
       <MultiSelect variant="outline" :options="options" placeholder="MultiSelect" />
     </div>
-    <div data-test="bar"><Toolbar v-model:picked="picked" :filters="filters" /></div>
+    <div data-test="bar"><Toolbar v-model:picked="picked" :filters="filters">3 waiting <b>too long</b><template v-if="true"><Button label="Newest first" /></template></Toolbar></div>
     <pre data-test="picked">{{ JSON.stringify(picked) }}</pre>
   </Page>
 </template>
@@ -97,6 +97,9 @@ class TestFilters(IntegrationTestCase):
 	def test_several_values_are_an_array(self):
 		self.assertEqual(self.picked["several"]["skills"], ["Vue"])
 		self.assertEqual(self.picked["two"]["skills"], ["Vue", "SQL"])
+
+	def test_the_right_edge_keeps_controls_and_drops_words(self):
+		self.assertEqual(self.answer["edge"], "Newest first")
 
 	def test_any_takes_the_filter_off(self):
 		self.assertNotIn("owner", self.picked["any"])

@@ -93,7 +93,7 @@ const rows = computed(() => invoices.filter((i) => (tab.value === 'all' || i.sta
 <template>
   <Page title="Invoices">
     <template #actions><Button variant="solid" label="New invoice" icon-left="lucide-plus" /></template>
-    <Toolbar v-model:tab="tab" v-model:query="query" placeholder="Search invoices" :tabs="[{ label: 'All', value: 'all' }, { label: 'Sent', value: 'sent' }, { label: 'Overdue', value: 'overdue' }]">$52,300 outstanding</Toolbar>
+    <Toolbar v-model:tab="tab" v-model:query="query" placeholder="Search invoices" :tabs="[{ label: 'All', value: 'all' }, { label: 'Sent', value: 'sent' }, { label: 'Overdue', value: 'overdue' }]" />
     <DataTable :rows="rows" to-key="id" :columns="[
       { key: 'client', label: 'Client', mark: (r) => ({ company: r.client }) },
       { key: 'id', label: 'Invoice' },
@@ -240,7 +240,7 @@ const list = [
 <template>
   <Page title="Workshops" width="wide">
     <template #actions><Button variant="solid" label="New workshop" icon-left="lucide-plus" /></template>
-    <Toolbar placeholder="Search workshops" :filters="[{ key: 'topic', label: 'Topic', icon: 'lucide-tag', options: ['Craft', 'Strategy'] }, { key: 'host', label: 'Host', icon: 'lucide-user', options: team }]">8 upcoming</Toolbar>
+    <Toolbar placeholder="Search workshops" :filters="[{ key: 'topic', label: 'Topic', icon: 'lucide-tag', options: ['Craft', 'Strategy'] }, { key: 'host', label: 'Host', icon: 'lucide-user', options: team }]" />
     <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
       <MediaCard v-for="(w, i) in list" :key="w[0]" to="/workshops" :title="w[0]" :label="w[1]" :icon="w[2]" :people="[team[i % 8], team[(i + 3) % 8]]" :meta="[{ icon: 'lucide-calendar', label: w[3] }, { icon: 'lucide-users', label: w[4] }]" :end="w[5]" />
     </div>

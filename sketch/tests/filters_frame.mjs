@@ -16,6 +16,7 @@ try {
   await page.waitForFunction(() => window.__sketch, null, { timeout: 60000 })
   answer.status = await page.evaluate(() => window.__sketch.status)
 
+  answer.edge = (await page.locator('[data-test=bar] .ms-auto').innerText()).trim()
   const settle = () => page.waitForTimeout(400)
   for (const name of ['Button', 'Select', 'Combobox', 'MultiSelect']) {
     const trigger = page.locator('[data-test=triggers] button', { hasText: new RegExp(`^\\s*${name}\\s*$`) })

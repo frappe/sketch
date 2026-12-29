@@ -52,9 +52,10 @@ import { matchesQuery } from '../peopleMatch'
 import { UNDO_TOAST_MS, copyText, errorText, method, signedOut } from '../store'
 import type { Prototype, SharePerson, ShareState } from '../types'
 
-const props = defineProps<{ prototype: Prototype }>()
+const props = defineProps<{ prototype: Pick<Prototype, 'slug'> }>()
 const open = defineModel<boolean>('open', { required: true })
-const emit = defineEmits<{ changed: [] }>()
+/** With the state when who can open it changed: its address may be another one now. */
+const emit = defineEmits<{ changed: [state?: ShareState] }>()
 
 const state = ref<ShareState | null>(null)
 const form = ref<HTMLElement | null>(null)
@@ -268,7 +269,7 @@ async function bringBack(person: SharePerson): Promise<void> {
 
 function accessSaved(next: ShareState): void {
   state.value = next
-  emit('changed')
+  emit('changed', next)
 }
 
 async function copyLink(): Promise<void> {
@@ -279,12 +280,13 @@ async function copyLink(): Promise<void> {
     // `copyText` shows the text to copy by hand before it rejects.
     return
   }
-  toast.success('Link copied')
+  toast.success('Link copied', { id: 'link-copied' })
 }
 </script>
 
 <template>
-  <Dialog v-model:open="open" size="md" title="Share" position="top">
+  <!-- A fifth of the way down, or higher in a short window: with a full list it is 598px tall and stays 64px clear of the bottom. -->
+  <Dialog v-model:open="open" size="md" title="Share" padding-top="min(20vh, 100dvh - 694px)">
     <template #default>
       <div v-if="loadFailure" class="flex flex-col items-start gap-2">
         <ErrorMessage :message="loadFailure" />

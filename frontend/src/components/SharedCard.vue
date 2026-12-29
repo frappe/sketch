@@ -45,7 +45,7 @@ async function copyLink(): Promise<void> {
   } catch {
     return
   }
-  toast.success('Link copied')
+  toast.success('Link copied', { id: 'link-copied' })
 }
 
 async function exportZip(): Promise<void> {

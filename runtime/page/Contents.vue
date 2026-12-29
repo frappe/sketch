@@ -59,7 +59,8 @@ onBeforeUnmount(() => {
     aria-label="On this page"
     class="z-10 bg-surface-base max-[1159px]:sticky max-[1159px]:top-0 max-[1159px]:-mx-5 max-[1159px]:border-b max-[1159px]:border-outline-gray-1 max-[1159px]:px-5 min-[1160px]:sticky min-[1160px]:top-16 min-[1160px]:self-start"
   >
-    <div ref="list" class="relative flex max-[1159px]:gap-5 max-[1159px]:overflow-x-auto min-[1160px]:flex-col">
+    <!-- The row ends before the owner's Share button (runtime/shell/ShareButton.vue); 20px of its room is the row's own edge. -->
+    <div ref="list" class="relative flex max-[1159px]:mr-[calc(max(20px,var(--sketch-share-room,0px))-20px)] max-[1159px]:gap-5 max-[1159px]:overflow-x-auto min-[1160px]:flex-col">
       <span
         class="absolute left-0 w-0.5 -translate-x-[0.5px] rounded-full bg-surface-gray-7 transition-all duration-200 ease-out motion-reduce:transition-none max-[1159px]:hidden"
         :style="{ top: `${bar.top}px`, height: `${bar.height}px` }"

@@ -5,6 +5,8 @@ export type ShellBoot = {
 	name: string
 	title: string
 	slug: string
+	// Made to be read (`create_page`): its owner gets Share on it (ShareButton.vue).
+	is_page: boolean
 	owner_username: string
 	role: 'owner' | 'editor' | 'viewer' | 'guest' | ''
 	me: Person | null

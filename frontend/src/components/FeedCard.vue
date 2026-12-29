@@ -52,7 +52,7 @@ async function copyLink(): Promise<void> {
     // next to the red one.
     return
   }
-  toast.success('Link copied')
+  toast.success('Link copied', { id: 'link-copied' })
 }
 
 async function exportZip(): Promise<void> {

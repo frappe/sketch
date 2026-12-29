@@ -740,13 +740,13 @@ class TestMapState(MapCase):
 		self.assertEqual(len(queued), 1)
 
 	def publish(self):
-		self.addCleanup(frappe.cache().delete_value, maps._published_key(self.doc.name))
+		self.addCleanup(frappe.cache().delete_value, maps._opened_up_key(self.doc.name))
 		self.addCleanup(frappe.cache().delete_value, maps._again_key(self.doc.name))
 		self.doc.reload()
 		self.doc.access = access.PUBLIC
 		self.doc.save(ignore_permissions=True)
 
-	def test_going_public_keeps_only_a_map_of_the_tree_as_it_is(self):
+	def test_opening_up_keeps_only_a_map_of_the_tree_as_it_is(self):
 		stamp = self.store()
 		self.publish()
 		self.assertEqual(maps.state(self.doc.name)["stamp"], stamp)
@@ -758,7 +758,7 @@ class TestMapState(MapCase):
 		self.assertEqual(maps.state(self.doc.name)["stamp"], "")
 		self.assertFalse(os.path.exists(maps.file_path(self.doc.name, stamp, maps.MAP)))
 
-	def test_going_public_leaves_only_the_current_map_and_the_one_under_way_only_itself(self):
+	def test_opening_up_leaves_only_the_current_map_and_the_one_under_way_only_itself(self):
 		def stamps():
 			return [entry for entry in sorted(os.listdir(maps.map_dir(self.doc.name))) if entry.isdigit()]
 
@@ -766,18 +766,18 @@ class TestMapState(MapCase):
 		self.assertEqual(stamps(), both)
 		keep = maps._save_meta
 
-		def published_just_before(name, **changes):
+		def opened_up_just_before(name, **changes):
 			# One is written now and is not the current one yet.
 			self.publish()
 			self.assertEqual(len(stamps()), 2)
 			self.assertEqual(stamps()[0], both[1])
 			keep(name, **changes)
 
-		with patch.object(maps, "_save_meta", side_effect=published_just_before):
+		with patch.object(maps, "_save_meta", side_effect=opened_up_just_before):
 			third = self.store()
 		self.assertEqual(stamps(), [third])
 
-	def test_a_recording_from_before_going_public_is_not_kept(self):
+	def test_a_recording_from_before_opening_up_is_not_kept(self):
 		def cleaned_meanwhile(_doc):
 			if checkd.record.call_count == 1:
 				self.touch()
@@ -794,22 +794,22 @@ class TestMapState(MapCase):
 		store.assert_called_once()
 		self.assertEqual(self.state(), "fresh")
 
-	def test_going_public_forgets_a_map_whose_second_part_failed(self):
+	def test_opening_up_forgets_a_map_whose_second_part_failed(self):
 		stamp = self.store()
 		maps._save_meta(self.doc.name, unfinished=int(time.time()))
 		self.publish()
 		self.assertEqual(maps.state(self.doc.name)["stamp"], "")
 		self.assertFalse(os.path.exists(maps.file_path(self.doc.name, stamp, maps.MAP)))
 
-	def test_going_public_while_the_old_map_is_being_stored(self):
+	def test_opening_up_while_the_old_map_is_being_stored(self):
 		keep, rev = maps._save_meta, maps.revision(self.doc.name)
 
-		def published_just_before(name, **changes):
+		def opened_up_just_before(name, **changes):
 			self.touch()
 			self.publish()
 			keep(name, **changes)
 
-		with patch.object(maps, "_save_meta", side_effect=published_just_before):
+		with patch.object(maps, "_save_meta", side_effect=opened_up_just_before):
 			self.assertEqual(maps.store(self.doc.name, recorded(), rev), "")
 		self.assertEqual(maps.state(self.doc.name)["stamp"], "")
 		self.assertFalse(maps.meta(self.doc.name))
@@ -1179,7 +1179,7 @@ class TestMapAccess(IntegrationTestCase):
 		"""A private Prototype with a map of before and one of now, and what each answers a person."""
 		doc = utils.make_prototype(self.user, slug, files=TREE)
 		self.addCleanup(utils.drop_prototype, doc.name)
-		self.addCleanup(frappe.cache().delete_value, maps._published_key(doc.name))
+		self.addCleanup(frappe.cache().delete_value, maps._opened_up_key(doc.name))
 		self.addCleanup(frappe.cache().delete_value, maps._again_key(doc.name))
 		old, now = (maps.store(doc.name, recorded(), maps.revision(doc.name)) for _ in range(2))
 		frappe.db.commit()

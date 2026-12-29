@@ -208,10 +208,10 @@ def store(name: str, answer: dict, rev: str, had: dict[str, str | bytes] | None 
 	)
 	# A page may still show the map before the one that was pending. Those who only just came see nothing of before.
 	kept = (stamp, before, stored.get("before") if stored.get("pending") else None)
-	if _just_published(name):
+	if _just_opened_up(name):
 		kept = (stamp,)
 	_drop(name, lambda entry: entry not in kept)
-	if _from_before_going_public(name, rev):
+	if _from_before_opening_up(name, rev):
 		forget(name)
 		return ""
 	return stamp
@@ -252,8 +252,8 @@ def _again_key(name: str) -> str:
 	return f"sketch-map-again|{name}"
 
 
-def _published_key(name: str) -> str:
-	return f"sketch-map-published|{name}"
+def _opened_up_key(name: str) -> str:
+	return f"sketch-map-opened-up|{name}"
 
 
 def _owner_key(owner: str) -> str:
@@ -334,7 +334,7 @@ def record(name: str) -> str:
 			# Committed while the browser was still on the tree before. Once: the next commit asks for itself.
 			stamp = _record(doc) or stamp
 	finally:
-		cache.delete_value(_published_key(name))
+		cache.delete_value(_opened_up_key(name))
 		for account in (doc.owner, VISITORS):
 			if cache.get_value(_owner_key(account)) == name:
 				cache.delete_value(_owner_key(account))
@@ -359,7 +359,7 @@ def _record(doc) -> str:
 	if not os.path.isdir(prototype_files.prototype_dir(name)):
 		# Deleted meanwhile, its map with it. The database still answers from when this job began.
 		return ""
-	if _from_before_going_public(name, rev):
+	if _from_before_opening_up(name, rev):
 		return ""
 
 	try:
@@ -484,7 +484,7 @@ def more_may_look(name: str) -> None:
 	only the current one stays: those before it answer to their address too.
 	"""
 	# Said before looking, as `store` looks for it after storing: then one of the two always sees the other.
-	frappe.cache().set_value(_published_key(name), 1, expires_in_sec=ONE_AT_A_TIME)
+	frappe.cache().set_value(_opened_up_key(name), 1, expires_in_sec=ONE_AT_A_TIME)
 	frappe.cache().set_value(_again_key(name), 1, expires_in_sec=ONE_AT_A_TIME)
 	stored = meta(name)
 	if stored and (stored.get("rev") != revision(name) or stored.get("pending") or stored.get("unfinished")):
@@ -501,12 +501,12 @@ def _drop(name: str, goes: Callable[[str], bool]) -> None:
 			shutil.rmtree(os.path.join(map_dir(name), entry), ignore_errors=True)
 
 
-def _just_published(name: str) -> bool:
-	return bool(frappe.cache().exists(_published_key(name)))
+def _just_opened_up(name: str) -> bool:
+	return bool(frappe.cache().exists(_opened_up_key(name)))
 
 
-def _from_before_going_public(name: str, rev: str) -> bool:
-	return rev != revision(name) and _just_published(name)
+def _from_before_opening_up(name: str, rev: str) -> bool:
+	return rev != revision(name) and _just_opened_up(name)
 
 
 def changed(name: str) -> None:

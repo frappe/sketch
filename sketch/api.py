@@ -833,7 +833,7 @@ def sign_in_to_comment(back: str = "/") -> None:
 	visits.sign_in_clicked("comment")
 	back = share_link.without_key(back)
 	if back.startswith("/u/") and sketch_page.is_safe_path(back):
-		sketch_page._remember_path(back)
+		sketch_page.remember_path(back)
 
 	frappe.local.response["type"] = "redirect"
 	frappe.local.response["location"] = sketch_page.LOGIN_PATH

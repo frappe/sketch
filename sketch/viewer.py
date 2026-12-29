@@ -146,7 +146,7 @@ def remember_page() -> None:
 	The cookie that remembers the page can be read by scripts, and `?key=` is out of the address by now
 	(`share_link.before_request`). A good secret has already let this browser in.
 	"""
-	sketch_page._remember_path(frappe.request.full_path.rstrip("?"))
+	sketch_page.remember_path(frappe.request.full_path.rstrip("?"))
 
 
 def url_theme() -> str | None:

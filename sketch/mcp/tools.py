@@ -419,7 +419,8 @@ def do_create_page(args: dict) -> ToolResult:
 	"""One call from a title and one .vue file to a committed Prototype, looked at, with a link.
 
 	A page with an error is kept and not committed, so its version is the
-	working one. A page nobody could look at is committed, and the answer says so.
+	working one. A page nobody could look at, or not at every width, is
+	committed, and the answer says so.
 	"""
 	prompt = user_prompt(args)
 	doc = pages.create(args["name"], args["vue"], args.get("files") or [])
@@ -428,14 +429,13 @@ def do_create_page(args: dict) -> ToolResult:
 	frappe.db.commit()
 	frappe.db.savepoint(SAVEPOINT)
 
-	reports, unseen = pages.look(doc)
-	broken = next((r for r in reports if r.get("status") != "ok"), None)
-	content = [block for report in reports for block in picture_blocks(report)]
-	report = broken or (reports[0] if reports else None)
+	seen = pages.look(doc)
+	content = [block for report in seen.reports for block in picture_blocks(report)]
+	report = seen.report
 	if report:
-		events.record(events.CHECK, prototype=doc.name, ok=not broken, detail=str(report.get("status")))
+		events.record(events.CHECK, prototype=doc.name, ok=not seen.broken, detail=str(report.get("status")))
 
-	if broken:
+	if seen.broken:
 		# The Viewer says the agent is still at it, not that the page is broken.
 		build_state.touch(doc.name)
 	else:
@@ -443,11 +443,11 @@ def do_create_page(args: dict) -> ToolResult:
 		build_state.settle(doc.name)
 		thumbnails.request_refresh(doc.name)
 
-	message = page_message(doc, broken, unseen if not reports else "")
+	message = page_message(doc, seen)
 	payload = {
 		**record(doc),
 		"page": pages.PAGE,
-		"committed": not broken,
+		"committed": not seen.broken,
 		"check": report,
 		"message": message,
 	}
@@ -455,19 +455,21 @@ def do_create_page(args: dict) -> ToolResult:
 	return ToolResult(text=text, structured=payload, content=content)
 
 
-def page_message(doc, broken: dict | None, unseen: str) -> str:
+def page_message(doc, seen: pages.Look) -> str:
 	"""What happened to the page and what to do next, for the agent."""
 	url = prototype.public_url(doc)
 	where = f"prototype {doc.slug}, path {pages.PAGE}"
-	if broken:
+	if seen.broken:
 		return (
 			f"The page is saved but not committed: the check found an error. Fix it with edit_file ({where}), "
 			f"call check, then commit with the user's prompt. Do not call create_page again: it makes a second page. {url}"
 		)
-	if unseen:
+	if seen.missed:
+		sizes = " and at ".join(f"{v['width']}x{v['height']}" for v in seen.missed)
 		return (
-			f"The page is saved and committed: {url} Only the user can open it. Nobody has looked at it yet: "
-			f"{unseen.rstrip('.')}. Call check with screenshot before you give the user the link. "
+			f"The page is saved and committed: {url} Only the user can open it. Nobody has looked at it yet "
+			f"at {sizes}: {seen.reason.rstrip('.')}. "
+			f"Call check with screenshot at {sizes} before you give the user the link. "
 			f"To fix something: edit_files ({where}), then commit."
 		)
 

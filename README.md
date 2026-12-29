@@ -291,7 +291,7 @@ Twenty-two tools. Except for `get_skill`, `list_prototypes`, `list_runtimes`, `c
 | `set_name` | Rename. The slug never moves |
 | `set_public` | Turn the public link on or off |
 
-`create_page` takes `name`, `prompt`, `vue` and optional `files` (`{path, content}` for a data file or a component). It writes `src/App.vue` and `src/router.ts` itself, and makes an ordinary private prototype, so every other tool works on it. If the check finds an error, the files stay, nothing is committed and the reply holds the errors: fix them with `edit_file`, then `check` and `commit`. If the check service is busy or down, the page is committed and the reply says nobody has looked at it yet. The page's parts come from `sketch:page` (`runtime/page/`).
+`create_page` takes `name`, `prompt`, `vue` and optional `files` (`{path, content}` for a data file or a component). It writes `src/App.vue` and `src/router.ts` itself, and makes an ordinary private prototype, so every other tool works on it. If the check finds an error, the files stay, nothing is committed and the reply holds the errors: fix them with `edit_file`, then `check` and `commit`. If the check service is busy or down, the page is committed and the reply names the sizes nobody has looked at it at. The page's parts come from `sketch:page` (`runtime/page/`).
 
 When using the hosted fallback for mobile detail pages, call `check` with `routes: ["/items/42"]`, `viewport: {"width": 390, "height": 844}`, `full_page: true`, and `screenshot: true`. The report lists visited routes. Each screenshot carries its route and capture size. Gallery thumbnails retain their desktop size.
 

@@ -34,6 +34,11 @@ DATA = {"path": "src/data.ts", "content": "export const waits = 96\n"}
 BROKEN = "<template><p>{{ nobody.name }}</p></template>\n"
 
 
+def broken_wire(doc, **options):
+	checkd.release_slot()
+	frappe.throw("Connection broken", checkd.Unavailable)
+
+
 def answer(status: str = "ok", errors: list | None = None):
 	"""A stand-in for `checkd.run`: it gives the slot back, as `run` does, and names the width it was asked for."""
 
@@ -43,6 +48,12 @@ def answer(status: str = "ok", errors: list | None = None):
 		return {"status": status, "errors": errors or [], "consoleErrors": [], "visitedRoutes": ["/"], "screenshots": [shot]}
 
 	return run
+
+
+def in_turn(*runs):
+	"""One stand-in per width."""
+	left = iter(runs)
+	return lambda doc, **options: next(left)(doc, **options)
 
 
 class CreatePageCase(IntegrationTestCase):
@@ -171,6 +182,48 @@ class TestCreatePage(CreatePageCase):
 		"""checkd answers its own failure as a report with one error, which is no error on the page."""
 		fault = {"kind": "checkd", "message": "the check took too long"}
 		self.assert_unseen(self.create(answer("boot-failed", [fault])), "the check took too long")
+
+	def test_the_reply_names_every_size_nobody_saw(self):
+		page = self.made(self.create(broken_wire))
+
+		self.assertIn("Nobody has looked at it yet at 1280x800 and at 390x844: Connection broken.", page["message"])
+		self.assertIn("Call check with screenshot at 1280x800 and at 390x844", page["message"])
+
+	def test_only_the_phone_width_was_not_seen(self):
+		"""The laptop's picture is no word about the phone, so the reply must not call the page checked."""
+
+		def another_check(doc, **options):
+			"""The first width is fine, and another request of the account takes the slot it gives back."""
+			report = answer()(doc, **options)
+			checkd.claim_slot()
+			frappe.local.sketch_check_slot = None
+			return report
+
+		busy = answer("boot-failed", [{"kind": "checkd", "message": "the check service is busy"}])
+		cases = {
+			"already running": lambda: another_check,
+			"Connection broken": lambda: in_turn(answer(), broken_wire),
+			"the check service is busy": lambda: in_turn(answer(), busy),
+		}
+		for reason, run in cases.items():
+			with self.subTest(reason):
+				self.free_the_slot()
+				reply = self.create(run())
+				page = self.made(reply)
+
+				self.assertIs(page["committed"], True)
+				self.assertEqual(page["check"]["status"], "ok")
+				self.assertEqual(sum(block["type"] == "image" for block in reply["content"]), 1)
+				self.assertRegex(page["message"], f"Nobody has looked at it yet at 390x844: .*{reason}")
+				self.assertIn("Call check with screenshot at 390x844", page["message"])
+				self.assertNotIn("checked and committed", page["message"])
+
+	def test_an_error_at_the_phone_width_is_an_error(self):
+		error = {"kind": "vue", "message": "No room for the chart"}
+		page = self.made(self.create(in_turn(answer(), answer("errors", [error]))))
+
+		self.assertIs(page["committed"], False)
+		self.assertEqual(page["check"]["errors"], [error])
 
 	# --------------------------------------------------------- what it refuses
 

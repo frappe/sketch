@@ -10,6 +10,8 @@ from are the Runtime's (`sketch:page`, runtime/page/), so its files hold only
 what is its own.
 """
 
+from dataclasses import dataclass
+
 import frappe
 
 from sketch import checkd, prototype, prototype_files, versions
@@ -58,11 +60,39 @@ def refuse_own_paths(name: str, files: list[dict]) -> None:
 			frappe.throw(frappe._("files must not hold {0}: Sketch writes it for a page.").format(path))
 
 
-def look(doc) -> tuple[list[dict], str]:
-	"""Open the page in the check service. One report per width, and why there is none.
+@dataclass
+class Look:
+	"""What came of opening a page at each of VIEWPORTS, in order."""
 
-	It stops at the first width that shows an error. The reason is "" unless
-	the service was busy, down or gave up, which says nothing about the page.
+	#: One report per width that was opened. Only the last one can hold an error.
+	reports: list[dict]
+
+	#: Why the service gave no answer for the next width. "" when it answered every time it was asked.
+	reason: str = ""
+
+	@property
+	def broken(self) -> bool:
+		return bool(self.reports) and self.reports[-1].get("status") != "ok"
+
+	@property
+	def report(self) -> dict | None:
+		"""The one to answer with: the one that holds the error, else the first."""
+		if not self.reports:
+			return None
+		return self.reports[-1 if self.broken else 0]
+
+	@property
+	def missed(self) -> tuple[dict, ...]:
+		"""The sizes nobody has seen the page at, because the service gave no answer."""
+		return VIEWPORTS[len(self.reports) :] if self.reason else ()
+
+
+def look(doc) -> Look:
+	"""Open the page in the check service at each of VIEWPORTS, up to the first that shows an error.
+
+	A width the service gives no answer for ends the look too. That is no
+	verdict on the page: the service was busy or down, or the check ran out of
+	time, which a slow server and a page that hangs the browser both do.
 	"""
 	reports = []
 	for viewport in VIEWPORTS:
@@ -70,11 +100,11 @@ def look(doc) -> tuple[list[dict], str]:
 			checkd.claim_slot()
 			report = checkd.run(doc, screenshot=True, viewport=viewport, full_page=True)
 		except checkd.Unavailable as e:
-			return reports, str(e)
+			return Look(reports, str(e))
 		if checkd.fault(report):
-			return reports, checkd.fault(report)
+			return Look(reports, checkd.fault(report))
 		reports.append(report)
 		if report.get("status") != "ok":
 			break
 
-	return reports, ""
+	return Look(reports)

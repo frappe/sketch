@@ -51,6 +51,7 @@ const CASES = {
 	tight: { routes: 6, kind: 'chart', options: 3, timeoutMs: 6000 },
 	stuck: { routes: 4, stuck: '/p2', timeoutMs: 5000 },
 	font: { routes: 4, font: '/p2', timeoutMs: 5000 },
+	cards: { routes: 4, font: '/p2', timeoutMs: 5000, thumbnails: true },
 }
 
 let page = ''
@@ -65,10 +66,10 @@ const url = `http://127.0.0.1:${server.address().port}/`
 
 const browser = await chromium.launch()
 const answers = {}
-for (const [name, { timeoutMs, ...holds }] of Object.entries(CASES)) {
+for (const [name, { timeoutMs, thumbnails, ...holds }] of Object.entries(CASES)) {
 	page = `<!doctype html><body></body><script>(${stub})(${JSON.stringify({ kind: 'plain', options: 0, stuck: null, ...holds })})</script>`
 	const start = Date.now()
-	const report = await runCheck(browser, { url, screenshot: true, ...(timeoutMs && { timeoutMs }) })
+	const report = await runCheck(browser, { url, screenshot: true, thumbnails, ...(timeoutMs && { timeoutMs }) })
 	const { visited, skipped, status, screenshots } = report
 	answers[name] = { ms: Date.now() - start, status, visited, skipped, screenshots: screenshots.length }
 }

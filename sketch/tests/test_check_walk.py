@@ -74,6 +74,9 @@ class TestCheckWalk(TestCase):
 		self.assertIn("with this route open", answer["skipped"][0]["reason"])
 
 	def test_a_picture_that_never_comes_does_not_cost_the_report(self):
-		answer = self.answers["font"]
-		self.assertEqual((answer["status"], answer["visited"]), ("ok", ["/", "/p1"]))
-		self.assertEqual([entry["route"] for entry in answer["skipped"]], ["/p2", "/p3"])
+		for name in ("font", "cards"):
+			with self.subTest(name):
+				answer = self.answers[name]
+				self.assertEqual((answer["status"], answer["visited"]), ("ok", ["/", "/p1"]))
+				self.assertEqual([entry["route"] for entry in answer["skipped"]], ["/p2", "/p3"])
+				self.assertLess(answer["ms"], 7000)

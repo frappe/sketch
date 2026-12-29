@@ -46,7 +46,8 @@ export function measureLooks() {
 			const style = getComputedStyle(up)
 			if (style.position === 'fixed' || style.position === 'sticky' || up.getAttribute('role') === 'dialog') floats = true
 			if (style.webkitLineClamp !== 'none') ellipsis = true
-			if (style.overflowX === 'visible' && style.overflowY === 'visible') continue
+			// An inline box clips nothing, whatever its overflow says.
+			if (style.display === 'inline' || (style.overflowX === 'visible' && style.overflowY === 'visible')) continue
 			const clip = up.getBoundingClientRect()
 			if (style.overflowX === 'auto' || style.overflowX === 'scroll') scrolls = true
 			if (style.textOverflow === 'ellipsis') {

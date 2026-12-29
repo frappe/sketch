@@ -137,6 +137,12 @@ class TestLooks(IntegrationTestCase):
 			),
 		)
 
+	def test_an_inline_box_cuts_nothing(self):
+		style = "overflow: hidden; text-overflow: ellipsis; white-space: nowrap; {}"
+		label = "<p><span style='{}'>Overdue</span></p>"
+		self.assertNotIn("text-squeezed", self.page("d2t-looks-inline", label.format(style.format(""))))
+		self.assertIn("text-squeezed", self.page("d2t-looks-block", label.format(style.format("display: block; width: 20px"))))
+
 	def test_a_border_inside_a_border_is_reported(self):
 		card = "border: 1px solid #ddd; border-radius: 12px; padding: 16px"
 		inner = f"<div style='{card}'>Tidewell<br>$84,200<br>Active</div>"

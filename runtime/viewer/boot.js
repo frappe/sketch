@@ -792,6 +792,9 @@ function variantsOf(data, compiled, blocks, skip, loader) {
   return out
 }
 
+// The files of the prototype one of them imports.
+const importsOf = (view, file, code) => [...code.matchAll(SPEC)].flatMap((m) => (m[3].startsWith('.') ? [resolve(view, file, m[3])].filter(Boolean) : []))
+
 // Every `<Variants>` tag the owner wrote, as the compiler read it (runtime-entry/compiler.js variantsIn), and which files
 // each file imports. The recorder lists each tag once, whether or not a page draws it (runtime/variants/hosts.ts).
 function catalogOf(view, owned, variants) {
@@ -799,7 +802,7 @@ function catalogOf(view, owned, variants) {
   const imports = {}
   for (const [file, code] of Object.entries(owned)) {
     for (const v of variants[file] ?? []) tags.push({ file, ...v })
-    imports[file] = [...code.matchAll(SPEC)].flatMap((m) => (m[3].startsWith('.') ? [resolve(view, file, m[3])].filter(Boolean) : []))
+    imports[file] = importsOf(view, file, code)
   }
   return { tags, imports }
 }
@@ -1021,12 +1024,7 @@ async function run() {
 
   if (recording(data)) {
     const { record, views } = await import('sketch:record')
-    const imports = Object.fromEntries(
-      Object.entries(owned).map(([file, code]) => [
-        file,
-        [...code.matchAll(SPEC)].flatMap((m) => (m[3].startsWith('.') ? [resolve(view, file, m[3])].filter(Boolean) : [])),
-      ]),
-    )
+    const imports = Object.fromEntries(Object.entries(owned).map(([file, code]) => [file, importsOf(view, file, code)]))
     tailwind.seed(Object.values(owned))
     await tailwind.start()
     const env = {

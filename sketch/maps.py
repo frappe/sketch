@@ -773,16 +773,21 @@ def request_refresh(name: str, *, after_commit: bool = True, visitor: bool = Fal
 	try:
 		if recording(name):
 			return True
-		if map_views.due(name):
+		rest = map_views.due(name)
+		if rest and (not visitor or map_views.recording(name)):
 			return map_views.queue(name)
 
 		account = VISITORS if visitor else frappe.db.get_value("Sketch Prototype", name, "owner")
 		other = frappe.cache().get_value(_owner_key(account))
-		if other and other != name and recording(other):
+		if other and other != name and (recording(other) or map_views.recording(other)):
 			return True
 
 		if not throttle.allow(f"maps|{account}", RECORDINGS_PER_ACCOUNT, RECORDING_WINDOW):
 			return False
+
+		if rest:
+			frappe.cache().set_value(_owner_key(account), name, expires_in_sec=ONE_AT_A_TIME)
+			return map_views.queue(name)
 
 		frappe.enqueue(
 			"sketch.maps.record",
@@ -804,15 +809,17 @@ def opened(name: str, *, may_refresh: bool) -> dict:
 	"""Somebody opened the map. Asks for a recording when one is due, and returns `state`.
 
 	The owner and invited editors get a new recording whenever the tree has
-	changed. Anyone else only gets the first one, and all of them together one
-	at a time: a stranger must not be able to buy browser runs by reading (the
-	rule `api` has for thumbnails).
+	changed. Anyone else only gets the first one, with its second part when that
+	got lost, and all of them together one at a time: a stranger must not be
+	able to buy browser runs by reading (the rule `api` has for thumbnails).
 	"""
+	from sketch import map_views
+
 	if time.time() - last_opened(name) > 24 * 3600:
 		_note_opened(name)
 
 	now = state(name)
-	if now["state"] == "missing" or (now["state"] == "stale" and may_refresh):
+	if now["state"] == "missing" or (now["state"] == "stale" and (may_refresh or map_views.due(name))):
 		now["recording"] = request_refresh(name, after_commit=False, visitor=not may_refresh)
 	return now
 

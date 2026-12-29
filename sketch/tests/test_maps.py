@@ -845,6 +845,34 @@ class TestMapSecondPart(MapCase):
 		self.assertTrue(maps.opened(self.doc.name, may_refresh=True)["recording"])
 		self.assertEqual(self.enqueue.call_args.args, ("sketch.map_views.record",))
 
+	def test_a_visitor_asks_again_for_the_second_part_and_for_no_new_recording(self):
+		self.first()
+		visitors = maps._owner_key(maps.VISITORS)
+		self.addCleanup(frappe.cache().delete_value, visitors)
+		# The job that was drawing it is gone.
+		frappe.cache().delete_value(map_views._key(self.doc.name))
+		self.enqueue.reset_mock()
+
+		self.assertTrue(maps.opened(self.doc.name, may_refresh=False)["recording"])
+		self.assertEqual(self.enqueue.call_args.args, ("sketch.map_views.record",))
+		self.assertEqual(frappe.cache().get_value(visitors), self.doc.name)
+
+		other = utils.make_prototype(self.user, "d2t-map-second", files=TREE)
+		self.addCleanup(utils.drop_prototype, other.name)
+		self.assertTrue(maps.opened(other.name, may_refresh=False)["recording"])
+		self.assertEqual(self.enqueue.call_count, 1)
+
+		for _ in range(maps.RECORDINGS_PER_ACCOUNT + 3):
+			frappe.cache().delete_value(map_views._key(self.doc.name))
+			more = maps.opened(self.doc.name, may_refresh=False)["recording"]
+		self.assertFalse(more)
+		self.assertEqual(self.enqueue.call_count, maps.RECORDINGS_PER_ACCOUNT)
+
+		self.touch()
+		self.enqueue.reset_mock()
+		self.assertFalse(maps.opened(self.doc.name, may_refresh=False)["recording"])
+		self.enqueue.assert_not_called()
+
 	def test_it_steps_aside_for_the_others_and_is_queued_behind_them(self):
 		self.first()
 		self.enqueue.reset_mock()

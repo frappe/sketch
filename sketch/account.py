@@ -124,7 +124,12 @@ def _retire(user: str) -> None:
 
 	anon = f"deleted-user-{frappe.generate_hash(length=12)}@{ANON_DOMAIN}"
 	# Not `frappe.rename_doc`: it checks that the person may rename a User row, and they may not.
-	rename_doc(doctype=USER, old=user, new=anon, force=True, ignore_permissions=True, show_alert=False)
+	# `user_hooks.before_rename` checks it too, and lets this one through by the flag.
+	frappe.flags.retiring_account = user
+	try:
+		rename_doc(doctype=USER, old=user, new=anon, force=True, ignore_permissions=True, show_alert=False)
+	finally:
+		frappe.flags.retiring_account = None
 	# Past every check that can refuse: their Prototypes' files go from here on. `doc` keeps
 	# the old name, which their Prototypes' owner field still holds.
 	doc.run_method("after_delete")

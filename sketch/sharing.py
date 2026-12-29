@@ -73,6 +73,8 @@ MAX_EDITOR_FILES = 30
 MAX_EDITOR_BYTES = 400_000
 
 USERNAME = re.compile(r"[a-z][a-z0-9-]{2,29}")
+#: One name after /files/, so no "/files/../api/..." either.
+PHOTO = re.compile(r"/files/[^/\\]+|https://avatars\.githubusercontent\.com/[^\s\\]+")
 FOLDER = re.compile(r"src/variants/@([a-z0-9-]+)/")
 VARIANT_OPEN = re.compile(r"<variant\b", re.IGNORECASE)
 VARIANT_TAG = re.compile(r"<variant\b([^>]*?)/?>", re.IGNORECASE)
@@ -208,13 +210,37 @@ def username_of(user: str) -> str:
 
 def person(user: str) -> dict:
 	"""How a person shows in a list: username, full name, picture. Never the email, which is the login."""
-	row = frappe.db.get_value("User", user, ["username", "full_name", "user_image"], as_dict=True) or {}
-	username = row.get("username") or ""
+	return next(iter(persons([user]).values()), {"username": "", "full_name": "", "user_image": ""})
+
+
+def persons(users: list[str]) -> dict[str, dict]:
+	"""`person` for several at once, by account. An account that is gone is left out."""
+	if not users:
+		return {}
+
+	rows = frappe.get_all(
+		"User",
+		filters={"name": ["in", users]},
+		fields=["name", "username", "full_name", "user_image"],
+		limit_page_length=0,
+	)
 	return {
-		"username": username,
-		"full_name": (row.get("full_name") or "").strip() or username,
-		"user_image": row.get("user_image") or "",
+		row.name: {
+			"username": row.username or "",
+			"full_name": (row.full_name or "").strip() or row.username or "",
+			"user_image": photo(row.user_image),
+		}
+		for row in rows
 	}
+
+
+def photo(url: str | None) -> str:
+	"""A person's picture, or "" for one that is neither a file on this site nor GitHub's.
+
+	Core lets everybody write any URL there, and whoever sees the list would load it: the address
+	would tell its owner who looked, and when.
+	"""
+	return url if url and PHOTO.fullmatch(url) else ""
 
 
 def editors(name: str) -> list[dict]:
@@ -296,8 +322,7 @@ _KNOWN = """(
 
 
 #: True for someone at the owner's organisation (`sketch.organisation`). A null domain matches nobody.
-_COLLEAGUE = """u.name in (
-	select m.user from `tabSketch Confirmed Email` m where substring_index(m.name, '@', -1) = %(domain)s)"""
+_COLLEAGUE = f"u.name in (select w.user from {organisation.MEMBERS} w)"
 
 
 #: True for an editor of the Prototype being shared: already in, so never suggested.
@@ -319,7 +344,7 @@ def search(doc, query: str) -> list[dict]:
 	if len(query) < MIN_QUERY or "@" in query:
 		return []
 
-	prefix = _escape_like(query) + "%"
+	prefix = escape_like(query) + "%"
 	rows = frappe.db.sql(
 		f"""
 		select u.username, u.full_name, u.user_image
@@ -347,13 +372,13 @@ def search(doc, query: str) -> list[dict]:
 		{
 			"username": row.username,
 			"full_name": (row.full_name or "").strip() or row.username,
-			"user_image": row.user_image or "",
+			"user_image": photo(row.user_image),
 		}
 		for row in rows
 	]
 
 
-def _escape_like(text: str) -> str:
+def escape_like(text: str) -> str:
 	"""`text` matched literally by LIKE: a typed % or _ is not a wildcard."""
 	return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
@@ -643,7 +668,7 @@ def people(usernames, disabled: bool = False) -> dict:
 		found[row.username] = {
 			"username": row.username,
 			"name": (row.full_name or "").strip() or row.username,
-			"image": row.user_image or "",
+			"image": photo(row.user_image),
 		}
 
 	return found

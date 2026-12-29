@@ -19,9 +19,11 @@ import hashlib
 import hmac
 import secrets
 import time
+from contextlib import suppress
 
 import frappe
 from frappe import _
+from frappe.email.smtp import SMTPServer
 from frappe.twofactor import should_run_2fa
 
 from sketch import organisation, prototype, throttle, welcome
@@ -224,25 +226,79 @@ def code_words(confirming: bool) -> dict:
 
 
 def _send_email(email: str, code: str, words: dict) -> None:
-	"""The code in Sketch's own email (`templates/emails/sketch_code`). Raises when it did not go out.
+	"""The code in Sketch's own email (`templates/emails/sketch_code`). Raises when it did not go out."""
+	send_now(
+		email,
+		subject=_("{0} is your Sketch code").format(code),
+		template="sketch_code",
+		args={**words, "code": code},
+		# The code is a password for 10 minutes. The body goes once sent; the subject stays, for admins only.
+		redact=True,
+	)
+
+
+class MailRun:
+	"""Several emails over one connection to the mail server, and none of them later than `seconds` from now.
+
+	Core opens a connection for each and waits two minutes for a server that does not answer.
+	"""
+
+	def __init__(self, seconds: float):
+		self.ends = time.monotonic() + seconds
+		self.server = None
+
+	def __enter__(self):
+		return self
+
+	def __exit__(self, *_error) -> None:
+		if self.server:
+			self._wait_at_most(1)
+			# The emails are out. A server that is rude about goodbye changes nothing.
+			with suppress(Exception):
+				self.server.quit()
+
+	def is_over(self) -> bool:
+		return time.monotonic() >= self.ends
+
+	def server_for(self, queue):
+		"""What `EmailQueue.send` sends with. None for an account that uses no mail server (Frappe Mail)."""
+		account = queue.get_email_account(raise_error=True)
+		if account.service == "Frappe Mail":
+			return None
+		if not self.server:
+			# Not `account.get_smtp_server()`: that one is shared, and so would its shorter wait be.
+			self.server = SMTPServer(**account.sendmail_config())
+		# At least a second, so an email that starts in time has a chance.
+		self._wait_at_most(max(self.ends - time.monotonic(), 1))
+		return self.server
+
+	def _wait_at_most(self, seconds: float) -> None:
+		self.server.timeout = seconds
+		if self.server._session and self.server._session.sock:
+			self.server._session.sock.settimeout(seconds)
+
+
+def send_now(
+	email: str, subject: str, template: str, args: dict, redact: bool = False, run: MailRun | None = None
+) -> None:
+	"""One of Sketch's own emails, from the site's default outgoing account. Raises when it did not go out.
 
 	Sent here, not by the queue or `now=True`: both try after the answer is settled, so the page would say "We sent a
-	code" about an email that never left.
+	code" about an email that never left. With `run`, over its connection and in its time.
 	"""
 	queue = frappe.sendmail(
 		recipients=[email],
-		subject=_("{0} is your Sketch code").format(code),
-		template="sketch_code",
-		args={**words, "code": code, "logo": prototype.site_url() + LOGO},
+		subject=subject,
+		template=template,
+		args={**args, "logo": prototype.site_url() + LOGO},
 		# The template is the whole page, so neither Frappe's frame nor its styles go around it.
 		raw_html=True,
 		add_css=False,
 		add_unsubscribe_link=False,
-		# The code is a password for 10 minutes. The body goes once sent; the subject stays, for admins only.
-		redact_message_after_send=True,
+		redact_message_after_send=redact,
 	)
 	try:
-		queue.send()
+		queue.send(smtp_server_instance=run.server_for(queue) if run else None)
 		if queue.get_db_value("status") != "Sent":
 			raise frappe.OutgoingEmailError("Outgoing email is muted or suspended")
 	except Exception:

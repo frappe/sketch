@@ -35,6 +35,18 @@ let next: string | null = null
 let generation = 0
 let restarting = false
 
+// The cards belong to one organisation. Somebody who joins another in this tab must not see the old one's under its name.
+watch(domain, () => {
+  generation++
+  restarting = false
+  next = null
+  organisationItems.value = []
+  organisationSearch.value = ''
+  organisationSettled.value = false
+  organisationLoadingMore.value = false
+  organisationFailed.value = false
+})
+
 export const organisationReady = (): boolean =>
   Boolean(next) && !organisationFailed.value && !organisationLoadingMore.value && !restarting
 

@@ -307,7 +307,8 @@ export async function goToLogin(place?: SignInPlace): Promise<void> {
 }
 
 /**
- * End the session, then send the browser to the public feed, which carries the way back in.
+ * End the session, then send the browser to the public feed, which carries the way back in. `next` names another page:
+ * a join link sends someone to /login to sign in with the account their work email already has.
  *
  * `logout` is POST only, so `call` is the right door: it posts, and it adds
  * the CSRF token that `sketch/www/sketch.py` puts on `window`. The path comes
@@ -317,7 +318,7 @@ export async function goToLogin(place?: SignInPlace): Promise<void> {
  * browser only moves after the server answers. On an error the user stays put
  * and reads a toast.
  */
-export async function logout(): Promise<void> {
+export async function logout(next = '/feed'): Promise<void> {
   const url = session.data?.logout_url
   if (url) {
     try {
@@ -327,7 +328,7 @@ export async function logout(): Promise<void> {
       return
     }
   }
-  window.location.href = '/feed'
+  window.location.href = next
 }
 
 /**

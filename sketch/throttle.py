@@ -35,6 +35,17 @@ def allow(key: str, limit: int, seconds: int) -> bool:
 	return count <= limit
 
 
+def give_back(key: str, seconds: int) -> None:
+	"""Uncount one `allow` whose work did not happen, such as an email that never went out. Never raises."""
+	try:
+		name = f"sketch-throttle|{key}|{int(time.time() // seconds)}"
+		# A new window has nothing to give back, and a count below zero would allow one more.
+		if frappe.cache().exists(name):
+			frappe.cache().incrby(frappe.cache().make_key(name), -1)
+	except Exception:
+		frappe.logger("sketch").error(f"throttle {key} not given back", exc_info=True)
+
+
 def allow_client(key: str, client: str | None, per_client: int, per_site: int, seconds: int) -> bool:
 	"""`allow` for one client and then for the whole site, so neither one client nor many together write
 	without end. A client nobody can name (`client` is None) counts for the site alone."""

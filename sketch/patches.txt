@@ -22,3 +22,4 @@ sketch.patches.v1_0.index_events_by_day
 sketch.patches.v1_0.add_welcome_flag
 sketch.patches.v1_0.move_is_public_to_access
 sketch.patches.v1_0.lock_user_fields
+sketch.patches.v1_0.fill_mailboxes

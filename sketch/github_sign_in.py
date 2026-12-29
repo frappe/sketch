@@ -76,8 +76,7 @@ def finish(info: dict, state: str, account: str | None = None, others: list[str]
 	if frappe.session.user != account:
 		return
 
-	for address in verified:
-		organisation.confirm(account, address, organisation.GITHUB)
+	organisation.confirm_all(account, verified, organisation.GITHUB)
 	# The callback is a GET, which Frappe does not commit.
 	frappe.db.commit()
 

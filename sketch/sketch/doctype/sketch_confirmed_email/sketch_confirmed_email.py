@@ -8,6 +8,8 @@ Every write goes through `sketch.organisation`. A Sketch User has no access to t
 
 from frappe.model.document import Document
 
+from sketch import organisation, personal_email
+
 
 class SketchConfirmedEmail(Document):
 	# begin: auto-generated types
@@ -18,9 +20,13 @@ class SketchConfirmedEmail(Document):
 	if TYPE_CHECKING:
 		from frappe.types import DF
 
+		domain: DF.Data
 		email: DF.Data
+		mailbox: DF.Data
 		source: DF.Literal["Code", "GitHub"]
 		user: DF.Link
 	# end: auto-generated types
 
-	pass
+	def before_validate(self):
+		self.domain = personal_email.domain_of(self.email)
+		self.mailbox = organisation.mailbox(self.email)

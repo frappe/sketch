@@ -18,7 +18,7 @@ from urllib.parse import unquote
 import frappe
 from frappe.www.login import get_context as get_core_context
 
-from sketch import github_sign_in, prototype, sharing
+from sketch import github_sign_in, join, organisation, prototype, sharing
 from sketch.www.sketch import AFTER_LOGIN_COOKIE
 
 no_cache = True
@@ -55,6 +55,9 @@ def get_context(context):
 	context.title = "Sign in"
 	context.signup_form_template = None
 	context.reason = reason()
+	# A join link sent them, so the page says where they are going and which address gets them in.
+	context.join_domain = join.domain_in(_after_login())
+	context.join_name = organisation.name_of(context.join_domain) if context.join_domain else ""
 	# GitHub only: its callback is the one that checks the address (`sketch/github_sign_in.py`).
 	context.provider_logins = [
 		one for one in context.provider_logins if one["name"] == github_sign_in.PROVIDER
@@ -73,9 +76,12 @@ def reason() -> str:
 	Prototype this visitor can open is named: they are not learning a title they
 	could not already read.
 	"""
-	path = unquote(frappe.request.cookies.get(AFTER_LOGIN_COOKIE) or "")
-	found = COMMENTING.match(path)
+	found = COMMENTING.match(_after_login())
 	doc = prototype.resolve_public(*found.groups()) if found else None
 	if not doc or not sharing.can_view(doc.name, frappe.session.user):
 		return ""
 	return f"Sign in to comment on {doc.title}"
+
+
+def _after_login() -> str:
+	return unquote(frappe.request.cookies.get(AFTER_LOGIN_COOKIE) or "")

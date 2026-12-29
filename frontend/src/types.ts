@@ -27,6 +27,8 @@ export interface SketchSession {
   organisation?: Organisation | null
   /** How many prototypes are shared with it. Optional because the server field is new. */
   organisation_total?: number
+  /** How many people are in it. Optional for the same reason. */
+  organisation_members?: number
   /** The account menu offers Reports to a System Manager only. */
   is_system_manager?: boolean
 }
@@ -34,6 +36,71 @@ export interface SketchSession {
 export interface Organisation {
   email: string
   domain: string
+}
+
+/** One person in the member list. Named by their work email; the one they sign in with is never sent. */
+export interface OrganisationMember {
+  email: string
+  username: string
+  full_name: string
+  user_image: string
+  is_admin: boolean
+  is_you: boolean
+}
+
+/** An address that was emailed the join link and has not joined yet. `sent` reads "2 days ago". */
+export interface OrganisationInvite {
+  email: string
+  sent: string
+}
+
+/** Somebody taken out. `key` is what `add_back` takes. `full_name` is the address when their account is gone. */
+export interface RemovedMember {
+  key: string
+  email: string
+  username: string
+  full_name: string
+  user_image: string
+  /** "2 days ago". */
+  removed: string
+}
+
+/** One batch of a list, and how long the whole list is. */
+export interface ListBatch<T> {
+  rows: T[]
+  total: number
+}
+
+/** `everyone` is the count before any search. */
+export interface MemberBatch extends ListBatch<OrganisationMember> {
+  everyone: number
+}
+
+/** What Settings → Organisation opens with. `sketch.organisation_people.overview`. */
+export interface OrganisationOverview {
+  domain: string
+  /** "Frappe" for frappe.io. */
+  name: string
+  /** Every one the reader is in, this one too. */
+  organisations: { domain: string; name: string }[]
+  /** The join link, the same for everyone. */
+  link: string
+  is_admin: boolean
+  /** How many admins it has. 0 until somebody takes the role. */
+  admins: number
+  members: MemberBatch
+  /** Null for somebody who is not an admin. */
+  invited: ListBatch<OrganisationInvite> | null
+  removed: ListBatch<RemovedMember> | null
+}
+
+/** Where the reader stands with the organisation a join link names. `sketch.join.status`. */
+export interface JoinStatus {
+  state: 'member' | 'removed' | 'outside'
+  domain: string
+  name: string
+  /** Where a member goes. */
+  redirect: string
 }
 
 /** Who can open a prototype (`sketch/access.py`). The words for each are in `access.ts`. */

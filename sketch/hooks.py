@@ -356,12 +356,14 @@ ignore_links_on_delete = ["Sketch Event"]
 # or token Authorization scheme (frappe/auth.py:649-651, 734-738). This hook
 # runs inside init_request (frappe/app.py:183-184), ahead of all three. It
 # returns at once on every path but /mcp.
-# The second and third keep a shared link's secret out of logs and error reports. The last runs on every
-# request and closes core's own @mention search.
+# The first two keep a shared link's secret out of logs and error reports, so they come before the session
+# check, which can refuse a request. The check comes before the hooks that read who is signed in. The last hook runs on
+# every request and closes core's own @mention search.
 before_request = [
-	"sketch.mcp.http.before_request",
 	"sketch.error_reports.before_request",
 	"sketch.share_link.before_request",
+	"sketch.request_session.before_request",
+	"sketch.mcp.http.before_request",
 	"sketch.mention_search.close_core_search",
 ]
 
@@ -380,7 +382,11 @@ before_request = [
 # exception path (frappe/app.py:121-123) and below sync_database on the good one
 # (frappe/app.py:127). A tool call that raised and rolled back to its savepoint
 # still leaves its row. See sketch/events.py.
-after_request = ["sketch.mcp.http.after_request", "sketch.events.flush_after_request"]
+after_request = [
+	"sketch.request_session.after_request",
+	"sketch.mcp.http.after_request",
+	"sketch.events.flush_after_request",
+]
 
 # Job Events
 # ----------

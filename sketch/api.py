@@ -1050,7 +1050,10 @@ def rename_prototype(slug: str, title: str) -> dict:
 
 @frappe.whitelist(methods=["POST"])
 def set_public(slug: str, is_public: bool) -> dict:
-	"""Public, or only invited people. A page loaded before `set_access` existed still calls this."""
+	"""Public, or only invited people. A page loaded before `set_access` existed still calls this.
+
+	Nothing in the app does, so it can go one release after `set_access` ships.
+	"""
 	doc = prototype.resolve_owned(slug)
 	access.set_level(doc, access.PUBLIC if is_public else access.INVITED)
 	return _row(doc.as_dict())

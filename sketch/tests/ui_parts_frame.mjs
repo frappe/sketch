@@ -93,6 +93,7 @@ async function narrow() {
   if (answer.composer === 'hangs') return
   answer.cut = await page.locator('[data-test=cut] > *').evaluateAll((all) => all.map((badge) => [...badge.querySelectorAll('span')].some((el) => el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).textOverflow === 'ellipsis')))
   answer.remove = await page.locator('[data-test=file]').evaluate((el) => el.querySelector('button').getBoundingClientRect().right <= el.firstElementChild.getBoundingClientRect().right)
+  answer.badge = await page.locator('[data-test=badge]').evaluate((box, long) => [...box.querySelectorAll('span')].filter((el) => el.innerText.trim() === long).every((el) => el.getBoundingClientRect().left > box.getBoundingClientRect().left), 'Waiting for the approval of the finance team')
 }
 
 async function tops() {

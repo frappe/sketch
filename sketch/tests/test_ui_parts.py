@@ -64,7 +64,7 @@ import { Stats } from 'sketch:ui'
 """
 NARROW = """<script setup>
 import { ref } from 'vue'
-import { Attachment, Composer, Priority, Status } from 'sketch:ui'
+import { Attachment, Composer, MediaCard, Priority, Status } from 'sketch:ui'
 const text = ref('')
 const long = 'Waiting for the approval of the finance team'
 </script>
@@ -72,6 +72,7 @@ const long = 'Waiting for the approval of the finance team'
   <div style="width: 296px"><Composer v-model="text" compact placeholder="Ask about this customer, their orders or invoices" /></div>
   <div data-test="cut" class="flex flex-col" style="width: 120px; padding: 0 8px"><Status :label="long" /><Priority :label="long" /></div>
   <div data-test="file"><Attachment name="A contract with a very long name for one file.pdf" size="2 MB" removable /></div>
+  <div data-test="badge" style="width: 200px"><MediaCard title="Room" :badge="long" /></div>
 </template>
 """
 WEEK = """<script setup>
@@ -251,3 +252,6 @@ class TestUiParts(IntegrationTestCase):
 	def test_a_long_label_ends_in_an_ellipsis_and_keeps_the_remove_button(self):
 		self.check("cut", [True, True])
 		self.check("remove", True)
+
+	def test_a_long_badge_stays_on_its_picture(self):
+		self.check("badge", True)

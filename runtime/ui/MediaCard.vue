@@ -36,7 +36,7 @@ const face = computed(() => (props.person ? photo(props.person) : image.value &&
       <slot v-else name="cover">
         <span :class="icon ?? 'lucide-image'" class="absolute start-3.5 top-3.5 size-6" aria-hidden="true" />
       </slot>
-      <Badge v-if="badge" variant="ghost" size="lg" class="absolute end-2 top-2 bg-surface-base"><span class="min-w-0 truncate">{{ badge }}</span></Badge>
+      <Badge v-if="badge" variant="ghost" size="lg" class="absolute end-2 top-2 max-w-[calc(100%-1rem)] bg-surface-base"><span class="min-w-0 truncate">{{ badge }}</span></Badge>
       <template v-if="own && !face">
         <Button
           icon="lucide-camera" :label="image ? `Change the photo of ${title}` : `Add a photo of ${title}`" :tooltip="image ? 'Change photo' : 'Add photo'"

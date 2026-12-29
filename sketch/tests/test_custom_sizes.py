@@ -45,6 +45,12 @@ class TestCustomSizes(TestCase):
 		self.assertEqual(line["route"], "src/pages/Home.vue")
 		self.assertIn("`p-[9px]`", line["message"])
 
+	def test_the_files_left_out_are_counted(self):
+		tree = {f"src/{name}.vue": '<p class="p-[9px]" />' for name in "abcde"}
+		lines = custom_sizes.looks(tree)
+		self.assertEqual([line["route"] for line in lines], ["src/a.vue", "src/b.vue", "src/c.vue", "src/d.vue"])
+		self.assertIn("2 more file(s)", lines[-1]["message"])
+
 	def test_a_size_is_found_wherever_a_class_starts(self):
 		source = "md:hover:p-[9px] [&>p]:p-[9px] !p-[9px] md:!p-[9px] card.p-[9px] -p-[9px] group-p-[9px]"
 		self.assertEqual(

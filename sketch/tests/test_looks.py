@@ -344,6 +344,13 @@ class TestLooks(IntegrationTestCase):
 		template = "<Page title='Rent'><DataTable :rows='rows' :columns=\"[{ key: 'name', label: 'Tenant' }, { key: 'rent', label: 'Rent', type: 'money' }]\"><template #actions><Button label='Send a reminder' /><Button label='Record payment' /></template></DataTable></Page>"
 		self.assertEqual(self.page("d2t-looks-buttons", template, script), [])
 
+	def test_the_faults_left_out_are_counted(self):
+		names = " ".join(f"text-ink-made-{n}" for n in range(5))
+		result = self.check("d2t-looks-more", {"src/App.vue": f"<template><p class='{names}'>Oakland</p></template>", "src/router.ts": "export default [{ path: '/', component: {} }]"})
+		messages = [look["message"] for look in result["looks"] if look["kind"] in ("class-unknown", "more")]
+		self.assertEqual(len(messages), 3)
+		self.assertIn("3 more fault(s) on this page", messages[-1])
+
 	def test_every_option_of_a_set_is_drawn_and_measured(self):
 		files = {
 			"src/App.vue": "<template><RouterView /></template>",

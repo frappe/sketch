@@ -444,7 +444,11 @@ export function measureLooks() {
 	]
 	for (const rule of rules) rule()
 
-	// The same fault repeats on every row, so two of a kind say enough.
+	// The same fault repeats on every row, so two of a kind say enough. The second says how many `more` there were.
 	const seen = {}
-	return found.filter((f) => (seen[f.kind] = (seen[f.kind] ?? 0) + 1) <= 2)
+	return found.filter((f) => {
+		const same = (seen[f.kind] ??= [])
+		if (same.length === 2) same[1].more = (same[1].more ?? 0) + 1
+		return same.length < 2 && same.push(f)
+	})
 }

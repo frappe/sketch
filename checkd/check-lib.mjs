@@ -4,7 +4,7 @@
 
 // The walk is capped, and the whole check is capped. A silent cap reads as
 // "everything is fine", so every route the walk leaves out goes into `skipped`
-// with a reason (trap 12).
+// with a reason, and the faults past a page's cap are counted (trap 12).
 import { MAX_LOOKS, measureLooks } from './looks.mjs'
 
 /** How long a chart takes to grow before its screenshot: ECharts' default entry animation is 1000 ms. */
@@ -363,7 +363,9 @@ export async function runCheck(
 		/** Put a finished look in the report. */
 		function note({ route, faults, png }) {
 			visited.push(route)
-			for (const fault of faults.slice(0, MAX_LOOKS)) looks.push({ route, ...fault })
+			for (const { kind, message } of faults.slice(0, MAX_LOOKS)) looks.push({ route, kind, message })
+			const more = faults.reduce((sum, fault) => sum + (fault.more ?? 0), Math.max(0, faults.length - MAX_LOOKS))
+			if (more) looks.push({ route, kind: 'more', message: `${more} more fault(s) on this page, not listed: fix these, then check it again` })
 			if (png) screenshots.push({ route, viewport, fullPage, png_base64: png.toString('base64') })
 		}
 		const walkedAt = Date.now()

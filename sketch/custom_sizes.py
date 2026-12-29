@@ -45,7 +45,11 @@ def looks(tree: dict[str, str]) -> list[dict]:
 			message = f"{len(swaps)} sizes made up by hand, where frappe-ui has its own: {named}"
 			lines.append({"route": path, "kind": "custom-size", "message": message})
 
-	return lines[:MAX_FILES]
+	left = lines[MAX_FILES:]
+	if left:
+		message = f"{len(left)} more file(s) with sizes made up by hand, not listed: fix these, then check again"
+		lines[MAX_FILES:] = [{"route": left[0]["route"], "kind": "custom-size", "message": message}]
+	return lines
 
 
 def swap(match: re.Match) -> tuple[str, str] | None:

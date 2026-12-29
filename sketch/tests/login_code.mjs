@@ -1,4 +1,5 @@
-// The code step of /login after a refused code, and the feed's two Sign in buttons, in a real browser.
+// The code step of /login after a refused code, the feed's two Sign in buttons, and the one on the page for a
+// prototype that does not open, in a real browser.
 // `test_login_code.py` reads the JSON this prints on stdout and makes the assertions.
 //
 //   node login_code.mjs <playwright entry> <host> <port>
@@ -12,6 +13,11 @@ const { chromium } = await import(pathToFileURL(playwrightEntry).href)
 const ORIGIN = `http://${host}:${port}`
 const REFUSAL = "That code didn't work"
 const answer = { errors: [], sent: [], feed: {} }
+/** The page to come back to after login, as the browser keeps it, or null. */
+const remembered = async (context) => {
+	const kept = (await context.cookies()).find((cookie) => cookie.name === 'sketch_after_login')
+	return kept ? kept.value : null
+}
 
 const browser = await chromium.launch({ args: [`--host-resolver-rules=MAP ${host} 127.0.0.1`] })
 
@@ -88,8 +94,18 @@ try {
 		await page.evaluate(() => (document.cookie = 'sketch_after_login=%2Fsettings; path=/'))
 		await find(page).click()
 		await page.waitForURL('**/login')
-		const kept = (await context.cookies()).find((cookie) => cookie.name === 'sketch_after_login')
-		answer.feed[name] = { places, kept: kept ? kept.value : null }
+		answer.feed[name] = { places, kept: await remembered(context) }
+		await context.close()
+	}
+
+	// The page for a prototype that does not open, at one of the prototype's own pages.
+	{
+		const context = await browser.newContext()
+		const page = await context.newPage()
+		await page.goto(`${ORIGIN}/u/nobody-here/nothing?key=secret&theme=dark#/deals?s=deals.loading`)
+		await page.getByRole('button', { name: 'Sign in' }).click()
+		await page.waitForURL('**/login')
+		answer.closed = decodeURIComponent(await remembered(context))
 		await context.close()
 	}
 } finally {

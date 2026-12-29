@@ -1,7 +1,7 @@
 # Copyright (c) 2026, Faris Ansari and contributors
 # For license information, please see license.txt
 
-"""/login after a refused code, and where the feed's Sign in buttons lead, in a real browser.
+"""/login after a refused code, and where the other Sign in buttons lead, in a real browser.
 
 `login_code.mjs` answers the sign-in calls itself, so no email goes out.
 
@@ -68,6 +68,11 @@ class TestLoginCode(IntegrationTestCase):
 		"""Nothing remembered means My prototypes, where a new person finds the setup steps."""
 		self.assertEqual(self.seen["feed"]["hero"], {"places": ["feed_hero"], "kept": None}, self.say())
 		self.assertEqual(self.seen["feed"]["bar"], {"places": ["top_bar"], "kept": None}, self.say())
+
+	def test_a_page_that_does_not_open_comes_back_to_the_page_inside_it(self):
+		self.assertEqual(
+			self.seen["closed"], "/u/nobody-here/nothing?theme=dark#/deals?s=deals.loading", self.say()
+		)
 
 	def test_no_page_errors(self):
 		self.assertEqual(self.seen["errors"], [], self.say())

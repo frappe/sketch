@@ -536,6 +536,15 @@ try {
 	await owner.getByRole('dialog').waitFor({ state: 'detached', timeout: 10000 })
 	await owner.locator(tileOf('bars')).dblclick()
 	await owner.getByRole('dialog', { name: /^Preview of/ }).waitFor({ timeout: 10000 })
+	// In a field over it both keys are about the words. There is none of its own today, so it gets one.
+	await owner.getByRole('dialog', { name: /^Preview of/ }).evaluate((e) => e.append(Object.assign(document.createElement('input'), { id: 'typed', value: 'abc' })))
+	await owner.locator('#typed').press('End')
+	await owner.locator('#typed').press('Backspace')
+	await owner.locator('#typed').press('Home')
+	await owner.locator('#typed').press('Delete')
+	await sleep(500)
+	answer.typed = [await owner.locator('#typed').inputValue(), await owner.getByRole('dialog').count()]
+	await owner.locator('#typed').evaluate((e) => e.remove())
 	await owner.keyboard.press('Backspace')
 	await owner.getByRole('dialog', { name: /^Preview of/ }).waitFor({ state: 'detached', timeout: 10000 })
 	answer.deleteKey.push((await question(owner)).title)

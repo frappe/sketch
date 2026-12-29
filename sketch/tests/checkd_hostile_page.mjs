@@ -25,10 +25,24 @@ for (const [name, size] of Object.entries(CROPS)) Object.assign(LOT, { snaps: { 
 const page = (html) => ({ html: `<html xmlns="http://www.w3.org/1999/xhtml">${html}</html>`, scroll: [] })
 const MANY = { ...ANSWER, map: { screens: [] }, snaps: { many: page('<i/>'.repeat(20_001)), few: page('<b>words</b>') } }
 const HEAVY = { ...ANSWER, snaps: { heavy: page('<img src="sketch-pic-0"/>') }, pictures: [`data:image/png;base64,${randomBytes(3_300_000).toString('base64')}`] }
+// Styles that ask for something, however it is written, next to what may stay. And a text that is one page as it is handed
+// over and another once it is read again: its styles end early and what was in them is markup, with the same elements in order.
+const FONT = (url) => `@font-face{font-family:x;src:url(${url})}`
+const STYLED = {
+	...ANSWER,
+	css: `@import url(/asked-0);.a{background:url(https://outside.test/asked-1)}.b{background:\\75 rl("/asked-2")}.c::before{content:"url(words)"}.d{mask-image:url("#own")}.e{background:url("sketch-pic-0(%23b)")}.f{--g:url( '/asked-3' )}`,
+	fonts: `${FONT('"/sketch-runtime/1.3.0/Inter.var.woff2?v=3.19"')}${FONT('"/sketch-runtime/1.3.0/Inter.var.woff2?reached-4"')}${FONT('/asked-5')}${FONT('data:font/woff2;base64,AAAA')}`,
+	snaps: {
+		styled: page('<p style="color:red;background:url(/asked-6)">words</p><svg xmlns="http://www.w3.org/2000/svg"><g mask="url(#own)" fill="url(/asked-7)"/></svg><style>i{background:url(/asked-8)}</style>'),
+		string: page('<style>i::before{content:"&lt;/style&gt;&lt;img src=/asked-9 onerror=1&gt;&lt;textarea&gt;"}</style><img alt=""/><textarea/>'),
+		text: page('<xmp>&lt;/xmp&gt;&lt;img src="/asked-9" onerror="1"&gt;&lt;textarea&gt;</xmp><img alt=""/><textarea/>'),
+	},
+}
 const script = (json) => JSON.stringify(json).replaceAll('</', '<\\/')
 const PAGES = {
 	'/hung': `<script>let asked = 0; Object.defineProperty(window, '__sketch', { get() { while (asked++) asked = 1; return ${READY} } })</script>`,
 	'/still': `<script>window.__sketch = ${READY}; window.__sketchRecord = async () => (${script(ANSWER)})</script>`,
+	'/styled': `<script>window.__sketch = ${READY}; window.__sketchRecord = async () => (${script(STYLED)})</script>`,
 	'/many': `<script>window.__sketch = ${READY}; window.__sketchRecord = async () => (${script(MANY)})</script>`,
 	'/heavy': `<script>window.__sketch = ${READY}; window.__sketchRecord = async () => (${script(HEAVY)})</script>`,
 	'/crops': `<script>window.__sketch = ${READY}; window.__sketchRecord = () => {}; window.__sketchViews = async () => (${script(LOT)})</script>`,
@@ -60,7 +74,7 @@ async function ask(route, body, signal) {
 	const { status, errors, files, map } = await answer.json()
 	const parts = Object.fromEntries(Object.entries(map?.parts ?? {}).map(([key, [n]]) => [key, files[`${n}-p`]]))
 	const bundle = Object.keys(files ?? {}).find((key) => key.endsWith('-c'))
-	return { status, message: errors?.[0]?.message ?? '', files: Object.keys(files ?? {}), copies: Object.keys(map?.copies ?? {}), photos: map?.photos, unfinished: map?.unfinished, parts, kept: bundle ? brotliDecompressSync(Buffer.from(files[bundle], 'base64')).toString().split('\n').at(-1) : '' }
+	return { status, message: errors?.[0]?.message ?? '', files: Object.keys(files ?? {}), copies: Object.keys(map?.copies ?? {}), photos: map?.photos, unfinished: map?.unfinished, parts, kept: bundle ? brotliDecompressSync(Buffer.from(files[bundle], 'base64')).toString().replace(/^.*\n/, '') : '' }
 }
 
 try {
@@ -78,11 +92,16 @@ try {
 	await left
 	answers.recordAfter = await ask('/record', { url: at('/fine') })
 	answers.still = await ask('/record', { url: at('/still') })
+	answers.styled = await ask('/record', { url: at('/styled') })
 	answers.many = await ask('/record', { url: at('/many') })
 	answers.heavy = await ask('/record', { url: at('/heavy') })
 	// One picture, named a hundred times by a page that is small without it.
 	const bundle = new Bundle({ css: '', fonts: '', pictures: [`data:image/png;base64,${'A'.repeat(1e6)}`], box: '' })
 	answers.bomb = [1, 100].map((times) => bundle.add([{ html: '<img src="sketch-pic-0"/>'.repeat(times), scroll: [] }]))
+	// The same with each `&` in it, which is five letters once it is in a page. And styles alone, which every tile works out.
+	const drawn = new Bundle({ css: '', fonts: '', pictures: [`data:image/svg+xml,${'&'.repeat(1e6)}`], box: '' })
+	answers.escaped = [1, 2].map((times) => drawn.add([{ html: '<img src="sketch-pic-0"/>'.repeat(times), scroll: [] }]))
+	answers.sheets = [1e6, 2.1e6].map((size) => new Bundle({ css: 'x'.repeat(size), fonts: '', pictures: [], box: '' }).add([{ html: '<b></b>', scroll: [] }]))
 	answers.crops = await ask('/record', { url: at('/crops'), only: 'views', plan: { theme: 'light', sets: [], looks: [] } })
 	answers.busy = await ask('/record', { url: at('/busy') })
 	answers.busyList = await ask('/record', { url: at('/busy-list') })

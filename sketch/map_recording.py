@@ -19,7 +19,7 @@ import re
 import frappe
 
 #: Counted up when the recorder learns to do better, so maps made before are made again when they are next opened.
-RECORDER = 10
+RECORDER = 11
 
 MAX_PICTURE = 1_500_000
 #: One bundle of stills, as it is compressed. checkd holds it to 16 MB when it is not (checkd/copies.mjs).

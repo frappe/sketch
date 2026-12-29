@@ -70,8 +70,31 @@ class TestCheckdHostilePage(IntegrationTestCase):
 		for gone in ("script", "onerror", "picture", "ping", "action", "iframe"):
 			self.assertNotIn(gone, kept)
 
+	def test_styles_are_kept_without_an_address_that_asks_for_something(self):
+		styled = self.answers["styled"]
+		self.assertNotRegex(styled["kept"], "asked|outside")
+		# What is in quotes already has its own written another way.
+		self.assertEqual(styled["kept"].replace("&quot;", '"').count('url("data:,")'), 8, styled["kept"])
+		for stays in (
+			'url("/sketch-runtime/1.3.0/Inter.var.woff2?v=3.19")',
+			'url("data:font/woff2;base64,AAAA")',
+			'content: "url(words)"',
+			'url("#own")',
+			'url("sketch-pic-0(%23b)")',
+			'mask="url(#own)"',
+		):
+			self.assertIn(stays, styled["kept"])
+
+	def test_a_text_that_is_another_page_once_it_is_read_is_not_kept(self):
+		styled = self.answers["styled"]
+		self.assertEqual((styled["copies"], sorted(styled["photos"])), (["styled"], ["string", "text"]))
+
 	def test_a_still_that_is_far_larger_once_drawn_is_not_kept(self):
 		self.assertEqual(self.answers["bomb"], [0, -1])
+		self.assertEqual(self.answers["escaped"], [0, -1])
+
+	def test_styles_far_larger_than_those_of_any_page_are_not_kept(self):
+		self.assertEqual(self.answers["sheets"], [0, -1])
 
 	def test_a_page_that_is_too_large_to_be_kept_has_a_large_picture(self):
 		many, heavy = self.answers["many"], self.answers["heavy"]

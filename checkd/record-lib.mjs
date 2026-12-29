@@ -212,7 +212,6 @@ class Drawer {
 			same.set(look, [...(same.get(look) ?? []), key])
 		}
 		this.queue = [...same.values()]
-		this.bundle = new Bundle(this.sheet)
 		this.kept = []
 		this.refused = []
 		this.count = this.queue.length
@@ -222,7 +221,7 @@ class Drawer {
 	async run() {
 		await this.open((easel) => this.takeAll(easel))
 		if (this.queue.length && this.drawn.room()) this.drawn.unfinished = true
-		const packed = await this.bundle.pack()
+		const packed = await (await this.bundle).pack()
 		if (packed && this.drawn.room()) {
 			const n = this.drawn.add({ c: packed })
 			for (const [i, group] of this.kept) for (const key of group) this.drawn.copies[key] = [n, i]
@@ -258,6 +257,9 @@ class Drawer {
 
 	async takeAll({ page, take }) {
 		const { snaps, crops, drawn, left } = this
+		const { css, fonts } = this.sheet
+		this.bundle ??= page.evaluate((s) => window.__sheet(s), { css, fonts }).then((clean) => new Bundle({ ...this.sheet, ...clean }))
+		await this.bundle
 		const [{ files }, begun] = [drawn, Date.now()]
 		const late = () => this.done > 2 && ((Date.now() - begun) / this.done) * (this.count - this.done) > left()
 		for (let group = this.queue.shift(); group; group = this.queue.shift()) {
@@ -355,7 +357,7 @@ class Drawer {
 		const { html, dark, scroll } = this.snaps[group[0]]
 		const themes = []
 		for (const text of dark && this.themes.includes('dark') ? [html, dark] : [html]) themes.push(await page.evaluate((s) => window.__copy(s), { html: text, scroll }))
-		const i = themes.every(Boolean) ? this.bundle.add(themes) : -1
+		const i = themes.every(Boolean) ? (await this.bundle).add(themes) : -1
 		if (i < 0) this.refused.push(group)
 		else this.kept.push([i, group])
 	}

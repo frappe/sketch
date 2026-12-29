@@ -80,23 +80,24 @@ function deadline(promise, ms, cancelled) {
 	const cap = new Promise((_, reject) => {
 		timer = setTimeout(() => {
 			cancelled.value = true
-			reject(new Error(`the check did not finish in ${ms} ms`))
+			reject(new Error(`the check did not finish in ${TIMEOUT_MS} ms`))
 		}, ms)
 	})
 	return Promise.race([promise, cap]).finally(() => clearTimeout(timer))
 }
 
 async function check(request) {
+	const end = Date.now() + TIMEOUT_MS
 	// Layer two, under the route filter in check-lib.mjs. Only the site under
 	// test resolves, so prototype JS cannot name an internal host. The rule
 	// matches the host string before resolution, so on Chromium 151 it covers a
 	// literal IP as well. The route filter stays the control: this one is a
 	// browser flag, and its reach can change with a Chromium version.
 	const { url, rule } = hostRewrite(request.url, request.host)
-	const browser = await getBrowser(rule && `${rule},MAP * ~NOTFOUND`)
+	const launch = () => getBrowser(rule && `${rule},MAP * ~NOTFOUND`)
 
-	// The hard cap covers the queue wait as well, so a caller blocked on one
-	// HTTP call always gets an answer.
+	// The hard cap covers the browser launch and the queue wait as well, so a
+	// caller blocked on one HTTP call always gets an answer.
 	const options = {
 		screenshot: request.screenshot,
 		thumbnails: request.thumbnails,
@@ -105,16 +106,18 @@ async function check(request) {
 		fullPage: request.fullPage,
 	}
 	const cancelled = { value: false }
-	return await deadline(queued(browser, url, options, cancelled), TIMEOUT_MS, cancelled)
+	return await deadline(queued(launch, url, options, cancelled, end), end - Date.now(), cancelled)
 }
 
-async function queued(browser, url, options, cancelled) {
+async function queued(launch, url, options, cancelled, end) {
 	await acquire()
 	try {
 		// The cap already answered this caller while the check sat in the queue.
 		// Give the browser slot back rather than spend it on a dead read.
 		if (cancelled.value) return bootFailed('cancelled')
-		return await runCheck(browser, { url, ...options, timeoutMs: TIMEOUT_MS })
+		const browser = await launch()
+		// What is left of the cap, not the whole of it: the walk stops in time to answer.
+		return await runCheck(browser, { url, ...options, timeoutMs: end - Date.now() })
 	} finally {
 		release()
 	}

@@ -25,10 +25,10 @@ URL = "http://127.0.0.1:8010/check"
 #: cannot have.
 TIMEOUT = 35
 
-#: How long one user's claim on the inline browser path lives. A little under
-#: TIMEOUT: the key expires by itself, so a killed worker cannot lock an
-#: account out, and a caller who waits out the cooldown gets the slot back.
-COOLDOWN_SECONDS = 20
+#: How long one user's claim on the inline browser path lives. As long as a run
+#: can take, so a long check is never joined by a second one. The key expires by
+#: itself, so a killed worker cannot lock an account out.
+COOLDOWN_SECONDS = TIMEOUT
 
 
 def viewer_url(doc, theme: str = "light") -> str:

@@ -7,13 +7,17 @@
 // with a reason (trap 12).
 import { MAX_LOOKS, measureLooks } from './looks.mjs'
 
-/** How long a route with a chart waits before its screenshot: ECharts' default entry animation is 1000 ms. */
+/** How long a chart takes to grow before its screenshot: ECharts' default entry animation is 1000 ms. */
 export const CHART_SETTLE_MS = 1200
+/** The longest a screenshot waits for a chart to appear (its bundle, then its font), and for the images on screen. */
+const CHART_ARRIVE_MS = 2500
+const IMAGES_MS = 1500
 export const MAX_ROUTES = 20
-/** Options of `<Variants>` sets drawn in one check, over all its routes, and the time one takes with a chart in it. */
+/** Options of `<Variants>` sets drawn in one check, over all its routes. */
 export const MAX_OPTIONS = 12
-const OPTION_MS = 4000
 export const CHECK_TIMEOUT_MS = 30000
+/** Kept back from the walk, to read the final report, close the page and answer before the cap in checkd.mjs does. */
+const REPORT_MS = 2000
 export const VIEWPORT = { width: 1280, height: 800 }
 
 // A route with a parameter or a catch-all cannot be visited blind.
@@ -25,6 +29,7 @@ const REASON_WILDCARD = 'route is a catch-all pattern, so it cannot be visited b
 const REASON_CAP = `the route walk is capped at ${MAX_ROUTES} routes`
 const REASON_OPTIONS = 'not drawn in this check: pass this route to see it'
 const REASON_DEADLINE = 'the check ran out of time before this route'
+const REASON_CUT = 'the check ran out of time with this route open: pass it alone to see if it is slow or stuck'
 
 /**
  * Rewrite the URL so the browser sends the site as the HTTP Host header.
@@ -255,7 +260,8 @@ export async function runCheck(
 	validateCheckOptions({ screenshot, thumbnails, routes: selectedRoutes, viewport, fullPage })
 	const start = Date.now()
 	const deadline = start + timeoutMs
-	const left = () => Math.max(500, deadline - Date.now())
+	const walkEnd = deadline - REPORT_MS
+	const left = () => Math.max(500, walkEnd - Date.now())
 
 	const context = await browser.newContext({
 		viewport,
@@ -296,66 +302,67 @@ export async function runCheck(
 		const looks = []
 		const skipped = []
 		const screenshots = []
-		let walked = 0
-		let drawn = 0
+		const pages = []
 
 		for (const path of selectedRoutes ?? routes) {
 			if (!selectedRoutes && !isStatic(path)) {
 				skipped.push({ route: path, reason: path.includes(':') ? REASON_PARAM : REASON_WILDCARD })
 				continue
 			}
-			if (walked >= MAX_ROUTES) {
+			if (pages.length >= MAX_ROUTES) {
 				skipped.push({ route: path, reason: REASON_CAP })
 				continue
 			}
-			if (Date.now() >= deadline) {
+			if (Date.now() >= walkEnd) {
 				skipped.push({ route: path, reason: REASON_DEADLINE })
 				continue
 			}
+			const seen = await within(walkEnd, () => look(path))
+			if (!seen) {
+				skipped.push({ route: path, reason: REASON_CUT })
+				continue
+			}
+			note(seen)
+			pages.push({ path, ...seen })
+		}
 
-			// Drive the router directly. Never through the DOM (spec 7.4).
-			await page.evaluate((p) => window.__sketchGoto(p), path)
-			const actual = await page.evaluate(() => location.hash.slice(1) || '/')
-			visited.push(actual)
-			walked += 1
-			const known = await look(actual)
-
-			// The other options of the page's variants, each drawn once: an option nobody opened is one nobody checked.
-			// A route that names an option (`?v=`) is asked for as it is.
-			const options = thumbnails || /[?&]v=/.test(path) ? [] : await page.evaluate(() => window.__sketchOptions?.() ?? []).catch(() => [])
+		// The other options of the pages' variants, each drawn once: an option nobody opened is one nobody checked.
+		// After every route, so an option never costs a page its visit.
+		let drawn = 0
+		for (const { path, route, faults, options } of pages) {
+			// `known` are the faults of the page itself: an option repeats those it does not change, and is told only its own.
+			const known = new Set(faults.map((f) => f.message))
 			for (const option of options) {
-				if (drawn >= MAX_OPTIONS || Date.now() >= deadline - OPTION_MS) {
-					skipped.push({ route: withOption(actual, option.link), reason: REASON_OPTIONS })
+				const seen = drawn < MAX_OPTIONS && (await within(walkEnd, () => look(path, option)))
+				if (!seen) {
+					skipped.push({ route: withOption(route, option.link), reason: REASON_OPTIONS })
 					continue
 				}
 				drawn += 1
-				await page.evaluate((o) => window.__sketchPick(o, o.value), option)
-				visited.push(withOption(actual, option.link))
-				await look(withOption(actual, option.link), known)
-				await page.evaluate((o) => window.__sketchPick(o, o.back), option)
+				note({ ...seen, faults: seen.faults.filter((f) => !known.has(f.message)) })
 			}
 		}
 
-		// `known` are the faults of the page itself: an option repeats those it does not change, and is told only its own.
-		async function look(route, known = new Set()) {
-			const faults = (await page.evaluate(measureLooks).catch(() => [])).filter((f) => !known.has(f.message))
+		/** Open one page, as it is or on one of its options, then measure it and photograph it. */
+		async function look(path, option = null) {
+			// Drive the router directly. Never through the DOM (spec 7.4).
+			await page.evaluate((p) => window.__sketchGoto(p), path)
+			if (option) await page.evaluate((o) => window.__sketchPick(o, o.value), option)
+			const actual = await page.evaluate(() => location.hash.slice(1) || '/')
+			const faults = await page.evaluate(measureLooks).catch(() => [])
+			// A route that names an option (`?v=`) is asked for as it is.
+			const asked = option || thumbnails || /[?&]v=/.test(path)
+			const options = asked ? [] : await page.evaluate(() => window.__sketchOptions?.() ?? []).catch(() => [])
+			const png = screenshot ? await photograph(page, fullPage, left) : null
+			if (option) await page.evaluate((o) => window.__sketchPick(o, o.back), option)
+			return { route: option ? withOption(actual, option.link) : actual, faults, options, png }
+		}
+
+		/** Put a finished look in the report. */
+		function note({ route, faults, png }) {
+			visited.push(route)
 			for (const fault of faults.slice(0, MAX_LOOKS)) looks.push({ route, ...fault })
-			if (screenshot) {
-				// Charts (ECharts, frappe-ui/charts) grow in over about a second. A shot taken at once shows empty
-				// bars, and agents then chase a bug that is not there. The chart bundle loads on demand, so give a
-				// canvas a moment to appear first.
-				const chart = await page
-					.waitForFunction(() => !!document.querySelector('canvas'), null, { timeout: 1000 })
-					.then(() => true, () => false)
-				if (chart) await page.waitForTimeout(Math.min(CHART_SETTLE_MS, Math.max(0, left() - 2000)))
-				// A face or a logo that has not arrived leaves a gray circle in the picture.
-				await page
-					.waitForFunction(() => [...document.images].every((i) => i.complete), null, { timeout: Math.min(1500, left()) })
-					.catch(() => {})
-				const png = await page.screenshot({ type: 'png', fullPage, timeout: left() })
-				screenshots.push({ route, viewport, fullPage, png_base64: png.toString('base64') })
-			}
-			return new Set(faults.map((f) => f.message))
+			if (png) screenshots.push({ route, viewport, fullPage, png_base64: png.toString('base64') })
 		}
 		const walkedAt = Date.now()
 
@@ -365,7 +372,8 @@ export async function runCheck(
 		if (thumbnails) await page.setViewportSize(VIEWPORT)
 		const shots = thumbnails ? await takeThumbnails(browser, page, url, routes, left, refused) : []
 
-		const final = await page.evaluate(() => window.__sketch)
+		// A page still busy when the walk ended does not answer. The report it gave at the start still stands.
+		const final = (await within(deadline - REPORT_MS / 2, () => page.evaluate(() => window.__sketch))) ?? first
 		return body(final, {
 			routes,
 			skipped,
@@ -381,6 +389,51 @@ export async function runCheck(
 	} finally {
 		await context.close()
 	}
+}
+
+/** What `work` returns, or null when it is not done by `end`: a look cut short is not reported as one. */
+async function within(end, work) {
+	const ms = end - Date.now()
+	if (ms <= 0) return null
+
+	let timer = null
+	const late = new Promise((resolve) => {
+		timer = setTimeout(resolve, ms, null)
+	})
+	return Promise.race([work(), late]).finally(() => clearTimeout(timer))
+}
+
+/**
+ * One PNG of the page as a person sees it, once its charts and images have arrived.
+ *
+ * Charts grow in over about a second. A shot taken at once shows empty bars, and agents then chase a bug that is
+ * not there. A face or a logo that has not arrived leaves a gray circle. A page with neither waits for nothing.
+ */
+async function photograph(page, fullPage, left) {
+	await page.waitForFunction(chartsArrived, null, { timeout: CHART_ARRIVE_MS }).catch(() => {})
+	if (await page.evaluate(() => !!document.querySelector('[_echarts_instance_],canvas'))) await page.waitForTimeout(CHART_SETTLE_MS)
+	await page.waitForFunction(imagesArrived, fullPage, { timeout: IMAGES_MS }).catch(() => {})
+	return page.screenshot({ type: 'png', fullPage, timeout: left() })
+}
+
+// These two run inside the page, so they use nothing from this module.
+
+/** No chart is still to come. The bundle loads on demand, and until then a `sketch:ui` chart is a card with no plot. */
+function chartsArrived() {
+	const seen = (el) => el.clientWidth && el.clientHeight
+	const cards = [...document.querySelectorAll('[data-chart]')].filter(seen)
+	const plots = [...document.querySelectorAll('[data-slot="chart-plot"]')].filter(seen)
+	// ECharts marks the box it draws in. A funnel is an svg and a bar of shares is buttons, with no ECharts behind them.
+	return cards.every((el) => el.querySelector('[data-slot="chart-container"]')) && plots.every((el) => el.querySelector('[_echarts_instance_],svg,button'))
+}
+
+/** Every image in the picture is there, or failed. A lazy image that is off screen never loads, so it is not waited for. */
+function imagesArrived(fullPage) {
+	const onScreen = (el) => {
+		const box = el.getBoundingClientRect()
+		return box.bottom >= 0 && box.right >= 0 && box.top <= innerHeight && box.left <= innerWidth
+	}
+	return [...document.images].every((el) => el.complete || !el.checkVisibility() || !(onScreen(el) || (fullPage && el.loading !== 'lazy')))
 }
 
 /**

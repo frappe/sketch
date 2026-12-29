@@ -119,7 +119,7 @@ class TestCheckLock(IntegrationTestCase):
 	# --------------------------------------------------- the release in run
 
 	def test_a_failed_run_gives_the_slot_back(self):
-		"""The crash case. A held key would lock the account out for 20 s."""
+		"""The crash case. A held key would lock the account out for the cooldown."""
 		checkd.claim_slot()
 
 		with patch.object(checkd, "URL", DEAD_URL):
@@ -204,6 +204,10 @@ class TestCheckLock(IntegrationTestCase):
 		another request cannot have."""
 		self.assertGreater(checkd.TIMEOUT, 30)
 		self.assertLessEqual(checkd.TIMEOUT, 35)
+
+	def test_a_claim_lives_as_long_as_the_longest_run(self):
+		"""A key that expires under a running check lets a second one start, and the first then frees the second's claim."""
+		self.assertGreaterEqual(checkd.COOLDOWN_SECONDS, checkd.TIMEOUT)
 
 
 class TestCheckFailureText(IntegrationTestCase):

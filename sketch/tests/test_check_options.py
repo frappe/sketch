@@ -85,6 +85,17 @@ class TestCheckOptions(IntegrationTestCase):
 		self.assertEqual(report["viewport"], {"width": 1280, "height": 800})
 		self.assertFalse(report["fullPage"])
 
+	def test_a_chart_is_photographed_once_it_has_grown(self):
+		"""The second look at the same page finds its charts already drawn, so the two pictures are one."""
+		script = "import { BarChart } from 'frappe-ui/charts'\nimport { Chart } from 'sketch:ui'\nconst week = [{ day: 'Mon', n: 4 }, { day: 'Tue', n: 9 }]"
+		charts = """<div style='height: 300px'><BarChart :data='week' x='day' y='n' /></div>
+			<Chart title='Orders' kind='bar' :data='week' x='day' y='n' /><Chart title='Share' kind='share' :data='week' x='day' y='n' />"""
+		page = {"path": "src/Page.vue", "content": f"<script setup>{script}</script><template><main>{charts}</main></template>"}
+		self.assertFalse(tools.call_tool("write_files", {"prototype": self.doc.slug, "files": [page]})["isError"])
+		reply = self.check(screenshot=True, routes=["/", "/?again=1"])
+		first, second = (block["data"] for block in reply["content"] if block["type"] == "image")
+		self.assertEqual(first, second)
+
 	def test_invalid_capture_options_are_refused_by_the_service(self):
 		for options in (
 			{"routes": ["https://example.com"]},

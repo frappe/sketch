@@ -36,6 +36,7 @@ from sketch import (
 	badges,
 	build_state,
 	comments,
+	outgoing,
 	prototype,
 	prototype_files,
 	prototype_theme,
@@ -446,12 +447,8 @@ class SketchViewerRenderer(BaseRenderer):
 		`chrome` is "shell" in the shell's frame, where the agent talks to the shell, and "off" for
 		`check`, which shows the design alone.
 		"""
-		tree = prototype_files.read_tree(self.doc.name)
-		adopted = sharing.read_adopted(tree)
-		authors, shown = sharing.credited(self.doc.name, tree, adopted)
-		if shown != adopted:
-			# A variant adopted from someone deleted since reads as by "Deleted user" (`sharing.credited`).
-			tree = {**tree, sharing.ADOPTED_FILE: json.dumps(shown)}
+		tree = outgoing.tree(self.doc.name)
+		authors, _shown = sharing.credited(self.doc.name, tree, sharing.read_adopted(tree))
 		return {
 			"files": tree,
 			"name": self.doc.name,

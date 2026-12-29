@@ -225,6 +225,11 @@ def list_files(name: str) -> list[dict]:
 	return sorted(out, key=lambda row: row["path"])
 
 
+def _by_file(name: str, instead: dict | None) -> dict[str, str]:
+	"""`instead` by the file on disk and not the words: a path can be spelled more than one way."""
+	return {safe_join(name, rel): content for rel, content in (instead or {}).items()}
+
+
 def read_text(name: str, path: str, limit: int = MAX_TEXT_BYTES, instead: dict | None = None) -> dict:
 	"""One file as {"path", "size", "content", "truncated"}, for a reader.
 
@@ -236,16 +241,15 @@ def read_text(name: str, path: str, limit: int = MAX_TEXT_BYTES, instead: dict |
 	source, so this only fires for something no viewer could print anyway.
 
 	`instead` ({path: content}) is what the reader gets for a file they may not read as stored
-	(`sharing.readable`).
+	(`sketch.outgoing`).
 	"""
 	absolute = safe_join(name, path)
 	if not os.path.isfile(absolute):
 		frappe.throw(frappe._("No such file: {0}").format(path), frappe.ValidationError)
 
-	# By the file and not the words: a path can be spelled more than one way.
-	for rel, content in (instead or {}).items():
-		if absolute == safe_join(name, rel):
-			return {"path": path, "size": len(content.encode()), "content": content, "truncated": False}
+	content = _by_file(name, instead).get(absolute)
+	if content is not None:
+		return {"path": path, "size": len(content.encode()), "content": content, "truncated": False}
 
 	size = os.path.getsize(absolute)
 	with open(absolute, "rb") as handle:
@@ -296,11 +300,12 @@ def zip_bytes(name: str, folder: str, instead: dict | None = None) -> bytes:
 	return buffer.getvalue()
 
 
-def read_files(name: str, paths: list[str]) -> list[dict]:
+def read_files(name: str, paths: list[str], instead: dict | None = None) -> list[dict]:
 	"""Read the named files as {"path", "content"}. Raises for a missing file.
 
-	A file named twice is read once, so no answer is larger than the tree.
+	A file named twice is read once, so no answer is larger than the tree. `instead` as in `read_text`.
 	"""
+	shown = _by_file(name, instead)
 	out, seen = [], set()
 	for rel in paths or []:
 		absolute = safe_join(name, rel)
@@ -309,6 +314,10 @@ def read_files(name: str, paths: list[str]) -> list[dict]:
 		seen.add(absolute)
 		if not os.path.isfile(absolute):
 			frappe.throw(frappe._("No such file: {0}").format(rel), frappe.ValidationError)
+
+		if absolute in shown:
+			out.append({"path": rel, "content": shown[absolute]})
+			continue
 
 		with open(absolute, encoding="utf-8") as handle:
 			out.append({"path": rel, "content": handle.read()})
@@ -676,14 +685,18 @@ def sync_tree_modified(name: str) -> None:
 	frappe.db.set_value("Sketch Prototype", name, "tree_modified", value, update_modified=False)
 
 
-def read_tree(name: str) -> dict[str, str]:
+def read_tree(name: str, instead: dict | None = None) -> dict[str, str]:
 	"""The whole tree as {relative path: source}.
 
 	Best effort: a file that vanishes between the walk and the read is skipped.
-	Returns {} when the directory does not exist.
+	Returns {} when the directory does not exist. `instead` as in `read_text`.
 	"""
+	instead = instead or {}
 	tree = {}
 	for rel, absolute in _walk(name):
+		if rel in instead:
+			tree[rel] = instead[rel]
+			continue
 		try:
 			with open(absolute, encoding="utf-8") as handle:
 				tree[rel] = handle.read()

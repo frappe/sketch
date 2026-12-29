@@ -34,6 +34,7 @@ from sketch import (
 	checkd,
 	comments,
 	events,
+	outgoing,
 	prototype,
 	prototype_files,
 	sharing,
@@ -428,7 +429,7 @@ def do_read_files(args: dict) -> ToolResult:
 	if not isinstance(paths, list) or not paths:
 		frappe.throw(frappe._("paths must be a list of one or more relative paths"))
 
-	payload = {"files": prototype_files.read_files(doc.name, paths)}
+	payload = {"files": outgoing.files(doc.name, paths)}
 	return ToolResult(text=as_json(payload), structured=payload, content=upgrade_note(doc))
 
 

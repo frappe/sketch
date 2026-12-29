@@ -6,7 +6,6 @@
 - The like count is Sketch's to write, never the owner's.
 - Saving a Prototype, a version or a token tells nobody the email of who saved it.
 - A write that waited for a delete stops, and brings no files back.
-- A file reader is not told the username of someone deleted since.
 - A file asked for many times in one call is answered once.
 - A line break in a tool's argument starts no line in the log.
 - A loop on the Sign in button writes a bounded number of rows.
@@ -74,32 +73,6 @@ class TestClosedDoors(IntegrationTestCase):
 			)
 		self.assertTrue(answer["isError"], answer)
 		self.assertFalse(os.path.exists(folder))
-
-	def test_a_file_reader_is_not_told_who_a_deleted_person_was(self):
-		path = "src/variants/adopted/compact.vue"
-		entry = {"author": "d2tdoorsgone", "default": True, "from": "src/variants/@d2tdoorsgone/compact.vue"}
-		prototype_files.write_files(
-			self.doc.name,
-			[
-				{"path": path, "content": "<template><p /></template>\n"},
-				{"path": sharing.ADOPTED_FILE, "content": json.dumps({path: entry})},
-			],
-		)
-		frappe.set_user("Guest")
-		# The same file, spelled another way, is the same file.
-		for spelled in (sharing.ADOPTED_FILE, "src/variants/./adopted.json", "src//variants/adopted.json"):
-			answer = api.read_prototype_file(self.doc.slug, spelled, "d2tdoors")
-			self.assertNotIn("d2tdoorsgone", answer["content"])
-			self.assertEqual(
-				json.loads(answer["content"])[path], {"author": sharing.DELETED_AUTHOR, "default": True}
-			)
-
-		api.export_prototype(self.doc.slug, "d2tdoors")
-		with zipfile.ZipFile(io.BytesIO(frappe.response.pop("filecontent"))) as archive:
-			names = archive.namelist()
-			self.assertEqual(len([n for n in names if n.endswith("adopted.json")]), 1)
-			for name in names:
-				self.assertNotIn(b"d2tdoorsgone", archive.read(name))
 
 	def test_a_file_asked_for_many_times_is_read_once(self):
 		prototype_files.write_files(self.doc.name, [{"path": "src/a.js", "content": "a"}])

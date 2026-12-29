@@ -113,7 +113,7 @@ def carried(name: str, new: dict, files: dict) -> dict[str, str]:
 	"""Until the second part is there, options and states look as they did before, so the tiles stay as they were.
 
 	Adds them to the first part (`new`), under numbers its own `files` do not
-	have, and returns their pictures by path, as `maps.store` takes them. An
+	have, and returns their files by path, as `maps.store` takes them. An
 	option that is back (Undo) can still be on the map before the last.
 	"""
 	stored = maps.meta(name)
@@ -150,10 +150,7 @@ def _add_looks(name: str, stamp: str, new: dict, old: dict, start: int) -> dict[
 
 	for part in ("pics", "parts"):
 		new[part] |= {key: [*map(number, pair)] for key, pair in views[part].items()}
-	for tall in views["tall"].values():
-		for part in tall["parts"]:
-			part["pics"] = [*map(number, part["pics"])]
-	new["tall"] |= views["tall"]
+	new["copies"] |= {key: [number(bundle), i] for key, (bundle, i) in views["copies"].items()}
 	return {
 		f"{numbers[int(was)]}-{size}": path
 		for (was, size), path in _pictures(name, stamp).items()
@@ -184,16 +181,16 @@ def _as_before(new: dict, old: dict) -> dict:
 def _looks(recording: dict, wanted) -> dict:
 	return {
 		part: {key: value for key, value in recording.get(part, {}).items() if wanted(key)}
-		for part in ("pics", "parts", "tall")
+		for part in ("pics", "parts", "copies")
 	}
 
 
 def _pictures(name: str, stamp: str) -> dict[tuple[str, str], str]:
 	folder = os.path.join(maps.map_dir(name), stamp)
 	return {
-		tuple(entry[:-5].split("-")): os.path.join(folder, entry)
+		tuple(entry.split(".")[0].split("-")): os.path.join(folder, entry)
 		for entry in os.listdir(folder)
-		if entry.endswith((".webp", "-e.json"))
+		if entry.endswith((".webp", "-e.json", "-c.br"))
 	}
 
 
@@ -219,7 +216,7 @@ def store(name: str, stamp: str, answer: dict) -> str:
 		**{part: more[part] for part in ("sets", "states", "parts") if part in more},
 		"pending": False,
 	}
-	for part in ("pics", "tall"):
+	for part in ("pics", "copies"):
 		# What the first part drew is not the second one's to change.
 		whole[part] = {**(more[part] if isinstance(more.get(part), dict) else {}), **first[part]}
 	whole["unfinished"] = more.get("unfinished") is True or bool(maps.meta(name).get("unfinished"))

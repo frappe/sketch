@@ -7,11 +7,12 @@
 import { spawn } from 'node:child_process'
 import { createServer } from 'node:http'
 import { fileURLToPath } from 'node:url'
+import { brotliDecompressSync } from 'node:zlib'
 
 const PORT = Number(process.argv[2])
 const READY = `{ status: 'ok', routes: [], errors: [], warnings: [], consoleErrors: [] }`
 // What a page may answer in the recorder's place: a still that runs code where it is drawn, on the site's own origin.
-const STILL = `<html xmlns="http://www.w3.org/1999/xhtml"><img src="data:," onerror="new Image().src='/reached'"/><img src="/picture"/></html>`
+const STILL = `<html xmlns="http://www.w3.org/1999/xhtml"><img src="data:," onerror="new Image().src='/reached'"/><img src="/picture"/><script>1</script><a id="a" href="javascript:1" ping="/ping">a</a><form action="/form"><iframe src="/frame"/><b>words</b></form></html>`
 const ANSWER = { map: { theme: 'light', screens: [] }, snaps: { home: { html: STILL, scroll: [] } }, css: '', fonts: '', pictures: [], box: '' }
 // The same in the second part: parts of the page to cut out, two of them with a size no part has.
 const CROPS = { fine: [200, 100], huge: [1e7, 1e7], none: [-5, 0] }
@@ -49,7 +50,8 @@ async function ask(route, body, signal) {
 	const answer = await fetch(`http://127.0.0.1:${PORT}${route}`, { method: 'POST', body: JSON.stringify(body), signal })
 	const { status, errors, files, map } = await answer.json()
 	const parts = Object.fromEntries(Object.entries(map?.parts ?? {}).map(([key, [n]]) => [key, files[`${n}-p`]]))
-	return { status, message: errors?.[0]?.message ?? '', files: Object.keys(files ?? {}), parts }
+	const bundle = Object.keys(files ?? {}).find((key) => key.endsWith('-c'))
+	return { status, message: errors?.[0]?.message ?? '', files: Object.keys(files ?? {}), parts, kept: bundle ? brotliDecompressSync(Buffer.from(files[bundle], 'base64')).toString().split('\n').at(-1) : '' }
 }
 
 try {

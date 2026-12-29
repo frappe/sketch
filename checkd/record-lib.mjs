@@ -1,10 +1,11 @@
 // One recording: open the Prototype with `?record=1`, let the Runtime's recorder (runtime/record) walk its screens and
-// play its flows, then draw each still it brings back and take its picture in both themes. The map (sketch/maps.py)
-// shows the pictures and nothing else: no HTML of a Prototype ever leaves this browser.
+// play its flows, then draw each still it brings back and take its picture in both themes. The stills are kept too
+// (copies.mjs), for a tile that is looked at closely: the picture is only as sharp as the canvas seen whole needs it.
 //
 // The recorder runs in the Prototype's own page, so what it answers is as trustworthy as the Prototype. Everything is
 // capped here, and sketch/map_recording.py checks the shape of it again before it is kept.
 import { newRefusals, restrictEgress } from './check-lib.mjs'
+import { Bundle, LIMITS, setUpCopies } from './copies.mjs'
 
 // It runs in the background and one at a time, so it may take its time: a large Prototype has 40 screens.
 export const RECORD_TIMEOUT_MS = 240000
@@ -21,19 +22,18 @@ const MAX_LOTS = 100
 const MAX_LOTS_JSON = 5 * MAX_JSON
 // "busy" and "stopped" are this service's and its caller's own words, and each has the recording asked for again.
 const OURS = ['busy', 'stopped']
-// Two pictures of a page: a small one for the map seen whole, and a large one for a tile looked at closely.
+// The picture of a page, for the map seen whole. A tile looked at closely is the still itself.
 const SMALL = { scale: 0.5, quality: 72 }
 // What sketch/map_recording.py keeps at most, in base64: a picture past it is not worth carrying there.
 const MAX_PICTURE = 2_000_000
 const MAX_PICTURES = 80_000_000
-// The rest of a page that scrolls, for the enlarged tile: this tall at most, in the page's pixels.
-const MAX_TALL = 4000
+// The longest side of a part there is a picture of, in the page's pixels.
+const MAX_SIDE = 4000
 // The elements a picture is known by, for the pins on it.
 const MAX_ELEMENTS = 500
 // A part of a page, at two pixels to one, with a little of the page around it.
 const PART = { scale: 2, quality: 78 }
 const AROUND = 24
-const largeFor = (count) => ({ scale: count <= 80 ? 2 : count <= 160 ? 1.5 : 1, quality: 75 })
 
 // The page the stills are drawn in: no Prototype, no Runtime. It answers from here, so the site never sees the request,
 // and it is on the site's origin so the Runtime's font files are its own.
@@ -96,7 +96,7 @@ export async function runRecord(browser, { url, only = 'all', timeoutMs = RECORD
 			await drawer.run()
 		}
 		return {
-			map: { ...map, pics: drawn.pics, tall: drawn.tall, unfinished: map.unfinished === true || drawn.unfinished, ms: { ...map.ms, ...took, pictures: Date.now() - recorded } },
+			map: { ...map, pics: drawn.pics, copies: drawn.copies, unfinished: map.unfinished === true || drawn.unfinished, ms: { ...map.ms, ...took, pictures: Date.now() - recorded } },
 			files: drawn.files,
 			// The pictures of the second part are numbered on from these.
 			...(plan ? { plan: { ...plan, next: drawn.next } } : {}),
@@ -110,41 +110,39 @@ export async function runViews(browser, { url, plan, timeoutMs = VIEWS_TIMEOUT_M
 	return await withRecorder(browser, { url, timeoutMs, onContext }, async ({ context, page, left, easel, ms: took }) => {
 		const drawn = new Drawn(Number(plan.next) || 0)
 		const ms = Math.round(left() * 0.7)
-		const large = largeFor(plan.sets.flatMap((w) => w.set.options).length + plan.looks.length)
-		const drawers = []
+		let lots = 0
 		let taking = Promise.resolve()
 		let last = { sets: plan.sets.map((w) => w.set), states: plan.looks.map((w) => w.look), unfinished: true }
 		const begun = Date.now()
 		let size = 0
 		try {
 			for (let first = true; first || !last.done; first = false) {
-				if (drawers.length === MAX_LOTS) throw new Error('the recording has too many parts')
+				if (lots === MAX_LOTS) throw new Error('the recording has too many parts')
 				const options = first ? { plan, ms } : {}
 				const raw = await within(page.evaluate((o) => window.__sketchViews(o).then((r) => JSON.stringify(r)), options), Math.max(1000, begun + ms + 15000 - Date.now()))
 				const lot = readable(raw)
 				if ((size += raw.length) > MAX_LOTS_JSON) throw new Error('the recording is too large')
 				last = lot
 				const keys = drawable(lot.snaps).slice(0, Math.max(0, MAX_VIEWS - Object.keys(drawn.pics).length))
-				const drawer = new Drawer(context, easel, lot, keys, left, plan.theme, drawn, large)
-				drawers.push(drawer)
+				const drawer = new Drawer(context, easel, lot, keys, left, plan.theme, drawn)
+				lots++
 				await taking
-				taking = drawer.pictures()
+				taking = drawer.run()
 				taking.catch(() => {})
 			}
 		} catch (e) {
 			// What was handed over before is kept.
 			last.unfinished = true
-			if (!drawers.length) throw e
+			if (!lots) throw e
 		}
 		const recorded = Date.now()
 		await taking
 		await page.close().catch(() => {})
-		for (const drawer of drawers) await drawer.talls()
 		const { sets, states } = last
 		// One drawn again somewhere else, and not to be had there after all.
-		for (const o of [...sets.flatMap((s) => s.options), ...states]) if (o.why) for (const all of [drawn.pics, drawn.parts, drawn.tall]) delete all[o.pic]
+		for (const o of [...sets.flatMap((s) => s.options), ...states]) if (o.why) for (const all of [drawn.pics, drawn.parts, drawn.copies]) delete all[o.pic]
 		return {
-			map: { sets, states, pics: drawn.pics, parts: drawn.parts, tall: drawn.tall, unfinished: last.unfinished === true || drawn.unfinished, ms: { ...took, views: recorded - begun, pictures: Date.now() - recorded } },
+			map: { sets, states, pics: drawn.pics, parts: drawn.parts, copies: drawn.copies, unfinished: last.unfinished === true || drawn.unfinished, ms: { ...took, views: recorded - begun, pictures: Date.now() - recorded } },
 			files: drawn.files,
 		}
 	})
@@ -157,13 +155,12 @@ function within(promise, ms) {
 }
 
 // The pictures, taken in a few pages at once. `pics` says which picture is a key's, per theme: { key: [light, dark] },
-// and `files` holds them, `<n>-s` small and `<n>-l` large. Two keys that look the same (a flow starts on a screen) share
-// one. A still that will not draw has no picture, and the map says so on its tile. On a server too busy to take them all
-// in time, a still goes without its dark picture before another goes without any; `unfinished` says that happened.
+// and `files` holds them as `<n>-s`. Two keys that look the same (a flow starts on a screen) share one. A still that will
+// not draw has no picture, and the map says so on its tile. On a server too busy to take them all in time, a still goes
+// without its dark picture before another goes without any; `unfinished` says that happened.
 //
-// `tall`, once every still has its picture and while there is time: what scrolls in it, to its end. Per key the parts that
-// scroll, `at` where they are and `top` how far they were scrolled, with a picture of all of each (`<n>-t`), and `over`,
-// what lies over them and stays where it is: a fixed bar, a toast.
+// `copies` says where a key's still is: { key: [n, i] }, the i-th of the bundle `<n>-c` (copies.mjs). One that is too large
+// to be kept or drawn has only its picture.
 //
 // `parts` is one more pair for a still that shows a part of the page (`crops`, where on it): that part alone (`<n>-p`).
 //
@@ -173,11 +170,10 @@ function within(promise, ms) {
 class Drawn {
 	pics = {}
 	parts = {}
-	tall = {}
+	copies = {}
 	files = {}
 	unfinished = false
 	size = 0
-	#talls = new Map()
 	constructor(next = 0) {
 		this.next = next
 	}
@@ -190,22 +186,18 @@ class Drawn {
 		}
 		return n
 	}
-	addTall(whole) {
-		if (!this.#talls.has(whole)) this.#talls.set(whole, this.add({ t: whole }))
-		return this.#talls.get(whole)
-	}
 }
 
 const areSides = (list, count) => Array.isArray(list) && list.length === count && list.every(Number.isFinite)
 // The size decides how large the picture gets, and the page says it: past what sketch/map_recording.py `_box` keeps it is none.
-const isSize = (list) => areSides(list, 2) && list.every((side) => side > 0 && side <= MAX_TALL)
+const isSize = (list) => areSides(list, 2) && list.every((side) => side > 0 && side <= MAX_SIDE)
 const around = ([x, y, w, h]) => {
 	const [l, t] = [Math.max(0, x - AROUND), Math.max(0, y - AROUND)]
 	return { x: l, y: t, width: Math.min(SIZE.width, x + w + AROUND) - l, height: Math.min(SIZE.height, y + h + AROUND) - t }
 }
 
 class Drawer {
-	constructor(context, easel, { snaps, crops = {}, css, fonts, pictures, box }, keys, left, own, drawn, large) {
+	constructor(context, easel, { snaps, crops = {}, css, fonts, pictures, box }, keys, left, own, drawn) {
 		Object.assign(this, { context, easel, snaps, crops, sheet: { css, fonts, pictures, box, size: SIZE }, left, drawn })
 		// A Prototype that sets its own theme looks the same whatever the reader's is.
 		this.themes = own ? [own] : THEMES
@@ -215,28 +207,19 @@ class Drawer {
 			same.set(look, [...(same.get(look) ?? []), key])
 		}
 		this.queue = [...same.values()]
-		this.again = []
+		this.bundle = new Bundle(this.sheet)
+		this.kept = []
 		this.count = this.queue.length
 		this.done = 0
-		this.large = large ?? largeFor(this.count)
 	}
 
 	async run() {
-		await this.open(async (easel) => {
-			await this.takeAll(easel)
-			await this.takeTalls(easel)
-		})
-		this.close()
-	}
-	async pictures() {
 		await this.open((easel) => this.takeAll(easel))
-		this.close()
-	}
-	async talls() {
-		if (this.again.length && this.left() > 6000) await this.open((easel) => this.takeTalls(easel))
-	}
-	close() {
 		if (this.queue.length && this.drawn.room()) this.drawn.unfinished = true
+		const packed = await this.bundle.pack()
+		if (!packed || !this.drawn.room()) return
+		const n = this.drawn.add({ c: packed })
+		for (const [i, group] of this.kept) for (const key of group) this.drawn.copies[key] = [n, i]
 	}
 
 	// A few pages at once, each with the sheet of these stills.
@@ -249,11 +232,11 @@ class Drawer {
 				const cdp = await context.newCDPSession(page)
 				await page.goto(easel, { timeout: this.left() })
 				await page.evaluate(setUp, this.sheet)
+				await page.evaluate(setUpCopies, LIMITS)
 				await work({
 					page,
 					take: async ({ scale, quality }, { x, y, width, height } = { x: 0, y: 0, ...SIZE }) =>
 						(await cdp.send('Page.captureScreenshot', { format: 'webp', quality, clip: { x, y, width, height, scale } })).data,
-					png: async (clip) => (await cdp.send('Page.captureScreenshot', { format: 'png', clip })).data,
 				})
 				await page.close()
 			}),
@@ -261,7 +244,7 @@ class Drawer {
 	}
 
 	async takeAll({ page, take }) {
-		const { snaps, crops, drawn, large, left } = this
+		const { snaps, crops, drawn, left } = this
 		const [{ files }, begun] = [drawn, Date.now()]
 		const late = () => this.done > 2 && ((Date.now() - begun) / this.done) * (this.count - this.done) > left()
 		for (let group = this.queue.shift(); group; group = this.queue.shift()) {
@@ -287,20 +270,20 @@ class Drawer {
 						ids.push(ids[0])
 						continue
 					}
-					let big = await take(large)
-					if (big.length > MAX_PICTURE) big = await take({ scale: 1, quality: 60 })
-					if (big.length > MAX_PICTURE || small.length > MAX_PICTURE) throw new Error('the picture is too large')
+					if (small.length > MAX_PICTURE) throw new Error('the picture is too large')
 					const part = crop && (await this.takePart(page, take, crop))
 					const seen = ids.length ? {} : { e: Buffer.from(JSON.stringify(on)).toString('base64') }
-					const n = drawn.add({ s: small, l: big, ...seen, ...(part && part.length <= MAX_PICTURE ? { p: part } : {}) })
+					const n = drawn.add({ s: small, ...seen, ...(part && part.length <= MAX_PICTURE ? { p: part } : {}) })
 					ids.push(n)
 					if (files[`${n}-p`]) parts.push(n)
 				}
 				for (const key of group) {
 					drawn.pics[key] = [ids[0], ids[1] ?? ids[0]]
+					// Drawn again in a later lot, its still is that one's.
+					delete drawn.copies[key]
 					if (parts.length) drawn.parts[key] = [parts[0], parts[1] ?? parts[0]]
 				}
-				this.again.push(group)
+				await this.keep(page, group)
 			} catch {}
 			this.done++
 		}
@@ -325,40 +308,13 @@ class Drawer {
 		return part
 	}
 
-	async takeTalls({ page, png }) {
-		const { snaps, drawn, large, left } = this
-		for (let group = this.again.shift(); group && left() > 6000 && drawn.room(); group = this.again.shift()) {
-			try {
-				const { html, dark, scroll } = snaps[group[0]]
-				await page.evaluate((s) => window.__draw(s), { html, scroll })
-				const { parts, over } = await page.evaluate((t) => window.__parts(t), MAX_TALL)
-				if (!parts.length) continue
-				const numbers = parts.map(() => [])
-				for (const theme of this.themes) {
-					if (theme === 'dark' && dark) {
-						await page.evaluate((s) => window.__draw(s), { html: dark, scroll })
-						// It scrolls as the light one does, or it goes without.
-						if (JSON.stringify((await page.evaluate((t) => window.__parts(t), MAX_TALL)).parts) !== JSON.stringify(parts)) break
-					}
-					await page.evaluate((t) => window.__theme(t), theme)
-					for (const [i, { at, full }] of parts.entries()) {
-						const [x, y, width, height] = at
-						const shots = []
-						for (let top = 0; top < full; top += height) {
-							await page.evaluate(([i, top]) => window.__scrollTo(i, top), [i, top])
-							// The last one is scrolled to its end, so it overlaps the one before.
-							const from = Math.min(top, full - height)
-							shots.push([from, await png({ x, y, width, height, scale: large.scale })])
-						}
-						const whole = await page.evaluate((a) => window.__stitch(a), { shots, w: width * large.scale, h: full * large.scale, scale: large.scale })
-						if (!whole || whole.length > MAX_PICTURE) throw new Error('the picture is too large')
-						numbers[i].push(drawn.addTall(whole))
-					}
-				}
-				const found = { over, parts: parts.map((p, i) => ({ ...p, pics: [numbers[i][0], numbers[i][1] ?? numbers[i][0]] })) }
-				for (const key of group) drawn.tall[key] = found
-			} catch {}
-		}
+	// A still with another markup for the dark theme is kept twice.
+	async keep(page, group) {
+		const { html, dark, scroll } = this.snaps[group[0]]
+		const themes = []
+		for (const text of dark && this.themes.includes('dark') ? [html, dark] : [html]) themes.push(await page.evaluate((s) => window.__copy(s), { html: text, scroll }))
+		const i = themes.every(Boolean) ? this.bundle.add(themes) : -1
+		if (i >= 0) this.kept.push([i, group])
 	}
 }
 
@@ -492,86 +448,5 @@ function setUp({ css, fonts, pictures, box: names, size }) {
 		marked('data-behind').forEach((e) => e.removeAttribute('data-behind'))
 		marked('data-words').forEach((e) => e.replaceWith(...e.childNodes))
 		document.body.style.background = host.style.cssText = ''
-	}
-
-	// ---- What scrolls in the still that is drawn
-	const styled = (e, css) => Object.entries(css).forEach(([k, v]) => e.style.setProperty(k, v, 'important'))
-	const area = (r) => r.width * r.height
-	const rounded = (r) => {
-		const [x, y] = [Math.max(0, Math.ceil(r.left)), Math.max(0, Math.ceil(r.top))]
-		return [x, y, Math.min(size.width, Math.floor(r.right)) - x, Math.min(size.height, Math.floor(r.bottom)) - y]
-	}
-	let scrollers = []
-	// Up to three parts of the page that scroll, the largest first, never one in another. What lies over one (a hit test
-	// tells) stays where it is: it is hidden for the tall picture, and the map draws it over the part. A part mostly covered,
-	// by a dialog and its shade, does not scroll for the person either.
-	window.__parts = (most) => {
-		const seen = (e) => ({ top: e.getBoundingClientRect().top + e.clientTop, bottom: e.getBoundingClientRect().top + e.clientTop + e.clientHeight, left: e.getBoundingClientRect().left + e.clientLeft, right: e.getBoundingClientRect().left + e.clientLeft + e.clientWidth })
-		const all = [box, ...box.querySelectorAll('*')].filter((e) => (e === box || /auto|scroll/.test(getComputedStyle(e).overflowY)) && e.tagName !== 'TEXTAREA' && e.scrollHeight - e.clientHeight > 24)
-		scrollers = []
-		const parts = []
-		const over = new Set()
-		for (const e of all.sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)) {
-			const at = rounded(seen(e))
-			const [x, y, w, h] = at
-			if (parts.length === 3 || w < 160 || h < 200 || h > e.clientHeight + 1 || h < e.clientHeight - 2) continue
-			if (scrollers.some((o) => o.contains(e) || e.contains(o))) continue
-			// It lies over one that scrolls, so it is hidden for the tall pictures and drawn as it is.
-			if ([...over].some((o) => o.contains(e))) continue
-			const [on, tops] = [new Set(), new Map()]
-			const stays = (o) => {
-				if (tops.has(o)) return tops.get(o)
-				const css = getComputedStyle(o)
-				const r = o.getBoundingClientRect()
-				const stuck = css.position === 'sticky' && ((css.top !== 'auto' && Math.abs(r.top - y - parseFloat(css.top)) < 2) || (css.bottom !== 'auto' && Math.abs(y + h - r.bottom - parseFloat(css.bottom)) < 2))
-				tops.set(o, css.position === 'fixed' || stuck)
-				return tops.get(o)
-			}
-			let [hits, free] = [0, 0]
-			for (let py = y + 6; py < y + h; py += 20)
-				for (let px = x + 6; px < x + w; px += 24) {
-					hits++
-					let o = root.elementFromPoint(px, py)
-					if (!o) continue
-					if (e.contains(o)) {
-						let fixed = null
-						for (; o && o !== e; o = o.parentElement) if (stays(o)) fixed = o
-						if (fixed) on.add(fixed)
-						else free++
-					} else if (o.contains(e)) free++
-					else {
-						while (o.parentElement && !o.parentElement.contains(e) && area(o.parentElement.getBoundingClientRect()) < (w * h) / 2) o = o.parentElement
-						on.add(o)
-					}
-				}
-			if (free < hits * 0.6 || on.size > 12) continue
-			scrollers.push(e)
-			parts.push({ at, top: Math.round(e.scrollTop), full: Math.max(h, Math.min(most, e.scrollHeight)) })
-			on.forEach((o) => over.add(o))
-		}
-		const lies = [...over].map((o) => rounded(o.getBoundingClientRect())).filter((r) => r[2] > 0 && r[3] > 0)
-		over.forEach((o) => styled(o, { visibility: 'hidden' }))
-		over.forEach((o) => o.querySelectorAll('*').forEach((k) => styled(k, { visibility: 'hidden' })))
-		for (const e of scrollers) {
-			styled(e, { 'scrollbar-width': 'none', 'scroll-behavior': 'auto', 'scroll-snap-type': 'none' })
-			for (const o of e.querySelectorAll('*')) if (getComputedStyle(o).position === 'sticky') styled(o, { position: 'relative', inset: 'auto' })
-		}
-		return { parts, over: lies }
-	}
-	window.__scrollTo = (i, top) => {
-		scrollers[i].scrollTop = top
-		return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
-	}
-	window.__stitch = async ({ shots, w, h, scale }) => {
-		const sheet = document.createElement('canvas')
-		Object.assign(sheet, { width: Math.round(w), height: Math.round(h) })
-		const ink = sheet.getContext('2d')
-		for (const [top, data] of shots) {
-			const img = new Image()
-			img.src = `data:image/png;base64,${data}`
-			await img.decode()
-			ink.drawImage(img, 0, Math.round(top * scale))
-		}
-		return sheet.toDataURL('image/webp', 0.75).split(',')[1] ?? ''
 	}
 }

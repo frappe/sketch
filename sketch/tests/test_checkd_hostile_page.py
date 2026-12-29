@@ -57,8 +57,15 @@ class TestCheckdHostilePage(IntegrationTestCase):
 		self.assertEqual(self.answers["recordAfter"]["status"], "boot-failed")
 
 	def test_a_still_is_drawn_and_runs_nothing(self):
-		self.assertEqual(sorted(self.answers["still"]["files"]), ["0-e", "0-l", "0-s"])
+		self.assertEqual(sorted(self.answers["still"]["files"]), ["0-e", "0-s", "1-c"])
 		self.assertEqual(self.answers["reached"], ["/picture"])
+
+	def test_the_still_that_is_kept_has_nothing_in_it_that_acts_or_leads_anywhere(self):
+		kept = self.answers["still"]["kept"]
+		self.assertIn("<b>words</b>", kept)
+		self.assertIn('href="#"', kept)
+		for gone in ("script", "onerror", "picture", "ping", "action", "iframe"):
+			self.assertNotIn(gone, kept)
 
 	def test_a_page_does_not_speak_for_the_service(self):
 		# Each of these has the caller ask again, for ever if the page may say it.

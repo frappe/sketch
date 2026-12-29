@@ -4,8 +4,11 @@
 """What a recording of a Prototype's map may hold, and the gate it comes through.
 
 It is data from a page that ran a stranger's code. `clean` builds the map again
-from the parts it recognises, `pictures` keeps what is a WebP and what is on
-each, and nothing else in the answer reaches the disk (`sketch/maps.py`).
+from the parts it recognises, `pictures` keeps what is a WebP, what is on each
+and the bundles of stills, and nothing else in the answer reaches the disk
+(`sketch/maps.py`). A bundle is a Prototype's own markup, and nothing here reads
+it: it is served as text (`sketch/map_file.py`), and the reader's browser draws
+it only where nothing in it can act (`runtime/map/copies.ts`).
 """
 
 import base64
@@ -15,9 +18,11 @@ import re
 import frappe
 
 #: Counted up when the recorder learns to do better, so maps made before are made again when they are next opened.
-RECORDER = 7
+RECORDER = 8
 
 MAX_PICTURE = 1_500_000
+#: One bundle of stills, as it is compressed. checkd holds it to 16 MB when it is not (checkd/copies.mjs).
+MAX_COPIES = 3_000_000
 MAX_PICTURES = 60_000_000
 MAX_SCREENS = 300
 MAX_FLOWS = 60
@@ -28,8 +33,11 @@ MAX_STATES = 1000
 MAX_ELEMENTS = 500
 
 ID = re.compile(r"[a-z0-9][a-z0-9-]{0,159}")
-PICTURE = re.compile(r"\d{1,4}-[sltp]")
+PICTURE = re.compile(r"\d{1,4}-[sp]")
 ELEMENTS = re.compile(r"\d{1,4}-e")
+COPIES = re.compile(r"\d{1,4}-c")
+#: What a file is, by the letter its key ends with. The rest are pictures.
+KINDS = {"e": "json", "c": "br"}
 PLACE = re.compile(r"\d{1,4}(?:\.\d{1,4}){0,59}")
 SET_ID = re.compile(r"var:[a-z0-9-]{1,80}")
 VIEW = re.compile(r"(?:var|st):[a-z0-9:-]{1,390}")
@@ -253,33 +261,15 @@ def _box(raw) -> list[int] | None:
 	return box if None not in box and box[2] and box[3] else None
 
 
-def _tall(raw: dict, pics: dict, files: dict) -> dict:
-	"""What scrolls on a picture, per key of `pics`: the parts that do, each with a tall picture, and what lies over them."""
-	given = raw.get("tall") if isinstance(raw.get("tall"), dict) else {}
-	tall = {}
-	for key in pics:
-		entry = given.get(key) if isinstance(given.get(key), dict) else {}
-		parts = []
-		for part in dicts(entry.get("parts"), 3):
-			at, top, full = (
-				_box(part.get("at")),
-				_whole(part.get("top"), 100_000),
-				_whole(part.get("full"), 4000),
-			)
-			pair = part.get("pics") if isinstance(part.get("pics"), list) else []
-			numbers = [_whole(number, 9999) for number in pair]
-			if (
-				at
-				and top is not None
-				and full
-				and len(numbers) == 2
-				and all(f"{n}-t" in files for n in numbers)
-			):
-				parts.append({"at": at, "top": top, "full": full, "pics": numbers})
-		if parts:
-			over = entry.get("over") if isinstance(entry.get("over"), list) else []
-			tall[key] = {"over": [box for box in map(_box, over[:12]) if box], "parts": parts}
-	return tall
+def _copies(raw, pics: dict, files: dict) -> dict:
+	"""Per key of `pics`, where its still is: the number of the bundle, and its place in there."""
+	copies = {}
+	for key in pics if isinstance(raw, dict) else ():
+		at = raw.get(key)
+		numbers = [_whole(number, 9999) for number in at] if isinstance(at, list) and len(at) == 2 else [None]
+		if None not in numbers and f"{numbers[0]}-c" in files:
+			copies[key] = numbers
+	return copies
 
 
 def clean(raw: dict, files: dict) -> dict:
@@ -307,7 +297,7 @@ def clean(raw: dict, files: dict) -> dict:
 	# A screen by its id, a step as `flow:<id>:<n>`, an option and a state by the key they name.
 	steps = [f"flow:{flow['id']}:{i}" for flow in flows for i in range(len(flow["steps"]))]
 	pics = _pairs(
-		raw.get("pics"), [s["id"] for s in screens] + steps + [view["pic"] for view in views], files, "s", "l"
+		raw.get("pics"), [s["id"] for s in screens] + steps + [view["pic"] for view in views], files, "s"
 	)
 	pending = raw.get("pending") is True
 	unfinished = raw.get("unfinished") is True
@@ -336,14 +326,14 @@ def clean(raw: dict, files: dict) -> dict:
 		else [],
 		"pics": pics,
 		"parts": _pairs(raw.get("parts"), [view["pic"] for view in views if view["pic"] in pics], files, "p"),
-		"tall": _tall(raw, pics, files),
+		"copies": _copies(raw.get("copies"), pics, files),
 		**({"pending": True} if pending else {}),
 		**({"unfinished": True} if unfinished else {}),
 	}
 
 
 def pictures(raw) -> dict[str, bytes]:
-	"""The recording's pictures, decoded, and what is on each. One that is not a WebP, or too large, is left out."""
+	"""The recording's files, decoded. A picture that is not a WebP, and what is too large, is left out."""
 	kept = {}
 	total = 0
 	for key, data in raw.items() if isinstance(raw, dict) else ():
@@ -353,19 +343,19 @@ def pictures(raw) -> dict[str, bytes]:
 			if listed and total <= MAX_PICTURES:
 				kept[key] = listed
 			continue
-		if not isinstance(key, str) or not PICTURE.fullmatch(key) or not isinstance(data, str):
+		if not isinstance(key, str) or not isinstance(data, str):
+			continue
+		bundle = bool(COPIES.fullmatch(key))
+		if not bundle and not PICTURE.fullmatch(key):
 			continue
 		try:
 			picture = base64.b64decode(data, validate=True)
 		except ValueError:
 			continue
 		total += len(picture)
-		if (
-			picture[:4] != b"RIFF"
-			or picture[8:12] != b"WEBP"
-			or len(picture) > MAX_PICTURE
-			or total > MAX_PICTURES
-		):
+		if not bundle and (picture[:4] != b"RIFF" or picture[8:12] != b"WEBP"):
+			continue
+		if len(picture) > (MAX_COPIES if bundle else MAX_PICTURE) or total > MAX_PICTURES:
 			continue
 		kept[key] = picture
 	return kept
@@ -390,22 +380,14 @@ def _elements(data) -> bytes:
 
 
 def file_name(key: str) -> str:
-	"""`12-s.webp`, or `12-e.json` for what is on that picture."""
-	return f"{key}.json" if ELEMENTS.fullmatch(key) else f"{key}.webp"
+	"""`12-s.webp`, `12-e.json` for what is on that picture, `12-c.br` for a bundle of stills."""
+	return f"{key}.{KINDS.get(key[-1], 'webp')}"
 
 
 def used(recording: dict) -> set[str]:
 	"""The keys of the pictures a recording shows."""
 	keys = {
-		f"{number}-{size}"
-		for pair in recording["pics"].values()
-		for number in pair
-		for size in ("s", "l", "e")
+		f"{number}-{size}" for pair in recording["pics"].values() for number in pair for size in ("s", "e")
 	}
 	keys |= {f"{number}-p" for pair in recording["parts"].values() for number in pair}
-	return keys | {
-		f"{number}-t"
-		for tall in recording["tall"].values()
-		for part in tall["parts"]
-		for number in part["pics"]
-	}
+	return keys | {f"{bundle}-c" for bundle, _ in recording["copies"].values()}

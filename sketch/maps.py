@@ -12,7 +12,7 @@ reader never waits for a browser.
 
 Where it lives. `private/files/sketch-maps/<name>/<stamp>/`: `map.json` and the
 pictures, each with a list of the elements on it, so a comment or a note can be
-on one. `meta.json` beside the folders names the current one. A recording is
+on one, and the stills they are of in a few compressed bundles. `meta.json` beside the folders names the current one. A recording is
 written to a folder of its own and `meta.json` is moved into place last, so a
 reader sees the whole old map or the whole new one. The map before it stays
 until the next, because a page that is open still asks for its pictures.
@@ -133,6 +133,7 @@ def file_path(name: str, stamp: str, filename: str) -> str | None:
 		filename == MAP
 		or (dot and kind == "webp" and map_recording.PICTURE.fullmatch(stem))
 		or (dot and kind == "json" and map_recording.ELEMENTS.fullmatch(stem))
+		or (dot and kind == "br" and map_recording.COPIES.fullmatch(stem))
 	)
 	if not known or not STAMP.fullmatch(stamp):
 		return None

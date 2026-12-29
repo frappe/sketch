@@ -28,7 +28,9 @@ from sketch.tests import utils
 
 WEBP = b"RIFF\x1a\x00\x00\x00WEBPVP8L\x0d\x00\x00\x00\x2f\x00\x00\x00\x10\x07\x10\x11\x11\x88\x88\xfe\x07\x00"
 PICTURE = base64.b64encode(WEBP).decode()
-FILES = {f"{number}-{size}": PICTURE for number in range(3) for size in ("s", "l")}
+#: A bundle of stills. Nothing on this side reads one.
+COPIES = base64.b64encode(b"stills").decode()
+FILES = {**{f"{number}-s": PICTURE for number in range(3)}, "0-c": COPIES}
 
 TREE = {"src/App.vue": "<template><h1>hello</h1></template>\n"}
 
@@ -93,6 +95,7 @@ def recorded(**more) -> dict:
 			],
 			"problems": [],
 			"pics": {"home": [0, 1], "request": [2, 2], "flow:answer:0": [0, 1]},
+			"copies": {"home": [0, 0]},
 			**more,
 		},
 	}
@@ -214,31 +217,12 @@ class TestMapClean(IntegrationTestCase):
 
 		self.assertEqual(kept["pics"], {"flow:answer:0": [0, 1]})
 
-	def test_what_scrolls_is_kept_only_with_its_picture(self):
-		part = {"at": [0, 48, 1280, 752], "top": 0, "full": 2000, "pics": [0, 1], "html": "<b>"}
-		kept = map_recording.clean(
-			{
-				**recorded()["map"],
-				"tall": {
-					"home": {
-						"parts": [part, {**part, "pics": [0, 7]}, {**part, "at": [0, 0, 0, 9]}],
-						"over": [[0, 0, 9, 9], "x"],
-					},
-					"gone": {"parts": [part]},
-				},
-			},
-			{key: WEBP for key in ("0-s", "0-l", "1-s", "1-l", "2-s", "2-l", "0-t", "1-t")},
-		)
+	def test_a_still_is_named_only_with_its_picture_and_the_bundle_it_is_in(self):
+		copies = {"home": [0, 4], "request": [1, 0], "flow:answer:0": [0, -1], "gone": [0, 1]}
 
-		self.assertEqual(
-			kept["tall"],
-			{
-				"home": {
-					"over": [[0, 0, 9, 9]],
-					"parts": [{key: part[key] for key in ("at", "top", "full", "pics")}],
-				}
-			},
-		)
+		self.assertEqual(self.clean(copies=copies)["copies"], {"home": [0, 4]})
+		self.assertEqual(self.clean(copies={"home": [0], "request": "0"})["copies"], {})
+		self.assertEqual(self.clean(copies=[1])["copies"], {})
 
 	def test_options_and_states_come_through_with_their_pictures_or_with_a_reason(self):
 		of = look("empty", pic="st:row-a1b2:line:data:empty", set="var:row-a1b2", of="line")
@@ -374,6 +358,13 @@ class TestMapClean(IntegrationTestCase):
 		self.assertEqual(map_recording.pictures(given), {"0-s": WEBP})
 		self.assertEqual(map_recording.pictures([1]), {})
 
+	def test_a_bundle_of_stills_is_kept_up_to_a_size(self):
+		huge = base64.b64encode(b"x" * (map_recording.MAX_COPIES + 1)).decode()
+
+		self.assertEqual(
+			map_recording.pictures({"0-c": COPIES, "1-c": huge, "2-c": "not base64!"}), {"0-c": b"stills"}
+		)
+
 	def test_what_is_on_a_picture_is_built_again_from_what_it_should_be(self):
 		good = ["0.1", 8, 16, 64, 24, "button", "Save", ""]
 		rows = [
@@ -426,7 +417,7 @@ class TestMapStore(MapCase):
 
 		with open(maps.file_path(self.doc.name, stamp, "map.json"), encoding="utf-8") as handle:
 			self.assertEqual(json.load(handle)["title"], "Leave")
-		with open(maps.file_path(self.doc.name, stamp, "1-l.webp"), "rb") as handle:
+		with open(maps.file_path(self.doc.name, stamp, "1-s.webp"), "rb") as handle:
 			self.assertEqual(handle.read(), WEBP)
 
 	def test_what_is_on_a_picture_is_beside_it_for_as_long_as_it_is(self):
@@ -831,12 +822,13 @@ class TestMapSecondPart(MapCase):
 			"states": [look("empty")],
 			"pics": {"var:row-a1b2:card": [3, 3], "var:row-a1b2:line": [3, 3], "home": [3, 3]},
 			"parts": {"var:row-a1b2:card": [3, 3]},
+			"copies": {"var:row-a1b2:line": [4, 1], "home": [4, 0]},
 		}
 		return {
 			"status": "ok",
 			"errors": [],
 			"map": {**found, **more},
-			"files": {"3-s": PICTURE, "3-l": PICTURE, "3-p": PICTURE},
+			"files": {"3-s": PICTURE, "3-p": PICTURE, "4-c": COPIES},
 		}
 
 	def map(self) -> dict:
@@ -871,8 +863,9 @@ class TestMapSecondPart(MapCase):
 			(kept["pics"]["var:row-a1b2:line"], kept["parts"]), ([3, 3], {"var:row-a1b2:card": [3, 3]})
 		)
 		self.assertEqual(len(kept["flows"]), 1)
-		for picture in ("0-s", "1-l", "3-p"):
-			self.assertTrue(os.path.isfile(maps.file_path(self.doc.name, whole, f"{picture}.webp")))
+		self.assertEqual(kept["copies"], {"home": [0, 0], "var:row-a1b2:line": [4, 1]})
+		for kept_file in ("0-s.webp", "3-p.webp", "0-c.br", "4-c.br"):
+			self.assertTrue(os.path.isfile(maps.file_path(self.doc.name, whole, kept_file)), kept_file)
 		self.assertTrue(os.path.isfile(maps.file_path(self.doc.name, stamp, "0-s.webp")))
 
 	def test_one_that_fails_costs_the_first_part_nothing(self):
@@ -909,7 +902,11 @@ class TestMapSecondPart(MapCase):
 		# Its number is not one of the pictures that are new.
 		(number, _dark) = kept["pics"]["var:row-a1b2:line"]
 		self.assertGreater(number, 2)
-		self.assertTrue(os.path.isfile(maps.file_path(self.doc.name, stamp, f"{number}-l.webp")))
+		self.assertTrue(os.path.isfile(maps.file_path(self.doc.name, stamp, f"{number}-s.webp")))
+		(bundle, place) = kept["copies"]["var:row-a1b2:line"]
+		self.assertGreater(bundle, 2)
+		self.assertEqual(place, 1)
+		self.assertTrue(os.path.isfile(maps.file_path(self.doc.name, stamp, f"{bundle}-c.br")))
 		self.assertNotIn("var:row-a1b2:card", kept["pics"])
 		self.assertNotIn("var:row-a1b2:new", kept["pics"])
 
@@ -1057,11 +1054,30 @@ class TestMapAccess(IntegrationTestCase):
 		self.assertEqual(picture.headers["cache-control"], "public, max-age=600")
 		self.assertEqual(self.get("/m/d2tmapdoor/d2t-map-public/state.json").json()["state"], "fresh")
 
+	def test_a_bundle_of_stills_is_text_whoever_opens_it(self):
+		stamp = self.docs["d2t-map-public"]
+		path = f"/m/d2tmapdoor/d2t-map-public/{stamp}/0-c.br"
+		answer = self.get(path, headers={"Accept-Encoding": "identity"}, stream=True)
+
+		self.assertEqual((answer.status_code, answer.raw.read(decode_content=False)), (200, b"stills"))
+		self.assertEqual(answer.headers["content-type"], "text/plain; charset=utf-8")
+		self.assertEqual(answer.headers["content-encoding"], "br")
+		self.assertEqual(answer.headers["x-content-type-options"], "nosniff")
+		self.assertEqual(answer.headers["content-security-policy"], "sandbox; default-src 'none'")
+
 	def test_a_private_map_is_not_there_for_anyone_else(self):
 		stamp = self.docs["d2t-map-private"]
-		for path in (f"{stamp}/map.json", f"{stamp}/0-s.webp", "state.json"):
+		stranger = utils.make_user("mapstranger", "d2tmapstranger")
+		self.addCleanup(utils.drop_user, stranger)
+		for path in (f"{stamp}/map.json", f"{stamp}/0-s.webp", f"{stamp}/0-c.br", "state.json"):
+			theirs = self.get(
+				f"/m/d2tmapdoor/d2t-map-private/{path}", headers=utils.api_auth_header(stranger), stream=True
+			)
+			self.assertEqual(theirs.status_code, 404, path)
 			self.assertEqual(self.get(f"/m/d2tmapdoor/d2t-map-private/{path}").status_code, 404)
-			mine = self.get(f"/m/d2tmapdoor/d2t-map-private/{path}", headers=utils.api_auth_header(self.user))
+			mine = self.get(
+				f"/m/d2tmapdoor/d2t-map-private/{path}", headers=utils.api_auth_header(self.user), stream=True
+			)
 			self.assertEqual(mine.status_code, 200)
 			self.assertNotIn("public", mine.headers["cache-control"])
 
@@ -1461,21 +1477,13 @@ class TestMapRecording(MapCase):
 		self.assertEqual(flow["steps"][3]["name"], "Venue")
 		self.assertEqual(flow["steps"][-1]["screen"], "sent")
 
-	def test_the_rest_of_a_page_that_scrolls_is_kept_and_its_fixed_header_stays_out_of_it(self):
+	def test_every_page_with_a_picture_is_kept_itself(self):
 		found = self.recorded(SCROLLED)
 
-		tall = found["tall"]["home"]
-		(part,) = tall["parts"]
-		self.assertEqual((part["at"], part["top"], part["full"]), ([0, 0, 1280, 800], 0, 3000))
-		self.assertEqual(tall["over"], [[0, 0, 1280, 60]])
-		with Image.open(
-			maps.file_path(self.doc.name, maps.meta(self.doc.name)["stamp"], f"{part['pics'][0]}-t.webp")
-		) as picture:
-			seen = picture.convert("L")
-		scale = seen.height / part["full"]
-		self.assertGreater(seen.getpixel((640 * scale, 30 * scale)), 200)
-		self.assertLess(seen.getpixel((50 * scale, 150 * scale)), 60)
-		self.assertIn([440, 250, 400, 300], found["tall"]["flow:ask:1"]["over"])
+		self.assertEqual(found["copies"].keys(), found["pics"].keys())
+		stamp = maps.meta(self.doc.name)["stamp"]
+		for bundle, _place in found["copies"].values():
+			self.assertTrue(os.path.isfile(maps.file_path(self.doc.name, stamp, f"{bundle}-c.br")))
 
 	def test_every_option_has_a_picture_wherever_its_set_is(self):
 		found, options, _states = self.viewed(PLACES)

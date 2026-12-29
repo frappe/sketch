@@ -6,7 +6,8 @@
     state.json               what `maps.state` says now, never cached. A page that waits for a recording reads it
     <stamp>/map.json         the screens, flows, options and states of one recording
     <stamp>/<n>-e.json       what is on a picture: its elements and their boxes, for the pins
-    <stamp>/<n>-<x>.webp     one picture of it: small (s), large (l), all of what scrolls (t), or an option's part (p)
+    <stamp>/<n>-<x>.webp     one picture of it: a page, small (s), or an option's part (p)
+    <stamp>/<n>-c.br         the stills of some of its pages, compressed, for the ones looked at closely
 
 The one door to `sketch/maps.py`'s private files, with the thumbnail's access
 rule (`sketch/thumbnail.py`): the map of a Prototype is for whoever may open
@@ -24,6 +25,13 @@ from sketch import maps, prototype, sharing
 from sketch.thumbnail import IMMUTABLE, PUBLIC_MAX_AGE
 
 STATE = "state.json"
+
+#: A bundle has a Prototype's markup in it, so it is text here and never a page.
+KINDS = {
+	".webp": "image/webp",
+	".json": "application/json; charset=utf-8",
+	".br": "text/plain; charset=utf-8",
+}
 
 
 class SketchMapRenderer(BaseRenderer):
@@ -69,11 +77,11 @@ class SketchMapRenderer(BaseRenderer):
 		except OSError:
 			return self.build_response(b"", 404, {"Cache-Control": "no-store"})
 
-		kind = (
-			"image/webp" if os.path.splitext(self.file)[1] == ".webp" else "application/json; charset=utf-8"
-		)
 		cache = f"public, {PUBLIC_MAX_AGE}" if self.doc.is_public else f"private, {IMMUTABLE}"
-		return self.build_response(data, 200, self.headers_for(kind, cache))
+		headers = self.headers_for(KINDS[os.path.splitext(self.file)[1]], cache)
+		if self.file.endswith(".br"):
+			headers |= {"Content-Encoding": "br", "Content-Security-Policy": "sandbox; default-src 'none'"}
+		return self.build_response(data, 200, headers)
 
 	def headers_for(self, kind: str, cache: str) -> dict:
 		return {"Content-Type": kind, "Cache-Control": cache, "X-Content-Type-Options": "nosniff"}

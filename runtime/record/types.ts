@@ -80,13 +80,10 @@ export type Flow = {
 }
 // `dark` is the same moment in the dark theme, for a page whose own script draws it another way there.
 export type Snap = { html: string; dark?: string; scroll: [number, number, number][] }
-// What scrolls on a picture, for the enlarged page: where each part is, how far it was scrolled and how tall it is in full,
-// and what lies over them and stays (sketch/map_recording.py `_tall`).
 export type Rect4 = [number, number, number, number]
 // The part of a still that has a picture of its own. With `size` that picture is as large as `size` for every option of
 // the set, and shows this one alone, at its top left.
 export type Crop = { at: Rect4; size?: [number, number] }
-export type Tall = { over: Rect4[]; parts: { at: Rect4; top: number; full: number; pics: [number, number] }[] }
 // Why something has no picture, where the Canvas does more than say it: no page of the prototype has the set, or the state
 // looks the same as the default.
 export type Reason = 'no-page' | 'same'

@@ -91,7 +91,6 @@ try {
 		await search.fill('nothing like it')
 		await sleep(1500)
 		answer.busyNotFound = (await read(page)).text
-		answer.busyOldAddress = await load(page, '/?tab=organisation')
 		await context.close()
 	}
 

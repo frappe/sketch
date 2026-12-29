@@ -8,6 +8,7 @@ export { surface }
 export const dark = computed(() => shown.value === 'dark')
 // `--canvas` also covers a line behind a label; `--canvas-2` is a step from it, for an area and for a tile with no picture;
 // `--canvas-3` is one more, for a badge.
+// The recorder has a copy of `--canvas`, `CANVAS` in runtime/record/cards.ts. Change both, and count RECORDER up (sketch/map_recording.py).
 export const canvasColours = computed(() =>
 	dark.value ? { '--canvas': 'var(--surface-base)', '--canvas-2': 'var(--surface-gray-1)', '--canvas-3': 'var(--surface-gray-2)' } : { '--canvas': 'var(--surface-gray-1)', '--canvas-2': 'var(--surface-gray-2)', '--canvas-3': 'var(--surface-gray-3)' },
 )

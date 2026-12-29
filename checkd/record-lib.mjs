@@ -11,6 +11,7 @@ import { Bundle, LIMITS, setUpCopies } from './copies.mjs'
 export const RECORD_TIMEOUT_MS = 240000
 // Every option and state is a page of its own to draw, and nobody waits for them: the first part is on show by then.
 export const VIEWS_TIMEOUT_MS = 360000
+// The canvas has a copy, `PAGE` in runtime/map/layout.ts. Change both, and count RECORDER up (sketch/map_recording.py).
 export const SIZE = { width: 1280, height: 800 }
 const THEMES = ['light', 'dark']
 const DRAWERS = 3
@@ -34,9 +35,11 @@ const MAX_SIDE = 4000
 // The elements a picture is known by, for the pins on it.
 const MAX_ELEMENTS = 500
 // A part of a page, at two pixels to one, with a little of the page around it.
+// The canvas has a copy of AROUND, `PART_EDGE` in runtime/map/model.ts. Change both, and count RECORDER up (sketch/map_recording.py).
 const PART = { scale: 2, quality: 78 }
 const AROUND = 24
 // An option that is a card by itself has nothing behind it but its shadow, which reaches further.
+// The canvas has a copy, `SHADOW` in runtime/map/model.ts. Change both, and count RECORDER up (sketch/map_recording.py).
 const SHADOW = 64
 
 // The page the stills are drawn in: no Prototype, no Runtime. It answers from here, so the site never sees the request,

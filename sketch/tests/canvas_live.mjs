@@ -44,6 +44,8 @@ async function enlarge(name, theme, act) {
 	await page.locator(`[data-tile-id="${id}"]`).dblclick()
 	const copy = page.frameLocator('[role=dialog] iframe[aria-hidden]').locator('[data-part]')
 	await copy.waitFor({ timeout: BOOT_MS })
+	// It grows out of its tile first, and nothing is at its place until it has.
+	await page.locator('[role=dialog]').evaluate((d) => Promise.all([...d.children].flatMap((e) => e.getAnimations()).map((a) => a.finished)).then(() => {}))
 	const before = await copy.evaluate(look)
 	const around = page.locator('[role=dialog] .peek-part')
 	const outlined = [await around.evaluate(outline)]

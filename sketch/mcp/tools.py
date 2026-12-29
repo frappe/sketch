@@ -439,9 +439,7 @@ def do_create_page(args: dict) -> ToolResult:
 		# The Viewer says the agent is still at it, not that the page is broken.
 		build_state.touch(doc.name)
 	else:
-		versions.commit(doc, prompt)
-		build_state.settle(doc.name)
-		thumbnails.request_refresh(doc.name)
+		end_request(doc, prompt)
 
 	message = page_message(doc, seen)
 	payload = {
@@ -582,6 +580,18 @@ def do_delete_file(args: dict) -> ToolResult:
 	return ToolResult(text=f"Deleted {path}.")
 
 
+def end_request(doc, prompt: str, summary: str | None = None, role: str = "owner"):
+	"""Record what the agent's request changed. Returns the version, or None when no file changed."""
+	version = versions.commit(doc, prompt, summary, by=editor_of(role))
+	# The owner's agent finished its request, recorded or not: the Viewer stops saying it is building
+	# (sketch/build_state.py). An editor's commit and the App's own commits leave it alone.
+	if role == "owner":
+		build_state.settle(doc.name)
+	if version:
+		thumbnails.request_refresh(doc.name)
+	return version
+
+
 def do_commit(args: dict) -> ToolResult:
 	"""File every change since the last version under the user's prompt.
 
@@ -592,18 +602,13 @@ def do_commit(args: dict) -> ToolResult:
 	summary = args.get("summary")
 	summary = summary.strip() if isinstance(summary, str) else None
 
-	version = versions.commit(doc, prompt, summary or None, by=editor_of(role))
-	# The owner's agent finished its request, recorded or not: the Viewer stops saying it is building
-	# (sketch/build_state.py). An editor's commit and the App's own commits leave it alone.
-	if role == "owner":
-		build_state.settle(doc.name)
+	version = end_request(doc, prompt, summary or None, role)
 	if version is None:
 		return ToolResult(
 			text="No file changed since the last version. Nothing recorded.",
 			structured={"recorded": False},
 		)
 
-	thumbnails.request_refresh(doc.name)
 	payload = {
 		"recorded": True,
 		"sequence": version.sequence,

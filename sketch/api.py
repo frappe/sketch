@@ -285,6 +285,7 @@ def _row(doc_or_dict, username: str | None = None, new_for: str = "") -> dict:
 		"title": doc_or_dict.get("title"),
 		"slug": slug,
 		"pin": pin,
+		"is_page": bool(doc_or_dict.get("is_page")),
 		"access": doc_or_dict.get("access"),
 		"access_domain": doc_or_dict.get("access_domain"),
 		"file_count": count,
@@ -465,6 +466,7 @@ def list_prototypes() -> list[dict]:
 			"title",
 			"slug",
 			"pin",
+			"is_page",
 			*access.FIELDS,
 			"creation",
 			"owner",
@@ -993,7 +995,8 @@ def fork_prototype(username: str, slug: str) -> dict:
 		if not sharing.is_editor_path(path)
 	}
 
-	doc = prototype.create(source.title, source.pin if source.pin in prototype.available_pins() else None)
+	pin = source.pin if source.pin in prototype.available_pins() else None
+	doc = prototype.create(source.title, pin, is_page=bool(source.is_page))
 	_copy_tree(doc.name, tree)
 	versions.record_created(doc, f"Forked from @{username}/{source.slug}")
 	return _row(doc.as_dict())
@@ -1140,7 +1143,7 @@ def _shared_row(name: str, user: str) -> dict | None:
 	doc = frappe.db.get_value(
 		"Sketch Prototype",
 		name,
-		["name", "title", "slug", "pin", *access.FIELDS, "creation", "owner"],
+		["name", "title", "slug", "pin", "is_page", *access.FIELDS, "creation", "owner"],
 		as_dict=True,
 	)
 	if not doc:

@@ -4,7 +4,7 @@
 //   node gallery_tabs.mjs <playwright entry> <host> <port> <both sid> <shared-only sid> <own-only sid> <shots dir>
 //
 // "both" owns a Prototype and has one shared with them; "shared-only" owns nothing and has one shared; "own-only"
-// owns one and has nothing shared.
+// owns a Prototype and a Page and has nothing shared.
 import { pathToFileURL } from 'node:url'
 
 const [, , playwrightEntry, host, port, bothSid, sharedOnlySid, ownOnlySid, shots] = process.argv
@@ -29,7 +29,7 @@ async function open(sid) {
 		window.__seen = []
 		const look = () => {
 			const tab = document.querySelector('h1.sr-only ~ div [role="radio"][aria-checked="true"]')?.textContent?.trim() ?? ''
-			const empty = [...document.querySelectorAll('p')].find((p) => /^No (shared )?prototypes/.test(p.textContent.trim()))?.textContent.trim() ?? ''
+			const empty = [...document.querySelectorAll('p')].find((p) => /^No (shared )?(prototypes|pages)/.test(p.textContent.trim()))?.textContent.trim() ?? ''
 			const now = `${tab}|${empty}`
 			if (window.__seen.at(-1) !== now) window.__seen.push(now)
 		}
@@ -51,7 +51,7 @@ async function settled(page) {
 		search: location.search,
 		tabs: [...document.querySelectorAll('h1.sr-only ~ div [role="radio"]')].map((r) => r.textContent.trim().replace(/\s+/g, ' ').replace(/(\D)(\d)/, '$1 $2')),
 		selected: document.querySelector('h1.sr-only ~ div [role="radio"][aria-checked="true"]')?.textContent?.trim().replace(/\d+$/, '').trim() ?? '',
-		empty: [...document.querySelectorAll('p')].find((p) => /^No (shared )?prototypes/.test(p.textContent.trim()))?.textContent.trim() ?? '',
+		empty: [...document.querySelectorAll('p')].find((p) => /^No (shared )?(prototypes|pages)/.test(p.textContent.trim()))?.textContent.trim() ?? '',
 		cards: document.querySelectorAll('h1.sr-only ~ div div.grid.gap-6 > *').length,
 		seen: window.__seen,
 	}))
@@ -67,14 +67,17 @@ try {
 	{
 		const { context, page } = await open(bothSid)
 		answer.bothDefault = await load(page)
-		await page.screenshot({ path: `${shots}/gallery-opens-on-mine.png` })
+		await page.screenshot({ path: `${shots}/gallery-opens-on-all.png` })
 		answer.bothAll = await load(page, '?tab=all')
 		answer.bothMine = await load(page, '?tab=mine')
+		answer.bothPrototypes = await load(page, '?tab=prototypes')
+		answer.bothPages = await load(page, '?tab=pages')
+		await page.screenshot({ path: `${shots}/gallery-no-pages.png` })
 		answer.bothShared = await load(page, '?tab=shared')
 		// A pick is written to the address and a reload keeps it.
 		await load(page)
 		const kept = {}
-		for (const label of ['All', 'Shared', 'Mine']) {
+		for (const label of ['Shared', 'Pages', 'Prototypes', 'All']) {
 			const search = await pick(page, label)
 			await page.reload({ waitUntil: 'load' })
 			kept[label] = { search, after: (await settled(page)).selected }
@@ -87,14 +90,8 @@ try {
 	{
 		const { context, page } = await open(sharedOnlySid)
 		answer.sharedOnlyDefault = await load(page)
-		await page.screenshot({ path: `${shots}/gallery-nothing-own-opens-on-all.png` })
-		answer.sharedOnlyMine = await load(page, '?tab=mine')
-		// Picking Mine is written out (no parameter means All here), and a reload keeps it; All goes back to no parameter.
-		await load(page)
-		const search = await pick(page, 'Mine')
-		await page.reload({ waitUntil: 'load' })
-		answer.sharedOnlyPickMine = { search, after: (await settled(page)).selected }
-		answer.sharedOnlyPickAll = { search: await pick(page, 'All') }
+		await page.screenshot({ path: `${shots}/gallery-nothing-own.png` })
+		answer.sharedOnlyPrototypes = await load(page, '?tab=prototypes')
 		await context.close()
 	}
 
@@ -103,6 +100,11 @@ try {
 		const { context, page } = await open(ownOnlySid)
 		answer.ownOnlyStaleShared = await load(page, '?tab=shared')
 		answer.ownOnlyDefault = await load(page)
+		answer.ownOnlyPages = await load(page, '?tab=pages')
+		await page.setViewportSize({ width: 390, height: 844 })
+		await load(page)
+		answer.phoneWidth = await page.evaluate(() => document.documentElement.scrollWidth)
+		await page.screenshot({ path: `${shots}/gallery-phone.png` })
 		await context.close()
 	}
 } catch (e) {

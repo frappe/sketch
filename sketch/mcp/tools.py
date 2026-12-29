@@ -37,6 +37,7 @@ from sketch import (
 	events,
 	outgoing,
 	pages,
+	pictures,
 	prototype,
 	prototype_files,
 	sharing,
@@ -375,6 +376,12 @@ PROTOTYPE_PARAM = {
 	"description": "The Prototype slug, as returned by create_prototype or list_prototypes.",
 }
 
+PICTURE_ID = {
+	"type": "string",
+	"pattern": "^[0-9a-f]{32}$",
+	"description": "The id picture_links gave, once its picture is sent.",
+}
+
 
 # --- handlers ---------------------------------------------------------------
 
@@ -447,7 +454,7 @@ def do_create_page(args: dict) -> ToolResult:
 	committed, and the answer says so.
 	"""
 	prompt = user_prompt(args)
-	doc = pages.create(args["name"], args["vue"], args.get("files") or [])
+	doc = pages.create(args["name"], args["vue"], args.get("files") or [], args.get("pictures"))
 	# The check opens the page through a second request, which reads only what is committed. That ends the
 	# savepoint this call runs in, so it is opened again.
 	frappe.db.commit()
@@ -555,6 +562,20 @@ def do_edit_file(args: dict) -> ToolResult:
 	return ToolResult(text=f"Edited {path}.")
 
 
+def do_picture_links(args: dict) -> ToolResult:
+	"""Addresses the agent sends pictures to with curl, so it never types one out."""
+	held = [{"id": one, "url": pictures.address(one)} for one in pictures.offer(args["count"])]
+	lines = "\n".join(f"{one['id']}: curl -sS -T <file> '{one['url']}'" for one in held)
+	return ToolResult(
+		text=(
+			f"Run one command for each picture, with its path in place of <file>. Each answers the size it is kept at. "
+			f"Then pass the ids to create_page as `pictures`, or one to upload_asset. "
+			f"They are good for {pictures.HELD_SECONDS // 60} minutes.\n{lines}"
+		),
+		structured={"pictures": held},
+	)
+
+
 def do_upload_asset(args: dict) -> ToolResult:
 	"""Keep images inside the existing source tree and permission boundary."""
 	doc, role = reachable(args)
@@ -569,7 +590,12 @@ def do_upload_asset(args: dict) -> ToolResult:
 			)
 	elif not path.startswith("src/assets/") or not path.endswith(".js"):
 		frappe.throw("path must be a JavaScript module under src/assets/, such as src/assets/logo.js")
-	content = assets.image_module(args["data_base64"], args["mime_type"])
+	if args.get("id"):
+		content = pictures.take(args["id"])
+	elif args.get("data_base64") and args.get("mime_type"):
+		content = assets.image_module(args["data_base64"], args["mime_type"])
+	else:
+		frappe.throw("Pass the id picture_links gave you, or data_base64 with its mime_type")
 	guard_editor_write(doc, role, [{"path": path, "content": content}])
 	existed = {path} if os.path.isfile(prototype_files.safe_join(doc.name, path)) else set()
 	prototype_files.write_files(doc.name, [{"path": path, "content": content}])
@@ -1220,6 +1246,19 @@ def build_tools() -> dict[str, Tool]:
 								"required": ["path", "content"],
 							},
 						},
+						"pictures": {
+							"type": "array",
+							"maxItems": pictures.MAX_AT_ONCE,
+							"description": "Screenshots you sent with picture_links. Each is saved as src/assets/<name>.js: import it from '../assets/<name>.js' and give it to `Screen` as src.",
+							"items": {
+								"type": "object",
+								"properties": {
+									"name": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,40}$"},
+									"id": PICTURE_ID,
+								},
+								"required": ["name", "id"],
+							},
+						},
 					},
 					"required": ["name", "prompt", "vue"],
 				},
@@ -1367,8 +1406,34 @@ def build_tools() -> dict[str, Tool]:
 				handler=do_edit_files,
 			),
 			Tool(
+				name="picture_links",
+				description="Send pictures from your disk, such as screenshots, without typing them out. Returns an id and a one-time address for each; send a file with curl, then pass the id to create_page or upload_asset. PNG, JPEG or WebP, up to 10 MB; Sketch makes them smaller. Needs a shell: without one, use upload_asset with data_base64.",
+				parameters={
+					"type": "object",
+					"properties": {
+						"count": {"type": "integer", "minimum": 1, "maximum": pictures.MAX_AT_ONCE}
+					},
+					"required": ["count"],
+				},
+				handler=do_picture_links,
+				output_schema={
+					"type": "object",
+					"properties": {
+						"pictures": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"properties": {"id": {"type": "string"}, "url": {"type": "string"}},
+								"required": ["id", "url"],
+							},
+						}
+					},
+					"required": ["pictures"],
+				},
+			),
+			Tool(
 				name="upload_asset",
-				description="Upload an image as a JavaScript module exporting a data URL. Import that module and bind the export to an image's src. Images work in checks without external network access. At most 512000 decoded bytes. Replaces an existing module at the same path; normal file and tree quotas apply.",
+				description="Upload an image as a JavaScript module exporting a data URL. For a file on your disk, call picture_links first and pass its id here: that is far quicker than data_base64. Import that module and bind the export to an image's src. Images work in checks without external network access. At most 512000 decoded bytes. Replaces an existing module at the same path; normal file and tree quotas apply.",
 				parameters={
 					"type": "object",
 					"properties": {
@@ -1383,10 +1448,11 @@ def build_tools() -> dict[str, Tool]:
 							"type": "string",
 							"minLength": 4,
 							"maxLength": ((assets.MAX_ASSET_BYTES + 2) // 3) * 4,
-							"description": "Base64 image bytes, without a data URL prefix.",
+							"description": "Base64 image bytes, without a data URL prefix. With mime_type, in place of id.",
 						},
+						"id": PICTURE_ID,
 					},
-					"required": ["prototype", "path", "mime_type", "data_base64"],
+					"required": ["prototype", "path"],
 				},
 				handler=do_upload_asset,
 			),

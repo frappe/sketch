@@ -5,11 +5,11 @@
  * No visible title (decision 79): one toolbar row, then one grid of cards,
  * newest update first: the user's own and the ones shared with them.
  * Shared is what somebody invited them to, plus what they only commented on.
- * Tabs "All · Mine · Shared" show whenever there is at least one prototype, so
- * Shared is findable before anything is shared, and a search sits beside them
- * once the tab holds more than ten. The page opens on
- * Mine, unless the person has nothing of their own yet: then it opens on All, so
- * the shared ones show instead of an empty Mine (`landingTab`).
+ * Tabs "All · Prototypes · Pages · Shared" show whenever there is at least one
+ * prototype, so Pages and Shared are findable before they hold anything, and a
+ * search sits beside them once the tab holds more than ten. The page opens on
+ * All, and every card is in exactly one of the other three: Prototypes and Pages
+ * are the person's own, Shared is both kinds from other people.
  *
  * What anyone shared with the person's organisation has a screen of its own
  * (`OrganisationScreen.vue`), and counts for nothing here: a person with nothing
@@ -26,7 +26,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { Button, Skeleton, TabButtons, TextInput, useCall } from 'frappe-ui'
 import FirstUseConnect from '../components/FirstUseConnect.vue'
 import { useFirstUse } from '../firstUse'
-import { landingTab, type Tab } from '../galleryTabs'
+import { tabFrom, type Tab } from '../galleryTabs'
 import NewPrototypeDialog from '../components/NewPrototypeDialog.vue'
 import PrototypeCard from '../components/PrototypeCard.vue'
 import SharedCard from '../components/SharedCard.vue'
@@ -55,33 +55,16 @@ const route = useRoute()
 const router = useRouter()
 
 /**
- * The tab is in the address, so a reload and a link keep it: `?tab=all`, `?tab=shared`, `?tab=mine`, or no parameter
- * for the tab the page opens on (`landing`). An old `?tab=mine` link still selects Mine and is left as it is.
+ * The tab is in the address, so a reload and a link keep it: `?tab=prototypes`, `?tab=pages`, `?tab=shared`, or no
+ * parameter for All. There are no tabs in an empty gallery, so it reads as All whatever the address says.
  */
-const requested = computed<Tab | null>(() => {
-  const tab = route.query.tab
-  return tab === 'all' || tab === 'mine' || tab === 'shared' ? tab : null
-})
+const tab = computed<Tab>(() => (showTabs.value ? tabFrom(route.query.tab) : 'all'))
 
-/**
- * The tab with no parameter: Mine, or All for a person with nothing of their own but something shared. Picked once,
- * when the first lists land (the tab row and the grid wait for them, see `firstLoad`), so it never flips under the
- * person, not even when their first own prototype arrives later.
- */
-const landing = ref<Tab>('mine')
-
-/** There is no Shared tab to land on while there are no tabs, so a stale `?tab=shared` reads as Mine. */
-const tab = computed<Tab>(() => {
-  if (requested.value === 'shared' && !showTabs.value) return 'mine'
-  return requested.value ?? landing.value
-})
-
-/** The tab the page opens on needs no parameter; any other is written out, so the address always says what shows. */
 const tabModel = computed<Tab>({
   get: () => tab.value,
   set: (value) => {
     const { tab: _drop, ...rest } = route.query
-    router.replace({ query: value === landing.value ? rest : { ...rest, tab: value } })
+    router.replace({ query: value === 'all' ? rest : { ...rest, tab: value } })
   },
 })
 
@@ -91,25 +74,26 @@ const setup = computed(() => !items.value.length && !shared.value.length)
 /** At least one prototype, of their own or shared. An empty gallery has nothing to switch between. */
 const showTabs = computed(() => !setup.value)
 
-const counts = computed<Record<Tab, number>>(() => ({
-  all: items.value.length + shared.value.length,
-  mine: items.value.length,
-  shared: shared.value.length,
-}))
+/** The cards of each tab. A Page of the person's own is under Pages only; one somebody else shared is under Shared. */
+const byTab = computed(() => {
+  const card = (isShared: boolean) => (row: Prototype) => ({ row, shared: isShared })
+  const prototypes = items.value.filter((row) => !row.is_page).map(card(false))
+  const pages = items.value.filter((row) => row.is_page).map(card(false))
+  const others = shared.value.map(card(true))
+  return { all: [...prototypes, ...pages, ...others], prototypes, pages, shared: others }
+})
 
 const tabs: { value: Tab; label: string }[] = [
   { value: 'all', label: 'All' },
-  { value: 'mine', label: 'Mine' },
+  { value: 'prototypes', label: 'Prototypes' },
+  { value: 'pages', label: 'Pages' },
   { value: 'shared', label: 'Shared' },
 ]
 
-/** The cards of the tab, newest update first across both kinds. `modified` is the tree's own stamp. */
-const tabItems = computed(() => {
-  const mine = items.value.map((row) => ({ row, shared: false }))
-  const others = shared.value.map((row) => ({ row, shared: true }))
-  const rows = tab.value === 'mine' ? mine : tab.value === 'shared' ? others : [...mine, ...others]
-  return rows.sort((a, b) => (b.row.modified ?? '').localeCompare(a.row.modified ?? ''))
-})
+/** Newest update first across every kind. `modified` is the tree's own stamp. */
+const tabItems = computed(() =>
+  [...byTab.value[tab.value]].sort((a, b) => (b.row.modified ?? '').localeCompare(a.row.modified ?? '')),
+)
 
 /** The search appears once the tab holds more than ten, and filters by title. */
 const SEARCH_ABOVE = 10
@@ -186,10 +170,12 @@ const waiting = ref(false)
 const emptyTitle = computed(() => {
   if (setup.value && connected.value) return 'Create your first prototype'
   if (tab.value === 'shared') return 'No shared prototypes yet'
-  return tab.value === 'mine' && shared.value.length ? 'No prototypes of your own yet' : 'No prototypes yet'
+  if (tab.value === 'pages') return 'No pages yet'
+  return setup.value ? 'No prototypes yet' : 'No prototypes of your own yet'
 })
 const emptyBody = computed(() => {
   if (tab.value === 'shared') return 'Prototypes other people share with you show up here.'
+  if (tab.value === 'pages') return 'Ask your agent for a report, a plan or a review, and it shows up here.'
   if (!connected.value) return 'Sketch has no editor. Connect an agent first, then ask it to build something.'
   return setup.value
     ? 'Describe it and your agent builds it.'
@@ -197,7 +183,7 @@ const emptyBody = computed(() => {
 })
 
 /** The empty state carries its own New prototype button, so the toolbar's steps aside. */
-const emptyHere = computed(() => connected.value && !tabItems.value.length && tab.value !== 'shared')
+const emptyHere = computed(() => connected.value && !tabItems.value.length && tab.value !== 'shared' && tab.value !== 'pages')
 
 // ------------------------------------------------------------------ first use
 // Until the first prototype is open, the gallery is a guided column instead of a grid. The steps are in `firstUse.ts`.
@@ -322,17 +308,6 @@ watch(
   { immediate: true },
 )
 
-// `flush: 'pre'` (the default) runs this before the first render of the loaded page, so the tab row and the grid
-// never show the other tab first. `firstLoad` turns false once and never back, so this picks once.
-watch(
-  firstLoad,
-  (loading) => {
-    if (loading) return
-    landing.value = landingTab(counts.value)
-  },
-  { immediate: true },
-)
-
 // The gallery never retires its poll: a Prototype can arrive at any moment,
 // including long after the first one. `poll.ts` owns the timer, the backoff
 // and the visibility rule.
@@ -384,7 +359,7 @@ onMounted(() => {
     <div v-if="!firstLoad && !setup && !firstUse" class="mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
       <TabButtons v-if="showTabs" v-model="tabModel" :options="tabs" size="sm">
         <template #suffix="{ button }">
-          <span class="ml-1 tabular-nums text-ink-gray-5">{{ counts[button.value as Tab] }}</span>
+          <span class="ml-1 tabular-nums text-ink-gray-5">{{ byTab[button.value as Tab].length }}</span>
         </template>
       </TabButtons>
       <div class="ml-auto flex min-w-0 items-center gap-2">

@@ -3,9 +3,10 @@
 
 """A Page: one thing somebody reads (a report, a plan, a review), made in one call.
 
-There is no Page doctype and no Page flag. What `create` leaves is an ordinary
-private Prototype with one route, so sharing, comments, versions and every
-other tool work on it, and it can grow more pages. The parts a Page is built
+There is no Page doctype. What `create` leaves is an ordinary private Prototype
+with one route, so sharing, comments, versions and every other tool work on it,
+and it can grow more pages. `is_page` is set on it for one reason: My prototypes
+shows Pages and Prototypes in tabs of their own. The parts a Page is built
 from are the Runtime's (`sketch:page`, runtime/page/), so its files hold only
 what is its own.
 """
@@ -14,7 +15,7 @@ from dataclasses import dataclass
 
 import frappe
 
-from sketch import checkd, prototype, prototype_files, versions
+from sketch import checkd, pictures, prototype, prototype_files, versions
 
 #: The file the agent's page goes in.
 PAGE = "src/pages/Page.vue"
@@ -36,9 +37,15 @@ import { RouterView } from 'vue-router'
 VIEWPORTS = ({"width": 1280, "height": 800}, {"width": 390, "height": 844})
 
 
-def create(title: str, vue: str, files: list[dict]) -> "frappe.model.document.Document":
-	"""A new private Prototype holding `vue` as its one page, with its changes pending."""
-	doc = prototype.create(title)
+def create(
+	title: str, vue: str, files: list[dict], taken: list[dict] | None = None
+) -> "frappe.model.document.Document":
+	"""A new private Prototype holding `vue` as its one page, with its changes pending.
+
+	`taken` is the pictures its agent sent before: `{name, id}`, each one module in src/assets/.
+	"""
+	doc = prototype.create(title, is_page=True)
+	files = [*files, *({"path": f"src/assets/{p['name'].strip()}.js", "content": pictures.take(p["id"])} for p in taken or [])]
 	refuse_own_paths(doc.name, files)
 	own = [{"path": path, "content": content} for path, content in {**SETUP, PAGE: vue}.items()]
 	written = prototype_files.write_files(doc.name, [*own, *files])

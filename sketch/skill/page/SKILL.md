@@ -7,7 +7,7 @@ description: Makes one thing somebody reads in Sketch (report, plan, review, com
 
 The person is waiting for a link, so take these steps and no others:
 
-1. Read the material.
+1. Read the material. About how a screen looks or works? Make it the way "A review of a screen" says.
 2. Write it all in one `create_page` call. `name`: a few words, the link comes from it. `prompt`: the user's message,
    word for word. `vue`: the whole page. `files`: only `src/data.ts`, for data to filter (import it from `../data`).
    Sketch writes the App and the router.
@@ -82,11 +82,52 @@ From frappe-ui: `Alert` (`title` of a few words, `description`, `theme`, `:dismi
 `Button`, `FormControl`, and other charts from `frappe-ui/charts`. Draw something yourself only when no part fits. No
 other package and no server.
 
-Pen is optional and most pages need none: under eight words, on a spot in a picture, never the only place a fact is.
+Outside a review of a screen, pen is optional and most pages need none: under eight words, on a spot in a picture, never the only place a fact is.
 
 Interactive is optional too. Add it when the reader would ask "what about my case?": a rule with numbers they can
 change, a long list they'd filter. Use `FormControl`, start on a real example with its answer showing, keep every fact
 readable without it, and answer empty or wild input in words, never NaN. Most pages need none.
+
+## A review of a screen
+
+For a UI review, a design comparison, "what's wrong with this page". It is drawn on the screenshots, not written about:
+no paragraphs, no lists, no table, no contents list. **Fewer than 80 words on the whole page**, pen included.
+
+1. The user has the screenshots as files: call `picture_links` with how many, run the `curl` it gives for each, and pass
+   `pictures: [{ name: 'checkout', id }]` to `create_page`. No shell to run `curl`? Say so, and ask for one.
+2. The page:
+
+```vue
+<script setup lang="ts">
+import { Button } from 'frappe-ui'
+import { Fix, Heading, PageLayout, Screen } from 'sketch:page'
+import checkout from '../assets/checkout.js'
+</script>
+
+<template>
+  <PageLayout wide>
+    <template #header><Heading :level="1">The total comes too late</Heading></template>
+    <Screen :src="checkout" alt="Checkout" :notes="[
+      { x: 28, y: 81, width: 20, height: 3, text: 'What will it cost?' },
+      { x: 28, y: 84, width: 9, height: 4, text: 'Louder than Continue' },
+      { x: 28, y: 9, width: 7, height: 3, text: 'Clear title', good: true },
+    ]" />
+    <Fix title="Say the price, calm the exit" :now="{ src: checkout, alt: 'Buttons', crop: { x: 27, y: 80, width: 30, height: 10 } }">
+      <div class="flex gap-2"><Button variant="solid" label="Pay £25.15" /><Button variant="ghost" label="Cancel" /></div>
+    </Fix>
+  </PageLayout>
+</template>
+```
+
+- `Screen`: `src` `alt` `label?` `crop?` `notes`. A note is a loop, an arrow and words in the margin nearest to it, which Sketch places. Its `x` `y` `width`
+  `height` are percent of the whole screenshot, tight around the thing itself. Three to six notes, two to six words
+  each, the way you would scribble them: "Which one is All?", not "The tab counts are inconsistent". Red is a problem,
+  `good: true` is green. Crop away what nobody needs, so the rest is larger.
+- `Fix`: the one to three that matter most, redrawn in the slot at its real size, with real frappe-ui and the screen's
+  own words. Your own boxes are `rounded-5 border border-outline-gray-2`.
+- Two designs: one `Screen` under the other, each with a `label` of its name, and the title says which one wins.
+- Look at the loops in the pictures you get back. One that is off its thing is wrong: correct its numbers.
+- What does not fit in the pen goes in your reply, not on the page.
 
 ## Text and colour
 

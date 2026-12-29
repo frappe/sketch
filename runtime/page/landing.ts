@@ -5,23 +5,27 @@ const RELEASES = ['wheel', 'touchmove', 'keydown', 'pointerdown']
 
 // Where a link to a section lands. A section is a `#id` after the route, which stays as it is with its query. The
 // styles arrive after the page mounts and move everything, so it lands again each time the page changes size, until the
-// reader takes over.
+// reader takes over. A click on the page scrolls there, an address opens there at once.
 export function useLanding(page: Ref<HTMLElement | undefined>) {
   const route = useRoute()
   const router = useRouter()
   const target = ref('')
+  let smooth = false
 
   function land() {
     const section = target.value && document.getElementById(target.value)
     if (!section) return
     // What a link names may be inside a `Fold`.
     section.closest('details')?.setAttribute('open', '')
-    section.scrollIntoView()
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    section.scrollIntoView({ behavior: smooth && !still ? 'smooth' : 'instant' })
   }
-  function go(id: string) {
+  function go(id: string, scrolling = false) {
     target.value = id
+    smooth = scrolling
     land()
   }
+  const pick = (id: string) => go(id, true)
   function release() {
     target.value = ''
   }
@@ -33,11 +37,12 @@ export function useLanding(page: Ref<HTMLElement | undefined>) {
     if (!href || !/^#[^/]/.test(href)) return
     event.preventDefault()
     router.push({ query: route.query, hash: href })
-    go(href.slice(1))
+    pick(href.slice(1))
   }
 
   const settle = new ResizeObserver(land)
-  watch(() => route.hash, (hash) => go(hash.slice(1)))
+  // A click has set its target before the address follows, and is on its way there.
+  watch(() => route.hash, (hash) => hash.slice(1) !== target.value && go(hash.slice(1)))
   onMounted(() => {
     for (const event of RELEASES) window.addEventListener(event, release, { passive: true })
     go(route.hash.slice(1))
@@ -48,5 +53,5 @@ export function useLanding(page: Ref<HTMLElement | undefined>) {
     for (const event of RELEASES) window.removeEventListener(event, release)
   })
 
-  return { target, go, follow }
+  return { target, pick, follow }
 }

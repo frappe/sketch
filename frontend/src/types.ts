@@ -72,6 +72,8 @@ export interface Prototype {
   title: string
   slug: string
   pin: string
+  /** Made with `create_page`: something to read, not a design to click through. */
+  is_page: boolean
   access: Access
   /** The organisation it is shared with, at the `domain` level. */
   access_domain?: string | null

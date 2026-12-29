@@ -29,6 +29,7 @@ class SketchPrototype(SilentSave, Document):
 		access_domain: DF.Data | None
 		annotations: DF.LongText | None
 		annotations_epoch: DF.Int
+		is_page: DF.Check
 		like_count: DF.Int
 		link_key: DF.Data | None
 		pending_changes: DF.LongText | None

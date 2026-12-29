@@ -105,18 +105,55 @@ const points = (count: number) => Array.from({ length: count }, (_, i) => ({ lab
 </template>
 """
 
+SCREENS = """<script setup lang="ts">
+import { Fix, PageLayout, Screen } from 'sketch:page'
+const shot = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800"><rect width="1200" height="800" fill="silver"/></svg>')
+const long = 'This one goes on for far longer than a note in pen ever should'
+</script>
+
+<template>
+  <PageLayout wide>
+    <section id="marked">
+      <Screen :src="shot" alt="Marked" :notes="[
+        { x: 10, y: 40, width: 20, height: 10, text: 'Which one is All?' },
+        { x: 10, y: 42, width: 5, height: 5, text: long },
+        { x: 5, y: 44, width: 5, height: 5, text: 'Same height as the others' },
+        { x: 80, y: 90, width: 15, height: 8, text: 'Keep this', good: true },
+      ]" />
+    </section>
+    <section id="cropped">
+      <Screen :src="shot" alt="Cropped" :crop="{ x: 50, y: 50, width: 50, height: 25 }" :notes="[{ x: 75, y: 50, width: 25, height: 25, text: 'Half of it' }]" />
+      <Fix title="Say what it costs" :now="{ src: shot, alt: 'Now', crop: { x: 0, y: 0, width: 50, height: 10 } }"><p id="anew">£25.15</p></Fix>
+    </section>
+  </PageLayout>
+</template>
+"""
+
+BAD_SCREENS = """<script setup lang="ts">
+import { PageLayout, Screen } from 'sketch:page'
+</script>
+
+<template>
+  <PageLayout wide><Screen src="" alt="Gone" :notes="[{ x: 640, y: 20, width: 90, height: 40, text: 'In pixels' }]" /></PageLayout>
+</template>
+"""
+
 TREE = {
 	"src/App.vue": pages.SETUP["src/App.vue"],
 	"src/router.ts": (
 		"import Long from './pages/Long.vue'\nimport Missing from './pages/Missing.vue'\nimport Full from './pages/Full.vue'\n"
-		"import Chart from './pages/Chart.vue'\n\n"
+		"import Chart from './pages/Chart.vue'\nimport Screens from './pages/Screens.vue'\n"
+		"import BadScreens from './pages/BadScreens.vue'\n\n"
 		"export default [\n  { path: '/', component: Long },\n  { path: '/report/:year', component: Long },\n"
-		"  { path: '/missing', component: Missing },\n  { path: '/full', component: Full },\n  { path: '/chart', component: Chart },\n]\n"
+		"  { path: '/missing', component: Missing },\n  { path: '/full', component: Full },\n  { path: '/chart', component: Chart },\n"
+		"  { path: '/screens', component: Screens },\n  { path: '/bad-screens', component: BadScreens },\n]\n"
 	),
 	"src/pages/Long.vue": LONG,
 	"src/pages/Missing.vue": MISSING,
 	"src/pages/Full.vue": FULL,
 	"src/pages/Chart.vue": CHART,
+	"src/pages/Screens.vue": SCREENS,
+	"src/pages/BadScreens.vue": BAD_SCREENS,
 }
 
 
@@ -167,6 +204,12 @@ class TestPageParts(IntegrationTestCase):
 	def test_the_contents_list_keeps_the_route_and_the_query(self):
 		for state in self.on_every_runtime("picked"):
 			self.assert_landed(state, "stops", "#/report/2026?day=2#stops")
+
+	def test_a_pick_scrolls_there_and_does_not_jump(self):
+		for places in self.on_every_runtime("way"):
+			self.assertGreater(places, 5)
+		for places in self.on_every_runtime("stillWay"):
+			self.assertEqual(places, 1, "less motion was asked for")
 
 	def test_a_plain_link_in_the_text_stays_on_the_page(self):
 		"""The router reads `<a href="#stops">` as the route /stops, and the page would go empty."""
@@ -257,6 +300,40 @@ class TestPageParts(IntegrationTestCase):
 	def test_a_link_into_a_fold_opens_it(self):
 		for opened in self.on_every_runtime("foldOpened"):
 			self.assertTrue(opened)
+
+	# --------------------------------------------------------- the screenshots
+
+	def test_a_loop_holds_what_its_note_is_about(self):
+		"""In px off the place asked for, on the whole screenshot and on a part of it. The loop stands 5px out."""
+		for seen in self.on_every_runtime("screens"):
+			for width, state in seen.items():
+				with self.subTest(width=width):
+					for off in state["loopsOff"]:
+						self.assertLessEqual(off, 12, state)
+
+	def test_no_note_covers_another_or_the_picture(self):
+		for seen in self.on_every_runtime("screens"):
+			for width, state in seen.items():
+				with self.subTest(width=width):
+					self.assertEqual(state["covered"], [])
+					self.assertEqual(state["scrollWidth"], int(width))
+
+	def test_an_arrow_joins_each_note_and_a_phone_has_numbers_instead(self):
+		for seen in self.on_every_runtime("screens"):
+			self.assertEqual((seen["1280"]["arrows"], seen["1280"]["numbers"]), (4, []))
+			self.assertEqual((seen["390"]["arrows"], seen["390"]["numbers"]), (0, ["1", "2", "3", "4"]))
+
+	def test_a_click_opens_the_screenshot_large_and_escape_closes_it(self):
+		for seen in self.on_every_runtime("screens"):
+			for width, state in seen.items():
+				with self.subTest(width=width):
+					self.assertEqual((state["larger"], state["closed"]), (True, True))
+
+	def test_a_screenshot_that_is_not_there_and_a_note_outside_it_are_reported(self):
+		for errors in self.on_every_runtime("badScreens"):
+			self.assertEqual(len(errors), 2, errors)
+			self.assertTrue(any("has no `src`" in e for e in errors), errors)
+			self.assertTrue(any("0 to 100): In pixels" in e for e in errors), errors)
 
 	# --------------------------------------------------------------- the chart
 

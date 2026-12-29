@@ -116,7 +116,8 @@ export type TileRef = {
 	optionLabel: string
 }
 export type TileSpot = { route: string; tile: TileRef }
-// The element a pin made on the old canvas sat on: a selector inside its tile's drawing, and the click as a fraction of it.
+// The element of a tile a pin sits on (runtime/map/elements.ts), and the click as a fraction of it. `selector` is its place in
+// the page the tile's picture shows; a pin made on the first canvas has a CSS selector there.
 // Its tag, its words and its aria-label find it again once the selector misses: a sibling added or removed above it
 // shifts the selector's places. Those three are '' on a target saved before they were kept.
 export type TileTarget = { selector: string; x: number; y: number; tag: string; text: string; label: string }

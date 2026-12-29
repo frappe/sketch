@@ -2,7 +2,7 @@
 // The owner's one-time notice that a retired Runtime moved this Prototype to a newer frappe-ui
 // (sketch/patches/v1_0/retire_old_runtimes.py). It is a toast that stays, drawn by the shell's toaster with the
 // toaster's own surface, so it sits where every shell toast does: above the Demo pill and the toolbar's trigger
-// (actions.ts placeToasts), never in the frame. Dismiss clears it on the server for good; a failure keeps it.
+// (toasts.ts placeToasts), never in the frame. Dismiss clears it on the server for good; a failure keeps it.
 import { nextTick, ref } from 'vue'
 import { toast } from 'frappe-ui'
 import { write } from './api'

@@ -3,6 +3,7 @@
 // (runtime/shell/comments.ts, annotate.ts, notes.ts).
 import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { addNote, notes, removeNote, updateNote, type Note } from '../shell/annotate'
+import { canvas } from '../shell/canvas'
 import { heldDrafts, load, openThread, read, spotOfThread, startListening, stopListening, threadById, type Anchor, type Thread } from '../shell/comments'
 import { host } from '../shell/host'
 import { restoreNotes, refreshNotes, startSaving } from '../shell/notes'
@@ -16,12 +17,13 @@ import { layout, showTile, view } from './camera'
 import { aimAt, placeOf, ready, targetAt, type Aim } from './elements'
 import { pending } from './model'
 import { onReturn, recording } from './recording'
-import { spotOf, tilesOf } from './spots'
+import { exists, spotOf, tilesOf } from './spots'
 import { goTo, leaveSheet, pickedFlow, saved, setPanel, state, type Talk, type Tool } from './store'
 
 // ---- Who is here (Shell.vue does the same on the prototype's own page)
 export function initTalk() {
 	Object.assign(host, { name: boot.name, title: boot.title.trim(), role: canNote ? boot.role : canComment ? 'reader' : 'guest', me: boot.me?.username ?? '', openCount: Number(boot.comments_open) || 0 })
+	Object.assign(canvas, { open: true, exists })
 	initBadges(boot.badges, canComment)
 	if (canNote) {
 		restoreNotes(boot.annotations, boot.annotations_epoch)

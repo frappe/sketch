@@ -1,38 +1,30 @@
-// Make default, Keep only this and Delete variant, and their Undo, from the Canvas's own menu and bar (runtime/map). It
-// is on Sketch's origin with the reader's session, so each is a same-origin POST with Frappe's CSRF token to the
-// session methods the server checks itself: `sketch.api.*_variant*` by slug (the owner only), and
+// Make default, Keep only this and Delete variant, and their Undo, from the menu and the bar. The Canvas is on Sketch's origin
+// with the reader's session, so each is a same-origin POST with Frappe's CSRF token to the session methods the server checks itself: `sketch.api.*_variant*` by slug (the owner only), and
 // `sketch.viewer_api.delete_variant` (the owner any, an invited editor their own). Only a click on our own element calls these.
 //
-// The Canvas shows a change at once (runtime/map/options.ts), and the toast and its Undo stay up through it. The toast
+// The Canvas shows a change at once (options.ts), and the toast and its Undo stay up through it. The toast
 // says what the server answered it did ({file, set, option, label}).
 import { readonly, ref } from 'vue'
 import { toast } from 'frappe-ui'
-import { write } from './api'
-
-// How long an Undo toast stays: the person looks for the change before reaching for Undo.
-export const UNDO_MS = 8000
+import { write } from '../shell/api'
+import { UNDO_MS, placeToasts } from '../shell/toasts'
+import { boot } from './boot'
+import type { OptionAt } from './model'
 
 type Answer = { file: string; set: string; option: string; label: string; sequence?: number | null; removed?: number; replaced?: boolean }
-// What a write did to a set, for the canvas: it shows the change before a new recording is made (runtime/map/options.ts).
+// What a write did to a set, for the canvas: it shows the change before a new recording is made (options.ts).
 // `was`: the option by the name it had before the write.
 export type Change = { did: 'default' | 'keep' | 'delete'; undone: boolean; file: string; set: string; option: string; was: string; label: string }
 
-const ctx = {
-	name: '',
-	slug: '',
-	role: '' as string,
-	me: '',
-	reload: (_change?: Change) => {},
-}
-export function initActions(c: Partial<typeof ctx>) {
-	Object.assign(ctx, c)
-}
+// Told of each write once the server has answered, and with nothing when the canvas has to read the options again.
+let tell = (_change?: Change) => {}
+export const onChange = (then: typeof tell) => void (tell = then)
 
 // What the person looking may do. The server checks each again: these only decide which buttons are drawn.
-export const isOwner = () => ctx.role === 'owner'
+export const isOwner = () => boot.role === 'owner'
 // Every teammate's option for the owner, their own for an invited editor. Adopted variants are the owner's files now.
 export const canDelete = (option: string, author: string) =>
-	!!author && !!option && (isOwner() || (ctx.role === 'editor' && !!ctx.me && option.startsWith(`@${ctx.me}/`)))
+	!!author && !!option && (isOwner() || (boot.role === 'editor' && !!boot.me && option.startsWith(`@${boot.me.username}/`)))
 
 // The tile whose write is in flight: its button spins until the change is on show. One write at a time.
 const saving = ref<string | null>(null)
@@ -46,21 +38,11 @@ export const settled = () => (saving.value = null)
 // The write, then its change on show.
 async function landed(call: () => Promise<Answer>, change: (a: Answer) => Change) {
 	const answer = await call()
-	ctx.reload(change(answer))
+	tell(change(answer))
 	return answer
 }
 
-// Toasts sit above the pill stack and the toolbar in the corner, not over them: the stack's height is
-// --sketch-variants-h (DemoPill.vue).
-let placed = false
-export function placeToasts() {
-	if (placed) return
-	placed = true
-	const style = document.createElement('style')
-	style.textContent =
-		'[data-sonner-toaster]{--offset-bottom:calc(var(--sketch-variants-h,0px) + 72px)!important;--mobile-offset-bottom:calc(var(--sketch-variants-h,0px) + 72px)!important;}'
-	document.head.append(style)
-}
+const changeOf = (did: Change['did'], { set, option }: OptionAt, undone: boolean) => (a: Answer): Change => ({ did, undone, file: set.file, set: set.name, option: a.option, was: option.value, label: a.label })
 
 // Keep only this and Delete variant are asked first (ConfirmVariantDialog.vue), so one confirmed while another write
 // is in flight must say why nothing happened, not close silently.
@@ -78,28 +60,26 @@ function withUndo(message: string, undo: (() => Promise<void>) | null) {
 }
 
 // ---- Make default --------------------------------------------------------------------------
-type Defaultable = { name: string; file: string }
-
 export const makeFailure = (e: Error) =>
 	e instanceof TypeError ? "Couldn't make it the default. Check your connection and try again." : `Couldn't make it the default. ${e.message}`
 
 // Records `option` as the set's default, where it sits, and saves a version. Rejects with an error fit for `makeFailure`.
-export async function makeDefault(set: Defaultable, option: string, tileId: string) {
+export async function makeDefault(at: OptionAt) {
 	if (saving.value) return
-	busy(tileId)
-	const changed = (undone: boolean) => (a: Answer): Change => ({ did: 'default', undone, file: set.file, set: set.name, option: a.option, was: option, label: a.label })
+	const { set, option } = at
+	busy(option.pic)
 	let done: Answer
 	try {
 		done = await landed(
-			() => write('sketch.api.set_variant_default', { slug: ctx.slug, file: set.file, name: set.name, option }),
-			changed(false),
+			() => write('sketch.api.set_variant_default', { slug: boot.slug, file: set.file, name: set.name, option: option.value }),
+			changeOf('default', at, false),
 		)
 	} catch (e) {
 		busy(null)
 		// The source already has this default: this tab is stale. It reads the options again so the tile tells the truth.
 		if (/already the default/.test((e as Error).message)) {
 			toast.error(`Couldn't make it the default. ${(e as Error).message}`)
-			return ctx.reload()
+			return tell()
 		}
 		throw e
 	}
@@ -109,8 +89,8 @@ export async function makeDefault(set: Defaultable, option: string, tileId: stri
 		sequence
 			? async () => {
 					await landed(
-						() => write('sketch.api.undo_variant_default', { slug: ctx.slug, file: done.file, sequence: String(sequence), name: done.set, option: done.option }),
-						changed(true),
+						() => write('sketch.api.undo_variant_default', { slug: boot.slug, file: done.file, sequence: String(sequence), name: done.set, option: done.option }),
+						changeOf('default', at, true),
 					)
 					toast.success('Default restored')
 				}
@@ -126,15 +106,15 @@ const others = (n = 0) => (n ? `, removed ${n} other${n === 1 ? '' : 's'}` : '')
 
 // Cuts every other option of the set (a teammate's too) and saves a version. A teammate's option is adopted first: the
 // server answers with the option's new name.
-export async function keepOnly(set: { name: string; file: string }, option: string, tileId: string) {
+export async function keepOnly(at: OptionAt) {
 	if (saving.value) throw stillSaving()
-	busy(tileId)
-	const changed = (undone: boolean) => (a: Answer): Change => ({ did: 'keep', undone, file: set.file, set: set.name, option: a.option, was: option, label: a.label })
+	const { set, option } = at
+	busy(option.pic)
 	let done: Answer
 	try {
 		done = await landed(
-			() => write('sketch.api.keep_variant', { slug: ctx.slug, file: set.file, name: set.name, option }),
-			changed(false),
+			() => write('sketch.api.keep_variant', { slug: boot.slug, file: set.file, name: set.name, option: option.value }),
+			changeOf('keep', at, false),
 		)
 	} catch (e) {
 		busy(null)
@@ -146,8 +126,8 @@ export async function keepOnly(set: { name: string; file: string }, option: stri
 		sequence
 			? async () => {
 					await landed(
-						() => write('sketch.api.undo_keep_variant', { slug: ctx.slug, file: done.file, sequence: String(sequence), name: done.set, option: done.option }),
-						changed(true),
+						() => write('sketch.api.undo_keep_variant', { slug: boot.slug, file: done.file, sequence: String(sequence), name: done.set, option: done.option }),
+						changeOf('keep', at, true),
 					)
 					toast.success('Options restored')
 				}
@@ -159,28 +139,26 @@ export async function keepOnly(set: { name: string; file: string }, option: stri
 export const deleteFailure = (e: Error) =>
 	e instanceof TypeError ? "Couldn't delete this variant. Check your connection and try again." : `Couldn't delete this variant. ${e.message}`
 
-// One option of a set. `inline` is a slot of the owner's `<Variants>` tag, cut from its file (the owner's, by slug);
-// else a variant a person added, a file of its own (`viewer_api`).
-export type Deletable = { option: string; set: string; file: string; inline: boolean }
-
-export async function deleteVariant(v: Deletable, tileId: string) {
+// An option without an author is a slot of the owner's `<Variants>` tag, cut from its file (the owner's, by slug); else a
+// variant a person added, a file of its own (`viewer_api`).
+export async function deleteVariant(at: OptionAt) {
 	if (saving.value) throw stillSaving()
+	const { set, option } = at
 	// The write and its undo: by slug for the owner's slot, by the variant's own file for a person's.
-	const via = v.inline
+	const via = option.author
 		? {
-				cut: () => write('sketch.api.delete_variant_option', { slug: ctx.slug, file: v.file, name: v.set, option: v.option }),
-				undo: (_: Answer, sequence: string) =>
-					write('sketch.api.undo_delete_variant_option', { slug: ctx.slug, file: v.file, sequence, name: v.set, option: v.option }),
+				cut: () => write('sketch.viewer_api.delete_variant', { name: boot.name, option: option.value }),
+				undo: (done: Answer, sequence: string) => write('sketch.viewer_api.undo_delete_variant', { name: boot.name, option: done.option, sequence }),
 			}
 		: {
-				cut: () => write('sketch.viewer_api.delete_variant', { name: ctx.name, option: v.option }),
-				undo: (done: Answer, sequence: string) => write('sketch.viewer_api.undo_delete_variant', { name: ctx.name, option: done.option, sequence }),
+				cut: () => write('sketch.api.delete_variant_option', { slug: boot.slug, file: set.file, name: set.name, option: option.value }),
+				undo: (_: Answer, sequence: string) =>
+					write('sketch.api.undo_delete_variant_option', { slug: boot.slug, file: set.file, sequence, name: set.name, option: option.value }),
 			}
-	busy(tileId)
-	const changed = (undone: boolean) => (a: Answer): Change => ({ did: 'delete', undone, file: v.file, set: v.set, option: v.option, was: v.option, label: a.label })
+	busy(option.pic)
 	let done: Answer
 	try {
-		done = await landed(via.cut, changed(false))
+		done = await landed(via.cut, changeOf('delete', at, false))
 	} catch (e) {
 		busy(null)
 		throw e
@@ -190,7 +168,7 @@ export async function deleteVariant(v: Deletable, tileId: string) {
 		`Deleted ${done.label}`,
 		sequence
 			? async () => {
-					const back = await landed(() => via.undo(done, String(sequence)), changed(true))
+					const back = await landed(() => via.undo(done, String(sequence)), changeOf('delete', at, true))
 					toast.success(`Restored ${back.label || done.label}`)
 				}
 			: null,

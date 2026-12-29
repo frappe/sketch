@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Asked before options of a set go (deleting.ts):
-// - "Delete “Compact”?" from the tile menu's Delete variant, or Delete (or Backspace) on the live tile. An option the
+// - "Delete “Compact”?" from the tile menu's Delete variant, or Delete (or Backspace) on the selected tile. An option the
 //   canvas draws with branches says where they go, on a line of its own.
 // - "Keep only “Compact”?" from the tile menu's Keep only this. No key asks it.
 // Cancel has the focus; Escape and a click outside cancel, except while it saves. The red button saves, and the toast
@@ -26,10 +26,11 @@ watch(asking, (a) => {
 	cut.value = false
 })
 const now = computed(() => asking.value ?? shown.value)
+const label = computed(() => now.value?.at.option.label || now.value?.at.option.value || '')
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many)
 const lead = computed(() => `${now.value?.kind === 'keep' ? 'Keep only' : 'Delete'} “`)
-const title = computed(() => (now.value ? `${lead.value}${now.value.label}”?` : ''))
+const title = computed(() => (now.value ? `${lead.value}${label.value}”?` : ''))
 // The title is one line: only the option's name truncates, so the verb and the closing ”? stay in sight. The full
 // name stays in the title's text, so the dialog's accessible name is never cut; a truncated name also shows it as a
 // tooltip, checked when the pointer comes to it.
@@ -51,9 +52,9 @@ const message = computed(() => {
 	if (!a) return ''
 	if (a.kind === 'keep') {
 		const others = plural(a.others, 'the other option', `the other ${a.others} options`)
-		return `This removes ${others} from ${a.setLabel}. You can undo right after.${resolving(a.comments)}`
+		return `This removes ${others} from ${a.at.set.name}. You can undo right after.${resolving(a.comments)}`
 	}
-	return `This removes it from ${a.setLabel}. You can undo right after.${resolving(a.comments)}`
+	return `This removes it from ${a.at.set.name}. You can undo right after.${resolving(a.comments)}`
 })
 const branchLine = computed(() => {
 	const n = now.value?.kind === 'delete' ? now.value.branches : 0
@@ -61,7 +62,7 @@ const branchLine = computed(() => {
 	return n === 1 ? 'Its branch stays and moves up a level.' : `Its ${n} branches stay and move up a level.`
 })
 
-const run = (a: Asking) => (a.kind === 'keep' ? keepOnly({ name: a.set, file: a.file }, a.option, a.tileId) : deleteVariant(a, a.tileId))
+const run = (a: Asking) => (a.kind === 'keep' ? keepOnly(a.at) : deleteVariant(a.at))
 const failure = (a: Asking, e: Error) => (a.kind === 'keep' ? keepFailure(e) : deleteFailure(e))
 
 async function confirm() {
@@ -91,7 +92,7 @@ listenForDelete()
 		<template #title>
 			<!-- Contained inline size: a long name must not widen the header, so it truncates instead. No whitespace
 			     between the parts, so a short title reads exactly as one string. -->
-			<h3 class="flex pr-3 text-2xl-semibold leading-6 text-ink-gray-8" style="contain: inline-size"><span class="shrink-0 whitespace-pre">{{ lead }}</span><span data-title-name class="min-w-0 truncate" :title="cut ? now?.label : undefined" @pointerenter="measure">{{ now?.label }}</span><span class="shrink-0">”?</span></h3>
+			<h3 class="flex pr-3 text-2xl-semibold leading-6 text-ink-gray-8" style="contain: inline-size"><span class="shrink-0 whitespace-pre">{{ lead }}</span><span data-title-name class="min-w-0 truncate" :title="cut ? label : undefined" @pointerenter="measure">{{ label }}</span><span class="shrink-0">”?</span></h3>
 		</template>
 		<!-- Filling the slot drops the Dialog's own DialogDescription, so both lines keep it here: a screen reader reads them. -->
 		<template v-if="branchLine" #default>

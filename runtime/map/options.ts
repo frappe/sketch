@@ -1,46 +1,27 @@
-// What can be done with an option of a set: Make default, Keep only this and Delete variant, each with Undo. The words, the
-// dialogs, the toasts and the calls are the viewer's own (runtime/shell/actions.ts, deleting.ts). They read the set from the
-// `canvas` the shell keeps, so the recording is told to it here. The canvas shows a change at once (edits.ts).
-import { computed, watch } from 'vue'
+// What can be done with an option of a set: Make default, Keep only this and Delete variant, each with Undo (actions.ts,
+// deleting.ts). The canvas shows a change at once (edits.ts).
 import { toast } from 'frappe-ui'
-import type { OptionSet, SetOption } from '../record/types'
-import { busyTile, initActions, isOwner, makeDefault, makeFailure, settled, type Change } from '../shell/actions'
-import { canvas, type ShellTile } from '../shell/canvas'
-import { askDelete, askKeep, mayDelete, mayKeep } from '../shell/deleting'
-import { boot } from './boot'
+import type { OptionSet } from '../record/types'
+import { busyTile, isOwner, makeDefault, makeFailure, onChange, settled, type Change } from './actions'
+import { askDelete, askKeep, mayDelete, mayKeep } from './deleting'
 import { showSet } from './edits'
-import { defaultOf, optionAt, originOf, sets, type MapSet } from './model'
+import { defaultOf, optionAt, originOf, sets, type OptionAt } from './model'
 import { refresh } from './recording'
-import { exists, optionSpot } from './spots'
 import { state } from './store'
 
-const tileOf = (set: MapSet, o: SetOption): ShellTile => ({
-	id: o.pic,
-	spot: optionSpot(set, o),
-	label: o.label,
-	isDefault: o.isDefault,
-	author: o.author,
-	setName: set.name,
-	setFile: set.file,
-	setCount: set.options.length,
-	branches: set.options.filter((x) => originOf(set.options, x) === o).length,
-})
-const tiles = computed(() => sets.value.flatMap((set) => set.options.map((o) => tileOf(set, o))))
-const tileAt = (key: string) => tiles.value.find((t) => t.id === key)
-
-export const canMakeDefault = (key: string) => {
+const can = (may: (at: OptionAt) => boolean) => (key: string) => {
 	const at = optionAt(key)
-	return isOwner() && !!at && !!at.set.file && at.set.options.length > 1 && defaultOf(at.set) !== at.option
+	return !!at && may(at)
 }
-export const canKeep = (key: string) => !!tileAt(key) && mayKeep(tileAt(key)!)
-export const canDelete = (key: string) => !!tileAt(key) && mayDelete(tileAt(key)!)
+export const canMakeDefault = can(({ set, option }) => isOwner() && !!set.file && set.options.length > 1 && defaultOf(set) !== option)
+export const canKeep = can(mayKeep)
+export const canDelete = can(mayDelete)
 export const busy = busyTile
 export const keepOnlyThis = askKeep
 export const deleteVariant = askDelete
 export async function setDefault(key: string) {
 	const at = optionAt(key)
-	if (!at) return
-	await makeDefault({ name: at.set.name, file: at.set.file }, at.option.value, key).catch((e: Error) => toast.error(makeFailure(e)))
+	if (at) await makeDefault(at).catch((e: Error) => toast.error(makeFailure(e)))
 }
 
 // ---- After a write
@@ -74,15 +55,4 @@ function changed(c?: Change) {
 	showSet({ ...plain, options })
 }
 
-export function initOptions() {
-	initActions({ name: boot.name, slug: boot.slug, role: boot.role, me: boot.me?.username ?? '', reload: changed })
-	Object.assign(canvas, { open: true, exists })
-	watch(tiles, () => (canvas.tiles = tiles.value), { immediate: true, flush: 'sync' })
-	watch(() => state.tool, (tool) => (canvas.tool = tool === 'select' ? '' : tool), { immediate: true, flush: 'sync' })
-	// The option Delete on the keyboard is about.
-	watch(
-		() => (state.view === 'variants' && !state.compare && !state.picking && !state.second ? state.selected : null),
-		(key) => (canvas.live = key && optionAt(key) ? key : ''),
-		{ immediate: true, flush: 'sync' },
-	)
-}
+export const initOptions = () => onChange(changed)

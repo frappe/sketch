@@ -523,6 +523,15 @@ class TestRemoval(SharedCase):
 		organisation.confirm(again, self.work_address("bob+x"), organisation.CODE)
 		self.assert_out(again)
 
+	def test_a_count_taken_while_the_site_migrates_is_forgotten(self):
+		frappe.db.sql(
+			f"update `tab{organisation.CONFIRMED}` set domain = null where email like %s", f"%@{self.domain}"
+		)
+		organisation.recount(self.domain)
+		self.assertEqual(organisation.count(self.domain), 0)
+		fill_mailboxes.execute()
+		self.assertEqual(organisation.count(self.domain), 2)
+
 	def test_a_second_account_of_the_same_inbox_goes_too(self):
 		second = self.existing_user("second")
 		organisation.confirm(second, self.work_address("bob+old"), organisation.CODE)

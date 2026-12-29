@@ -221,7 +221,8 @@ class Drawer {
 	async run() {
 		await this.open((easel) => this.takeAll(easel))
 		if (this.queue.length && this.drawn.room()) this.drawn.unfinished = true
-		const packed = await (await this.bundle).pack()
+		// With nothing to draw there is no bundle.
+		const packed = await (await this.bundle)?.pack()
 		if (packed && this.drawn.room()) {
 			const n = this.drawn.add({ c: packed })
 			for (const [i, group] of this.kept) for (const key of group) this.drawn.copies[key] = [n, i]

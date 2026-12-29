@@ -1615,6 +1615,14 @@ class TestMapRecording(MapCase):
 		self.assertNotIn(options["Whole/Dark"]["pic"], found["parts"])
 		self.assertLess(self.shade(f"{found['pics'][options['Whole/Dark']['pic']][0]}-s", (320, 200)), 60)
 
+	def test_options_with_nothing_to_draw_still_say_why(self):
+		lost = "src/components/Lost.vue"
+		home = {"src/pages/Home.vue": "<template><p>Hi</p></template>\n"}
+		_found, options, _states = self.viewed({**CARDS, **home, lost: PLACES[lost]})
+
+		self.assertEqual({o["reason"] for o in options.values()}, {"no-page"})
+		self.assertEqual(set(options), {"Lost/A", "Lost/B"})
+
 	def test_a_card_is_known_by_its_own_background_and_edge_and_drawn_on_nothing(self):
 		found, options, _states = self.viewed(CARDS)
 

@@ -134,7 +134,8 @@ def _add_states(new: dict, old: dict) -> None:
 	"""In the order they had. Which screens a role changes is only known once the second part has looked."""
 	states = {one["pic"]: one for one in old.get("states", [])}
 	for one in new["states"]:
-		states[one["pic"]] = {**states.get(one["pic"], {}), **one}
+		was = states.get(one["pic"], one)
+		states[one["pic"]] = {**was, **one, "path": was["path"]}
 	new["states"] = list(states.values())
 
 
@@ -155,6 +156,10 @@ def _add_looks(name: str, stamp: str, new: dict, old: dict, start: int) -> dict[
 	return {f"{numbers[int(was)]}-{size}": file for (was, size), file in files.items() if int(was) in numbers}
 
 
+#: What only the second part knows of an option.
+DRAWN = ("part", "card", "why", "reason", "live")
+
+
 def _as_before(new: dict, old: dict) -> dict:
 	"""A set as it is now, where and with the part of the page it had."""
 	was = {option["value"]: option for option in old["options"]}
@@ -162,17 +167,20 @@ def _as_before(new: dict, old: dict) -> dict:
 		**new,
 		**{key: old[key] for key in ("page", "screen", "under", "part")},
 		"options": [
-			{
-				**option,
-				**{
-					key: was[option["value"]][key]
-					for key in ("part", "why", "reason")
-					if key in was.get(option["value"], {})
-				},
-			}
+			_option_as_before(option, was[option["value"]]) if option["value"] in was else option
 			for option in new["options"]
 		],
 	}
+
+
+def _option_as_before(new: dict, old: dict) -> dict:
+	kept = {key: value for key, value in new.items() if key not in DRAWN}
+	kept |= {key: old[key] for key in (*DRAWN, "path") if key in old}
+	if old["isDefault"] and not new["isDefault"]:
+		# The address it had is the page as it opens, which shows another option now.
+		kept["path"] = new["path"]
+		kept.pop("live", None)
+	return kept
 
 
 def _looks(recording: dict, wanted) -> dict:

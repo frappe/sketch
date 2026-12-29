@@ -970,7 +970,19 @@ class TestMapSecondPart(MapCase):
 
 	def test_a_change_keeps_the_options_as_they_were_until_they_are_drawn_again(self):
 		self.first()
-		self.second(self.drawn(states=[look("empty"), look("late", why="Looks the same", reason="same")]))
+		line = {
+			"part": [244, 159, 636, 100],
+			"card": [8, 8, 0, 0],
+			"live": True,
+			"path": "/home?s=a.b&v=row.line",
+		}
+		states = [
+			look("empty", live=True, path="/home?v=x.y&s=data.empty"),
+			look("late", why="Looks the same", reason="same"),
+		]
+		self.second(
+			self.drawn(sets=[variants(options=[option("card"), option("line", **line)])], states=states)
+		)
 		self.touch()
 		answer = recorded(
 			sets=[{**variants(options=[option("line"), option("new")]), "part": None}],
@@ -986,6 +998,8 @@ class TestMapSecondPart(MapCase):
 		self.assertEqual(
 			(row["part"], [o["value"] for o in row["options"]]), ([244, 159, 636, 167], ["line", "new"])
 		)
+		self.assertEqual(row["options"][0], option("line", **line))
+		self.assertEqual((kept["states"][0]["path"], kept["states"][0]["live"]), (states[0]["path"], True))
 		self.assertEqual([s["pic"] for s in kept["states"]], ["st:home:data:empty", "st:home:data:late"])
 		self.assertEqual(kept["states"][1]["reason"], "same")
 		# Its number is not one of the pictures that are new.
@@ -1004,14 +1018,34 @@ class TestMapSecondPart(MapCase):
 		self.assertEqual({key for key in pics if key.startswith("var:")}, {"var:row-a1b2:card"})
 		self.assertEqual((pics["home"], pics["var:row-a1b2:card"]), ([0, 1], [3, 3]))
 
+	def change(self, *options: dict) -> list[dict]:
+		"""What is on show of these once the first part of a recording of them is there."""
+		self.touch()
+		answer = recorded(sets=[variants(options=[*options])], pending=True)
+		with patch.object(checkd, "record", return_value={**answer, "plan": {"next": 3}}):
+			maps.record(self.doc.name)
+		return self.map()["sets"][0]["options"]
+
+	def test_the_option_that_was_the_default_is_not_at_the_address_it_had(self):
+		"""That one shows the new default. The new default is still at its own."""
+		card, line = option("card", path="/home", live=True), option("line", live=True)
+		self.first()
+		self.second(self.drawn(sets=[variants(options=[card, line])]))
+		now = (option("card", isDefault=False), option("line", isDefault=True, path="/home"))
+		self.assertEqual(self.change(*now), [now[0], {**line, "isDefault": True}])
+
+	def test_an_option_is_as_it_was_last_and_not_as_it_was_before_that(self):
+		self.first()
+		for options in ([option("line", why="No time", card=[8] * 4, part=[1, 2, 3, 4])], [option("line")]):
+			self.second(self.drawn(sets=[variants(options=options)]))
+			now = self.change(option("line"))
+		self.assertEqual(now, [option("line")])
+
 	def test_an_option_that_is_back_has_the_picture_it_had(self):
 		self.first()
 		self.second(self.drawn())
-		for options in ([option("line")], [option("card"), option("line")]):
-			self.touch()
-			answer = recorded(sets=[variants(options=options)], pending=True)
-			with patch.object(checkd, "record", return_value={**answer, "plan": {"next": 3}}):
-				maps.record(self.doc.name)
+		self.change(option("line"))
+		self.change(option("card"), option("line"))
 
 		pics = self.map()["pics"]
 		self.assertTrue({"var:row-a1b2:card", "var:row-a1b2:line"} <= set(pics))

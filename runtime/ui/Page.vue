@@ -6,7 +6,7 @@ import { createReusableTemplate } from '@vueuse/core'
 import PageBar from './PageBar.vue'
 import SideColumn from './SideColumn.vue'
 import Stage from './Stage.vue'
-import { PHONE, RECORD, SHELL, UNFRAMED, tellCards, tellLead, type NavWidth, type Surface } from './surfaces'
+import { RECORD, SHELL, UNFRAMED, tellCards, tellLead, usePageBack, type NavWidth, type Surface } from './surfaces'
 const props = withDefaults(defineProps<{
   title: string; back?: { label: string; to: string }
   width?: 'focus' | 'narrow' | 'default' | 'wide' | 'full'; fill?: boolean; heading?: string; sub?: string; cards?: Surface
@@ -43,9 +43,7 @@ const centred = computed(() => !!shell?.top.value && !shell.alone.value)
 // The back link, the title and the actions, at the top of the content. Beside a side column a RecordHeader already has the name.
 const [HeadTemplate, Head] = createReusableTemplate()
 const title1 = computed(() => (slots.panel && record.value ? undefined : props.heading ?? (bar.value || props.width === 'focus' ? undefined : props.title)))
-// On a phone, a page opened from Profile goes back there.
-const phone = inject(PHONE, null)
-const back = computed(() => props.back ?? phone?.back.value)
+const back = usePageBack(() => props.back)
 </script>
 
 <template>

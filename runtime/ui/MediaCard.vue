@@ -30,7 +30,7 @@ const face = computed(() => (props.person ? photo(props.person) : image.value &&
 
 <template>
   <component :is="to ? RouterLink : 'article'" :to="to" :data-ground="drawn" class="flex h-full min-w-0 flex-col rounded-6 p-1.5 transition-colors" :class="[card, to && hover]">
-    <div class="group/tile relative flex overflow-hidden rounded-3" :class="[(face || !image) && 'items-center justify-center bg-surface-gray-2 text-ink-gray-7', !face && image ? 'aspect-video' : !face && own ? 'h-28 sm:aspect-video sm:h-auto' : 'h-28']">
+    <div class="group/tile relative flex overflow-hidden rounded-3" :class="[(face || !image) && 'items-center justify-center bg-surface-gray-2 text-ink-gray-7', !face && image ? 'aspect-video' : !face && own ? 'h-28 sm:aspect-video sm:h-auto' : 'h-28']" @click="keepClick">
       <Mark v-if="face" :person="person ?? title" :image="face" size="2xl" class="!size-20" />
       <img v-else-if="image" :src="image" alt="" class="absolute inset-0 size-full object-cover" />
       <slot v-else name="cover">

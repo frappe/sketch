@@ -10,7 +10,7 @@ export function useTheme() {
   return { themes, now: computed(() => themes.value.find((t) => t.selected) ?? themes.value[2]) }
 }
 
-/** The account's menu on a computer: the themes, with a check on the one picked, and Log out. */
+/** The account's menu in a bar or a sidebar: the themes, with a check on the one picked, and Log out. */
 export function useAccountMenu() {
   const { themes } = useTheme()
   const check = ({ selected }: { selected?: boolean }) => (selected ? h('span', { class: 'lucide-check size-4 shrink-0 text-ink-gray-7' }) : null)

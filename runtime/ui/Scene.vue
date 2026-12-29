@@ -3,7 +3,7 @@
 // beside it. `split="half"` gives the two the same room (a form beside a picture). On a phone the picture is on top.
 import { computed, inject, onMounted, provide } from 'vue'
 import PageBar from './PageBar.vue'
-import { PHONE, SHELL, UNFRAMED, tellLead } from './surfaces'
+import { SHELL, UNFRAMED, tellLead, usePageBack } from './surfaces'
 const props = withDefaults(defineProps<{
   title: string; back?: { label: string; to: string }; heading?: string; sub?: string
   /** `rail`: a list or one record beside a map. `half`: a form, or something to read. */
@@ -18,8 +18,7 @@ tellLead(() => 'gray')
 const shell = inject(SHELL, null)
 const bar = computed(() => !shell?.top.value)
 onMounted(() => shell?.fit('fill'))
-const phone = inject(PHONE, null)
-const back = computed(() => props.back ?? phone?.back.value)
+const back = usePageBack(() => props.back)
 const lead = computed(() => props.heading ?? (bar.value ? undefined : props.title))
 </script>
 

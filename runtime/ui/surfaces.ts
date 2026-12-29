@@ -33,12 +33,18 @@ export type NavWidth = 'shared' | 'narrow' | 'default' | 'edge' | 'fill'
 export const SHELL: InjectionKey<{
   top: Readonly<Ref<boolean>>; alone: Readonly<Ref<boolean>>; fit: (width: NavWidth) => void
 }> = Symbol('sketch-ui-shell')
-/** Set by AppShell on a phone, for the bar of a page: its title opens the menu and it has Search. A page opened from
-    Profile goes `back` there. `account` is who is signed in, when there are no tabs and so no Profile. */
+/** Set by PhoneShell, for the bar of a page: its title opens the menu and it has Search. A page opened from Profile goes
+    `back` there. `account` is who is signed in, when there are no tabs and so no Profile. */
 export const PHONE: InjectionKey<{
   openMenu: Readonly<Ref<(() => void) | undefined>>; openSearch: Readonly<Ref<(() => void) | undefined>>
   back: Readonly<Ref<{ label: string; to: RouteLocationRaw } | undefined>>; account: Readonly<Ref<string | undefined>>
 }> = Symbol('sketch-ui-phone')
+type Back = { label: string; to: RouteLocationRaw }
+/** A page's way back: its own, or to Profile when that opened it. */
+export function usePageBack(own: () => Back | undefined) {
+  const phone = inject(PHONE, null)
+  return computed(() => own() ?? phone?.back.value)
+}
 const GROUND = 'sketch-ui-ground', CARDS = 'sketch-ui-cards', LEADS = 'sketch-ui-leads'
 const CLASSES: Record<Drawn, string> = {
   outline: 'border border-outline-gray-1 bg-surface-base',

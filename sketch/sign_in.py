@@ -301,6 +301,7 @@ def _refuse_rate(message: str) -> None:
 
 
 def signed_in_user() -> str:
+	"""The session user. A Guest has no profile to read or change."""
 	user = frappe.session.user
 	if user == "Guest":
 		frappe.throw(_("Sign in to use Sketch"), frappe.PermissionError)

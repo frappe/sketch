@@ -39,6 +39,7 @@ from sketch import (
 	prototype_theme,
 	shared_list,
 	sharing,
+	sign_in,
 	snapshots,
 	thumbnail,
 	thumbnails,
@@ -370,24 +371,16 @@ def continue_sign_in(provider: str = "") -> None:
 	frappe.local.response["location"] = location
 
 
-def _signed_in_user() -> str:
-	"""The session user. A Guest has no profile to read or change."""
-	user = frappe.session.user
-	if user == "Guest":
-		frappe.throw(frappe._("Sign in to use Sketch"), frappe.PermissionError)
-	return user
-
-
 @frappe.whitelist(methods=["POST"])
 def update_profile_name(full_name: str) -> None:
 	"""Rename the signed-in person. Only ever their own User: no user argument."""
-	profile.set_name(_signed_in_user(), full_name)
+	profile.set_name(sign_in.signed_in_user(), full_name)
 
 
 @frappe.whitelist(methods=["POST"])
 def upload_profile_photo() -> None:
 	"""Make the uploaded file (multipart field `file`) the signed-in person's photo."""
-	user = _signed_in_user()
+	user = sign_in.signed_in_user()
 	upload = frappe.request.files.get("file") if frappe.request else None
 	profile.upload_photo(user, upload.stream.read(profile.PHOTO_MAX_BYTES + 1) if upload else None)
 
@@ -395,13 +388,13 @@ def upload_profile_photo() -> None:
 @frappe.whitelist(methods=["POST"])
 def remove_profile_photo() -> None:
 	"""Drop the signed-in person's uploaded photo, back to their GitHub picture."""
-	profile.remove_photo(_signed_in_user())
+	profile.remove_photo(sign_in.signed_in_user())
 
 
 @frappe.whitelist()
 def get_session() -> dict:
 	"""The signed-in user, plus what the Settings screen needs to render."""
-	user = _signed_in_user()
+	user = sign_in.signed_in_user()
 	full_name, username, user_image, photo_source = frappe.db.get_value(
 		"User", user, ["full_name", "username", "user_image", profile.PHOTO_SOURCE_FIELD]
 	)

@@ -220,6 +220,12 @@ class TestUiParts(IntegrationTestCase):
 	def test_missing_progress_is_a_dash(self):
 		self.check("progress", ["50%", "–", "0%", "9%", "9%"])
 
+	def test_a_figure_keeps_its_width_when_the_words_shorten(self):
+		roomy, tight, none = self.answers[next(iter(self.answers))]["tracks"]
+		self.assertEqual(roomy, ["minmax(19.60rem,2fr)", "minmax(9.80rem,1fr)", "minmax(6.50rem,0.6fr)", "120px"])
+		self.assertEqual(none, ["minmax(10.00rem,2fr)", "minmax(5.50rem,1fr)", "minmax(5.60rem,0.6fr)", "120px"])
+		self.assertEqual(tight[2:], none[2:])
+
 	def test_records_in_no_listed_group_come_last(self):
 		self.check("table groups", ["Operations 2", "Legal 1", "Other 2"])
 		self.check("row groups", ["Operations 2", "Legal 1", "Other 2"])

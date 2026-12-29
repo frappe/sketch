@@ -107,7 +107,16 @@ async function tops() {
   }
 }
 
+// The widths of a table's columns, in rem: with room, without enough, and with none.
+async function widths() {
+  const { tracks } = await import('../../runtime/ui/columns.ts')
+  const columns = [{ key: 'title', label: 'Title' }, { key: 'note', label: 'Note' }, { key: 'total', label: 'Total', type: 'money' }, { key: 'own', label: 'Own', width: '120px' }]
+  const rows = [{ title: 'x'.repeat(40), note: 'y'.repeat(20), total: '$1,250,000' }]
+  answer.tracks = [undefined, 30, 5].map((room) => tracks(columns, rows, (c, r) => String(r[c.key] ?? ''), room))
+}
+
 try {
+  await widths()
   await values()
   await links()
   await week()

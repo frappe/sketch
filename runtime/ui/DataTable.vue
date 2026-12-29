@@ -5,6 +5,7 @@ import { useElementSize } from '@vueuse/core'
 import { Button, Progress, Skeleton } from 'frappe-ui'
 import { List, ListCell, ListGroup, ListHeader, ListHeaderCell, ListHeaderCellSort, ListRow, ListRows } from 'frappe-ui/list'
 import { keepClick } from './clicks'
+import { isKnown, isRight, tracks, type Column, type Row } from './columns'
 import { day, missing } from './formats'
 import { intoGroups } from './groups'
 import Dot from './Dot.vue'
@@ -16,22 +17,6 @@ import Tag from './Tag.vue'
 import { useGutter } from './surfaces'
 import { stageTone, type Tone } from './tones'
 
-type Row = Record<string, any>
-export type Column = {
-  key: string; label: string
-  /** How the value draws. The first column is the title: give it `mark` and `sub`. */
-  type?: 'text' | 'person' | 'people' | 'company' | 'status' | 'tag' | 'icon' | 'number' | 'money' | 'date' | 'progress' | 'priority' | 'tags' | 'stage'
-  mark?: (row: Row) => { person?: string; company?: string; icon?: string; image?: string; tone?: Tone }
-  /** Second line under the title. */
-  sub?: (row: Row) => string
-  icon?: string | ((row: Row) => string); tone?: (row: Row) => Tone | undefined
-  format?: (value: any, row: Row) => string
-  sortable?: boolean; width?: string
-  /** For progress: what counts as full. The value then reads "3/12". Without it the value is a percentage. */
-  max?: (row: Row) => number
-  /** Keep this column on a phone, beside the title. One column at most. */
-  phone?: boolean
-}
 const props = withDefaults(defineProps<{
   rows: Row[]; columns: Column[]; to?: (row: Row) => string
   /** Bands the rows under headings, in this order. */
@@ -43,16 +28,7 @@ const emit = defineEmits<{ open: [row: Row] }>()
 
 // Under a heading that says "In office", a column that says it again on every row is noise.
 const shown = computed(() => props.columns.filter((c, i) => !i || !props.groups || c.key !== props.groupBy))
-const RIGHT = new Set(['number', 'money', 'date'])
-const right = (c: Column) => RIGHT.has(c.type ?? '')
-const TRACK: Record<string, string> = {
-  text: 'minmax(7rem,1fr)', person: 'minmax(9rem,1fr)', company: 'minmax(9rem,1fr)', people: '6rem', status: 'minmax(7.5rem,0.8fr)',
-  tag: 'minmax(7rem,0.8fr)', icon: 'minmax(7rem,0.8fr)', number: 'minmax(6.5rem,0.5fr)', money: 'minmax(6.5rem,0.6fr)', date: 'minmax(6rem,0.6fr)', progress: 'minmax(8rem,0.9fr)', priority: '7rem', tags: 'minmax(9rem,1fr)', stage: 'minmax(7.5rem,0.8fr)',
-}
-// A type with no way to draw it is text, and `check` says so (`data-off`).
-const unknown = computed(() => props.columns.find((c) => c.type && !TRACK[c.type]))
-// A column is never narrower than its own heading, so a right-aligned heading cannot slide off its figures.
-const track = (c: Column, i: number) => c.width ?? (i === 0 ? 'minmax(14rem,2fr)' : (TRACK[c.type ?? 'text'] ?? TRACK.text).replace(/^(?:minmax\()?([\d.]+)rem/, (m, rem) => m.replace(rem, String(Math.max(+rem, c.label.length * 0.45 + 1.25)))))
+const unknown = computed(() => props.columns.find((c) => !isKnown(c)))
 const hasActions = defineSlots<any>()
 const money = computed(() => new Intl.NumberFormat('en-US', { style: 'currency', currency: props.currency, maximumFractionDigits: 0 }))
 const text = (c: Column, r: Row) => {
@@ -64,16 +40,7 @@ const text = (c: Column, r: Row) => {
   if (c.type === 'date') return day(v)
   return String(v)
 }
-// Widths follow the content, in rem. When the columns do not all fit, first the empty room goes, then the longest text
-// shortens down to its floor (a figure or a date never does), and only then does the table run past its box.
-const FLOOR: Record<string, number> = { text: 5.5, person: 7, company: 7, status: 6, stage: 6, tag: 5.5, icon: 5.5, number: 4, money: 4.5, date: 4 }
-const BESIDE: Record<string, number> = { person: 1.75, company: 1.75, status: 1, stage: 1.5, tag: 1 }
-const longest = (words: unknown[]) => Math.max(0, ...words.map((w) => String(w ?? '').length))
-function wants(c: Column, first: boolean) {
-  const rows = props.rows.slice(0, 60)
-  const words = longest(rows.map((r) => text(c, r))) * (right(c) ? 0.56 : 0.49) + (BESIDE[c.type ?? ''] ?? (c.icon ? 1.5 : 0))
-  return first ? Math.min(24, Math.max(words, c.sub ? longest(rows.map((r) => c.sub!(r))) * 0.44 : 0) + (c.mark ? 2.75 : 0)) : Math.min(14, words)
-}
+
 const gutter = useGutter()
 const box = ref<HTMLElement>()
 const { width } = useElementSize(box)
@@ -86,33 +53,18 @@ function measure() {
 onMounted(measure)
 onUpdated(measure)
 watch(width, measure, { flush: 'post' })
-const tracks = computed(() => {
-  const list = shown.value.map((c, i) => {
-    const size = track(c, i)
-    const base = +(/^(?:minmax\()?([\d.]+)rem/.exec(size)?.[1] ?? 0)
-    const floor = i ? FLOOR[c.type ?? 'text'] : 10
-    if (c.width || !floor) return { size, min: base, full: base, floor: base }
-    const heading = c.label.length * 0.42 + (c.sortable ? 1.25 : 0.25)
-    const full = Math.max(floor, heading, wants(c, !i))
-    return { size, min: Math.max(base, full), full, floor: right(c) ? full : Math.max(floor, heading) }
-  })
+// What is left for the columns, in rem, after the gaps, the gutters, the ticks and the buttons.
+const room = computed(() => {
+  if (!width.value) return
   const actions = hasActions.actions ? buttons.value : 0
-  let over = width.value ? list.reduce((n, c) => n + c.min, 0) + actions + (list.length - (actions ? 0 : 1)) * 1.25 + 1.5 + (props.selectable ? 2.25 : 0) - width.value / 16 : 0
-  for (const to of ['full', 'floor'] as const) {
-    const spare = list.reduce((n, c) => n + c.min - c[to], 0)
-    if (over <= 0 || !spare) continue
-    const share = Math.min(1, over / spare)
-    for (const c of list) c.min -= (c.min - c[to]) * share
-    over -= spare
-  }
-  return list.map((c) => c.size.replace(/[\d.]+(?=rem)/, c.min.toFixed(2)))
+  return width.value / 16 - actions - (shown.value.length - (actions ? 0 : 1)) * 1.25 - 1.5 - (props.selectable ? 2.25 : 0)
 })
 // Columns that are mostly dashes; `check` says so.
 const blank = computed(() => (props.rows.length < 6 ? [] : shown.value.slice(1).filter((c) => props.rows.filter((r) => ['', '–', '-', '—'].includes(text(c, r).trim())).length > props.rows.length * 0.6)).map((c) => c.label))
 const phoneColumn = computed(() => shown.value.slice(1).find((c) => c.phone) ?? shown.value.slice(1).find((c) => c.type === 'status'))
 const template = computed(() => ({
   base: ['minmax(0,1fr)', ...(phoneColumn.value ? ['minmax(5.5rem,7rem)'] : [])],
-  md: [...tracks.value, ...(hasActions.actions ? [`${buttons.value.toFixed(2)}rem`] : [])],
+  md: [...tracks(shown.value, props.rows, text, room.value), ...(hasActions.actions ? [`${buttons.value.toFixed(2)}rem`] : [])],
 }))
 const twoLines = computed(() => shown.value[0]?.sub)
 const sort = ref<{ key: string; dir: 'asc' | 'desc' } | null>(null)
@@ -147,8 +99,8 @@ const link = (r: Row) => (props.to ? { route: props.to(r) } : { onClick: () => e
     <List v-model:selection="selection" :columns="template" :selectable="selectable" :row-height="twoLines ? 56 : 44" class="list-gap-5 list-row-px-3">
       <ListHeader class="sticky top-0 z-10 bg-surface-base max-md:hidden">
         <template v-for="(c, i) in shown" :key="c.key">
-          <ListHeaderCellSort v-if="c.sortable" :direction="sort?.key === c.key ? sort.dir : null" :align="right(c) ? 'end' : 'start'" class="[&_*]:!font-normal !font-normal" @click="toggle(c)">{{ c.label }}</ListHeaderCellSort>
-          <ListHeaderCell v-else :class="[right(c) && 'justify-end text-end']">{{ c.label }}</ListHeaderCell>
+          <ListHeaderCellSort v-if="c.sortable" :direction="sort?.key === c.key ? sort.dir : null" :align="isRight(c) ? 'end' : 'start'" class="[&_*]:!font-normal !font-normal" @click="toggle(c)">{{ c.label }}</ListHeaderCellSort>
+          <ListHeaderCell v-else :class="[isRight(c) && 'justify-end text-end']">{{ c.label }}</ListHeaderCell>
         </template>
         <ListHeaderCell v-if="$slots.actions" />
       </ListHeader>
@@ -163,7 +115,7 @@ const link = (r: Row) => (props.to ? { route: props.to(r) } : { onClick: () => e
         </template>
         <ListRows v-if="!closed.has(g.value)" :items="g.items" v-slot="{ item }">
           <ListRow :value="String(item[rowKey])" v-bind="link(item)">
-            <ListCell v-for="(c, i) in shown" :key="c.key" :class="[hide(c, i), right(c) && 'justify-end', c === phoneColumn && 'max-md:justify-end']" @click="keepClick">
+            <ListCell v-for="(c, i) in shown" :key="c.key" :class="[hide(c, i), isRight(c) && 'justify-end', c === phoneColumn && 'max-md:justify-end']" @click="keepClick">
               <slot :name="`cell-${c.key}`" :row="item" :value="item[c.key]">
                 <div v-if="i === 0" class="flex min-w-0 items-center gap-3">
                   <Mark v-if="c.mark" v-bind="c.mark(item)" :size="twoLines ? 'lg' : 'md'" />
@@ -186,7 +138,7 @@ const link = (r: Row) => (props.to ? { route: props.to(r) } : { onClick: () => e
                 <span v-else-if="c.type === 'progress' && !missing(item[c.key])" class="flex w-full items-center gap-3">
                   <Progress :value="c.max ? (item[c.key] / (c.max(item) || 1)) * 100 : item[c.key]" size="md" class="flex-1" /><span class="shrink-0 text-end text-sm tabular-nums text-ink-gray-6" :style="{ width: figures(c) }">{{ progress(c, item) }}</span>
                 </span>
-                <span v-else class="flex min-w-0 items-center gap-2 text-base" :class="[right(c) && 'tabular-nums', INKS[c.tone?.(item) ?? ''] ?? 'text-ink-gray-7']">
+                <span v-else class="flex min-w-0 items-center gap-2 text-base" :class="[isRight(c) && 'tabular-nums', INKS[c.tone?.(item) ?? ''] ?? 'text-ink-gray-7']">
                   <span v-if="iconOf(c, item)" :class="iconOf(c, item)" class="size-4 shrink-0 text-ink-gray-5" aria-hidden="true" />
                   <span class="truncate">{{ text(c, item) }}</span>
                 </span>

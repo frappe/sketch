@@ -34,13 +34,11 @@ stand, what happened, what do I do next".
   <div class="flex shrink-0 items-center gap-1">
     <Button variant="ghost" icon="lucide-chevron-up" aria-label="Previous ticket" :disabled="!previous" @click="goTo(previous)" />
     <Button variant="ghost" icon="lucide-chevron-down" aria-label="Next ticket" :disabled="!next" @click="goTo(next)" />
-    <Dropdown :options="statusOptions" align="end">
-      <Button variant="subtle" :label="ticket.status" icon-right="lucide-chevron-down">
-        <template #prefix>
-          <span class="size-2 rounded-full" :class="statusDot[ticket.status]" aria-hidden="true" />
-        </template>
-      </Button>
-    </Dropdown>
+    <Select v-model="ticket.status" :options="statuses" side="bottom" align="end">
+      <template #item-prefix="{ item }">
+        <span class="size-2 rounded-full" :class="statusDot[item.value]" aria-hidden="true" />
+      </template>
+    </Select>
     <Dropdown :options="menu" align="end">
       <Button variant="ghost" icon="lucide-ellipsis" aria-label="More actions" />
     </Dropdown>
@@ -87,9 +85,7 @@ stand, what happened, what do I do next".
     <template v-for="row in fields" :key="row.field">
       <dt class="flex h-7 items-center pl-2 text-base text-ink-gray-5">{{ row.label }}</dt>
       <dd class="min-w-0">
-        <Dropdown :options="optionsFor(row.field)">
-          <Button variant="ghost" :icon-left="row.icon" :label="record[row.field]" />
-        </Dropdown>
+        <Select v-model="record[row.field]" :options="optionsFor(row.field)" variant="ghost" />
       </dd>
     </template>
   </dl>

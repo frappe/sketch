@@ -56,8 +56,9 @@ have not used.
 | Need | Use |
 |---|---|
 | button, icon button, link button | `Button`: `label`, `icon`, `icon-left`, `variant`, `theme`, `route` or `href`, `@click` |
-| menu, right-click menu | `Dropdown :options="[{ label, icon, onClick }]"` around a `Button`; `ContextMenu` |
-| field with a label | `FormControl type="text or textarea or select or checkbox"`, `label`, `v-model`; also `Combobox`, `MultiSelect`, `RadioGroup`, `Slider`, `Rating` |
+| menu of actions, right-click menu | `Dropdown :options="[{ label, icon, onClick }]"` around a `Button`; `ContextMenu` |
+| pick a value, filters too | `Select` for one from a short list, `Combobox` for one from a long list, `MultiSelect` for several; never a `Dropdown` |
+| field with a label | `FormControl type="text or textarea or select or checkbox"`, `label`, `v-model`; also `RadioGroup`, `Slider`, `Rating` |
 | date or time | `DatePicker`, `DateRangePicker`, `TimePicker` |
 | on/off, view toggle, page sections | `Switch`, `TabButtons`, `Tabs` with `TabList`, `TabTrigger`, `TabPanel` |
 | window, side question, one-shot question | `Dialog` with `v-model:open`, `title`, `size`, `actions`; `Popover`; `dialog.confirm`, `dialog.danger`, `dialog.prompt` |

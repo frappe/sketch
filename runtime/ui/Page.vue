@@ -5,6 +5,7 @@ import { computed, inject, provide, ref, watchEffect, type Ref } from 'vue'
 import { Breadcrumbs, PageHeader } from 'frappe-ui'
 import SideColumn from './SideColumn.vue'
 import Stage from './Stage.vue'
+import { addStyles } from './styles'
 import { RECORD, UNFRAMED, tellCards, tellLead, type Surface } from './surfaces'
 const props = withDefaults(defineProps<{
   title: string; back?: { label: string; to: string }
@@ -32,6 +33,7 @@ const beside = computed(() => !!slots.panel && !shell?.alone())
 watchEffect(() => shell?.set(props.fill ? 'max-w-none !px-0' : slots.panel ? (shell.alone() ? 'max-w-none !px-1' : '') : slots.beside ? 'max-w-5xl' : shell.alone() && props.width !== 'focus' && own() ? W[props.width] : ''))
 const title1 = computed(() => props.heading ?? (bar.value || props.width === 'focus' ? undefined : props.title))
 const crumbs = computed(() => [...(props.back ? [{ label: props.back.label, route: props.back.to }] : []), { label: props.title }])
+addStyles()
 </script>
 
 <template>

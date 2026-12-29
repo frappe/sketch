@@ -20,10 +20,13 @@ one primary action. The toolbar under it narrows what the page shows.
 
 - Search first, `w-56`, a `TextInput type="search"` with a `lucide-search`
   prefix. The placeholder says what it searches ("Search projects").
-- Then one `Dropdown` button per filter: `variant="subtle"`, an icon for the
-  property, the property's name as the label, and `lucide-chevron-down`. When
-  a value is chosen the label becomes the value ("Urgent"), so the bar shows
-  what is applied without a separate chip row.
+- Then one control per filter: a `Select`, a `Combobox trigger="button"` when
+  the list is longer than about eight, a `MultiSelect` when several values can
+  be on at once. Never a `Dropdown`: that is a menu of actions, with no value.
+  The property's icon and name show until a value is chosen, then the value
+  ("Urgent"), so the bar shows what is applied without a separate chip row.
+  People have their faces in the list. `Toolbar` does all of this from
+  `filters`.
 - "Clear filters" appears as a ghost button only while a filter is on.
 - Sort goes last, on the right: `lucide-arrow-up-down` and the current order
   in words ("Due soonest"), not "Sort".
@@ -33,7 +36,7 @@ one primary action. The toolbar under it narrows what the page shows.
 
 ## Excerpt: a filter button that shows its value
 
-Adapted from the support desk (`TicketToolbar.vue`), with frappe-ui's `Dropdown`:
+What `Toolbar` draws, for a bar of your own:
 
 ```vue
 <div class="flex items-center gap-2 pt-5">
@@ -45,14 +48,15 @@ Adapted from the support desk (`TicketToolbar.vue`), with frappe-ui's `Dropdown`
     </TextInput>
   </div>
   <div class="flex min-w-0 flex-1 items-center gap-1">
-    <Dropdown v-for="field in filterKeys" :key="field" :options="optionsOf(field)">
-      <Button variant="subtle" :icon-left="filterIcon[field]" :label="textOf(field)" icon-right="lucide-chevron-down" class="shrink-0" />
-    </Dropdown>
+    <Select v-model="priority" :options="[{ label: 'Any priority', value: '' }, ...priorities]" placeholder="Priority" variant="outline" side="bottom" class="shrink-0">
+      <template #prefix><span class="lucide-signal size-4" aria-hidden="true" /></template>
+    </Select>
+    <MultiSelect v-model="labels" :options="allLabels" placeholder="Label" variant="outline" class="shrink-0" />
     <Button v-if="activeFilters.length" variant="ghost" label="Clear filters" @click="clearFilters" />
   </div>
-  <Dropdown :options="sortOptions" align="end">
-    <Button icon-left="lucide-arrow-up-down" :label="sortLabel" class="shrink-0" />
-  </Dropdown>
+  <Select v-model="sort" :options="sortOptions" side="bottom" align="end" class="shrink-0">
+    <template #prefix><span class="lucide-arrow-up-down size-4" aria-hidden="true" /></template>
+  </Select>
 </div>
 ```
 

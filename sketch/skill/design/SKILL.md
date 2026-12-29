@@ -71,7 +71,7 @@ blue | green | amber | red | violet | cyan | pink | teal | orange`.
 |---|---|---|
 | `DataTable` | `rows` (each with `id`), `columns`, `to: (row) => path` or `@open`; `group-by` with `groups: [{ value, label, tone }]`; `loading`; `currency` | `cell-<key>` `{ row, value }`, `actions` `{ row }`, `selected` (buttons for ticked rows, with `selectable` and `v-model:selection`), `empty` |
 | a column | `{ key, label, type, sortable, format: (v, row) => string, phone: true }`. The first is the title: give it `mark: (row) => ({ person }` or `{ company }` or `{ icon, tone })` and maybe `sub: (row) => string`. `type`: `status` `stage` (a ring) `priority` (signal bars) `tag` `tags` (array) `person` `people` `company` `number` `money` `date` (ISO) `progress` (with `max: (row) => n` for 3/12) or none for text (`icon` allowed). `tone: (row) => 'red'` colours a late date | |
-| `Toolbar` | `v-model:tab` + `tabs: [{ label, value }]`, `v-model:query` + `placeholder`, `v-model:picked` + `filters: [{ key, label, icon, options }]` | default: one fact on the right |
+| `Toolbar` | `v-model:tab` + `tabs: [{ label, value }]`, `v-model:query` + `placeholder`, `v-model:picked` + `filters: [{ key, label, icon, options, multiple? }]` (`multiple` makes `picked[key]` an array) | default: one fact on the right |
 | `Board` | `items` (each with `id`), `stages: [{ value, label, tone, note? }]`, `stage-of: (item) => value`, `@move="(item, stage) => …"`, `@add="(stage) => …"`; `columns="gray"` fills the columns | default `{ item }`: a `BoardCard` |
 | `BoardCard` | `title`, `person` or `company` or `icon`, `fact` (one figure in the head), `facts: [{ icon, label, person?, late? }]`: two to four short lines, each with its icon, `to` | `fact`, default (an `Inset`) |
 | `Card` | for things with no look of their own (a job, a branch): `title`, `text`, `icon` + `tone` or `person` or `company`, `status`, `value` with `note` ("92% of target"), `progress`, `people`, `meta: [{ icon, label }]` on one line or `facts: [{ icon, label, person? }]` one under another, `to`; `look="figure"` leads with the number, `look="side"` puts the mark beside the text. In `grid gap-4 sm:grid-cols-2 lg:grid-cols-3` | `end`, `action` (a full-width button), default |
@@ -106,7 +106,7 @@ column. Read `design/references/assistant.md` first
 (`Composer`, `Attachment`, `Thinking`, `Answer`).
 
 Controls come from `frappe-ui`: `Button`, `Dialog`, `FormControl`, `Select`,
-`Dropdown`, `Switch`, `DatePicker` and the rest. Hide one on a phone with
+`Combobox`, `Switch`, `DatePicker` and the rest. Hide one on a phone with
 `max-sm:hidden`, never `hidden sm:block`.
 
 **When no part fits**, build it from frappe-ui atoms (`Button`, `Badge`,

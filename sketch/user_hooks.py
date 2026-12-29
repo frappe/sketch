@@ -368,15 +368,3 @@ def _move_seen(old: str, new: str) -> None:
 	if clash:
 		frappe.db.delete("Sketch Seen", {"name": ["in", clash]})
 	frappe.db.set_value("Sketch Seen", {"user": old}, "user", new, update_modified=False)
-
-
-@frappe.whitelist()
-def get_names_for_mentions(search_term: str, page_length: int = 10) -> list[dict]:
-	"""Core's @mention search, for Desk users only.
-
-	Core gives anyone signed in the names and emails of the site's Desk users, and here anyone can sign up.
-	"""
-	from frappe.desk.search import get_names_for_mentions as search
-
-	frappe.only_for("Desk User")
-	return search(search_term, page_length)

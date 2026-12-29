@@ -7,13 +7,13 @@ A sign-in opens an account only by its exact address (`sketch.sign_in`), whichev
 URLs it comes back to.
 """
 
-from threading import Thread
 from unittest.mock import MagicMock, patch
 
 import frappe
 from frappe.tests import IntegrationTestCase
-from frappe.utils import get_test_client
 from frappe.utils.oauth import create_oauth_state
+
+from sketch.tests import utils
 
 #: Every URL that runs a provider's callback: each version of the API, core's old name for the
 #: GitHub one (`override_whitelisted_methods` in `frappe/hooks.py`), and the one form field that names a method.
@@ -50,22 +50,6 @@ class TestGithubSignIn(IntegrationTestCase):
 		frappe.delete_doc("User", name, force=True, ignore_permissions=True)
 		frappe.db.commit()
 
-	def get(self, path: str):
-		"""One GET through Frappe's web app, in a thread as a web worker is."""
-		site, answers = frappe.local.site, []
-
-		def run():
-			with patch("frappe.app.get_site_name", return_value=site):
-				response = get_test_client(use_cookies=False).get(path)
-				response.get_data()
-				response.close()
-				answers.append(response)
-
-		worker = Thread(target=run)
-		worker.start()
-		worker.join()
-		return answers[0]
-
 	def sign_in(self, email: str, path: str = GITHUB[0], provider: str = "github"):
 		person = {"id": 4321, "login": "octo", "name": "Octo Cat"}
 		if provider != "github":
@@ -80,7 +64,7 @@ class TestGithubSignIn(IntegrationTestCase):
 			patch("frappe.utils.oauth.get_oauth2_flow", return_value=flow),
 			patch("frappe.utils.oauth.get_oauth2_providers", return_value=endpoints),
 		):
-			return self.get(f"{path}code=code&state={create_oauth_state(None)}")
+			return utils.app_get(f"{path}code=code&state={create_oauth_state(None)}")
 
 	def left_behind(self) -> tuple:
 		"""What a sign-in leaves on the account: its sessions and its social login rows."""
@@ -117,7 +101,7 @@ class TestGithubSignIn(IntegrationTestCase):
 		key = frappe.generate_hash()
 		address = self.email.replace("example", "\u00e9xample")
 		frappe.cache.set_value(f"one_time_login_key:{key}", address, expires_in_sec=60)
-		self.assert_refused(self.get(f"/api/method/frappe.www.login.login_via_key?key={key}"))
+		self.assert_refused(utils.app_get(f"/api/method/frappe.www.login.login_via_key?key={key}"))
 
 	def test_the_exact_address_opens_it_whatever_the_capitals(self):
 		for path in GITHUB:

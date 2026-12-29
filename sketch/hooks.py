@@ -315,7 +315,7 @@ scheduler_events = {
 # ------------------------------
 #
 override_whitelisted_methods = {
-	"frappe.desk.search.get_names_for_mentions": "sketch.user_hooks.get_names_for_mentions",
+	"frappe.desk.search.get_names_for_mentions": "sketch.mention_search.get_names_for_mentions",
 }
 
 # each overriding function accepts a `data` argument;
@@ -345,7 +345,7 @@ ignore_links_on_delete = ["Sketch Event"]
 # or token Authorization scheme (frappe/auth.py:649-651, 734-738). This hook
 # runs inside init_request (frappe/app.py:183-184), ahead of all three. It
 # returns at once on every path but /mcp.
-before_request = ["sketch.mcp.http.before_request"]
+before_request = ["sketch.mcp.http.before_request", "sketch.mention_search.close_core_search"]
 
 # The one /mcp case that is decided before before_request itself. Core parses
 # the request body in make_form_dict (frappe/app.py:302-308) and throws its own

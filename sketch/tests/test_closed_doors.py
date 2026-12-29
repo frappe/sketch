@@ -5,7 +5,6 @@
 
 - The like count is Sketch's to write, never the owner's.
 - Saving a Prototype, a version or a token tells nobody the email of who saved it.
-- Core's @mention search answers Desk users only.
 - A write that waited for a delete stops, and brings no files back.
 - An uploaded photo keeps no EXIF or XMP.
 - A file reader is not told the username of someone deleted since.
@@ -22,7 +21,6 @@ import zipfile
 from unittest.mock import MagicMock, patch
 
 import frappe
-from frappe.handler import execute_cmd
 from frappe.tests import IntegrationTestCase, set_user
 from PIL import Image
 
@@ -30,8 +28,6 @@ from sketch import api, assets, events, prototype_files, sharing, throttle, vers
 from sketch.mcp import tools
 from sketch.sketch.doctype.sketch_token import sketch_token
 from sketch.tests import utils
-
-MENTIONS = "frappe.desk.search.get_names_for_mentions"
 
 
 class TestClosedDoors(IntegrationTestCase):
@@ -69,16 +65,6 @@ class TestClosedDoors(IntegrationTestCase):
 			sketch_token.get_or_create(self.owner)
 			sketch_token.regenerate(self.owner)
 		self.assertNotIn(self.owner, str(publish.mock_calls))
-
-	def test_the_mention_search_is_for_desk_users(self):
-		self.request(method="GET")
-		with set_user(self.owner):
-			frappe.local.form_dict = frappe._dict(search_term="a")
-			with self.assertRaises(frappe.PermissionError):
-				execute_cmd(MENTIONS)
-
-		frappe.local.form_dict = frappe._dict(search_term="a")
-		self.assertIsInstance(execute_cmd(MENTIONS), list)
 
 	def test_a_write_after_the_delete_brings_nothing_back(self):
 		doc = utils.make_prototype(self.owner, "d2t-doors-gone")

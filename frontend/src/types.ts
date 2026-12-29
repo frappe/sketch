@@ -25,6 +25,8 @@ export interface SketchSession {
   logout_url: string
   /** The work email they confirmed and its domain, or null (`sketch/organisation.py`). */
   organisation?: Organisation | null
+  /** Work addresses GitHub names for them that no code has proved. Optional because the server field is new. */
+  unproved_emails?: string[]
   /** How many prototypes are shared with it. Optional because the server field is new. */
   organisation_total?: number
   /** How many people are in it. Optional for the same reason. */

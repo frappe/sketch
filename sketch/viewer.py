@@ -447,7 +447,9 @@ class SketchViewerRenderer(BaseRenderer):
 			else "You weren't invited to this prototype",
 			"ask": owner,
 			"me": sharing.person(user),
-			"offers_work_email": not owner and organisation.of(user) is None,
+			# Somebody GitHub names another work address for may have been invited at that one.
+			"offers_work_email": not owner
+			and (organisation.of(user) is None or bool(organisation.unproved(user))),
 			"csrf_token": csrf_token,
 		}
 

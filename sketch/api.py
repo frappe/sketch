@@ -423,6 +423,8 @@ def get_session() -> dict:
 		"logout_url": "/api/method/logout",
 		# `{email, domain}`, or None. The top bar, the organisation screen and the "Work email" row read it.
 		"organisation": mine,
+		# The "Work email" field starts with the one of these that fits.
+		"unproved_emails": organisation.unproved(user),
 		# The top bar leads to the organisation screen once there is one to see.
 		"organisation_total": feed.organisation_count(mine["domain"]) if mine else 0,
 		# Settings counts them beside "Organisation" before that panel ever loads.

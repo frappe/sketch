@@ -7,18 +7,23 @@ It works for any company with nothing to set up. Two people are in the same orga
 when each has a confirmed address at exactly the same domain, so `sub.acme.com` is not
 `acme.com`. A free or personal provider is never one (`sketch.personal_email`).
 
-An address is confirmed in two ways only: a code Sketch sent to it came back
-(`sketch.sign_in`, `sketch.work_email`), or GitHub says it is verified when a person signs
-in with it (`sketch.github_sign_in`). `User.email` alone proves nothing, because Desk can
-write any address there. Each confirmed address is one `Sketch Confirmed Email` row, and
-only this module writes them. One at a personal provider is kept too: it opens what that
-address was invited to (`sketch.email_invites`) and counts for nothing else. Which providers
-are personal is asked each time a row is read, so a change to that list needs no data change.
+One thing proves a work address: a code Sketch sent to it came back (`sketch.sign_in`,
+`sketch.work_email`). `User.email` proves nothing, because Desk can write any address there.
+GitHub's word is not enough either (`sketch.github_sign_in`): it verified the address once and
+never asks again, so somebody who left a company still has it there. What GitHub names is kept
+for two things: a personal address opens what it was invited to (`sketch.email_invites`), and a
+work address is offered in the work email field (`unproved`). It holds the address for nobody:
+whoever proves it with a code has it.
+
+Each address is one `Sketch Confirmed Email` row, and only this module writes them. One at a
+personal provider is no organisation's. Which providers are personal is asked each time a row is
+read, so a change to that list needs no data change.
 
 An admin can remove somebody (`sketch.organisation_people`). `Sketch Organisation Removal` keeps
 that by mailbox (`mailbox`) and by account, and `_rows` leaves out what it names. Every question
 about membership is answered through `_rows`, or in SQL through `MEMBERS`, so no caller has to
-know about removals. The address stays confirmed: it still signs in to its account.
+know about removals. The address stays confirmed: it still signs in to its account. A removal is
+about the person, so an address that GitHub alone names for them counts in it.
 """
 
 import frappe
@@ -40,13 +45,13 @@ MAX_DOMAIN = 253
 #: How long `count` keeps its answer when nobody joins or goes.
 COUNT_SECONDS = 10 * 60
 
-#: How an address was confirmed: a code from Sketch, or GitHub.
+#: Who says the address is theirs: a code from Sketch, which proves it, or GitHub.
 CODE = "Code"
 GITHUB = "GitHub"
 
 #: The confirmed addresses `m` that count at `%(domain)s`: `_rows` for one domain, in SQL. The caller's domain is one
 #: they are in, so it is never a personal provider. Two `not exists`, because an `or` in one stops both indexes.
-_COUNTS = """m.domain = %(domain)s
+_COUNTS = f"""m.domain = %(domain)s and m.source = '{CODE}'
 	and not exists (
 		select 1 from `tabSketch Organisation Removal` r where r.domain = %(domain)s and r.mailbox = m.mailbox)
 	and not exists (
@@ -73,11 +78,10 @@ def domains_of(user: str) -> list[str]:
 
 
 def _by_preference(user: str) -> list:
-	"""Someone may have confirmed several addresses. One they typed a code for is a choice they
-	made here, so it comes first, then the one they sign in with, then the newest."""
+	"""Someone may have confirmed several addresses. The one they sign in with comes first, then the newest."""
 	return sorted(
 		_rows({"user": user}),
-		key=lambda row: (row.source == CODE, row.name == user, row.creation, row.name),
+		key=lambda row: (row.name == user, row.creation, row.name),
 		reverse=True,
 	)
 
@@ -114,8 +118,10 @@ def standing(email: str) -> str:
 		return ACTIVE
 	if frappe.db.exists(REMOVED, {"mailbox": mailbox(email)}):
 		return OUT
-	# Confirmed and not counted: its account was removed.
-	return OUT if not personal_email.is_personal(email) and frappe.db.exists(CONFIRMED, email) else ""
+	# Its account was removed, by another address.
+	holder = frappe.db.get_value(CONFIRMED, email, "user")
+	domain = personal_email.domain_of(email)
+	return OUT if holder and frappe.db.exists(REMOVED, {"domain": domain, "user": holder}) else ""
 
 
 def removed_from(domain: str, user: str) -> bool:
@@ -124,7 +130,7 @@ def removed_from(domain: str, user: str) -> bool:
 		return False
 	return bool(
 		frappe.db.exists(REMOVED, {"domain": domain, "user": user})
-		or any(standing(email) == OUT for email in addresses_at(domain, user))
+		or any(standing(email) == OUT for email in _named_at(domain, user))
 	)
 
 
@@ -161,43 +167,63 @@ def is_plain(email: str) -> bool:
 
 
 def account_of(email: str) -> str | None:
-	"""The account `email` signs in to: the one with that address, else the one that confirmed it as a work email."""
+	"""The account a code sent to `email` signs in to. For a caller who has that code, or asks what it would open.
+
+	The one that proved the address as its work email comes first: another account may have the
+	address as its login because GitHub named it. GitHub's word alone leads to no account.
+	"""
 	if not is_plain(email):
 		return None
 
-	account = frappe.db.get_value(USER, {"email": email}, "name")
-	if account or personal_email.is_personal(email):
-		return account
-	return frappe.db.get_value(CONFIRMED, email, "user")
+	proved = {"name": email, "source": CODE}
+	holder = None if personal_email.is_personal(email) else frappe.db.get_value(CONFIRMED, proved, "user")
+	return holder or account_with(email)
+
+
+def account_with(email: str) -> str | None:
+	"""The account whose own login is `email`."""
+	return frappe.db.get_value(USER, {"email": email}, "name") if is_plain(email) else None
 
 
 def addresses(user: str) -> set[str]:
-	"""Every address this person has proved is theirs, personal ones too."""
-	if not user or user == "Guest":
-		return set()
+	"""Every address this person has proved is theirs. A personal one GitHub names is among them: nobody inherits it."""
+	return {row.name for row in _named(user) if row.source == CODE or personal_email.is_personal(row.name)}
 
-	return set(frappe.get_all(CONFIRMED, filters={"user": user}, pluck="name", limit_page_length=0))
+
+def unproved(user: str) -> list[str]:
+	"""The work addresses GitHub names for this person and no code has proved. They open nothing."""
+	return sorted(
+		row.name for row in _named(user) if row.source != CODE and not personal_email.is_personal(row.name)
+	)
+
+
+def _named(user: str) -> list:
+	"""Every address kept for this person, whoever says it is theirs."""
+	if not user or user == "Guest":
+		return []
+
+	return frappe.get_all(CONFIRMED, filters={"user": user}, fields=["name", "source"], limit_page_length=0)
 
 
 def confirm(user: str, email: str, source: str) -> bool:
-	"""Record that `email` is this person's. The caller has the proof.
+	"""Record that `email` is this person's. The caller has the code, or GitHub's word.
 
 	False when it is another account's, or personal: that is nobody's organisation. A code
-	outranks GitHub's word, so it replaces the source.
+	outranks GitHub's word, for this person and for anybody else.
 
-	True says the address is theirs, not that it makes them a member: somebody who was removed
-	stays removed (`standing`).
+	True says the address is theirs, not that it makes them a member: GitHub's word does not, and
+	somebody who was removed stays removed (`standing`).
 	"""
 	email = email.lower()
 	if not _record(user, email, source):
 		return False
 
 	domain = personal_email.domain_of(email)
-	if includes(domain, user):
-		frappe.db.delete(INVITE, {"mailbox": mailbox(email)})
-	else:
+	if removed_from(domain, user):
 		# A new account with a removed address, or a removed account with a new address: both stay out from now on.
 		_keep_out(domain, user)
+	elif source == CODE:
+		frappe.db.delete(INVITE, {"mailbox": mailbox(email)})
 	recount(domain)
 	return True
 
@@ -220,47 +246,59 @@ def confirm_all(user: str, emails: list[str], source: str) -> None:
 
 
 def _record(user: str, email: str, source: str) -> bool:
-	if not is_plain(email) or account_of(email) not in (None, user):
-		return False
-	if personal_email.is_personal(email):
-		_keep_personal(user, email, source)
+	if not is_plain(email):
 		return False
 
 	held = frappe.db.get_value(CONFIRMED, email, ["user", "source"], as_dict=True)
-	if held and (held.user != user or held.source == source or source != CODE):
+	personal = personal_email.is_personal(email)
+	if held and held.source == CODE and not personal:
 		return held.user == user
-	if held:
-		frappe.db.set_value(CONFIRMED, email, "source", source)
-		return True
 
+	account = account_with(email)
+	if account not in (None, user):
+		# It is another account's login, and stays theirs unless GitHub's word is all they have for it.
+		if personal or source != CODE or not held or held.user != account:
+			return False
+	if personal:
+		_keep_personal(user, email, source)
+		return False
+
+	if not held:
+		_insert(user, email, source)
+	# Two accounts may prove one address at the same moment. The second waits here, and reads that it was not first.
+	held = frappe.db.get_value(CONFIRMED, email, ["user", "source"], as_dict=True, for_update=True)
+	if not held or held.source == CODE:
+		return bool(held) and held.user == user
+	if held != {"user": user, "source": source}:
+		frappe.db.set_value(CONFIRMED, email, {"user": user, "source": source})
+	return True
+
+
+def _insert(user: str, email: str, source: str) -> None:
 	frappe.get_doc({"doctype": CONFIRMED, "email": email, "user": user, "source": source}).insert(
 		ignore_permissions=True, ignore_if_duplicate=True
 	)
-	# Two accounts may confirm one address at the same moment. The row says who was first.
-	return frappe.db.get_value(CONFIRMED, email, "user", for_update=True) == user
 
 
 def _keep_personal(user: str, email: str, source: str) -> None:
 	"""The account that signs in with the address has it. With none, the first person to prove it does."""
 	held = frappe.db.get_value(CONFIRMED, email, "user")
 	if not held:
-		frappe.get_doc({"doctype": CONFIRMED, "email": email, "user": user, "source": source}).insert(
-			ignore_permissions=True, ignore_if_duplicate=True
-		)
-	elif held != user and account_of(email) == user:
+		_insert(user, email, source)
+	elif held != user and account_with(email) == user:
 		frappe.db.set_value(CONFIRMED, email, {"user": user, "source": source})
 
 
 def remove(domain: str, user: str) -> None:
 	"""Take this person out of `domain`, by account and by every mailbox of theirs there."""
 	for one in leaving(domain, user):
-		_record_removal(domain, one, _known_at(domain, one))
+		_record_removal(domain, one, _theirs(domain, one))
 	recount(domain)
 
 
 def leaving(domain: str, user: str) -> set[str]:
 	"""Who goes when `user` is removed: they, and any other account that is there by the same mailboxes alone."""
-	theirs = {mailbox(email) for email in _known_at(domain, user)}
+	theirs = {mailbox(email) for email in _theirs(domain, user)}
 	others = frappe.get_all(
 		CONFIRMED, filters={"mailbox": ["in", sorted(theirs) or [""]]}, pluck="user", distinct=True
 	)
@@ -270,21 +308,34 @@ def leaving(domain: str, user: str) -> set[str]:
 
 
 def _keep_out(domain: str, user: str) -> None:
-	"""Record what a removed person proved since. Not a mailbox that makes a colleague a member now: reading a
-	shared inbox must not take anybody out."""
-	theirs = {
+	"""Record what a removed person proved, or GitHub named for them, since."""
+	_record_removal(domain, user, _theirs(domain, user))
+
+
+def _theirs(domain: str, user: str) -> set[str]:
+	"""The addresses at `domain` that go with this person when they are removed.
+
+	Not a mailbox that makes a colleague a member and not them: reading a shared inbox, or an old
+	address of theirs that is a colleague's now, must not take anybody out.
+	"""
+	member_by = {mailbox(row.name) for row in _rows({"user": user})}
+	return {
 		email
 		for email in _known_at(domain, user)
-		if all(row.user == user for row in _rows({"mailbox": mailbox(email)}))
+		if mailbox(email) in member_by or not _rows({"mailbox": mailbox(email)})
 	}
-	_record_removal(domain, user, theirs)
 
 
 def _known_at(domain: str, user: str) -> set[str]:
 	"""Their addresses at `domain`, and the one they sign in with: confirming it later must not bring them back."""
 	own = (frappe.db.get_value(USER, user, "email") or "").lower()
 	theirs = {own} if personal_email.domain_of(own) == domain and is_plain(own) else set()
-	return addresses_at(domain, user) | theirs
+	return _named_at(domain, user) | theirs
+
+
+def _named_at(domain: str, user: str) -> set[str]:
+	"""`addresses_at`, and the ones that GitHub alone names."""
+	return {row.name for row in _named(user) if personal_email.domain_of(row.name) == domain}
 
 
 def _record_removal(domain: str, user: str, emails: set[str]) -> None:
@@ -348,9 +399,12 @@ def _count_key(domain: str) -> str:
 
 
 def _rows(filters: dict) -> list:
-	"""The confirmed work addresses that make somebody a member."""
+	"""The work addresses that make somebody a member: proved with a code, and not removed."""
 	rows = frappe.get_all(
-		CONFIRMED, filters=filters, fields=["name", "user", "source", "creation"], limit_page_length=0
+		CONFIRMED,
+		filters={**filters, "source": CODE},
+		fields=["name", "user", "creation"],
+		limit_page_length=0,
 	)
 	return _without_removed([row for row in rows if not personal_email.is_personal(row.name)])
 

@@ -371,7 +371,9 @@ class TestWhoMay(PeopleCase):
 				self.assertNotIn(method, frappe.guest_methods)
 
 
-class TestRemoval(PeopleCase):
+class SharedCase(PeopleCase):
+	"""Ana manages the organisation, Bob is in it, and one prototype is shared with it."""
+
 	def setUp(self):
 		super().setUp()
 		utils.require_runtime()
@@ -418,30 +420,6 @@ class TestRemoval(PeopleCase):
 		self.assertEqual((found.pop("agent"), found.pop("listed for the agent")), (False, False))
 		self.assertEqual(found, dict.fromkeys(found, True))
 
-	def test_it_closes_every_way_in_and_keeps_the_account(self):
-		mine = utils.make_prototype(self.bob, "d2t-org-bobs", files=FILES)
-		self.addCleanup(utils.drop_prototype, mine.name)
-		open_to_all = utils.make_prototype(self.ana, "d2t-org-public", files=FILES, access=access.PUBLIC)
-		self.addCleanup(utils.drop_prototype, open_to_all.name)
-		self.assert_in(self.bob)
-
-		self.remove(self.ana, "bob")
-
-		self.assert_out(self.bob)
-		self.assertTrue(sharing.can_view(mine.name, self.bob))
-		self.assertTrue(sharing.can_view(open_to_all.name, self.bob))
-		self.assertEqual(frappe.db.get_value("User", self.bob, "enabled"), 1)
-		self.assertEqual(self.log()[-1], ("Removed", "bob@" + self.domain, "ana@" + self.domain))
-
-	def test_signing_in_again_with_a_code_changes_nothing(self):
-		self.remove(self.ana, "bob")
-		email = self.work_address("bob")
-		frappe.set_user("Guest")
-		sign_in.send_code(email)
-		sign_in.verify_code(email, self.sent[email])
-		self.assertEqual(self.signed_in(), self.bob, "the address still opens their own account")
-		self.assert_out(self.bob)
-
 	def github(self, *emails: str, user: str = "") -> str:
 		"""Sign in with GitHub, which has verified `emails`, the first its primary one. Returns the account."""
 		github_id = frappe.generate_hash(length=10)
@@ -469,6 +447,37 @@ class TestRemoval(PeopleCase):
 		if not user:
 			self.addCleanup(self.drop_account_at, found)
 		return found
+
+	def drop_account_at(self, email: str) -> None:
+		frappe.set_user("Administrator")
+		frappe.delete_doc("User", email, force=True, ignore_permissions=True, delete_permanently=True)
+		frappe.db.commit()
+
+
+class TestRemoval(SharedCase):
+	def test_it_closes_every_way_in_and_keeps_the_account(self):
+		mine = utils.make_prototype(self.bob, "d2t-org-bobs", files=FILES)
+		self.addCleanup(utils.drop_prototype, mine.name)
+		open_to_all = utils.make_prototype(self.ana, "d2t-org-public", files=FILES, access=access.PUBLIC)
+		self.addCleanup(utils.drop_prototype, open_to_all.name)
+		self.assert_in(self.bob)
+
+		self.remove(self.ana, "bob")
+
+		self.assert_out(self.bob)
+		self.assertTrue(sharing.can_view(mine.name, self.bob))
+		self.assertTrue(sharing.can_view(open_to_all.name, self.bob))
+		self.assertEqual(frappe.db.get_value("User", self.bob, "enabled"), 1)
+		self.assertEqual(self.log()[-1], ("Removed", "bob@" + self.domain, "ana@" + self.domain))
+
+	def test_signing_in_again_with_a_code_changes_nothing(self):
+		self.remove(self.ana, "bob")
+		email = self.work_address("bob")
+		frappe.set_user("Guest")
+		sign_in.send_code(email)
+		sign_in.verify_code(email, self.sent[email])
+		self.assertEqual(self.signed_in(), self.bob, "the address still opens their own account")
+		self.assert_out(self.bob)
 
 	def test_signing_in_with_github_changes_nothing(self):
 		self.remove(self.ana, "bob")
@@ -571,7 +580,7 @@ class TestRemoval(PeopleCase):
 		self.github(
 			self.work_address("cal"), self.work_address("cal.new"), self.work_address("bob"), user=cal
 		)
-		self.assertIn(self.work_address("cal.new"), organisation.addresses(cal))
+		self.assertIn(self.work_address("cal.new"), organisation.unproved(cal))
 		self.assert_in(cal)
 
 	def test_confirming_the_address_again_says_so_only_after_the_code(self):
@@ -617,11 +626,6 @@ class TestRemoval(PeopleCase):
 		self.assert_out(again)
 		organisation.confirm(again, self.work_address("bob.new"), organisation.CODE)
 		self.assert_out(again)
-
-	def drop_account_at(self, email: str) -> None:
-		frappe.set_user("Administrator")
-		frappe.delete_doc("User", email, force=True, ignore_permissions=True, delete_permanently=True)
-		frappe.db.commit()
 
 	def test_a_new_account_with_the_same_login_is_out(self):
 		"""They deleted their account and signed up again with the private address, then confirm an address nobody knew."""
@@ -679,7 +683,7 @@ class TestRemoval(PeopleCase):
 	def test_removed_from_one_domain_keeps_the_other(self):
 		other = f"other-{self.domain}"
 		self.addCleanup(self.drop_domain, other)
-		organisation.confirm(self.bob, f"bob@{other}", organisation.GITHUB)
+		organisation.confirm(self.bob, f"bob@{other}", organisation.CODE)
 		self.remove(self.ana, "bob")
 		self.assertEqual(organisation.of(self.bob), {"email": f"bob@{other}", "domain": other})
 		self.assertFalse(sharing.can_view(self.doc.name, self.bob))
@@ -1110,14 +1114,14 @@ class TestTwoOrganisations(PeopleCase):
 		)
 
 	def test_with_none_to_manage_it_opens_on_the_one_they_share_with(self):
-		cal = self.member("cal")
-		organisation.confirm(cal, f"cal@{self.other}", organisation.GITHUB)
-		self.assertEqual(self.overview(cal)["domain"], self.domain)
+		cal = self.member("cal", self.other)
+		organisation.confirm(cal, self.work_address("cal"), organisation.CODE)
+		self.assertEqual(self.overview(cal)["domain"], self.domain, "the newest")
 		self.assertEqual(self.overview(cal, "gmail.com")["domain"], self.domain)
 
 	def test_removed_from_one_the_panel_goes_to_the_other(self):
 		cal = self.member("cal")
-		organisation.confirm(cal, f"cal@{self.other}", organisation.GITHUB)
+		organisation.confirm(cal, f"cal@{self.other}", organisation.CODE)
 		self.remove(self.ana, "cal")
 		seen = self.overview(cal, self.domain)
 		self.assertEqual((seen["domain"], len(seen["organisations"])), (self.other, 1))

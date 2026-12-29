@@ -21,11 +21,16 @@ from frappe.sessions import delete_session
 from frappe.tests import IntegrationTestCase, set_user
 from frappe.utils import add_days, now_datetime
 
-from sketch import access, organisation, organisation_people, sharing, sign_in
+from sketch import access, organisation, organisation_people, personal_email, sharing, sign_in
 from sketch.tests import utils
 from sketch.tests.test_organisation_people import PeopleCase
 from sketch.tests.test_viewer_api import open_session
 from sketch.viewer import SHELL_HTML
+
+PAGE = {
+	"src/App.vue": "<template><main>Gita's page</main></template>\n",
+	"src/router.ts": "export default []\n",
+}
 
 SCRIPT = "organisation_settings.mjs"
 CODE = "123456"
@@ -64,6 +69,7 @@ class TestOrganisationSettings(IntegrationTestCase):
 		cls.ten = f"alderwick-{token}.example"
 		cls.managed = f"harbourline-{token}.example"
 		cls.shared = f"tidewater-{token}.example"
+		cls.github = f"fernhill-{token}.example"
 		cls.name = organisation.name_of(cls.domain)
 		for domain in (
 			cls.domain,
@@ -74,6 +80,7 @@ class TestOrganisationSettings(IntegrationTestCase):
 			cls.ten,
 			cls.managed,
 			cls.shared,
+			cls.github,
 		):
 			cls.addClassCleanup(PeopleCase.drop_domain, domain)
 
@@ -82,6 +89,7 @@ class TestOrganisationSettings(IntegrationTestCase):
 		cls.make_the_others()
 		cls.make_ten()
 		cls.make_two_organisations()
+		cls.make_named_by_github()
 		frappe.db.commit()
 
 		cls.shots = os.environ.get("SKETCH_SHOTS") or tempfile.mkdtemp(prefix="sketch-organisation-settings-")
@@ -92,6 +100,8 @@ class TestOrganisationSettings(IntegrationTestCase):
 			json.dumps(cls.script_setup()),
 			timeout=1200,
 		)
+		# What the browser changed is read from here on.
+		frappe.db.rollback()
 		if run.returncode != 0:
 			raise AssertionError(f"{SCRIPT} failed:\n{run.stdout[-4000:]}\n{run.stderr[-4000:]}")
 		cls.answer = json.loads(run.stdout)
@@ -227,6 +237,20 @@ class TestOrganisationSettings(IntegrationTestCase):
 		cls.share_one(omar, "Tidewater map")
 
 	@classmethod
+	def make_named_by_github(cls):
+		"""GitHub says a work address is theirs, one for Gita and two for Tia. Sketch has no code for any."""
+		gita, tia = cls.person("gita", "Gita Bose"), cls.person("tia", "Tia Moss")
+		for user, email in (
+			(gita, f"gita@{cls.github}"),
+			(tia, f"tia@{cls.github}"),
+			(tia, f"tia@{cls.domain}"),
+		):
+			organisation.confirm(user, email, organisation.GITHUB)
+		doc = utils.make_prototype(gita, "d2t-gitas-page", files=PAGE, title="Gita's page")
+		frappe.db.set_value("Sketch Prototype", doc.name, "is_page", 1)
+		cls.addClassCleanup(utils.drop_prototype, doc.name)
+
+	@classmethod
 	def drop_crowd(cls):
 		frappe.db.delete("User", {"name": ["like", f"d2t-crowd-%-{cls.token}@example.com"]})
 		frappe.db.commit()
@@ -258,6 +282,8 @@ class TestOrganisationSettings(IntegrationTestCase):
 			"ten": "ten",
 			"both": "both",
 			"mover": "mover",
+			"named": "gita",
+			"twice": "tia",
 			**{one: one for one in ("none", "first", "joiner", "second", "switcher", "leaver")},
 		}.items():
 			sids[key], _csrf = open_session(cls.users[label])
@@ -299,6 +325,11 @@ class TestOrganisationSettings(IntegrationTestCase):
 				"email": cls.plant_code(f"moe@{cls.shared}", users["mover"]),
 				"oldCard": "Alderwick rota",
 				"newCard": "Tidewater map",
+			},
+			"named": {
+				"domain": personal_email.domain_of(cls.plant_code(f"gita@{cls.github}", users["gita"])),
+				"username": utils.username_of(users["gita"]),
+				"page": "d2t-gitas-page",
 			},
 			"firstEmail": cls.plant_code(f"fay@{cls.fresh}", users["first"]),
 			"newEmail": new,
@@ -470,6 +501,18 @@ class TestOrganisationSettings(IntegrationTestCase):
 		line = f"You were removed from {self.name} Ask an admin to add you back."
 		self.assertIn(line, self.answer["join"]["removed"], self.say())
 		self.assertIn(line, self.answer["join"]["goneAfterCode"])
+
+	def test_the_address_github_names_is_filled_in_and_a_code_does_the_rest(self):
+		seen, email = self.answer["named"], f"gita@{self.github}"
+		for place in ("closed", "join", "profile", "share", "panel"):
+			with self.subTest(place=place):
+				self.assertEqual(seen[place], email)
+		self.assertEqual(seen["joinAnother"], "", "it is no address of theirs")
+		self.assertTrue(seen["member"])
+		self.assertTrue(organisation.includes(self.github, self.users["gita"]))
+
+	def test_with_two_of_them_it_fills_in_the_one_a_join_link_asks_for(self):
+		self.assertEqual(self.answer["twice"], {"panel": "", "join": f"tia@{self.domain}"}, self.say())
 
 	def test_signing_out_still_leads_to_the_feed(self):
 		self.assertEqual(self.answer["loggedOut"], "/feed")

@@ -1,18 +1,20 @@
 # Copyright (c) 2026, Faris Ansari and contributors
 # For license information, please see license.txt
 
-"""GitHub sign-in: which account it opens, and which addresses it proved.
+"""GitHub sign-in: which account it opens, and which addresses it names.
 
 Frappe looks for the User by `User.email` alone, so someone who changes their email on
 GitHub got a second, empty account. `override_whitelisted_methods` in `sketch.hooks` sends
 GitHub's callback here instead, to do what Frappe does not. The URL stays the same.
 
 - The GitHub account id finds the account first, whatever its email is now.
-- An address somebody confirmed as their work email (`sketch.work_email`) signs in to their
-  account.
+- Else the account whose login is GitHub's primary email. Never the one that confirmed it as a
+  work email (`sketch.work_email`): GitHub verified the address once and never asks again, so
+  whoever has it on GitHub may have lost the mailbox to that account's owner.
 - GitHub lists every address of the account, each with its own `verified`, under the
   `user:email` permission Sketch asks for already. The verified ones are kept
-  (`sketch.organisation`), so most people never have to confirm a work email.
+  (`sketch.organisation`). For the same reason a work address among them makes nobody a member:
+  the work email field starts with it, and a code to it does the rest.
 
 An address GitHub does not mark verified is never used, and one that is not plain
 (`organisation.is_plain`) never reaches Frappe, which finds the User by it.
@@ -63,7 +65,7 @@ def finish(info: dict, state: str, account: str | None = None, others: list[str]
 	verified = []
 	if email and info.get("email_verified") is True:
 		verified = [email, *(one for one in others or [] if one != email)]
-		account = account or organisation.account_of(email)
+		account = account or organisation.account_with(email)
 	if account in SYSTEM_USERS or (email and not account and not organisation.is_plain(email)):
 		frappe.throw(_("This account can't sign in here."), frappe.PermissionError)
 	account = account or email

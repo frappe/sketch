@@ -1,7 +1,7 @@
 # Copyright (c) 2026, Faris Ansari and contributors
 # For license information, please see license.txt
 
-"""One email address a person has proved is theirs.
+"""One email address a person has proved is theirs, or that GitHub names for them (`source`).
 
 Every write goes through `sketch.organisation`. A Sketch User has no access to this table.
 """

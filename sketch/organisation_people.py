@@ -438,7 +438,8 @@ def _find(domain: str, email: str) -> str:
 	email = (email or "").strip().lower()
 	user = None
 	if organisation.is_plain(email) and personal_email.domain_of(email) == domain:
-		user = frappe.db.get_value(organisation.CONFIRMED, email, "user")
+		proved = {"name": email, "source": organisation.CODE}
+		user = frappe.db.get_value(organisation.CONFIRMED, proved, "user")
 	if not user or not active(domain, [user]):
 		frappe.throw(
 			_("They're no longer in {0}.").format(organisation.name_of(domain)),

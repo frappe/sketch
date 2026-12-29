@@ -4,9 +4,10 @@
  *
  * Used inline in the Share dialog, in Settings and on a join link's page. With `domain` only an address there will do.
  * `always` is for a place where this is all there is to do, so nothing cancels it. The code sends itself once it has six digits. A refusal shows
- * under the field it is about, and what was typed stays.
+ * under the field it is about, and what was typed stays. An address GitHub names is already filled in, when it is the
+ * only one that will do.
  */
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Button, TextInput, useCall } from 'frappe-ui'
 import { errorText, method, session } from '../store'
 import type { Organisation } from '../types'
@@ -36,11 +37,19 @@ const check = useCall<Organisation, { email: string; code: string }>({
   immediate: false,
 })
 
+// The gallery has read the session by now. A prototype's own page and the page of one that didn't open have not.
+if (!session.data && !session.loading) void session.reload()
+
 const focusField = () => nextTick(() => form.value?.querySelector('input')?.focus())
 onMounted(focusField)
 defineExpose({ focusField })
 onBeforeUnmount(() => window.clearInterval(timer))
 
+const suggested = computed(() => {
+  const fitting = (session.data?.unproved_emails ?? []).filter((one) => !props.domain || one.endsWith(`@${props.domain}`))
+  return fitting.length === 1 ? fitting[0] : ''
+})
+watch(suggested, (value) => (email.value ||= value), { immediate: true })
 watch(email, () => (problem.value = ''))
 watch(code, (value) => {
   const digits = value.replace(/\D/g, '').slice(0, CODE_LENGTH)

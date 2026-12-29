@@ -73,6 +73,7 @@
 		line-height: 1.35;
 		font-weight: var(--font-weight-semibold);
 		letter-spacing: 0.005em;
+		overflow-wrap: anywhere;
 		color: var(--ink-gray-9);
 	}
 
@@ -215,8 +216,8 @@
 <main class="auth">
 	<div class="auth-col">
 		<img class="auth-logo" src="/assets/sketch/images/sketch-logo.svg" alt="Sketch">
-		<h1 class="auth-title" id="auth-title">{{ (reason or "Sign in to Sketch") | e }}</h1>
-		<p class="auth-sub text-p-base" id="auth-sub">We'll email you a code. No password needed.</p>
+		<h1 class="auth-title" id="auth-title">{% if join_domain %}Join {{ join_name | e }} on Sketch{% else %}{{ (reason or "Sign in to Sketch") | e }}{% endif %}</h1>
+		<p class="auth-sub text-p-base" id="auth-sub">{% if join_domain %}Sign in with your @{{ join_domain | e }} email.{% else %}We'll email you a code. No password needed.{% endif %}</p>
 
 		<div class="auth-body">
 			<section id="step-email">
@@ -231,7 +232,7 @@
 							autocomplete="email"
 							autocapitalize="off"
 							spellcheck="false"
-							placeholder="you@company.com"
+							placeholder="you@{{ (join_domain or "company.com") | e }}"
 							aria-describedby="email-error"
 						>
 						<p class="auth-error text-p-sm" id="email-error" role="alert" hidden></p>

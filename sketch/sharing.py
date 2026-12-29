@@ -296,8 +296,7 @@ _KNOWN = """(
 
 
 #: True for someone at the owner's organisation (`sketch.organisation`). A null domain matches nobody.
-_COLLEAGUE = """u.name in (
-	select m.user from `tabSketch Confirmed Email` m where substring_index(m.name, '@', -1) = %(domain)s)"""
+_COLLEAGUE = f"u.name in (select w.user from {organisation.MEMBERS} w)"
 
 
 #: True for an editor of the Prototype being shared: already in, so never suggested.
@@ -319,7 +318,7 @@ def search(doc, query: str) -> list[dict]:
 	if len(query) < MIN_QUERY or "@" in query:
 		return []
 
-	prefix = _escape_like(query) + "%"
+	prefix = escape_like(query) + "%"
 	rows = frappe.db.sql(
 		f"""
 		select u.username, u.full_name, u.user_image
@@ -353,7 +352,7 @@ def search(doc, query: str) -> list[dict]:
 	]
 
 
-def _escape_like(text: str) -> str:
+def escape_like(text: str) -> str:
 	"""`text` matched literally by LIKE: a typed % or _ is not a wildcard."""
 	return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 

@@ -6,7 +6,7 @@
 
 import frappe
 
-from sketch import welcome
+from sketch import join, welcome
 
 no_cache = 1
 
@@ -86,6 +86,7 @@ REPORTS_PATH = "/reports"
 
 def get_context():
 	_refuse_reports()
+	joining = _join_path()
 	# Before the Guest redirect below: `/?utm_source=...` loses its query on the
 	# way to /feed, and the first touch must be read here or never.
 	_track_visit()
@@ -93,8 +94,11 @@ def get_context():
 		# Returns only for a path in PUBLIC_PATHS. Every other Guest leaves
 		# this page, so no Guest is handed the bundle for a screen that needs
 		# a session.
-		_redirect_guest()
+		_redirect_guest(joining)
 	else:
+		if joining and welcome.pending(frappe.session.user):
+			# The username step comes first, and then the link they opened.
+			remember_path(joining)
 		_hold_at_welcome()
 
 	csrf_token = frappe.sessions.get_csrf_token()
@@ -115,6 +119,21 @@ def _refuse_reports() -> None:
 	"""/reports is a 404 for everyone but a System Manager."""
 	if _path() == REPORTS_PATH and "System Manager" not in frappe.get_roles():
 		raise frappe.PageDoesNotExistError
+
+
+def _join_path() -> str:
+	"""The join link being opened, spelled one way, or "" on any other page (`sketch.join`).
+
+	A domain no organisation can have is the ordinary not-found page.
+	"""
+	path = _path()
+	if path != join.PREFIX.rstrip("/") and not path.startswith(join.PREFIX):
+		return ""
+
+	domain = join.domain_in(path)
+	if not domain:
+		raise frappe.PageDoesNotExistError
+	return f"{join.PREFIX}{domain}"
 
 
 def _path() -> str:
@@ -146,7 +165,7 @@ def _hold_at_welcome() -> None:
 	raise frappe.Redirect(302)
 
 
-def _redirect_guest() -> None:
+def _redirect_guest(joining: str = "") -> None:
 	"""Decide what a signed-out visitor gets: the bundle, /feed, or sign-in.
 
 	Three answers, decided by the path.
@@ -173,6 +192,8 @@ def _redirect_guest() -> None:
 	downloads the whole SPA, the SPA calls `get_session`, that throws
 	`PermissionError`, and only then does the browser move. The visitor pays
 	for a bundle they cannot use.
+
+	`joining` is the join link they opened, without whatever was added to it.
 	"""
 	request = getattr(frappe.local, "request", None)
 	path = (getattr(request, "path", "/") or "/").rstrip("/")
@@ -180,13 +201,13 @@ def _redirect_guest() -> None:
 		return
 
 	if path not in ROOT_PATHS:
-		_redirect_to_sign_in(request)
+		_redirect_to_sign_in(request, joining)
 
 	frappe.local.flags.redirect_location = FEED_PATH
 	raise frappe.Redirect(302)
 
 
-def _redirect_to_sign_in(request) -> None:
+def _redirect_to_sign_in(request, joining: str = "") -> None:
 	"""Leave this page for /login, with the wanted path in a cookie.
 
 	/login on every site: it holds the email field beside the providers, so no
@@ -198,7 +219,7 @@ def _redirect_to_sign_in(request) -> None:
 	302, not core's default 301. A browser may keep a 301, and send the same
 	person, signed in, away from /settings for good.
 	"""
-	back = getattr(request, "full_path", "/") if request else "/"
+	back = joining or (getattr(request, "full_path", "/") if request else "/")
 	# full_path keeps a bare "?" on a query-less URL. Drop it, so the cookie
 	# holds the path the visitor typed.
 	back = back.rstrip("?") or "/"

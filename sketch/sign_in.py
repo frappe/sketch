@@ -224,22 +224,33 @@ def code_words(confirming: bool) -> dict:
 
 
 def _send_email(email: str, code: str, words: dict) -> None:
-	"""The code in Sketch's own email (`templates/emails/sketch_code`). Raises when it did not go out.
+	"""The code in Sketch's own email (`templates/emails/sketch_code`). Raises when it did not go out."""
+	send_now(
+		email,
+		subject=_("{0} is your Sketch code").format(code),
+		template="sketch_code",
+		args={**words, "code": code},
+		# The code is a password for 10 minutes. The body goes once sent; the subject stays, for admins only.
+		redact=True,
+	)
+
+
+def send_now(email: str, subject: str, template: str, args: dict, redact: bool = False) -> None:
+	"""One of Sketch's own emails, from the site's default outgoing account. Raises when it did not go out.
 
 	Sent here, not by the queue or `now=True`: both try after the answer is settled, so the page would say "We sent a
 	code" about an email that never left.
 	"""
 	queue = frappe.sendmail(
 		recipients=[email],
-		subject=_("{0} is your Sketch code").format(code),
-		template="sketch_code",
-		args={**words, "code": code, "logo": prototype.site_url() + LOGO},
+		subject=subject,
+		template=template,
+		args={**args, "logo": prototype.site_url() + LOGO},
 		# The template is the whole page, so neither Frappe's frame nor its styles go around it.
 		raw_html=True,
 		add_css=False,
 		add_unsubscribe_link=False,
-		# The code is a password for 10 minutes. The body goes once sent; the subject stays, for admins only.
-		redact_message_after_send=True,
+		redact_message_after_send=redact,
 	)
 	try:
 		queue.send()

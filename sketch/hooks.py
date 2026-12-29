@@ -99,6 +99,7 @@ website_route_rules = [
 	{"from_route": "/sketch/<path:app_path>", "to_route": "sketch"},
 	{"from_route": "/settings", "to_route": "sketch"},
 	{"from_route": "/organisation", "to_route": "sketch"},
+	{"from_route": "/join/<path:domain>", "to_route": "sketch"},
 	{"from_route": "/feed", "to_route": "sketch"},
 	{"from_route": "/about", "to_route": "sketch"},
 	{"from_route": "/changelog", "to_route": "sketch"},

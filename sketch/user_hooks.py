@@ -231,8 +231,9 @@ def is_named(value: str) -> bool:
 def on_trash(doc, method=None) -> None:
 	"""The `User.on_trash` hook: what of Sketch's points at the person goes before the row.
 
-	Their token stops working at once. Their editor seats, read marks, confirmed
-	addresses, the invites waiting for those and likes go, and what they liked is counted again. These
+	Their token stops working at once. Their editor seats, read marks, organisation role, confirmed
+	addresses, the invites waiting for those and likes go, and what they liked is counted again. What an
+	organisation removed them from stays (`organisation.forget`). These
 	rows are cheap and roll back with the delete if core refuses it (a link
 	elsewhere). Their Prototypes and comments wait for `after_delete`, past every check,
 	because a Prototype's files go when its row does.
@@ -241,7 +242,7 @@ def on_trash(doc, method=None) -> None:
 	(`ignore_links_on_delete` in hooks.py).
 	"""
 	# It imports `sketch.welcome`, which imports this module.
-	from sketch import email_invites
+	from sketch import email_invites, organisation_people
 
 	for token in frappe.get_all("Sketch Token", filters={"user": doc.name}, pluck="name"):
 		delete_all_passwords_for("Sketch Token", token)
@@ -250,6 +251,7 @@ def on_trash(doc, method=None) -> None:
 	frappe.db.delete("Sketch Prototype Editor", {"user": doc.name})
 	frappe.db.delete("Sketch Seen", {"user": doc.name})
 	email_invites.forget_user(doc.name)
+	organisation_people.forget(doc.name)
 	organisation.forget(doc.name)
 	likes.forget_user(doc.name)
 
@@ -313,6 +315,8 @@ def before_rename(doc, method=None, old: str = "", new: str = "", merge: bool = 
 	would stop the merge with a duplicate-key error. Their other token stops working, and
 	a like of the merged-into person's own Prototype goes, since nobody likes their own.
 	"""
+	from sketch import organisation_people
+
 	if not merge:
 		return
 
@@ -325,6 +329,7 @@ def before_rename(doc, method=None, old: str = "", new: str = "", merge: bool = 
 	if held:
 		frappe.db.delete("Sketch Prototype Editor", {"user": old, "prototype": ["in", held]})
 
+	organisation_people.drop_duplicates_on_merge(old, new)
 	likes.drop_duplicates_on_merge(old, new)
 
 
@@ -340,7 +345,12 @@ def after_rename(doc, method=None, old: str = "", new: str = "", merge: bool = F
 	On a merge, core deletes the old User row next; `after_delete` is told so. Their
 	variants move into the folder of the person merged into (`variant_folders.move_to`).
 	"""
-	from sketch import agents, variant_folders
+	from sketch import account, agents, variant_folders
+
+	# A deleted account whose row stays (`account._retire`) keeps its removals under the address it had: a new
+	# account at that address is the same person.
+	if not new.endswith(f"@{account.ANON_DOMAIN}"):
+		organisation.move_removals(old, new)
 
 	if merge:
 		frappe.flags.sketch_merged_users = (frappe.flags.sketch_merged_users or set()) | {old}

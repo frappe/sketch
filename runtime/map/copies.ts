@@ -38,7 +38,7 @@ const attr = (text: string) => text.replace(/&/g, '&amp;').replace(/"/g, '&quot;
 // Nothing in a sheet ends it.
 const style = (css: string) => `<style>${css.replace(/<\/(?=style)/gi, '<\\/')}</style>`
 const filled = (text: string, pictures: string[]) => text.replace(/sketch-pic-(\d+)(?!\d)/g, (was, n) => pictures[n] ?? was)
-// The photos are taken in a shadow root, whose host stands for <html>: what the page inherits, its line height for one, is set there.
+// The pictures are taken in a shadow root, whose host stands for <html>: what the page inherits, its line height for one, is set there.
 const onHtml = (css: string) => css.replace(/(?<![\w\\-]):host(?![\w(-])/g, 'html')
 function read(text: string): Bundle {
 	let at = text.indexOf('\n') + 1

@@ -213,7 +213,7 @@ export class Views {
     const known = this.seen.sets[row]
     const boxes = () => [...shots.values()].flatMap((s) => (s.box ? [s.box] : []))
     // Below the fold, or part of it is: every option again, scrolled so that the tallest shows, and all to one height. One
-    // that is the page stays at the top of it, unless none of it shows there: its tall picture has the rest.
+    // that is the page stays at the top of it, unless none of it shows there: enlarged, it scrolls.
     const page = known.page || boxes().some((b) => isWhole(b[2], b[3]))
     const cutOff = boxes().some((b) => b[1] < 0 || b[1] + b[3] > innerHeight) && boxes().some((b) => b[1] > (page ? 0.8 * innerHeight : 80))
     const tallest = Math.max(0, ...boxes().map((b) => b[3]))

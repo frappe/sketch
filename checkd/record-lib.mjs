@@ -301,7 +301,8 @@ class Drawer {
 		if (theme) await page.evaluate((t) => window.__theme(t), theme)
 	}
 
-	// The large pictures of those whose still is not kept.
+	// The large pictures of those whose still is not kept. One that has none is only as sharp as its small picture, so the
+	// recording counts as unfinished and is made again.
 	async takeLarge({ page, take }) {
 		const { snaps, drawn, left } = this
 		while (this.refused.length && left() > 2500 && drawn.room()) {
@@ -311,11 +312,14 @@ class Drawer {
 				const ids = []
 				for (const theme of this.themes) {
 					await this.draw(page, snaps[group[0]], theme)
-					const large = await take(LARGE)
-					if (large.length <= MAX_PICTURE) ids.push(drawn.add({ l: large }))
+					let large = await take(LARGE)
+					if (large.length > MAX_PICTURE) large = await take({ ...LARGE, scale: 1 })
+					ids.push(drawn.add({ l: large }))
 				}
-				if (ids.length) for (const key of group) drawn.photos[key] = [ids[0], ids[1] ?? ids[0]]
-			} catch {}
+				for (const key of group) drawn.photos[key] = [ids[0], ids[1] ?? ids[0]]
+			} catch {
+				drawn.unfinished = true
+			}
 		}
 	}
 

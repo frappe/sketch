@@ -10,9 +10,9 @@ the last recording and says when a new one is due. It is `sketch/thumbnails.py`
 for a whole Prototype: private files, one background job at a time, and a
 reader never waits for a browser.
 
-Where it lives. `private/files/sketch-maps/<name>/<stamp>/`: `map.json` and the
-pictures, each with a list of the elements on it, so a comment or a note can be
-on one, and the stills they are of in a few compressed bundles. `meta.json`
+Where it lives. `private/files/sketch-maps/<name>/<stamp>/`: `map.json`, the
+pictures, the elements on each (`elements.gz`), so a comment or a note can be on
+one, and the stills they are of in a few compressed bundles. `meta.json`
 beside the folders names the current one. A recording is written to a folder of
 its own and `meta.json` is moved into place last, so a reader sees the whole old
 map or the whole new one. The map before it stays until the next, because a page

@@ -123,6 +123,9 @@ class TestOrganisationScreen(IntegrationTestCase):
 		page = self.answer["noneScreen"]
 		self.assertEqual((page["path"], page["bar"]), ("/", [OURS, THEIRS]), self.say())
 
+	def test_adding_a_work_email_in_settings_says_it_is_confirmed(self):
+		self.assertEqual((self.answer["workEmail"]["toast"], self.answer["workEmail"]["form"]), (1, 0), self.say())
+
 	def test_the_bar_fits_at_every_width_with_a_long_domain(self):
 		for at in self.answer["busyWidths"]:
 			with self.subTest(width=at["width"]):

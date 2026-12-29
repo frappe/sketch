@@ -43,6 +43,40 @@ async function load(page, path) {
 	await sleep(1500)
 	return read(page)
 }
+
+/** Settings -> Work email, to the end. The two calls and the session after them are answered here: no email goes out. */
+async function addWorkEmail(page) {
+	const email = 'me@work.example'
+	const answers = { send_code: { email, resend_in: 7 }, confirm: { email, domain: 'work.example' } }
+	let confirmed = false
+	await page.route('**/sketch.work_email.*', (route) => {
+		const name = route.request().url().split('.').pop()
+		confirmed ||= name === 'confirm'
+		return route.fulfill({ json: { data: answers[name] } })
+	})
+	await page.route('**/sketch.api.get_session*', async (route) => {
+		const response = await route.fetch()
+		const body = await response.json()
+		if (confirmed) body.data.organisation = answers.confirm
+		return route.fulfill({ response, json: body })
+	})
+	await load(page, '/settings')
+	const dialog = page.getByRole('dialog')
+	await dialog.getByRole('button', { name: 'Add' }).click()
+	await dialog.getByLabel('Work email').fill(email)
+	await dialog.getByRole('button', { name: 'Send code' }).click()
+	const resend = dialog.getByRole('button', { name: /^Resend/ })
+	await resend.waitFor()
+	const locked = await resend.innerText()
+	await dialog.getByLabel('6-digit code').fill('123456')
+	await dialog.getByText(email, { exact: true }).waitFor()
+	await sleep(500)
+	return {
+		locked: locked.trim(),
+		toast: await page.getByText('Work email confirmed').count(),
+		form: await dialog.getByLabel('6-digit code').count(),
+	}
+}
 const read = (page) =>
 	page.evaluate(() => {
 		const bar = [...document.querySelectorAll('header [role="radio"]')]
@@ -97,6 +131,7 @@ try {
 	{
 		const { context, page } = await open(noneSid)
 		answer.noneScreen = await load(page, '/organisation')
+		answer.workEmail = await addWorkEmail(page)
 		await context.close()
 	}
 

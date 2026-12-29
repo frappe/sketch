@@ -30,7 +30,7 @@ function enter(label: string) {
     <Button v-if="group" variant="ghost" size="md" icon="lucide-chevron-left" label="Back to menu" class="!absolute start-3 top-[1.96875rem]" @click="inside = undefined" />
     <Transition mode="out-in" enter-active-class="transition duration-150 ease-out motion-reduce:transition-none" :enter-from-class="group ? 'translate-x-4 opacity-0' : '-translate-x-4 opacity-0'" leave-active-class="transition duration-75" leave-to-class="opacity-0">
       <nav ref="list" :key="inside" class="min-h-[50dvh] px-2 pb-4" :style="height ? { minHeight: `${height}px` } : undefined">
-        <RouterLink v-for="n in group?.items ?? pages" :key="n.to" :to="n.to" :aria-current="isActive(n) ? 'page' : undefined" :class="[SHEET_ROW, isActive(n) && 'bg-surface-gray-2 text-ink-gray-9']" @click="open = false">
+        <RouterLink v-for="n in group?.items ?? pages" :key="n.to + n.label" :to="n.to" :aria-current="isActive(n) ? 'page' : undefined" :class="[SHEET_ROW, isActive(n) && 'bg-surface-gray-2 text-ink-gray-9']" @click="open = false">
           <SheetIcon :item="n" /><span class="truncate">{{ n.label }}</span><span class="ms-auto tabular-nums text-ink-gray-5">{{ n.count }}</span>
         </RouterLink>
         <template v-if="!group">

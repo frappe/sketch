@@ -43,7 +43,7 @@ function goToFirst() {
       <div class="px-2 pb-6">
         <section v-for="(g, i) in found" :key="g.label" :class="i && 'mt-4'">
           <h3 class="px-3 py-2 text-base text-ink-gray-5">{{ g.label }}</h3>
-          <RouterLink v-for="n in g.items" :key="n.to" :to="n.to" :class="SHEET_ROW" @click="open = false"><SheetIcon :item="{ icon: 'lucide-arrow-right', ...n }" /><span class="truncate">{{ n.label }}</span></RouterLink>
+          <RouterLink v-for="n in g.items" :key="n.to + n.label" :to="n.to" :class="SHEET_ROW" @click="open = false"><SheetIcon :item="{ icon: 'lucide-arrow-right', ...n }" /><span class="truncate">{{ n.label }}</span></RouterLink>
         </section>
         <p v-if="!found.length" class="pt-10 text-center text-base text-ink-gray-5">No matches for “{{ query.trim() }}”</p>
       </div>

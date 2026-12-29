@@ -29,12 +29,16 @@ export const IN_CHAT = 'sketch-ui-chat'
     `edge` lines up with a page that runs to the edges of the screen, and `fill` with a board or a picture that does. */
 export type NavWidth = 'shared' | 'narrow' | 'default' | 'edge' | 'fill'
 /** Set by AppShell. `top`: the nav is in a bar across the top, so a page draws no bar of its own. `alone`: there is one
-    page, so the nav takes that page's width. A page says which with `fit`. On a phone the page's title opens the menu
-    (`openMenu`) and its bar has Search (`openSearch`), and a page opened from Profile goes `back` there. */
+    page, so the nav takes that page's width. A page says which with `fit`. */
 export const SHELL: InjectionKey<{
   top: Readonly<Ref<boolean>>; alone: Readonly<Ref<boolean>>; fit: (width: NavWidth) => void
-  openMenu: Readonly<Ref<(() => void) | undefined>>; openSearch: Readonly<Ref<(() => void) | undefined>>; back: Readonly<Ref<{ label: string; to: RouteLocationRaw } | undefined>>
 }> = Symbol('sketch-ui-shell')
+/** Set by AppShell on a phone, for the bar of a page: its title opens the menu and it has Search. A page opened from
+    Profile goes `back` there. `account` is who is signed in, when there are no tabs and so no Profile. */
+export const PHONE: InjectionKey<{
+  openMenu: Readonly<Ref<(() => void) | undefined>>; openSearch: Readonly<Ref<(() => void) | undefined>>
+  back: Readonly<Ref<{ label: string; to: RouteLocationRaw } | undefined>>; account: Readonly<Ref<string | undefined>>
+}> = Symbol('sketch-ui-phone')
 const GROUND = 'sketch-ui-ground', CARDS = 'sketch-ui-cards', LEADS = 'sketch-ui-leads'
 const CLASSES: Record<Drawn, string> = {
   outline: 'border border-outline-gray-1 bg-surface-base',

@@ -64,7 +64,8 @@ async function links() {
   const hash = () => page.evaluate(() => location.hash)
   await page.getByRole('button', { name: 'Remind' }).click()
   await page.getByText('Paid').click()
-  await page.getByRole('button', { name: 'Order' }).click()
+  for (const name of ['Order', 'Compare', 'Renew']) await page.getByRole('button', { name }).click()
+  await page.getByText('Done', { exact: true }).click()
   answer.held = [await hash(), JSON.parse(await page.locator('[data-test=state]').innerText())]
   await page.getByText('Invoice 12').click()
   answer.opened = await hash()
@@ -175,7 +176,30 @@ async function phone() {
   await settle()
   answer['search opened'] = await hash()
 
+  await go('/crm/people')
+  answer.back = {}
+  for (const [name, button] of [['menu', 'deals, all pages'], ['search', 'Search']]) {
+    await tab('Deals').click()
+    await settle()
+    await page.getByRole('button', { name: button, exact: true }).click()
+    await settle()
+    if (name === 'search') {
+      await page.keyboard.type('peo')
+      await page.waitForTimeout(200)
+      answer['search page'] = await words(page.getByRole('dialog').getByRole('link'))
+    }
+    await page.goBack()
+    await settle()
+    answer.back[name] = [await hash(), await sheets()]
+  }
 
+  const names = (found) => found.evaluateAll((all) => all.map((el) => el.getAttribute('aria-label') ?? el.innerText.trim()))
+  await go('/crm/calls')
+  answer.scene = await names(page.locator('button:visible:not([data-slot=mobile-nav-item])'))
+  await go('/solo')
+  answer.solo = await names(page.locator('button:visible'))
+
+  await go('/crm/deals')
   await tab('Profile').click()
   await settle()
   answer.profile = await words(page.locator('p:visible, [data-slot=list-row] span.truncate, button').filter({ hasText: /^(Mei Lin|Sales|Appearance|Settings|Log out)$/ }))

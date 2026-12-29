@@ -18,7 +18,7 @@ from sketch import prototype, runtime_assets
 from sketch.tests import utils
 
 #: `/shop` pages are in a site with a nav on top, `/crm` pages in an app with a sidebar, the others in an app of one page.
-#: `/own` has no shell at all.
+#: `/solo` is one page beside a sidebar, and `/own` has no shell at all.
 APP = """<script setup>
 import { AppShell } from 'sketch:ui'
 const one = [{ label: 'Parts', to: '/' }], shop = [{ label: 'Orders', to: '/shop/list' }, { label: 'Order', to: '/shop/order' }]
@@ -26,12 +26,13 @@ const crm = [
   { label: 'Deals', to: '/crm/deals', count: 9 }, { label: 'People', to: '/crm/people' }, { label: 'Calls', to: '/crm/calls' }, { label: 'Mail', to: '/crm/mail' }, { label: 'Reports', to: '/crm/reports' },
   { label: 'Pinned', items: [{ label: 'Northlight', to: '/crm/deals/1' }] },
 ]
-const foot = [{ label: 'Settings', to: '/crm/settings' }], records = [{ label: 'Records', items: [{ label: 'Northlight', to: '/crm/deals/1' }, { label: 'Fernwood', to: '/crm/deals/2' }] }]
+const foot = [{ label: 'Settings', to: '/crm/settings' }], records = [{ label: 'Records', items: [{ label: 'Northlight', to: '/crm/deals/1' }, { label: 'Fernwood', to: '/crm/deals/2' }, { label: 'Ada', to: '/crm/people' }] }]
 </script>
 <template>
   <RouterView v-if="$route.path === '/own'" />
   <AppShell v-else-if="$route.path.startsWith('/shop')" name="Shop" :nav="shop" layout="top"><template #actions><button>Sign in</button></template></AppShell>
   <AppShell v-else-if="$route.path.startsWith('/crm')" name="Crm" :user="{ name: 'Mei Lin', sub: 'Sales' }" :nav="crm" :bottom="foot" :search="records" />
+  <AppShell v-else-if="$route.path === '/solo'" name="Solo" layout="sidebar" :user="{ name: 'Mei Lin' }" :nav="[{ label: 'Pipeline', to: '/solo' }]" />
   <AppShell v-else name="Lab" :nav="one" accent="red" />
 </template>
 """
@@ -43,10 +44,11 @@ import Own from './pages/Own.vue'
 import Fill from './pages/Fill.vue'
 import Order from './pages/Order.vue'
 import Crm from './pages/Crm.vue'
+import Map from './pages/Map.vue'
 export default [
   { path: '/', component: Values }, { path: '/links', component: Links }, { path: '/gone', component: Own }, { path: '/week', component: Week },
   { path: '/narrow', component: Narrow }, { path: '/own', component: Own }, { path: '/fill', component: Fill }, { path: '/shop/list', component: Fill }, { path: '/shop/order', component: Order },
-  { path: '/crm/:page/:id?', component: Crm },
+  { path: '/solo', component: Fill }, { path: '/crm/calls', component: Map }, { path: '/crm/:page/:id?', component: Crm },
 ]
 """
 FILL = """<script setup>
@@ -78,6 +80,11 @@ const tabs = (labels) => labels.map((label) => ({ label, value: label }))
   </Page>
 </template>
 """
+MAP = """<script setup>
+import { Scene } from 'sketch:ui'
+</script>
+<template><Scene title="Calls"><template #picture><svg /></template><p>On the map</p></Scene></template>
+"""
 OWN = """<script setup>
 import { Stats } from 'sketch:ui'
 </script>
@@ -105,14 +112,15 @@ const items = [{ id: 1, day: 0, start: 6, end: 7, title: 'Early' }, { id: 2, day
 LINKS = """<script setup>
 import { ref } from 'vue'
 import { Button, Checkbox } from 'frappe-ui'
-import { DataTable, Page, Row } from 'sketch:ui'
-const hits = ref(0), ticked = ref(false)
+import { Card, DataTable, Page, Row } from 'sketch:ui'
+const hits = ref(0), ticked = ref(false), done = ref(false)
 </script>
 <template>
   <Page title="Links">
     <div data-test="row"><Row title="Invoice 12" to="/gone"><template #end><Button label="Remind" @click="hits++" /><Checkbox v-model="ticked" label="Paid" /></template></Row></div>
-    <div data-test="table"><DataTable :rows="[{ id: 1, name: 'Lamp', act: 1 }]" :columns="[{ key: 'name', label: 'Name' }, { key: 'act', label: 'Do' }]" :to="() => '/gone'"><template #cell-act><Button label="Order" @click="hits++" /></template></DataTable></div>
-    <pre data-test="state">{{ JSON.stringify([hits, ticked]) }}</pre>
+    <div data-test="table"><DataTable :rows="[{ id: 1, name: 'Lamp', act: 1 }]" :columns="[{ key: 'name', label: 'Name' }, { key: 'act', label: 'Do' }]" :to="() => '/gone'"><template #cell-act><Button label="Order" @click="hits++" /></template><template #actions><Checkbox v-model="done" label="Done" /></template></DataTable></div>
+    <div data-test="card"><Card title="Plan" to="/gone"><Button label="Compare" @click="hits++" /><template #action><Button label="Renew" @click="hits++" /></template></Card></div>
+    <pre data-test="state">{{ JSON.stringify([hits, ticked, done]) }}</pre>
   </Page>
 </template>
 """
@@ -157,6 +165,7 @@ TREE = {
 			"Fill": FILL,
 			"Order": ORDER,
 			"Crm": CRM,
+			"Map": MAP,
 		}.items()
 	},
 }
@@ -232,6 +241,18 @@ class TestUiParts(IntegrationTestCase):
 		self.check("search", ["Northlight"])
 		self.check("search opened", "#/crm/deals/1")
 
+	def test_search_finds_a_page_that_a_record_links_to(self):
+		self.check("search page", ["People"])
+
+	def test_on_a_phone_back_leaves_no_sheet_over_another_page(self):
+		self.check("back", {"menu": ["#/crm/people", 0], "search": ["#/crm/people", 0]})
+
+	def test_on_a_phone_a_scene_has_the_bar_of_a_page(self):
+		self.check("scene", ["Calls, all pages", "Search"])
+
+	def test_on_a_phone_an_app_of_one_page_keeps_its_account(self):
+		self.check("solo", ["Pipeline", "Add deal", "Account: Mei Lin"])
+
 	def test_on_a_phone_the_last_tab_is_a_profile_with_the_foot_of_the_sidebar(self):
 		self.check("tabs", ["Deals", "People", "Calls", "Mail", "Profile"])
 		self.check("profile", ["Mei Lin", "Sales", "Appearance", "Settings", "Log out"])
@@ -251,7 +272,7 @@ class TestUiParts(IntegrationTestCase):
 		self.check("faces", 0)
 
 	def test_a_control_in_a_linked_row_does_not_open_the_link(self):
-		self.check("held", ["#/links", [2, True]])
+		self.check("held", ["#/links", [4, True, True]])
 		self.check("opened", "#/gone")
 
 	def test_tasks_follow_their_items_and_keep_a_tick(self):

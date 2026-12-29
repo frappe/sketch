@@ -3,10 +3,10 @@
 // #panel adds a full-height side column (a record's fields); #beside puts one quiet card next to a list or a timer. `cards="gray"` draws every card on the page gray.
 import { computed, inject, provide, ref, watch } from 'vue'
 import { createReusableTemplate } from '@vueuse/core'
-import { Breadcrumbs, Button, PageHeader } from 'frappe-ui'
+import PageBar from './PageBar.vue'
 import SideColumn from './SideColumn.vue'
 import Stage from './Stage.vue'
-import { RECORD, SHELL, UNFRAMED, tellCards, tellLead, type NavWidth, type Surface } from './surfaces'
+import { PHONE, RECORD, SHELL, UNFRAMED, tellCards, tellLead, type NavWidth, type Surface } from './surfaces'
 const props = withDefaults(defineProps<{
   title: string; back?: { label: string; to: string }
   width?: 'focus' | 'narrow' | 'default' | 'wide' | 'full'; fill?: boolean; heading?: string; sub?: string; cards?: Surface
@@ -43,11 +43,9 @@ const centred = computed(() => !!shell?.top.value && !shell.alone.value)
 // The back link, the title and the actions, at the top of the content. Beside a side column a RecordHeader already has the name.
 const [HeadTemplate, Head] = createReusableTemplate()
 const title1 = computed(() => (slots.panel && record.value ? undefined : props.heading ?? (bar.value || props.width === 'focus' ? undefined : props.title)))
-// On a phone a page of the nav has its title as the way to every other page, and one opened from Profile goes back there.
-const back = computed(() => props.back ?? shell?.back.value)
-const openMenu = computed(() => (back.value ? undefined : shell?.openMenu.value))
-const openSearch = computed(() => (back.value ? undefined : shell?.openSearch.value))
-const crumbs = computed(() => [...(props.back ? [{ label: props.back.label, route: props.back.to }] : []), { label: props.title }])
+// On a phone, a page opened from Profile goes back there.
+const phone = inject(PHONE, null)
+const back = computed(() => props.back ?? phone?.back.value)
 </script>
 
 <template>
@@ -63,15 +61,7 @@ const crumbs = computed(() => [...(props.back ? [{ label: props.back.label, rout
       <div v-if="$slots.lead || (!bar && $slots.actions)" class="ms-auto flex h-8 shrink-0 items-center gap-2"><slot name="lead" /><slot v-if="!bar" name="actions" /></div>
     </div>
   </HeadTemplate>
-  <PageHeader v-if="bar">
-    <RouterLink v-if="back" :to="back.to" :aria-label="`Back to ${back.label}`" class="-ms-1 me-1 grid size-8 shrink-0 place-items-center text-ink-gray-7 md:hidden"><span class="lucide-chevron-left size-5" aria-hidden="true" /></RouterLink>
-    <button v-if="openMenu" type="button" :aria-label="`${title}, all pages`" aria-haspopup="dialog" class="-ms-0.5 flex h-8 min-w-0 items-center gap-1 rounded-4 px-0.5 text-lg-medium text-ink-gray-9" @click="openMenu">
-      <span class="truncate">{{ title }}</span><span class="lucide-chevron-down size-4 shrink-0 text-ink-gray-6" aria-hidden="true" />
-    </button>
-    <Breadcrumbs v-else :items="crumbs" class="-ms-0.5 min-w-0" :class="back && 'max-md:hidden'" />
-    <span v-if="back" class="min-w-0 truncate text-lg-medium text-ink-gray-9 md:hidden">{{ title }}</span>
-    <div class="ms-auto flex shrink-0 items-center gap-2"><Button v-if="openSearch" variant="ghost" icon="lucide-search" label="Search" @click="openSearch" /><slot name="actions" /></div>
-  </PageHeader>
+  <PageBar v-if="bar" :title="title" :back="back"><template #actions><slot name="actions" /></template></PageBar>
   <div v-if="$slots.panel" class="flex min-h-0 flex-1 max-lg:flex-col max-lg:overflow-y-auto" :class="centred && 'mx-auto w-full max-w-6xl'">
     <div class="min-w-0 flex-1 px-3 pt-6 pb-10 lg:overflow-y-auto" :class="centred ? 'sm:pe-6' : 'sm:px-6'"><div class="mx-auto w-full" :class="layout.content" data-page><Head v-if="!bar" /><slot /></div></div>
     <SideColumn><slot name="panel" /></SideColumn>

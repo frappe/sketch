@@ -9,7 +9,7 @@ import { along, waysOn } from './shape'
 import { model, pickedFlow, screenPic, selectTile, state, stepPic, tileInfo } from './store'
 import type { Rect } from './layout'
 import { openPrototype } from './menu'
-import { onPage, optionAt, pending, stateAt } from './model'
+import { isTurned, onPage, optionAt, pending, stateAt } from './model'
 import { picUrl } from './recording'
 
 // `next`: the steps a step of a flow goes on to, more than one at a decision. `at`: where on this page that is pressed;
@@ -33,7 +33,7 @@ export const peekItems = computed<PeekItem[]>(() => {
 			const info = tileInfo(key)
 			const at = state.view === 'variants' ? optionAt(key) : undefined
 			const part = at?.option.part ?? at?.set.part
-			const live = (at?.option ?? stateAt(key)?.tile)?.live
+			const live = !isTurned.value && (at?.option ?? stateAt(key)?.tile)?.live
 			return info && picUrl(info.pic, 's') ? [{ key, name: info.where, pic: info.pic, problem: '', next: [], part: part ? onPage(part) : undefined, live: live ? info.path : undefined }] : []
 		})
 	const flow = pickedFlow.value

@@ -12,6 +12,7 @@ says why.
 
 import json
 import os
+from urllib.parse import parse_qsl, urlencode
 
 import frappe
 
@@ -132,16 +133,62 @@ def carried(name: str, new: dict, files: dict) -> dict[str, str | bytes]:
 
 def _add_states(new: dict, old: dict) -> None:
 	"""In the order they had. Which screens a role changes is only known once the second part has looked."""
-	states = {one["pic"]: one for one in old.get("states", [])}
+	listed = {one["pic"] for one in new["states"]}
+	moved = _moved(new, old)
+	states = {}
+	for one in old.get("states", []):
+		at = _address(one, one["screen"], one.get("set"), new, moved)
+		if at or one["pic"] in listed:
+			states[one["pic"]] = {key: one[key] for key in one if key not in ("path", "live")} | at
 	for one in new["states"]:
 		was = states.get(one["pic"], one)
-		states[one["pic"]] = {**was, **one, "path": was["path"]}
+		states[one["pic"]] = {**was, **one, "path": was.get("path", one["path"])}
 	new["states"] = list(states.values())
+
+
+def _default(one: dict) -> str:
+	return next((o for o in one["options"] if o["isDefault"]), one["options"][0])["value"]
+
+
+def _moved(new: dict, old: dict) -> list[dict]:
+	"""The sets, as they were, that open on another option now."""
+	now = {one["id"]: _default(one) for one in new["sets"]}
+	return [one for one in old.get("sets", []) if now.get(one["id"]) != _default(one)]
+
+
+def _address(was: dict, screen: str, own: str | None, new: dict, moved: list[dict]) -> dict:
+	"""The `path` and `live` an option or a state had, as far as they still open what its picture shows.
+
+	Nothing when its page is gone. A page that opens on another option of a set
+	now is asked for the one it had. One of these sets can be on a page without
+	the map knowing, so then none is `live`.
+	"""
+	if screen not in {one["id"] for one in new["screens"]}:
+		return {}
+	path = was["path"]
+	for one in moved:
+		# Not one in a dialog or behind a click: its name in the address would open that.
+		if one["id"] == own or (one["screen"] == screen and one["page"] and not one["under"]):
+			path = _with_option(path, one["key"], _default(one))
+	return {"path": path, **({"live": True} if was.get("live") and not moved else {})}
+
+
+def _with_option(path: str, key: str, value: str) -> str:
+	"""The address with this option of a set in it, unless it names one. Written as in runtime/record/address.ts."""
+	at, _, query = path.partition("?")
+	every = dict(parse_qsl(query, keep_blank_values=True))
+	picks = [pick for pick in every.get("v", "").split(",") if pick]
+	if any(pick.startswith(f"{key}.") for pick in picks):
+		return path
+	return f"{at}?{urlencode({**every, 'v': ','.join([*picks, f'{key}.{value}'])}, safe='/,@')}"
 
 
 def _add_looks(name: str, stamp: str, new: dict, old: dict, start: int) -> dict[str, str | bytes]:
 	sets = {one["id"]: one for one in old.get("sets", [])}
-	new["sets"] = [_as_before(one, sets[one["id"]]) if one["id"] in sets else one for one in new["sets"]]
+	moved = _moved(new, old)
+	new["sets"] = [
+		_as_before(one, sets[one["id"]], new, moved) if one["id"] in sets else one for one in new["sets"]
+	]
 	listed = {one["pic"] for one in new["states"]} | {o["pic"] for one in new["sets"] for o in one["options"]}
 	views = _looks(old, lambda key: key in listed)
 	numbers: dict[int, int] = {}
@@ -156,31 +203,30 @@ def _add_looks(name: str, stamp: str, new: dict, old: dict, start: int) -> dict[
 	return {f"{numbers[int(was)]}-{size}": file for (was, size), file in files.items() if int(was) in numbers}
 
 
-#: What only the second part knows of an option.
-DRAWN = ("part", "card", "why", "reason", "live")
+#: What only the second part knows of an option, beside `live`.
+DRAWN = ("part", "card", "why", "reason")
 
 
-def _as_before(new: dict, old: dict) -> dict:
+def _as_before(one: dict, old: dict, new: dict, moved: list[dict]) -> dict:
 	"""A set as it is now, where and with the part of the page it had."""
 	was = {option["value"]: option for option in old["options"]}
+	there = old["screen"] in {screen["id"] for screen in new["screens"]}
+
+	def as_before(option: dict) -> dict:
+		if option["value"] not in was:
+			return option
+		before = was[option["value"]]
+		return {
+			**{key: value for key, value in option.items() if key not in (*DRAWN, "live")},
+			**{key: before[key] for key in DRAWN if key in before},
+			**_address(before, old["screen"], old["id"], new, moved),
+		}
+
 	return {
-		**new,
-		**{key: old[key] for key in ("page", "screen", "under", "part")},
-		"options": [
-			_option_as_before(option, was[option["value"]]) if option["value"] in was else option
-			for option in new["options"]
-		],
+		**one,
+		**{key: old[key] for key in ("part", *(("page", "screen", "under") if there else ()))},
+		"options": [as_before(option) for option in one["options"]],
 	}
-
-
-def _option_as_before(new: dict, old: dict) -> dict:
-	kept = {key: value for key, value in new.items() if key not in DRAWN}
-	kept |= {key: old[key] for key in (*DRAWN, "path") if key in old}
-	if old["isDefault"] and not new["isDefault"]:
-		# The address it had is the page as it opens, which shows another option now.
-		kept["path"] = new["path"]
-		kept.pop("live", None)
-	return kept
 
 
 def _looks(recording: dict, wanted) -> dict:

@@ -971,6 +971,7 @@ class TestMapSecondPart(MapCase):
 	def test_a_change_keeps_the_options_as_they_were_until_they_are_drawn_again(self):
 		self.first()
 		line = {
+			"isDefault": True,
 			"part": [244, 159, 636, 100],
 			"card": [8, 8, 0, 0],
 			"live": True,
@@ -981,11 +982,14 @@ class TestMapSecondPart(MapCase):
 			look("late", why="Looks the same", reason="same"),
 		]
 		self.second(
-			self.drawn(sets=[variants(options=[option("card"), option("line", **line)])], states=states)
+			self.drawn(
+				sets=[variants(options=[option("card", isDefault=False), option("line", **line)])],
+				states=states,
+			)
 		)
 		self.touch()
 		answer = recorded(
-			sets=[{**variants(options=[option("line"), option("new")]), "part": None}],
+			sets=[{**variants(options=[option("line", isDefault=True), option("new")]), "part": None}],
 			states=[look("empty")],
 			pending=True,
 		)
@@ -1018,10 +1022,10 @@ class TestMapSecondPart(MapCase):
 		self.assertEqual({key for key in pics if key.startswith("var:")}, {"var:row-a1b2:card"})
 		self.assertEqual((pics["home"], pics["var:row-a1b2:card"]), ([0, 1], [3, 3]))
 
-	def change(self, *options: dict) -> list[dict]:
+	def change(self, *options: dict, **more) -> list[dict]:
 		"""What is on show of these once the first part of a recording of them is there."""
 		self.touch()
-		answer = recorded(sets=[variants(options=[*options])], pending=True)
+		answer = recorded(**{"sets": [variants(options=[*options])], "pending": True, **more})
 		with patch.object(checkd, "record", return_value={**answer, "plan": {"next": 3}}):
 			maps.record(self.doc.name)
 		return self.map()["sets"][0]["options"]
@@ -1032,7 +1036,74 @@ class TestMapSecondPart(MapCase):
 		self.first()
 		self.second(self.drawn(sets=[variants(options=[card, line])]))
 		now = (option("card", isDefault=False), option("line", isDefault=True, path="/home"))
-		self.assertEqual(self.change(*now), [now[0], {**line, "isDefault": True}])
+		self.assertEqual(self.change(*now), [now[0], option("line", isDefault=True)])
+
+	def test_what_is_inside_the_option_that_was_the_default_is_not_at_a_page_without_it(self):
+		"""A set and a state inside "card", which the page opened on. It opens on "line" now, and shows neither."""
+
+		def badge(*paths: str, **more) -> dict:
+			at = "var:badge-c3d4"
+			options = [
+				option(value, at=at, isDefault=value == "one", path=path, **more)
+				for value, path in zip(("one", "two"), paths, strict=True)
+			]
+			return variants(id=at, key="badge", name="Badge", part=None, options=options)
+
+		def layout(first: str) -> dict:
+			return variants(options=[option(value, isDefault=value == first) for value in ("card", "line")])
+
+		other = variants(id="var:ask-e5f6", key="ask", part=None, under="In Ask")
+		other["options"] = [option("a", at=other["id"], isDefault=True), option("b", at=other["id"])]
+		moved = {**other, "options": [{**one, "isDefault": not one["isDefault"]} for one in other["options"]]}
+		inside = {"set": "var:row-a1b2", "of": "card"}
+		states = [look("busy", live=True, path="/home?s=load@row-card.busy", **inside)]
+		self.first()
+		sets = [layout("card"), badge("/home", "/home?v=badge.two", live=True), other]
+		self.second(self.drawn(sets=sets, states=states))
+
+		self.change(sets=[layout("line"), badge("/home", "/home?v=badge.two"), moved], states=[])
+		kept = self.map()
+		views = [*kept["sets"][1]["options"], *kept["states"]]
+		self.assertEqual(
+			[one["path"] for one in views],
+			["/home?v=row.card", "/home?v=badge.two,row.card", "/home?s=load@row-card.busy&v=row.card"],
+		)
+		self.assertFalse(any("live" in one for one in views))
+
+		# Back again, and the pages open on what is on the pictures.
+		self.change(sets=[layout("card"), badge("/home", "/home?v=badge.two"), other], states=[])
+		kept = self.map()
+		self.assertEqual(
+			[one["path"] for one in [*kept["sets"][1]["options"], *kept["states"]]],
+			[one["path"] for one in views],
+		)
+
+	def test_what_was_on_a_page_that_is_at_another_address_now_is_there_too(self):
+		own = {"set": "var:row-a1b2", "of": "card"}
+		card, line = option("card", path="/home", live=True), option("line", live=True)
+		states = [look("busy", live=True, **own), look("late", live=True, **own)]
+		self.first()
+		self.second(self.drawn(sets=[variants(options=[card, line])], states=states))
+
+		at = {"screen": "desk", "page": "/desk"}
+		now = [option("card", path="/desk"), option("line", path="/desk?v=row.line")]
+		new = look("busy", path="/desk?s=data.busy", **{**own, "screen": "desk"})
+		self.change(screens=[screen("desk")], sets=[variants(options=now, **at)], states=[new])
+		kept = self.map()
+		self.assertEqual(kept["sets"][0]["options"], now)
+		self.assertEqual({key: kept["sets"][0][key] for key in at}, at)
+		self.assertIn("var:row-a1b2:line", kept["pics"])
+		# The other one is not listed yet, and there is no saying where it is.
+		self.assertEqual(
+			[(s["pic"], s["path"], "live" in s) for s in kept["states"]], [(new["pic"], new["path"], False)]
+		)
+
+	def test_an_address_the_screen_was_not_drawn_at_is_kept(self):
+		"""`/home/7` of a page that takes an id: the route is there, though the screen's own address is another."""
+		line = option("line", path="/home/7?v=row.line", live=True)
+		self.first()
+		self.second(self.drawn(sets=[variants(options=[option("card"), line])]))
+		self.assertEqual(self.change(option("card"), option("line"))[1], line)
 
 	def test_an_option_is_as_it_was_last_and_not_as_it_was_before_that(self):
 		self.first()

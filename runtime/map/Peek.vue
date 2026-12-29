@@ -77,7 +77,7 @@ function fly(out: boolean) {
 const closing = ref(false)
 // The page that can be used, and is no picture any more.
 const liveKey = ref('')
-watch(peek, () => (liveKey.value = ''))
+watch([peek, () => !!peekItem.value?.live], () => (liveKey.value = ''))
 const go = (step: () => void) => closing.value || step()
 async function close() {
 	if (closing.value) return

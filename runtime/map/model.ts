@@ -96,6 +96,8 @@ export const sets = computed<MapSet[]>(() =>
 		.map((s) => ({ ...s, options: inOrder(s.options).map((o) => ({ ...o, path: addressOf(s, o, o.path) })), where: model.value.screens.get(s.screen)?.name ?? s.page, frame: frameOf(s), isPart: !!s.part }))
 		.sort((a, b) => rankOf(a.screen) - rankOf(b.screen) || 0),
 )
+// A page may open on another option than it was drawn with, until a recording of the prototype as it is now is there.
+export const isTurned = computed(() => (recording.value?.map.sets ?? []).some((was) => sets.value.some((s) => s.id === was.id && defaultOf(s).value !== defaultOf(was).value)))
 // None of its options is on a page (runtime/record/views.ts): a leftover of the code, or for a page that is switched off. It
 // is named at the end of the list and takes no room on the canvas. An option that could not be drawn is another matter.
 export const isUnused = (set: OptionSet) => !pending.value && set.options.every((o) => o.reason === 'no-page')

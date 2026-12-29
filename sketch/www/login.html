@@ -303,6 +303,8 @@
 
 	var first = { title: title.textContent, sub: sub.textContent };
 	var address = "";
+	/* True while the step on screen is the one a GitHub sign-in opened. */
+	var fromGithub = false;
 	var busy = false;
 	var timer = null;
 
@@ -375,6 +377,7 @@
 		var value = emailInput.value.trim();
 		if (!EMAIL.test(value)) { emailProblem("Enter a valid email."); emailInput.focus(); return; }
 		address = value;
+		fromGithub = false;
 		sendCode(emailSubmit, function (wait) { openCode(true, wait); }, emailProblem);
 	});
 
@@ -466,7 +469,7 @@
 		busy = true;
 		setBoxesDisabled(true);
 		codeStatus.hidden = false;
-		call("sketch.sign_in.verify_code", { email: address, code: code() }).then(function (result) {
+		call("sketch.sign_in.verify_code", { email: address, code: code(), github: fromGithub }).then(function (result) {
 			if (result.ok && result.message && result.message.redirect) {
 				window.location.assign(result.message.redirect);
 				return;
@@ -536,6 +539,14 @@
 	window.addEventListener("popstate", function () { if (!codeStep.hidden) openEmail(); });
 	/* A reload on #code has lost the address, so it opens on the first step. */
 	if (location.hash === "#code") history.replaceState(null, "", location.pathname + location.search);
+
+	/* GitHub named the work address of an account, and a code to it comes first (`sketch/github_link.py`). */
+	var codeAddress = {{ (code_address or "") | tojson }};
+	if (codeAddress) {
+		emailInput.value = address = codeAddress;
+		fromGithub = true;
+		sendCode(emailSubmit, function (wait) { openCode(true, wait); }, emailProblem);
+	}
 
 	/* GitHub leaves the page: the pressed button shows it is working. */
 	var providerButtons = document.querySelectorAll("[data-provider]");

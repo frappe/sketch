@@ -16,11 +16,13 @@ import unittest
 import frappe
 from frappe.tests import IntegrationTestCase
 
+from sketch import github_link
 from sketch.tests import utils
 
 SCRIPT = "login_code.mjs"
 REFUSAL = "That code didn't work"
 EMPTY = [""] * 6
+ADDRESS = "waits@example.com"
 
 
 class TestLoginCode(IntegrationTestCase):
@@ -35,7 +37,13 @@ class TestLoginCode(IntegrationTestCase):
 			raise unittest.SkipTest(reason)
 
 		entry = f"{utils.playwright_root()}/playwright/index.mjs"
-		run = utils.run_node(SCRIPT, entry, utils.site_host(), str(utils.webserver_port()))
+		args = [entry, utils.site_host(), str(utils.webserver_port()), github_link.COOKIE]
+		for _browser in range(2):
+			args.append(frappe.generate_hash(length=32))
+			github_link._write(args[-1], {"email": ADDRESS})
+		if os.environ.get("SKETCH_SHOTS"):
+			args.append(os.environ["SKETCH_SHOTS"])
+		run = utils.run_node(SCRIPT, *args)
 		if run.returncode != 0:
 			raise AssertionError(f"{SCRIPT} failed:\n{run.stdout[-4000:]}\n{run.stderr[-4000:]}")
 		cls.seen = json.loads(run.stdout)
@@ -76,6 +84,27 @@ class TestLoginCode(IntegrationTestCase):
 
 	def test_resend_stays_locked_for_as_long_as_the_server_says(self):
 		self.assertRegex(self.seen["locked"].strip(), "^Resend in [67]s$", self.say())
+
+	def test_back_from_github_the_code_step_opens_by_itself_in_its_own_words(self):
+		seen = self.seen["github"]
+		self.assertEqual(seen["title"], "Check your email", self.say())
+		self.assertEqual(seen["sub"], f"We sent a 6-digit code to {ADDRESS}.", self.say())
+		self.assertEqual(seen["sent"], [{"email": ADDRESS}] * 3, "by itself, Resend, and typed again")
+
+	def test_only_the_step_github_opened_may_link(self):
+		"""Resend is the same step. The address sent from the form again is not, whoever sends it."""
+		self.assertEqual(
+			self.seen["github"]["entered"],
+			[{"email": ADDRESS, "code": "000000", "github": github} for github in (True, True, False)],
+			self.say(),
+		)
+
+	def test_change_email_has_the_address_and_a_reload_starts_over(self):
+		seen = self.seen["github"]
+		self.assertEqual((seen["filled"], seen["afterReload"]), (ADDRESS, ""), self.say())
+
+	def test_a_code_that_was_not_sent_says_why_under_the_filled_field(self):
+		self.assertEqual(self.seen["githubNotSent"], {"filled": ADDRESS, "codeStep": False}, self.say())
 
 	def test_no_page_errors(self):
 		self.assertEqual(self.seen["errors"], [], self.say())

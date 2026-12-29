@@ -16,7 +16,8 @@ from frappe.utils.oauth import create_oauth_state
 from sketch.tests import utils
 
 #: Every URL that runs a provider's callback: each version of the API, core's old name for the
-#: GitHub one (`override_whitelisted_methods` in `frappe/hooks.py`), and the one form field that names a method.
+#: GitHub one (`override_whitelisted_methods` in `frappe/hooks.py`), the one form field that names a method, and
+#: the callback for a provider the site added itself, which takes any.
 GITHUB = (
 	"/api/method/frappe.integrations.oauth2_logins.login_via_github?",
 	"/api/v1/method/frappe.integrations.oauth2_logins.login_via_github?",
@@ -24,6 +25,8 @@ GITHUB = (
 	"/api/method/frappe.www.login.login_via_github?",
 	"/api/v2/method/frappe.www.login.login_via_github?",
 	"/?cmd=frappe.www.login.login_via_github&",
+	"/api/method/frappe.integrations.oauth2_logins.custom/github?",
+	"/api/method/frappe.integrations.oauth2_logins.custom/GitHub?",
 )
 OTHERS = {
 	"google": "/api/method/frappe.integrations.oauth2_logins.login_via_google?",
@@ -104,6 +107,9 @@ class TestGithubSignIn(IntegrationTestCase):
 		self.assert_refused(utils.app_get(f"/api/method/frappe.www.login.login_via_key?key={key}"))
 
 	def test_the_exact_address_opens_it_whatever_the_capitals(self):
+		"""A personal one: a work address needs a code (`test_github_link.py`)."""
+		self.email = self.email.replace("example.com", "gmail.com")
+		self.user = self.make_user(self.email)
 		for path in GITHUB:
 			with self.subTest(path=path):
 				response = self.sign_in(self.email.replace("real", "Real"), path)

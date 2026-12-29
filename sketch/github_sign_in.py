@@ -8,12 +8,14 @@ GitHub got a second, empty account. `override_whitelisted_methods` in `sketch.ho
 GitHub's callback here instead, to do what Frappe does not. The URL stays the same.
 
 - The GitHub account id finds the account first, whatever its email is now.
-- Else the account whose login is GitHub's primary email. Never the one that confirmed it as a
-  work email (`sketch.work_email`): GitHub verified the address once and never asks again, so
-  whoever has it on GitHub may have lost the mailbox to that account's owner.
+- Else the account whose login is GitHub's primary email, when that is a personal address. GitHub
+  verified the address once and never asks again, so whoever has a work address there may have lost
+  the mailbox to that account's owner. They prove it with a code first (`needs_code`,
+  `sketch.github_link`).
+- Never the account that confirmed it as a work email (`sketch.work_email`), for the same reason.
 - GitHub lists every address of the account, each with its own `verified`, under the
   `user:email` permission Sketch asks for already. The verified ones are kept
-  (`sketch.organisation`). For the same reason a work address among them makes nobody a member:
+  (`sketch.organisation`). A work address among them makes nobody a member:
   the work email field starts with it, and a code to it does the rest.
 
 An address GitHub does not mark verified is never used, and one that is not plain
@@ -28,10 +30,11 @@ import frappe
 from frappe import _
 from frappe.utils import oauth
 
-from sketch import organisation
+from sketch import github_link, organisation, personal_email
+from sketch.github_link import PROVIDER
 from sketch.user_hooks import SYSTEM_USERS
 
-PROVIDER = "github"
+LOGIN_PATH = "/login"
 
 
 @frappe.whitelist(allow_guest=True)  # nosemgrep: guest-whitelisted-method
@@ -55,19 +58,39 @@ def login_via_github(code: str, state: str) -> None:
 	)
 
 
+@frappe.whitelist(allow_guest=True, methods=["GET", "POST"])  # nosemgrep: guest-whitelisted-method
+def custom(code: str, state: str) -> None:
+	"""Core's callback for a provider the site added itself. It takes GitHub too, and must not skip `finish`."""
+	from frappe.integrations import oauth2_logins
+
+	# As core reads it: /api/method/<this method>/<provider>
+	if frappe.request.path.rstrip("/").rpartition("/")[2].lower() == PROVIDER:
+		return login_via_github(code, state)
+	return oauth2_logins.custom(code, state)
+
+
 def finish(info: dict, state: str, account: str | None = None, others: list[str] | None = None) -> None:
 	"""Sign in with Frappe, then keep the addresses GitHub has verified.
 
 	`account` is the User the GitHub id already names, and beats any address.
 	`others` are verified addresses besides `info["email"]`.
+
+	Somebody new gets an account without a code, a work address included. So a person who has left a
+	company can still make one whose login is their old address. A colleague who is given that mailbox
+	later, and signs in with a code before anybody confirmed the address, lands in that account. We
+	accept that for now.
 	"""
 	email = (info.get("email") or "").lower()
+	named_by_id = bool(account)
 	verified = []
 	if email and info.get("email_verified") is True:
 		verified = [email, *(one for one in others or [] if one != email)]
 		account = account or organisation.account_with(email)
 	if account in SYSTEM_USERS or (email and not account and not organisation.is_plain(email)):
 		frappe.throw(_("This account can't sign in here."), frappe.PermissionError)
+
+	if not named_by_id and needs_code(email, info.get("id")):
+		return ask_for_code(email, info, state)
 
 	# Frappe finds the User by this value. An account's id is no email any more in a newer Frappe.
 	login = frappe.db.get_value("User", account, "email") if account else email
@@ -84,6 +107,35 @@ def finish(info: dict, state: str, account: str | None = None, others: list[str]
 		organisation.confirm(account, one, organisation.GITHUB)
 	# The callback is a GET, which Frappe does not commit.
 	frappe.db.commit()
+
+
+def needs_code(email: str, github_id: int | str | None) -> bool:
+	"""Is GitHub's word too little to open the account whose login is `email`?
+
+	For a work address, unless the account holds this GitHub id: two accounts may, and then the id
+	alone named neither.
+	"""
+	account = organisation.account_with(email)
+	if not account or personal_email.is_personal(email):
+		return False
+	return not (github_id and github_link.is_held(github_id, account))
+
+
+def ask_for_code(email: str, info: dict, state: str) -> None:
+	"""Go to /login, which emails a code to `email` as if they had typed it there. Nobody is signed in yet."""
+	linking = github_link.started_here(state)
+	if oauth.consume_oauth_state(state) is None:
+		# Core's own words for a stale or forged `state`.
+		frappe.respond_as_web_page(
+			_("Invalid Request"),
+			_("Your login attempt is invalid or has expired. Please try again."),
+			http_status_code=417,
+		)
+		return
+
+	github_link.hold(email, info, linking)
+	frappe.local.response["type"] = "redirect"
+	frappe.local.response["location"] = LOGIN_PATH
 
 
 def account_with_github_id(github_id: int | str | None) -> str | None:

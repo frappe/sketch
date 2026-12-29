@@ -30,6 +30,7 @@ from sketch import (
 	checkd,
 	comments,
 	feed,
+	github_link,
 	github_sign_in,
 	likes,
 	organisation,
@@ -370,6 +371,7 @@ def continue_sign_in(provider: str = "") -> None:
 	location = "/login"
 	if provider in _social_logins():
 		location = get_oauth2_authorize_url(provider, "")
+		github_link.start(location)
 	frappe.local.response["type"] = "redirect"
 	frappe.local.response["location"] = location
 

@@ -441,7 +441,7 @@ class TestCodeEmail(IntegrationTestCase):
 		return sendmail.call_args.kwargs["redact_message_after_send"]
 
 
-class TestGithubAccountId(SignInCase):
+class GithubCase(SignInCase):
 	"""GitHub's own callback URL, dispatched the way a request is. Only GitHub's answers are made up."""
 
 	def setUp(self):
@@ -481,7 +481,7 @@ class TestGithubAccountId(SignInCase):
 		self.response = frappe._dict()
 		self.login_manager.reset_mock()
 		self._borrow("response", self.response)
-		self._borrow("request", MagicMock(method="GET"))
+		self._borrow("request", MagicMock(method="GET", cookies={}))
 		self._borrow("form_dict", frappe._dict(code="code", state=state or create_oauth_state(next_page)))
 		with patch("frappe.utils.oauth.get_oauth2_flow", return_value=flow):
 			execute_cmd(GITHUB_CALLBACK)
@@ -500,12 +500,22 @@ class TestGithubAccountId(SignInCase):
 		frappe.set_user("Guest")
 		return email
 
+	def personal_account(self, label: str) -> str:
+		"""One at a mail provider, where GitHub's word is enough. It has no GitHub id."""
+		email = fresh_email(label).replace("@example.com", "@gmail.com")
+		self.addCleanup(self._drop, email)
+		sign_in._make_user(email)
+		frappe.db.commit()
+		return email
+
 	def stored(self, email: str) -> tuple:
 		"""What a sign-in must leave alone: the address, the username, and the GitHub ids it holds."""
 		doc = frappe.get_doc("User", email)
 		ids = [row.userid for row in doc.social_logins if row.provider == "github"]
 		return doc.name, doc.email, doc.username, ids
 
+
+class TestGithubAccountId(GithubCase):
 	def test_a_changed_email_still_opens_the_same_account(self):
 		email = self.account("old", self.github_id)
 		new_email = self.new_address("moved")
@@ -528,8 +538,8 @@ class TestGithubAccountId(SignInCase):
 		sign_in.verify_code(email, self.sent[email])
 		self.assertEqual(self.signed_in(), email)
 
-	def test_an_unknown_id_matches_by_email_and_is_stored(self):
-		email = self.account("byemail")
+	def test_an_unknown_id_matches_by_a_personal_email_and_is_stored(self):
+		email = self.personal_account("byemail")
 		username = frappe.db.get_value("User", email, "username")
 		self.github_sign_in(email.upper())
 		self.assertEqual(self.signed_in(), email)
@@ -610,7 +620,7 @@ class TestGithubAccountId(SignInCase):
 		).db_insert()
 		self.addCleanup(frappe.db.commit)
 		self.addCleanup(frappe.db.delete, "User Social Login", {"userid": str(self.github_id)})
-		email = self.account("notadmin")
+		email = self.personal_account("notadmin")
 		self.github_sign_in(email)
 		self.assertEqual(self.signed_in(), email)
 

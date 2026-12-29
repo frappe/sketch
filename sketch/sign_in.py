@@ -26,7 +26,7 @@ from frappe import _
 from frappe.email.smtp import SMTPServer
 from frappe.twofactor import should_run_2fa
 
-from sketch import organisation, prototype, signup_role, throttle, welcome
+from sketch import github_link, organisation, prototype, signup_role, throttle, welcome
 from sketch.user_hooks import SYSTEM_USERS, free_username, username_from_email
 
 CODE_LENGTH = 6
@@ -62,8 +62,11 @@ def send_code(email: str) -> dict:
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
-def verify_code(email: str, code: str) -> dict:
-	"""Sign in with the code from the email. Makes the account for a new address. Returns `{redirect}`."""
+def verify_code(email: str, code: str, github: bool = False) -> dict:
+	"""Sign in with the code from the email. Makes the account for a new address. Returns `{redirect}`.
+
+	`github`: a GitHub sign-in opened this step, so the id that waits for the code is linked (`sketch.github_link`).
+	"""
 	email = clean_email(email)
 	use_code(email, code)
 
@@ -82,6 +85,10 @@ def verify_code(email: str, code: str) -> dict:
 		)
 
 	organisation.confirm(name, email, organisation.CODE)
+	if github:
+		github_link.link(name, email)
+	else:
+		github_link.forget()
 	frappe.local.login_manager.login_as(name)
 	return {"redirect": welcome.landing(name)}
 

@@ -259,7 +259,7 @@ class TestProvider(OrganisationCase):
 			{"email": user, "email_verified": False},
 		):
 			with self.subTest(info=info):
-				self.sign_in(info, [self.work_address()])
+				self.sign_in(info, [self.work_address()], account=user)
 				self.assertIsNone(organisation.of(user))
 
 	def test_an_address_somebody_confirmed_as_their_work_email_does_not_open_their_account(self):
@@ -386,9 +386,10 @@ class TestGithub(OrganisationCase):
 		self.assertFalse(frappe.db.exists("User Social Login", {"userid": str(github_id)}))
 
 	def test_the_other_verified_address_is_offered_and_gives_no_organisation(self):
-		user = self.existing_user("gh")
+		github_id = self.new_id()
+		user = self.account("gh", github_id)
 		self.github_sign_in(
-			self.new_id(),
+			github_id,
 			[
 				{"email": user, "primary": True, "verified": True},
 				{"email": self.work_address("Me"), "primary": False, "verified": True},
@@ -407,10 +408,11 @@ class TestGithub(OrganisationCase):
 		self.assertNotIn(self.work_address(), organisation.unproved(user))
 
 	def test_a_personal_address_is_never_offered(self):
-		user, personal = self.existing_user("personal"), f"{frappe.generate_hash(length=10)}@gmail.com"
+		github_id = self.new_id()
+		user, personal = self.account("personal", github_id), f"{frappe.generate_hash(length=10)}@gmail.com"
 		self.addCleanup(frappe.db.delete, organisation.CONFIRMED, {"name": personal})
 		self.github_sign_in(
-			self.new_id(),
+			github_id,
 			[
 				{"email": user, "primary": True, "verified": True},
 				{"email": personal, "verified": True},
@@ -440,9 +442,10 @@ class TestGithub(OrganisationCase):
 		self.assertFalse(frappe.db.exists(organisation.CONFIRMED, user))
 
 	def test_an_unverified_address_is_never_used(self):
-		user = self.existing_user("unv")
+		github_id = self.new_id()
+		user = self.account("unv", github_id)
 		self.github_sign_in(
-			self.new_id(),
+			github_id,
 			[
 				{"email": user, "primary": True, "verified": True},
 				{"email": self.work_address("no"), "verified": False},
@@ -466,9 +469,10 @@ class TestGithub(OrganisationCase):
 		self.assertFalse(frappe.db.exists(organisation.CONFIRMED, self.work_address()))
 
 	def test_sign_in_goes_on_when_the_addresses_cannot_be_read(self):
-		user = self.existing_user("down")
+		github_id = self.new_id()
+		user = self.account("down", github_id)
 		with patch.object(self, "github_with", side_effect=ConnectionError):
-			self.github_sign_in(self.new_id(), [{"email": user, "primary": True, "verified": True}])
+			self.github_sign_in(github_id, [{"email": user, "primary": True, "verified": True}])
 		self.assertEqual(frappe.session.user, user)
 
 

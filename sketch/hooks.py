@@ -320,9 +320,12 @@ scheduler_events = {
 # ------------------------------
 
 # GitHub's sign-in callback finds the account by its GitHub id before its email, and keeps the
-# addresses GitHub has verified (sketch/github_sign_in.py).
+# addresses GitHub has verified (sketch/github_sign_in.py). Core has two more names for that callback, and
+# an override of one name does not follow another.
 override_whitelisted_methods = {
 	"frappe.integrations.oauth2_logins.login_via_github": "sketch.github_sign_in.login_via_github",
+	"frappe.www.login.login_via_github": "sketch.github_sign_in.login_via_github",
+	"frappe.integrations.oauth2_logins.custom": "sketch.github_sign_in.custom",
 	"frappe.desk.search.get_names_for_mentions": "sketch.mention_search.get_names_for_mentions",
 }
 

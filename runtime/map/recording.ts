@@ -7,7 +7,7 @@ import { call } from '../shell/api'
 import { shown } from '../shell/theme'
 import { boot, type MapState } from './boot'
 
-// `pics`: the number of a tile's picture in light and in dark, by its key (sketch/maps.py `clean`).
+// `pics`: the number of a tile's picture in light and in dark, by its key (sketch/map_recording.py `clean`).
 // `tall`: what scrolls on it. `parts`: the same pair for the part of the page a set of variants is, cut out of its picture.
 // A recording made before options and states were drawn has neither `sets` nor `states`.
 type Pair = [number, number]

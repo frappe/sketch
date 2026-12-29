@@ -4,7 +4,7 @@
 """The map of a Prototype: what is kept of a recording, who may read it, and when it is made again.
 
 `TestMapClean` is the gate: a recording comes out of a page that ran a
-stranger's code, so only what `maps.clean` recognises is kept.
+stranger's code, so only what `map_recording.clean` recognises is kept.
 `TestMapStore` is the disk, `TestMapState` is when a recording is due and who
 may ask for one, `TestMapAccess` is the door, and `TestMapRecording` makes one
 real recording. Only the last two need a server, checkd or a Runtime.
@@ -20,7 +20,7 @@ import frappe
 from frappe.tests import IntegrationTestCase, set_user
 from PIL import Image
 
-from sketch import checkd, map_views, maps, prototype_files, versions, viewer_api
+from sketch import checkd, map_recording, map_views, maps, prototype_files, versions, viewer_api
 from sketch.mcp import tools
 from sketch.tests import utils
 
@@ -136,7 +136,7 @@ class TestMapClean(IntegrationTestCase):
 	"""What is kept of an answer that a Prototype's own page put together."""
 
 	def clean(self, **more) -> dict:
-		return maps.clean(recorded(**more)["map"], maps.pictures(FILES))
+		return map_recording.clean(recorded(**more)["map"], map_recording.pictures(FILES))
 
 	def test_a_recording_comes_through_whole(self):
 		kept = self.clean()
@@ -214,7 +214,7 @@ class TestMapClean(IntegrationTestCase):
 
 	def test_what_scrolls_is_kept_only_with_its_picture(self):
 		part = {"at": [0, 48, 1280, 752], "top": 0, "full": 2000, "pics": [0, 1], "html": "<b>"}
-		kept = maps.clean(
+		kept = map_recording.clean(
 			{
 				**recorded()["map"],
 				"tall": {
@@ -240,7 +240,7 @@ class TestMapClean(IntegrationTestCase):
 
 	def test_options_and_states_come_through_with_their_pictures_or_with_a_reason(self):
 		of = look("empty", pic="st:row-a1b2:line:data:empty", set="var:row-a1b2", of="line")
-		kept = maps.clean(
+		kept = map_recording.clean(
 			{
 				**recorded()["map"],
 				"sets": [variants()],
@@ -253,7 +253,7 @@ class TestMapClean(IntegrationTestCase):
 				"pics": {"home": [0, 1], "var:row-a1b2:card": [2, 2], "st:home:data:empty": [0, 1]},
 				"parts": {"var:row-a1b2:card": [2, 2], "var:row-a1b2:line": [2, 2], "home": [2, 2]},
 			},
-			{**maps.pictures(FILES), "2-p": WEBP},
+			{**map_recording.pictures(FILES), "2-p": WEBP},
 		)
 
 		(row,) = kept["sets"]
@@ -268,7 +268,9 @@ class TestMapClean(IntegrationTestCase):
 		self.assertEqual((kept["states"][0]["kind"], kept["states"][0]["app"]), ("role", True))
 		self.assertEqual((kept["states"][3]["set"], kept["states"][3]["of"]), ("var:row-a1b2", "line"))
 		self.assertEqual(kept["parts"], {"var:row-a1b2:card": [2, 2]})
-		self.assertEqual(maps.clean({**kept, "v": 1}, {**maps.pictures(FILES), "2-p": WEBP}), kept)
+		self.assertEqual(
+			map_recording.clean({**kept, "v": 1}, {**map_recording.pictures(FILES), "2-p": WEBP}), kept
+		)
 
 	def test_what_is_still_to_come_has_no_reason_yet(self):
 		kept = self.clean(sets=[variants()], pending=True)
@@ -342,7 +344,7 @@ class TestMapClean(IntegrationTestCase):
 				"parts": 1,
 			},
 		):
-			kept = maps.clean(raw, {})
+			kept = map_recording.clean(raw, {})
 			self.assertEqual((kept["sets"], kept["states"], kept["parts"]), ([], [], {}))
 			self.assertEqual((kept["screens"], kept["flows"], kept["links"], kept["pics"]), ([], [], [], {}))
 
@@ -367,8 +369,8 @@ class TestMapClean(IntegrationTestCase):
 			"4-s": 5,
 		}
 
-		self.assertEqual(maps.pictures(given), {"0-s": WEBP})
-		self.assertEqual(maps.pictures([1]), {})
+		self.assertEqual(map_recording.pictures(given), {"0-s": WEBP})
+		self.assertEqual(map_recording.pictures([1]), {})
 
 	def test_what_is_on_a_picture_is_built_again_from_what_it_should_be(self):
 		good = ["0.1", 8, 16, 64, 24, "button", "Save", ""]
@@ -380,7 +382,9 @@ class TestMapClean(IntegrationTestCase):
 			"no",
 			[*good[:6], "x" * 200, 5],
 		]
-		kept = maps.pictures({"0-e": listed(rows), "1-e": listed({}), "2-e": "not base64!", "3-e": 7})
+		kept = map_recording.pictures(
+			{"0-e": listed(rows), "1-e": listed({}), "2-e": "not base64!", "3-e": 7}
+		)
 
 		self.assertEqual(kept.keys(), {"0-e"})
 		self.assertEqual(json.loads(kept["0-e"]), [good, [*good[:6], "x" * 80, ""]])
@@ -485,7 +489,7 @@ class TestMapState(MapCase):
 
 	def test_a_map_of_an_older_recorder_is_stale(self):
 		self.store()
-		with patch.object(maps, "RECORDER", maps.RECORDER + 1):
+		with patch.object(map_recording, "RECORDER", map_recording.RECORDER + 1):
 			self.assertEqual(self.state(), "stale")
 
 	def test_clearing_the_notes_leaves_the_map_fresh(self):
@@ -525,7 +529,7 @@ class TestMapState(MapCase):
 		self.record({"status": "boot-failed", "errors": []})
 		self.assertEqual(self.state(), "failed")
 
-		with patch.object(maps, "RECORDER", maps.RECORDER + 1):
+		with patch.object(map_recording, "RECORDER", map_recording.RECORDER + 1):
 			self.assertEqual(self.state(), "missing")
 		maps._save_meta(self.doc.name, failed_at=int(time.time()) - maps.FAILED_FOR - 1)
 		self.assertEqual(self.state(), "missing")

@@ -15,7 +15,7 @@ import os
 
 import frappe
 
-from sketch import checkd, maps
+from sketch import checkd, map_recording, maps
 
 #: How often the job gives its worker to somebody else before it stays.
 STEPS_ASIDE = 3
@@ -44,7 +44,7 @@ def due(name: str) -> bool:
 	return (
 		bool(stored.get("pending"))
 		and stored.get("rev") == maps.revision(name)
-		and stored.get("recorder") == maps.RECORDER
+		and stored.get("recorder") == map_recording.RECORDER
 	)
 
 
@@ -202,8 +202,8 @@ def store(name: str, stamp: str, answer: dict) -> str:
 	first = _read(name, stamp, maps.MAP)
 	if answer.get("status") == "ok":
 		# Without the looks it had from the map before (`carried`), whose numbers are used again.
-		first |= _looks(first, lambda key: not maps.VIEW.fullmatch(key))
-	used = maps._used(first)
+		first |= _looks(first, lambda key: not map_recording.VIEW.fullmatch(key))
+	used = map_recording.used(first)
 	had = {
 		f"{number}-{size}": path
 		for (number, size), path in _pictures(name, stamp).items()

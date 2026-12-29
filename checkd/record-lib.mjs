@@ -3,7 +3,7 @@
 // shows the pictures and nothing else: no HTML of a Prototype ever leaves this browser.
 //
 // The recorder runs in the Prototype's own page, so what it answers is as trustworthy as the Prototype. Everything is
-// capped here, and sketch/maps.py checks the shape of it again before it is kept.
+// capped here, and sketch/map_recording.py checks the shape of it again before it is kept.
 import { newRefusals, restrictEgress } from './check-lib.mjs'
 
 // It runs in the background and one at a time, so it may take its time: a large Prototype has 40 screens.
@@ -18,7 +18,7 @@ const MAX_VIEWS = 500
 const MAX_JSON = 24 * 1024 * 1024
 // Two pictures of a page: a small one for the map seen whole, and a large one for a tile looked at closely.
 const SMALL = { scale: 0.5, quality: 72 }
-// What sketch/maps.py keeps at most, in base64: a picture past it is not worth carrying there.
+// What sketch/map_recording.py keeps at most, in base64: a picture past it is not worth carrying there.
 const MAX_PICTURE = 2_000_000
 const MAX_PICTURES = 80_000_000
 // The rest of a page that scrolls, for the enlarged tile: this tall at most, in the page's pixels.
@@ -186,7 +186,7 @@ class Drawn {
 }
 
 const areSides = (list, count) => Array.isArray(list) && list.length === count && list.every(Number.isFinite)
-// The size decides how large the picture gets, and the page says it: past what sketch/maps.py `_box` keeps it is none.
+// The size decides how large the picture gets, and the page says it: past what sketch/map_recording.py `_box` keeps it is none.
 const isSize = (list) => areSides(list, 2) && list.every((side) => side > 0 && side <= MAX_TALL)
 const around = ([x, y, w, h]) => {
 	const [l, t] = [Math.max(0, x - AROUND), Math.max(0, y - AROUND)]

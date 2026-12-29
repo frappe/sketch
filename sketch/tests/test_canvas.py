@@ -372,7 +372,9 @@ class TestCanvas(IntegrationTestCase):
 		self.assertEqual(found["On a flow that is not there"]["open"], 1, self.say())
 		# It is where the step was.
 		self.assertEqual(
-			found["On a step with another name"], {"place": ["flows", "go", None], "open": 1, "pins": 1}, self.say()
+			found["On a step with another name"],
+			{"place": ["flows", "go", None], "open": 1, "pins": 1},
+			self.say(),
 		)
 
 	def test_a_note_is_saved_for_the_agent(self):

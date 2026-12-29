@@ -12,7 +12,7 @@ import { open, settled, type Env, type World } from './worlds'
 const isChoice = (s: FlowStep | Choice): s is Choice => !!s && typeof s === 'object' && 'choice' in s
 const idOf = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
 const KEYS = ['go', 'click', 'open', 'type', 'write', 'upload', 'press', 'wait', 'scroll']
-// What sketch/maps.py keeps of one flow.
+// What sketch/map_recording.py keeps of one flow.
 const MOST_STEPS = 60
 const LATE = 'there was no time left to play it. Fewer or shorter flows fit.'
 export const stepKey = (flow: string, i: number) => `flow:${flow}:${i}`

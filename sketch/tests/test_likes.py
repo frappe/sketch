@@ -11,6 +11,7 @@ The rules this file holds:
 - A person's account delete removes their likes and fixes the counts; a Prototype's delete takes its likes.
 - Popular lists every row Newest does: most likes of all time first, then Newest's order; pages without repeats.
 - Too many toggles in a minute are refused (`sketch/throttle.py`).
+- The count is Sketch's to write, never the owner's.
 
 Every Popular case filters on the fixtures' own title prefix, so rows other agents leave on the shared test site never
 change an answer.
@@ -189,6 +190,18 @@ class TestLikeAndUnlike(LikesCase):
 
 		self.assertEqual(rows_of(self.doc.name), 1)
 
+	def test_the_owner_cannot_write_the_count(self):
+		with set_user(self.owen):
+			doc = frappe.get_doc("Sketch Prototype", self.doc.name)
+			doc.update({"title": "Renamed", "like_count": 777})
+			doc.save()
+			made = frappe.get_doc({"doctype": "Sketch Prototype", "title": "D2T likes", "like_count": 777})
+			made.insert()
+
+		doc.reload()
+		self.assertEqual((doc.title, doc.like_count), ("Renamed", 0))
+		self.assertEqual(frappe.db.get_value("Sketch Prototype", made.name, "like_count"), 0)
+
 
 class TestWhoSeesTheCount(LikesCase):
 	def setUp(self):
@@ -202,7 +215,7 @@ class TestWhoSeesTheCount(LikesCase):
 			return likes.state(doc, user)
 
 	def set_public(self, on: bool) -> None:
-		frappe.db.set_value("Sketch Prototype", self.doc.name, "is_public", int(on))
+		frappe.db.set_value("Sketch Prototype", self.doc.name, "access", "public" if on else "invited")
 
 	def test_on_a_public_prototype_everyone_sees_it(self):
 		self.assertEqual(self.heart("Guest"), {"like_count": 2, "liked": False, "own": False})
@@ -372,7 +385,7 @@ class TestPopular(LikesCase):
 
 	def test_a_private_prototype_is_never_popular(self):
 		self.give(self.doc, [self.lia])
-		frappe.db.set_value("Sketch Prototype", self.doc.name, "is_public", 0)
+		frappe.db.set_value("Sketch Prototype", self.doc.name, "access", "invited")
 
 		self.assertEqual(popular()["items"], [])
 

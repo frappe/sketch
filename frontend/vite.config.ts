@@ -3,16 +3,16 @@ import vue from '@vitejs/plugin-vue'
 import path from 'path'
 import frappeui from 'frappe-ui/vite'
 
-// The Viewer shell's page (viewer.html) and the map's (map.html) are read by sketch/viewer.py, which fills one slot of its own.
-// frappe-ui's jinjaBootData adds a Jinja loop to every page it builds, and these are never rendered
-// through Jinja, so it comes out again here.
-function viewerShell(): Plugin {
+// The Viewer shell's page (viewer.html), the map's (map.html) and the one for a prototype someone can't open (closed.html)
+// are read by sketch/viewer.py, which fills one slot of its own. frappe-ui's jinjaBootData adds a Jinja loop to every page
+// it builds, and these are never rendered through Jinja, so it comes out again here.
+function viewerPages(): Plugin {
   return {
-    name: 'sketch-viewer-shell',
+    name: 'sketch-viewer-pages',
     transformIndexHtml: {
       order: 'post',
       handler(html, ctx) {
-        if (!/(viewer|map)\.html$/.test(ctx.filename)) return html
+        if (!/(viewer|map|closed)\.html$/.test(ctx.filename)) return html
         return html.replace(/\s*<script>\s*\{% for key in boot %\}[\s\S]*?<\/script>/, '')
       },
     },
@@ -38,7 +38,7 @@ function linkPreviewSlot(): Plugin {
 // jinjaBootData, buildConfig (outDir sketch/public/frontend, index copied to
 // sketch/www/sketch.html, base /assets/sketch/frontend/).
 export default defineConfig({
-  plugins: [frappeui({ frontendRoute: '/sketch' }), vue(), viewerShell(), linkPreviewSlot()],
+  plugins: [frappeui({ frontendRoute: '/sketch' }), vue(), viewerPages(), linkPreviewSlot()],
   server: {
     host: '0.0.0.0',
     allowedHosts: true,
@@ -55,11 +55,13 @@ export default defineConfig({
   },
   build: {
     rollupOptions: {
-      // The SPA, the Viewer shell and the map (sketch/public/frontend/viewer.html, map.html).
+      // The SPA, the Viewer shell and the map (sketch/public/frontend/viewer.html, map.html), and the page for a prototype
+      // someone can't open.
       input: {
         index: path.resolve(__dirname, 'index.html'),
         viewer: path.resolve(__dirname, 'viewer.html'),
         map: path.resolve(__dirname, 'map.html'),
+        closed: path.resolve(__dirname, 'closed.html'),
       },
     },
   },

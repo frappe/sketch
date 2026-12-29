@@ -23,12 +23,12 @@ import { KEYS, createKeyTips } from './keyTips'
 import Keycap from './Keycap.vue'
 import { CORNERS, INSET, localAnchor, useCorner, type Corner } from './corner'
 import { DIVIDER, TOOLBAR, float } from './floating'
-import { WIDE, chrome, phone, screenClip, setView, view } from './view'
+import { WIDE, belowShare, chrome, phone, screenClip, setView, view } from './view'
 import { pickTheme, shown as themeShown } from './theme'
 
 // `annotate`: the pill carries the annotate button (a signed-in person on a Prototype with a toolbar). `noter`: it is
-// the owner's, or an invited editor's own, Note; a reader's button is Comment.
-const props = defineProps<{ annotate: boolean; noter: boolean }>()
+// the owner's, or an invited editor's own, Note; a reader's button is Comment. `canvas`: it has a Canvas (a Page has none).
+const props = defineProps<{ annotate: boolean; noter: boolean; canvas: boolean }>()
 
 type Row = ModelSet | ModelState
 
@@ -115,7 +115,8 @@ function place(c: Corner, avoid: boolean) {
 	const [v, hz] = c.split('-')
 	const left = hz === 'left' ? INSET : vw.value - pillW.value - INSET
 	const top = v === 'top' ? INSET : vh.value - pillH.value - INSET - (avoid ? navLift(c) : 0)
-	return { left: Math.max(0, left), top: Math.max(0, top) }
+	const at = { left: Math.max(0, left), top: Math.max(0, top) }
+	return avoid ? belowShare(at, pillW.value) : at
 }
 const { anchor, style, dragging, ready, rest, slide, pos, width: pillW, height: pillH, vw, vh, bind } = useCorner(
 	el,
@@ -139,22 +140,17 @@ const vertical = computed(() => anchor.value.split('-')[0])
 const horizontal = computed(() => anchor.value.split('-')[1])
 watch(dragging, (d) => d && (open.value = false))
 
-// The toolbar's trigger and the toasts stand above the pill in the bottom-right corner: its height plus what holds it up.
+// The notes list stands above the pill in the bottom-right corner: its height plus what holds it up.
 watch(
 	[pos, pillH, pillW, anchor],
 	() => {
 		const on = anchor.value === 'bottom-right' && pillH.value > 0
 		demo.stackH = on ? Math.max(0, window.innerHeight - pos.value.top - INSET) : 0
 		demo.pillW = on ? pillW.value : 0
-		if (demo.stackH) document.documentElement.style.setProperty('--sketch-variants-h', `${demo.stackH}px`)
-		else document.documentElement.style.removeProperty('--sketch-variants-h')
 	},
 	{ immediate: true },
 )
-onBeforeUnmount(() => {
-	document.documentElement.style.removeProperty('--sketch-variants-h')
-	demo.stackH = demo.pillW = 0
-})
+onBeforeUnmount(() => (demo.stackH = demo.pillW = 0))
 
 // ---- The annotate button -----------------------------------------------------------------
 const toggleAnnotate = () => {
@@ -293,7 +289,7 @@ providePortalTarget(() => portalHost.value ?? undefined)
 					<RowOf v-for="s in pageStateRows" :key="s.id" :s="s" />
 					<RowOf v-for="s in setRows" :key="s.id" :s="s" />
 				</div>
-				<Button class="mt-0.5 w-full !justify-start" variant="ghost" icon-left="lucide-layout-grid" label="Open canvas" @click="openHere" />
+				<Button v-if="canvas" class="mt-0.5 w-full !justify-start" variant="ghost" icon-left="lucide-layout-grid" label="Open canvas" @click="openHere" />
 			</div>
 			<div
 				ref="pill"
@@ -336,10 +332,12 @@ providePortalTarget(() => portalHost.value ?? undefined)
 					<Button variant="ghost" :icon="dark ? 'lucide-moon' : 'lucide-sun'" :aria-label="dark ? 'Light mode' : 'Dark mode'" @click="switchTheme" />
 				</Tooltip>
 
-				<Divider orientation="vertical" flex-item :class="DIVIDER" />
-				<Tooltip text="Canvas" :hover-delay="600">
-					<Button variant="ghost" icon="lucide-layout-grid" aria-label="Canvas" :href="canvasHref" target="_self" draggable="false" @click="toCanvas" />
-				</Tooltip>
+				<template v-if="canvas">
+					<Divider orientation="vertical" flex-item :class="DIVIDER" />
+					<Tooltip text="Canvas" :hover-delay="600">
+						<Button variant="ghost" icon="lucide-layout-grid" aria-label="Canvas" :href="canvasHref" target="_self" draggable="false" @click="toCanvas" />
+					</Tooltip>
+				</template>
 
 				<template v-if="hasDemo">
 					<Divider orientation="vertical" flex-item :class="DIVIDER" />

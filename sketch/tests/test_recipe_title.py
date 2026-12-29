@@ -105,7 +105,7 @@ class TestRecipeTitle(IntegrationTestCase):
 		self.assertEqual(out[2]["content"], "no token here")
 
 	def test_a_recipe_with_no_token_comes_back_unchanged(self):
-		"""Eight of the nine recipes carry no token. None of them may move."""
+		"""All but one of the recipes carry no token. None of them may move."""
 		tree = [{"path": "src/App.vue", "content": "<template><div>hi</div></template>"}]
 
 		self.assertEqual(api._apply_title(tree, "First look"), tree)

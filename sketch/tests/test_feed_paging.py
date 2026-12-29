@@ -75,7 +75,7 @@ class TestFeedPaging(IntegrationTestCase):
 		"""The feed's order, read straight from the table: newest stamp, then newest creation, then name."""
 		return frappe.get_all(
 			"Sketch Prototype",
-			filters={"is_public": 1, "title": ("like", f"{PREFIX}%")},
+			filters={"access": "public", "title": ("like", f"{PREFIX}%")},
 			order_by="tree_modified desc, creation desc, name desc",
 			pluck="slug",
 		)
@@ -208,4 +208,4 @@ class TestTreeModified(IntegrationTestCase):
 	def test_the_feed_indexes_exist(self):
 		names = {row.Key_name for row in frappe.db.sql("show index from `tabSketch Prototype`", as_dict=True)}
 
-		self.assertLessEqual({"public_feed", "public_feed_owner"}, names)
+		self.assertLessEqual({"access_newest", "access_owner_newest", "access_domain_newest"}, names)

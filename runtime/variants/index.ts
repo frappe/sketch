@@ -13,7 +13,7 @@ export { default as Chrome } from './Chrome.vue'
 export { registerExtras, registerSeen } from './extras'
 export { registerCatalog } from './hosts'
 export { recorder } from './recorder'
-export { forget, titleOfRoute } from './state'
+export { forget, pickSet, titleOfRoute, undrawnOn } from './state'
 export { applyPicks, currentPicks, demoEntries } from './picks'
 export { demoModel, measureDemo, setDemo } from './model'
 

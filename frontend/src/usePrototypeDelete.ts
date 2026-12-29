@@ -2,7 +2,8 @@
  * The gallery's one way to delete a prototype: the destructive confirm, the call, and the error toast. The card's menu
  * and the first-use rows share it, so the dialog and the error read the same in both.
  */
-import { dialog, toast, useCall } from 'frappe-ui'
+import { toast, useCall } from 'frappe-ui'
+import { ask } from '../../runtime/shared/ask'
 import { errorText, method } from './store'
 
 export function usePrototypeDelete(onRemoved: () => void) {
@@ -15,7 +16,7 @@ export function usePrototypeDelete(onRemoved: () => void) {
   })
 
   function askDelete(prototype: { slug: string; title: string }): void {
-    dialog.danger({
+    ask.danger({
       title: `Delete ${prototype.title}?`,
       message: 'The prototype and every file in it are removed. This cannot be undone.',
       confirmLabel: 'Delete',
@@ -27,7 +28,7 @@ export function usePrototypeDelete(onRemoved: () => void) {
 
   /** The first-use "Start over": the same delete, worded for a build the agent may still be writing. */
   function askStartOver(prototype: { slug: string; title: string }): void {
-    dialog.danger({
+    ask.danger({
       title: 'Start over?',
       message: `This deletes ${prototype.title}. If your agent is still building it, its next step will fail.`,
       confirmLabel: 'Start over',

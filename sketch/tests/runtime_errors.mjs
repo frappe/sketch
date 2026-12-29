@@ -28,7 +28,7 @@ async function openViewer(context, files) {
 		title: 'Runtime errors',
 		slug: 'd2t-runtime-errors',
 		pin: 'harness',
-		is_public: false,
+		address: "",
 		is_owner: true,
 		theme: 'light',
 	})

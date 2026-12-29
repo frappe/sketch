@@ -105,10 +105,10 @@ VISIT = "visit"
 #: A self-signup. `detail` is the first-touch source copied onto the account.
 SIGNED_UP = "signed_up"
 
-#: A Sign in button was pressed: the feed's "Continue with GitHub", the top
+#: A Sign in button was pressed: the feed's big one, the top
 #: bar, "Sign in to comment", /login's own button, or the signed-out banner.
-#: Recorded before the browser leaves for GitHub, so a person who starts
-#: sign-in and gives up there still shows. `detail` is the button
+#: Recorded before the browser leaves, so a person who starts sign-in and gives
+#: up on the way still shows. `detail` is the button
 #: (`sketch.visits.SIGN_IN_PLACES`), and the row carries the visitor's source.
 SIGN_IN_CLICKED = "sign_in_clicked"
 

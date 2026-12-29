@@ -19,7 +19,8 @@ wrong. Pick from here before you write markup of your own.
 iconRight variant theme size loading disabled />`. `size` runs `xs | sm | md |
 lg`. Pass `route` for in-app navigation or `href` for an external URL. A
 primary action is `variant="solid" theme="gray"`. A destructive one is
-`theme="red"`. `Dropdown` is a menu anchored to its first child:
+`theme="red"`. `Dropdown` is a menu of actions anchored to its first child (to
+pick a value, use a `Select`):
 `<Dropdown :options="[{ label, icon, onClick }]"><Button icon="lucide-ellipsis" /></Dropdown>`.
 
 **Overlays.** `Dialog` with `v-model:open`, plus `title`, `message`, `icon`,
@@ -32,8 +33,9 @@ a bare `Dialog`.
 
 **Inputs.** `FormControl` is the default wrapper: `type="text" | "textarea" |
 "select" | "checkbox"`. Underneath sit `TextInput`, `Textarea`, `Password`,
-`Select`, `MultiSelect` (`v-model` is an array), `Combobox` (`v-model` plus
-`v-model:query`), `Checkbox`, `Switch`, `Radio`, `RadioGroup`, `Slider`,
+`Select` (one from a short list), `Combobox` (one from a long list, with a
+search; `trigger="button"` looks like a Select until opened), `MultiSelect`
+(several; `v-model` is an array), `Checkbox`, `Switch`, `Radio`, `RadioGroup`, `Slider`,
 `Rating`, `Duration`, `DatePicker`, `TimePicker`, `DateTimePicker`,
 `DateRangePicker` (`v-model` is a two-item array). `FileUploader` works:
 Sketch stubs the upload endpoint, so it reports progress and returns a file.
@@ -60,7 +62,9 @@ own.
 `SettingsHeader`, `SettingsBody`, `SettingsContent`, `SettingsRow`.
 
 There is no `Card`. Compose a surface directly:
-`bg-surface-base rounded-4 border border-outline-gray-1 p-4`.
+`bg-surface-base rounded-6 border border-outline-gray-1 p-4`, or
+`bg-surface-gray-1 rounded-6 p-4` with no border. A chart draws its own bordered
+card: pass `:card="false"` when it sits in one.
 
 Legacy, never in new code: `ItemListRow`. Use the List family instead.
 
@@ -119,7 +123,8 @@ for a comment box, `StarterKit` for the base. Chrome: `EditorFixedMenu`,
 
 ## `frappe-ui/experimental`
 
-Only the CommandPalette family: `CommandPalette`, `CommandPaletteInput`,
+`Stepper` (use `Steps` from `sketch:ui`, which wraps it) and the CommandPalette
+family: `CommandPalette`, `CommandPaletteInput`,
 `CommandPaletteList`, `CommandPaletteGroup`, `CommandPaletteItem`,
 `CommandPaletteEmpty`, `CommandPaletteFooter`. The palette owns the dialog, the
 query, the keyboard and the filter; you write the rows. Groups and items go

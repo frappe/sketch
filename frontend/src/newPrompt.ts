@@ -86,8 +86,8 @@ export function promptParts(b: Brief): PromptParts {
   add('Job', b.job)
   add('Screens', screensLine(b))
   add('States', listed.join(', '))
-  // Every brief asks for options of the main screen.
-  add('Options', 'Show 2–3 options of the main screen with Variants, so I can compare them.')
+  // Every brief asks for options on pieces of the main screens.
+  add('Options', 'Show 3 options each for 2–3 pieces of the main screens (a card, a row, a section) with Variants: the same information, shown differently.')
   return { lines, design: designRules(listed.length > 0) }
 }
 

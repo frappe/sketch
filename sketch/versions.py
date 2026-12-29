@@ -66,9 +66,11 @@ def lock(name: str) -> None:
 	"""Hold the Prototype row until this transaction ends.
 
 	Every writer of the tree takes it first, so a write waits for a restore
-	(or a commit) in flight and never lands in the middle of one.
+	(or a commit) in flight and never lands in the middle of one. One that waited
+	for a delete stops here, or its files would come back with no Prototype.
 	"""
-	frappe.db.get_value(PROTOTYPE, name, "name", for_update=True)
+	if not frappe.db.get_value(PROTOTYPE, name, "name", for_update=True):
+		frappe.throw(frappe._("This prototype was deleted."), frappe.DoesNotExistError)
 
 
 def forget_author(username: str, before=None) -> int:

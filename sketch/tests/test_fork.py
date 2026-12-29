@@ -4,7 +4,7 @@
 """Fork copies a public Prototype into the caller's own gallery.
 
 The one write on /feed. `sketch.api.fork_prototype` reads the source through
-`prototype.resolve_readable`, so `is_public` is the whole permission check on
+`prototype.resolve_readable`, so `access` is the whole permission check on
 the way in, and the row it makes is owned by the caller.
 
 Three things must hold, and each has a case here.
@@ -89,7 +89,7 @@ class TestFork(IntegrationTestCase):
 
 	def test_the_fork_is_private(self):
 		"""Publishing is the new owner's decision, never inherited."""
-		self.assertFalse(self.fork()["is_public"])
+		self.assertEqual(self.fork()["access"], "invited")
 
 	def test_the_fork_has_its_own_address(self):
 		"""`/u/<username>/<slug>` is the only address a Prototype has, and the
@@ -113,12 +113,12 @@ class TestFork(IntegrationTestCase):
 		self.fork()
 
 		self.assertEqual(prototype_files.read_tree(self.doc.name), before)
-		self.assertTrue(frappe.db.get_value("Sketch Prototype", self.doc.name, "is_public"))
+		self.assertEqual(frappe.db.get_value("Sketch Prototype", self.doc.name, "access"), "public")
 
 	# ------------------------------------------------------------- who may ask
 
 	def test_a_private_prototype_cannot_be_forked(self):
-		"""`is_public` is the whole check on the way in."""
+		"""`access` is the whole check on the way in."""
 		with set_user(self.reader):
 			with self.assertRaises(frappe.DoesNotExistError):
 				api.fork_prototype(self.handle, self.shut.slug)

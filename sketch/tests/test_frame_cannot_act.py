@@ -534,7 +534,7 @@ class TestAnOptionInTheFrameCannotActAsAnyone(IntegrationTestCase):
 				(r.user, r.kind, r.item)
 				for r in frappe.get_all("Sketch Seen", filters={"prototype": name}, fields=["user", "kind", "item"])
 			),
-			"prototype": frappe.db.get_value("Sketch Prototype", name, ["title", "is_public"], as_dict=True),
+			"prototype": frappe.db.get_value("Sketch Prototype", name, ["title", "access"], as_dict=True),
 			"editors": sorted(frappe.get_all("Sketch Prototype Editor", filters={"prototype": name}, pluck="user")),
 			"new_to_owner": (badges.page(name, cls.owner) or {}).get("variants", []),
 		}

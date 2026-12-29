@@ -84,7 +84,7 @@ const sortOptions = computed(() =>
   })),
 )
 
-const user = { name: me, email: 'evan@brightloom.io', image: imageOf(me) }
+const user = { name: me, email: 'daniel@brightloom.io', image: imageOf(me) }
 const dealsSettings = {
   group: 'CRM',
   label: 'Deals',

@@ -21,7 +21,7 @@ import os
 import frappe
 from frappe.website.page_renderers.base_renderer import BaseRenderer
 
-from sketch import maps, prototype, sharing
+from sketch import access, maps, prototype, sharing
 from sketch.thumbnail import IMMUTABLE, PUBLIC_MAX_AGE
 
 STATE = "state.json"
@@ -56,7 +56,7 @@ class SketchMapRenderer(BaseRenderer):
 			return False
 
 		self.doc = prototype.resolve_public(parts[1], parts[2])
-		if not self.doc or not sharing.can_view(self.doc.name, frappe.session.user):
+		if not self.doc or self.doc.is_page or not sharing.can_view(self.doc.name, frappe.session.user):
 			return False
 
 		if len(parts) == 5:
@@ -78,7 +78,7 @@ class SketchMapRenderer(BaseRenderer):
 		except OSError:
 			return self.build_response(b"", 404, {"Cache-Control": "no-store"})
 
-		cache = f"public, {PUBLIC_MAX_AGE}" if self.doc.is_public else f"private, {IMMUTABLE}"
+		cache = f"public, {PUBLIC_MAX_AGE}" if self.doc.access == access.PUBLIC else f"private, {IMMUTABLE}"
 		headers = self.headers_for(KINDS[os.path.splitext(self.file)[1]], cache)
 		if self.file.endswith(".gz"):
 			headers["Content-Encoding"] = "gzip"
@@ -87,7 +87,12 @@ class SketchMapRenderer(BaseRenderer):
 		return self.build_response(data, 200, headers)
 
 	def headers_for(self, kind: str, cache: str) -> dict:
-		return {"Content-Type": kind, "Cache-Control": cache, "X-Content-Type-Options": "nosniff"}
+		return {
+			"Content-Type": kind,
+			"Cache-Control": cache,
+			"X-Content-Type-Options": "nosniff",
+			**prototype.robots(self.doc),
+		}
 
 
 def may_refresh(name: str) -> bool:

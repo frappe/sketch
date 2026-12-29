@@ -286,6 +286,8 @@ export function openLinked() {
 export function signIn() {
 	const here = new URL(location.href)
 	here.searchParams.set('commenting', '1')
+	// As on the prototype's own page (runtime/shell/Toolbar.vue).
+	here.searchParams.delete('key')
 	location.assign(`/api/method/sketch.api.sign_in_to_comment?back=${encodeURIComponent(here.pathname + here.search + here.hash)}`)
 }
 export function openCommenting() {

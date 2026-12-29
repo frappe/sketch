@@ -7,7 +7,7 @@
 import { readonly, ref } from 'vue'
 import { toast } from 'frappe-ui'
 import { write } from '../shell/api'
-import { UNDO_MS, placeToasts } from '../shell/toasts'
+import { UNDO_MS } from '../shell/toasts'
 import { boot } from './boot'
 import type { OptionAt } from './model'
 
@@ -26,7 +26,6 @@ export const isOwner = () => boot.role === 'owner'
 // The tile whose write is in flight: its button spins until the change is on show. One write at a time.
 const saving = ref<string | null>(null)
 function busy(tileId: string | null) {
-	if (tileId) placeToasts()
 	saving.value = tileId
 }
 // The canvas says the write is on show.

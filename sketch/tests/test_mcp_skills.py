@@ -11,6 +11,7 @@ files under `sketch/skill/`, so both are checked against those bytes.
 
 import hashlib
 import json
+import re
 from pathlib import Path
 
 import yaml
@@ -58,12 +59,12 @@ class TestMcpSkills(IntegrationTestCase):
 		for name in (
 			"brief",
 			"prototype",
-			"ui-basics",
 			"design",
 			"variants",
 			"flows",
 			"review",
 			"contribute",
+			*skills.ALONE,
 		):
 			with self.subTest(skill=name):
 				self.assertIn(name, rpc.INSTRUCTIONS)
@@ -73,7 +74,6 @@ class TestMcpSkills(IntegrationTestCase):
 	def test_every_skill_is_well_formed(self):
 		"""Name equals folder, description says when, body stays short."""
 		names = skills.skill_names()
-		self.assertEqual(set(names), set(skills.GUIDE_ORDER), "get_skill must serve every skill")
 		for name in names:
 			with self.subTest(skill=name):
 				text = (ROOT / name / "SKILL.md").read_text()
@@ -164,22 +164,51 @@ class TestMcpSkills(IntegrationTestCase):
 	def get_skill(self, arguments: dict | None = None) -> dict:
 		return self.result("tools/call", {"name": "get_skill", "arguments": arguments or {}})
 
-	def test_get_skill_still_returns_the_whole_guide(self):
+	def test_get_skill_returns_what_to_read_before_building(self):
 		result = self.get_skill()
 		self.assertFalse(result["isError"])
 		text = result["content"][0]["text"]
-		for marker in (
-			"What does not exist",
-			"<Variants>",
-			"useDemoState",
-			"sketch:variants",
-			"frappe-ui/icons",
-			"add_notes",
-			"src/variants/@",
-		):
+		for marker in ("There is no backend", "sketch:ui", "<AppShell", "<Variants>", "useDemoState"):
 			with self.subTest(marker=marker):
 				self.assertIn(marker, text)
 		self.assertNotIn("\nname: prototype\n", text, "frontmatter is stripped")
+		for name in skills.skill_names():
+			with self.subTest(skill=name):
+				self.assertTrue(f"<!-- skill: {name} -->" in text or f"- `{name}`: " in text)
+
+	def test_the_guide_is_short_enough_to_arrive_whole(self):
+		"""Agents cut a long tool result, and the middle is what they drop."""
+		self.assertLess(len(skills.guide()), skills.GUIDE_LIMIT)
+
+	def test_every_reference_a_skill_names_exists(self):
+		for path in ROOT.glob("*/**/*.md"):
+			for name in re.findall(r"\]\((references/[\w-]+\.md)\)", path.read_text()):
+				with self.subTest(file=str(path.relative_to(ROOT)), names=name):
+					self.assertTrue((ROOT / path.relative_to(ROOT).parts[0] / name).exists())
+
+	def test_get_skill_reads_one_skill_by_name(self):
+		result = self.get_skill({"file": "review"})
+		self.assertEqual(result["content"][0]["text"], (ROOT / "review" / "SKILL.md").read_text())
+
+	def test_the_page_skill_is_served_alone(self):
+		"""Everything a page needs in one small file, and none of it in the guide for a prototype."""
+		text = self.get_skill({"file": "page/SKILL.md"})["content"][0]["text"]
+		self.assertEqual(text, (ROOT / "page" / "SKILL.md").read_text())
+		self.assertLess(len(text), 8000, "an agent reads all of it for every page")
+		self.assertNotIn("references/", text, "it is one file")
+		for marker in ("create_page", "sketch:page", "edit_files", "commit"):
+			with self.subTest(marker=marker):
+				self.assertIn(marker, text)
+
+		guide = self.get_skill()["content"][0]["text"]
+		self.assertIn('{"file": "<skill>/SKILL.md"}', guide)
+		self.assertIn("- `page`:", guide)
+		self.assertNotIn("# Making a page", guide)
+
+	def test_the_instructions_say_when_to_make_a_page(self):
+		for marker in ("page/SKILL.md", "create_page", "A Page is", "A Prototype is"):
+			with self.subTest(marker=marker):
+				self.assertIn(marker, rpc.INSTRUCTIONS)
 
 	def test_get_skill_reads_one_file(self):
 		result = self.get_skill({"file": "design/references/lists.md"})

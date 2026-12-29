@@ -4,6 +4,7 @@
 // window, and the rail with its panel, the view controls and the enlarged page float over it.
 import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
 import { FrappeUIProvider, Spinner } from 'frappe-ui'
+import { showAddress } from '../shell/address'
 import { applyTheme, initTheme, preferenceNow, resolveTheme, urlTheme } from '../shell/theme'
 import { initApi } from '../shell/api'
 import { boot, canEdit, signedIn } from './boot'
@@ -29,6 +30,7 @@ import Tools from './Tools.vue'
 import ViewControls from './ViewControls.vue'
 
 document.title = `${boot.title} · Canvas`
+showAddress(boot.address)
 initApi(boot.name, boot.csrf_token)
 initTheme(boot.prototype_theme, signedIn)
 applyTheme(resolveTheme())
@@ -104,9 +106,13 @@ onBeforeUnmount(() => {
 </template>
 
 <style>
-/* A message stands clear of the bars at the foot of the canvas: on a phone the bar of a selected option is under it too. */
+/* A message stands clear of the bars at the foot of the canvas and flush with their edge, as on the prototype's own page
+   (runtime/shell/toasts.ts): on a phone the bar of a selected option is under it too. */
 [data-sonner-toaster] {
-	--offset-bottom: 70px !important;
-	--mobile-offset-bottom: 116px !important;
+	--offset-bottom: 66px !important;
+	--offset-right: 16px !important;
+	--mobile-offset-bottom: 112px !important;
+	--mobile-offset-left: 12px !important;
+	--mobile-offset-right: 12px !important;
 }
 </style>

@@ -17,6 +17,7 @@ import DealPage from '../components/DealPage.vue'
 import DealsListPage from '../components/DealsListPage.vue'
 import SidebarEdgeToggle from '../shell/SidebarEdgeToggle.vue'
 import SidebarFooter from '../shell/SidebarFooter.vue'
+import { logo } from 'sketch:people'
 import {
   clearFilters,
   dealById,
@@ -86,7 +87,7 @@ watch(
 
 // The sidebar's foot. Deals already has Notifications above, so the foot is the
 // gear and the account only.
-const user = { name: me, email: 'evan@brightloom.io', image: imageOf(me) }
+const user = { name: me, email: 'daniel@brightloom.io', image: imageOf(me) }
 const dealsSettings = {
   group: 'CRM',
   label: 'Deals',
@@ -132,7 +133,7 @@ const workspaceMenu = [
           <SidebarHeader
             title="Deals"
             subtitle="brightloom.frappe.cloud"
-            logo="https://api.dicebear.com/10.x/disco/svg?seed=Brightloom"
+            :logo="logo('Brightloom')"
             :menu-items="workspaceMenu"
           />
 

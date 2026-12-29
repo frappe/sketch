@@ -22,7 +22,7 @@ from dataclasses import dataclass
 
 import frappe
 
-from sketch import annotations, badges, comments, editor_variants, maps, prototype_theme, sharing
+from sketch import annotations, badges, comments, editor_variants, maps, prototype_theme, sharing, welcome
 
 
 @dataclass(frozen=True)
@@ -56,6 +56,9 @@ def _commenter(name: str) -> comments.Actor:
 	who = _actor(name)
 	if not who.username:
 		raise frappe.DoesNotExistError
+	if welcome.pending(who.user):
+		# Their username may still change, and a comment is signed with it.
+		frappe.throw(frappe._("Pick your username first, then comment."), frappe.PermissionError)
 
 	return comments.commenter(name, who.username, who.user)
 

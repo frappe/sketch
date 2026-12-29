@@ -25,7 +25,13 @@ test('every clip, poster and phone cut exists', () => {
   }
 })
 
-test('every feature has a clip, but the one that is only text', () => {
-  const textOnly = changes.filter((change) => change.kind === 'feature' && !change.video).map((change) => change.id)
-  assert.deepEqual(textOnly, ['profile-pages'])
+/** The entries that show no clip on purpose: a sentence says it as well. */
+const TEXT_ONLY = ['email-sign-in', 'profile-pages']
+
+test('every feature has a clip, but the ones that are only text', () => {
+  const noClip = changes.filter((change) => !change.video)
+  for (const change of noClip.filter((change) => change.kind === 'feature')) {
+    assert.ok(TEXT_ONLY.includes(change.id), `${change.id} has no clip`)
+  }
+  for (const id of TEXT_ONLY) assert.ok(noClip.some((change) => change.id === id), `${id} is not a text-only entry`)
 })

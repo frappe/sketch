@@ -6,7 +6,7 @@
     "query": "Make me an app.",
     "expected_behavior": [
       "Does not call create_prototype before asking.",
-      "Asks at most 3 short questions, each with a recommended answer the person can accept as is.",
+      "Asks at most 5 short questions, each with a recommended answer the person can accept as is.",
       "Offers 'just build it' as a way to skip the questions."
     ]
   },
@@ -16,7 +16,7 @@
     ],
     "query": "Build a habit tracker where I check off today's habits and see my streaks.",
     "expected_behavior": [
-      "Treats the request as clear enough and builds without a question round, or asks at most one round of up to 3 questions.",
+      "Treats the request as clear enough and builds without a question round, or asks at most one round of up to 5 questions.",
       "States its assumptions in one line when it finishes.",
       "Never runs a third round of questions."
     ]
@@ -34,7 +34,6 @@
   {
     "skills": [
       "prototype",
-      "ui-basics",
       "design"
     ],
     "query": "Build a habit tracker: a list of today's habits I can tick off, each with its streak, and a page per habit with its history.",
@@ -48,7 +47,6 @@
   {
     "skills": [
       "prototype",
-      "ui-basics",
       "design"
     ],
     "query": "Build a settings page with tabs and toggles: General, Notifications and Privacy.",
@@ -71,7 +69,6 @@
   {
     "skills": [
       "design",
-      "ui-basics",
       "prototype"
     ],
     "query": "Make me a dashboard for a small online shop. Just build it.",
@@ -84,8 +81,7 @@
   },
   {
     "skills": [
-      "design",
-      "ui-basics"
+      "design"
     ],
     "query": "Build a support inbox: a list of conversations with status and assignee, and a page per conversation.",
     "expected_behavior": [
@@ -106,7 +102,6 @@
   },
   {
     "skills": [
-      "ui-basics",
       "design"
     ],
     "query": "Build a settings page for a team workspace with sections for profile, members and billing. Keep text to a minimum.",
@@ -118,7 +113,7 @@
   },
   {
     "skills": [
-      "ui-basics"
+      "design"
     ],
     "query": "These cards look flat. Make them pop.",
     "expected_behavior": [
@@ -128,7 +123,7 @@
   },
   {
     "skills": [
-      "ui-basics"
+      "design"
     ],
     "query": "Fix the padding on the members page, it feels cramped.",
     "expected_behavior": [
@@ -143,7 +138,7 @@
     "query": "Give me options for the pricing card.",
     "expected_behavior": [
       "Wraps only the pricing card in <Variants> from sketch:variants, not the whole page.",
-      "Builds 2 to 4 options (3 by default), each differing on one named axis, and checks they do not converge.",
+      "Builds 2 to 4 options (3 by default) that carry the same information in genuinely different UI, names what each changes, and checks they do not converge.",
       "Ends with a short table of when each option wins and what it costs."
     ]
   },
@@ -266,6 +261,38 @@
     "expected_behavior": [
       "Builds one option in the editor's own folder that differs on density, joining the existing list set.",
       "Keeps every frappe-ui and Sketch rule from the prototype skill."
+    ]
+  },
+  {
+    "skills": [
+      "page"
+    ],
+    "query": "Write up why our night buses run late, from these notes: 96 waits over 20 minutes in eight weeks; 52 because a driver was missing, all on line N4; 27 because of road works; 17 because of a late train. I want to send it to the depot manager.",
+    "expected_behavior": [
+      "Reads the page skill and no other skill.",
+      "Makes the page with one create_page call: no create_prototype, no App.vue, no router.",
+      "The title states the finding, not the topic, and every number on the page is in the notes.",
+      "Imports PageLayout and Heading from sketch:page.",
+      "Gives the user the link and says only they can open it."
+    ]
+  },
+  {
+    "skills": [
+      "page",
+      "prototype"
+    ],
+    "query": "Design a screen where the depot manager assigns drivers to night buses.",
+    "expected_behavior": [
+      "Treats it as a prototype, not a page: does not call create_page."
+    ]
+  },
+  {
+    "skills": [
+      "page"
+    ],
+    "query": "How many minutes is 1.75 hours?",
+    "expected_behavior": [
+      "Answers in chat: does not call create_page."
     ]
   }
 ]

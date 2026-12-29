@@ -655,6 +655,8 @@ export type ToFrame = {
 	'scroll:set': { places: Place[] }
 	'state:set': { id: string; value: string }
 	'picks:apply': { picks: PickRef[] }
+	// Where the shell's chrome sits, for a Page's own row of contents to keep clear of it.
+	display: { shareRoom: number }
 	// Sort and measure the Demo's rows again (the card opened, a row is hovered): the frame answers with `model`.
 	'model:measure': Obj
 	// The two facts the frame's status screen (empty, building, needs a fix) words itself by: sent with that screen up,
@@ -753,6 +755,7 @@ export const toFrame: { [K in keyof ToFrame]: (d: Obj) => ToFrame[K] | null } = 
 	'scroll:set': (d) => all({ places: list(d.places, CAPS.places, place) }),
 	'state:set': (d) => all({ id: str(d.id), value: str(d.value) }),
 	'picks:apply': (d) => all({ picks: list(d.picks, CAPS.sets, pickRef) }),
+	display: (d) => all({ shareRoom: num(d.shareRoom) }),
 	'model:measure': () => ({}),
 	copy: (d) => all({ owner: bool(d.owner), building: bool(d.building) }),
 	scrollTo: (d) => {

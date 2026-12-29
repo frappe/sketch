@@ -7,7 +7,10 @@ import { computed, reactive } from 'vue'
 import { useWindowSize } from '@vueuse/core'
 import { DEFAULT_PHONE, deviceOf } from './devices'
 import type { FromFrame, Rect } from '../shared/protocol'
-import type { Corner } from './corner'
+import { INSET, type Corner } from './corner'
+
+// Between Share and what rests under it or ends before it.
+export const GAP = 8
 
 export const ZOOMS = ['100', '75', '50'] as const
 
@@ -24,7 +27,18 @@ function read() {
 // Where the Demo pill rests, while it shows: the annotate bar sits beside or above it (Toolbar.vue). The pill never moves for the bar.
 export const chrome = reactive({
 	pill: null as null | { left: number; top: number; right: number; bottom: number; corner: Corner },
+	// Where the annotate bar rests, while it is open: the toasts stand above it (toasts.ts).
+	bar: null as null | { left: number; top: number; right: number; bottom: number },
+	// The size of Share, while it holds the window's top right corner (ShareButton.vue). It never moves.
+	share: null as null | { width: number; height: number },
 })
+
+// Where something `width` wide rests when it was dragged to the top: under Share, if they would meet.
+export function belowShare(at: { left: number; top: number }, width: number) {
+	const s = chrome.share
+	const meet = s && at.top < INSET + s.height && at.left + width > vw.value - INSET - s.width - GAP
+	return meet ? { left: at.left, top: INSET + s.height + GAP } : at
+}
 
 export const view = reactive({
 	...read(),

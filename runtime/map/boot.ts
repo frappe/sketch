@@ -10,6 +10,8 @@ type MapBoot = {
 	title: string
 	slug: string
 	owner_username: string
+	// The address that works now, secret and all (runtime/shell/boot.ts).
+	address: string
 	// The version of its Runtime.
 	pin: string
 	role: 'owner' | 'editor' | 'viewer' | 'guest' | ''

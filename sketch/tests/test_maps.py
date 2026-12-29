@@ -23,7 +23,18 @@ import frappe
 from frappe.tests import IntegrationTestCase, set_user
 from PIL import Image
 
-from sketch import checkd, map_recording, map_views, maps, prototype_files, versions, viewer_api
+from sketch import (
+	access,
+	checkd,
+	email_invites,
+	map_recording,
+	map_views,
+	maps,
+	organisation,
+	prototype_files,
+	versions,
+	viewer_api,
+)
 from sketch.mcp import tools
 from sketch.tests import utils
 
@@ -733,7 +744,7 @@ class TestMapState(MapCase):
 		self.addCleanup(frappe.cache().delete_value, maps._published_key(self.doc.name))
 		self.addCleanup(frappe.cache().delete_value, maps._again_key(self.doc.name))
 		self.doc.reload()
-		self.doc.is_public = 1
+		self.doc.access = access.PUBLIC
 		self.doc.save(ignore_permissions=True)
 
 	def test_going_public_keeps_only_a_map_of_the_tree_as_it_is(self):
@@ -741,7 +752,7 @@ class TestMapState(MapCase):
 		self.publish()
 		self.assertEqual(maps.state(self.doc.name)["stamp"], stamp)
 
-		self.doc.is_public = 0
+		self.doc.access = access.INVITED
 		self.doc.save(ignore_permissions=True)
 		self.touch()
 		self.publish()
@@ -853,7 +864,7 @@ class TestMapState(MapCase):
 	def test_only_the_owner_and_editors_try_again(self):
 		reader = utils.make_user("mapreader", "d2tmapreader")
 		self.addCleanup(utils.drop_user, reader)
-		frappe.db.set_value("Sketch Prototype", self.doc.name, "is_public", 1)
+		frappe.db.set_value("Sketch Prototype", self.doc.name, "access", access.PUBLIC)
 		self.record({"status": "boot-failed", "errors": []})
 
 		with patch.object(maps, "request_refresh", return_value=True):
@@ -1190,10 +1201,34 @@ class TestMapAccess(IntegrationTestCase):
 		stranger = utils.make_user("mapnewcomer", "d2tmapnewcomer")
 		self.addCleanup(utils.drop_user, stranger)
 		self.assertEqual(answers(stranger), [404, 404])
-		doc.is_public = 1
-		doc.save(ignore_permissions=True)
+		access.set_level(doc, access.PUBLIC)
 		frappe.db.commit()
 		self.assertEqual((answers(self.user), answers(stranger)), ([404, 200], [404, 200]))
+
+		access.set_level(doc, access.INVITED)
+		frappe.db.commit()
+		self.assertEqual((answers(self.user), answers(stranger)), ([404, 200], [404, 404]))
+
+	def test_every_step_that_lets_somebody_new_in_leaves_only_the_map_of_now(self):
+		organisation.confirm(self.user, self.user, organisation.CODE)
+		self.addCleanup(frappe.db.delete, organisation.CONFIRMED, {"user": self.user})
+		doc, _ = self.recorded_twice("d2t-map-steps")
+		opens = {
+			access.INVITED: {access.DOMAIN, access.LINK, access.PUBLIC},
+			access.DOMAIN: {access.LINK, access.PUBLIC},
+			access.LINK: {access.DOMAIN, access.PUBLIC},
+			access.PUBLIC: set(),
+		}
+		for before, wider in opens.items():
+			for after in access.LEVELS:
+				with (
+					self.subTest(before=before, after=after),
+					patch.object(maps, "more_may_look") as told,
+				):
+					access.set_level(doc, before)
+					told.reset_mock()
+					access.set_level(doc, after)
+					self.assertEqual(told.called, after in wider)
 
 	def test_no_map_of_before_is_there_for_a_new_editor(self):
 		doc, answers = self.recorded_twice("d2t-map-invites")
@@ -1204,6 +1239,48 @@ class TestMapAccess(IntegrationTestCase):
 		)
 		frappe.db.commit()
 		self.assertEqual((answers(self.user), answers(editor)), ([404, 200], [404, 200]))
+
+	def test_no_map_of_before_is_there_for_an_invited_address(self):
+		doc, answers = self.recorded_twice("d2t-map-address")
+		guest = utils.make_user("mapaddress", "d2tmapaddress")
+		self.addCleanup(utils.drop_user, guest)
+		organisation.confirm(guest, guest, organisation.CODE)
+		with set_user(self.user):
+			email_invites.invite(doc, guest)
+		frappe.db.commit()
+		self.assertEqual((answers(self.user), answers(guest)), ([404, 200], [404, 200]))
+
+		# They open it: the invite becomes their seat, and what they could see already stays.
+		opened = self.get("/u/d2tmapdoor/d2t-map-address?map=1", headers=utils.api_auth_header(guest))
+		self.assertEqual(utils.shell_slot(opened.text)["role"], "editor")
+		frappe.db.commit()
+		self.assertTrue(frappe.db.exists("Sketch Prototype Editor", {"prototype": doc.name, "user": guest}))
+		self.assertEqual(answers(guest), [404, 200])
+
+	def test_a_link_with_its_secret_opens_the_map_and_no_other_does(self):
+		doc, _ = self.recorded_twice("d2t-map-link")
+		access.set_level(doc, access.LINK)
+		frappe.db.commit()
+		page, files = "/u/d2tmapdoor/d2t-map-link", "/m/d2tmapdoor/d2t-map-link/state.json"
+		self.assertEqual([self.get(f"{page}?map=1").status_code, self.get(files).status_code], [404, 404])
+
+		opened = self.get(f"{page}?map=1&key={doc.link_key}")
+		boot = utils.shell_slot(opened.text)
+		self.assertEqual((boot["address"], boot["role"]), (f"{page}?key={doc.link_key}", "guest"))
+		self.assertEqual(self.get(files, cookies=opened.cookies).status_code, 200)
+
+		access.set_level(doc, access.INVITED)
+		frappe.db.commit()
+		self.assertEqual(self.get(files, cookies=opened.cookies).status_code, 404)
+
+	def test_a_page_has_no_map(self):
+		doc = utils.make_prototype(self.user, "d2t-map-page", files=TREE, is_public=True)
+		self.addCleanup(utils.drop_prototype, doc.name)
+		frappe.db.set_value("Sketch Prototype", doc.name, "is_page", 1)
+		frappe.db.commit()
+		answer = self.get("/u/d2tmapdoor/d2t-map-page?map=1")
+		self.assertTrue(utils.shell_slot(answer.text)["is_page"], "the Page itself opens")
+		self.assertEqual(self.get("/m/d2tmapdoor/d2t-map-page/state.json").status_code, 404)
 
 	def test_the_sidecar_and_odd_names_are_not_there(self):
 		stamp = self.docs["d2t-map-public"]

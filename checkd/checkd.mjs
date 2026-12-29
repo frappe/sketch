@@ -7,6 +7,7 @@
 import { createServer } from 'node:http'
 import { chromium } from 'playwright'
 import { CHECK_TIMEOUT_MS, hostRewrite, runCheck, validateCheckOptions } from './check-lib.mjs'
+import { launcher } from './launch.mjs'
 import { RECORD_TIMEOUT_MS, runRecord, runViews, VIEWS_TIMEOUT_MS } from './record-lib.mjs'
 
 const PORT = Number(process.env.SKETCH_CHECKD_PORT || 8010)
@@ -23,13 +24,14 @@ const MAX_PLAN = 4 * 1024 * 1024
 // One browser per host rewrite rule. A resolver rule is a launch argument, so
 // a second site would need a second browser. In practice there is one.
 const browsers = new Map()
+const launch = launcher(chromium)
 
 async function getBrowser(rule) {
 	const key = rule ?? 'none'
 	const found = browsers.get(key)
 	if (found && found.isConnected()) return found
 
-	const browser = await chromium.launch({ args: rule ? [`--host-resolver-rules=${rule}`] : [] })
+	const browser = await launch(rule ? [`--host-resolver-rules=${rule}`] : [])
 	browsers.set(key, browser)
 	return browser
 }
@@ -99,6 +101,7 @@ function deadline(promise, ms, cancelled) {
 	const cap = new Promise((_, reject) => {
 		timer = setTimeout(() => {
 			cancel(cancelled)
+			// TIMED_OUT in sketch/checkd.py reads this sentence: change both together.
 			reject(new Error(`the ${ms > TIMEOUT_MS ? 'recording' : 'check'} did not finish in ${ms} ms`))
 		}, ms)
 	})
@@ -106,16 +109,17 @@ function deadline(promise, ms, cancelled) {
 }
 
 async function check(request, cancelled) {
+	const end = Date.now() + TIMEOUT_MS
 	// Layer two, under the route filter in check-lib.mjs. Only the site under
 	// test resolves, so prototype JS cannot name an internal host. The rule
 	// matches the host string before resolution, so on Chromium 151 it covers a
 	// literal IP as well. The route filter stays the control: this one is a
 	// browser flag, and its reach can change with a Chromium version.
 	const { url, rule } = hostRewrite(request.url, request.host)
-	const browser = await getBrowser(rule && `${rule},MAP * ~NOTFOUND`)
+	const launch = () => getBrowser(rule && `${rule},MAP * ~NOTFOUND`)
 
-	// The hard cap covers the queue wait as well, so a caller blocked on one
-	// HTTP call always gets an answer.
+	// The hard cap covers the browser launch and the queue wait as well, so a
+	// caller blocked on one HTTP call always gets an answer.
 	const options = {
 		screenshot: request.screenshot,
 		thumbnails: request.thumbnails,
@@ -123,16 +127,18 @@ async function check(request, cancelled) {
 		viewport: request.viewport,
 		fullPage: request.fullPage,
 	}
-	return await deadline(queued(browser, url, options, cancelled), TIMEOUT_MS, cancelled)
+	return await deadline(queued(launch, url, options, cancelled, end), end - Date.now(), cancelled)
 }
 
-async function queued(browser, url, options, cancelled) {
+async function queued(launch, url, options, cancelled, end) {
 	await checks.acquire()
 	try {
 		// The cap already answered this caller while the check sat in the queue.
 		// Give the browser slot back rather than spend it on a dead read.
 		if (cancelled.value) return bootFailed('cancelled')
-		return await runCheck(browser, { url, ...options, timeoutMs: TIMEOUT_MS, onContext: (context) => (cancelled.context = context) })
+		const browser = await launch()
+		// What is left of the cap, not the whole of it: the walk stops in time to answer.
+		return await runCheck(browser, { url, ...options, timeoutMs: end - Date.now(), onContext: (context) => (cancelled.context = context) })
 	} finally {
 		checks.release()
 	}

@@ -1088,6 +1088,14 @@ async function run() {
   window.__sketchGoto = async (path) => {
     await router.push(path)
     await nextPaint()
+    await drawnLater()
+  }
+  // The options of the page's sets that are not on screen, and the way to draw one, so check sees them all.
+  const variantsApi = bare.get('sketch:variants')
+  window.__sketchOptions = () => variantsApi?.undrawnOn?.(router.currentRoute.value) ?? []
+  window.__sketchPick = async (set, value) => {
+    variantsApi.pickSet(router.currentRoute.value, set, value)
+    await nextPaint()
   }
   app.mount('#app')
   await nextPaint()
@@ -1123,6 +1131,20 @@ async function startShellAgent(status) {
   } catch (e) {
     console.warn('[sketch] the shell agent did not load:', e)
   }
+}
+
+// A part of `sketch:page` that loads something before it draws (a chart) hands its promise in here, and check's picture
+// waits for it. Nobody else does: a reader sees the page at once, and one that never ends costs a check 5 seconds.
+const LATER_MS = 5000
+const later = new Set()
+window.__sketchLater = (promise) => {
+  later.add(promise)
+  promise.catch((e) => errors.push({ kind: 'vue', message: String(e?.message || e) })).finally(() => later.delete(promise))
+}
+async function drawnLater() {
+  if (!later.size) return
+  await Promise.race([Promise.allSettled(later), new Promise((r) => setTimeout(r, LATER_MS))])
+  await nextPaint()
 }
 
 const round = (n) => (Number.isFinite(n) ? Math.round(n * 10) / 10 : null)

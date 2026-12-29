@@ -98,11 +98,14 @@ use_json_request_body = True
 website_route_rules = [
 	{"from_route": "/sketch/<path:app_path>", "to_route": "sketch"},
 	{"from_route": "/settings", "to_route": "sketch"},
+	{"from_route": "/organisation", "to_route": "sketch"},
+	{"from_route": "/join/<path:domain>", "to_route": "sketch"},
 	{"from_route": "/feed", "to_route": "sketch"},
 	{"from_route": "/about", "to_route": "sketch"},
 	{"from_route": "/changelog", "to_route": "sketch"},
 	{"from_route": "/features", "to_route": "sketch"},
 	{"from_route": "/reports", "to_route": "sketch"},
+	{"from_route": "/welcome", "to_route": "sketch"},
 ]
 
 # The SPA answers the site root. `website_route_rules` cannot claim "/", because
@@ -133,8 +136,9 @@ page_renderer = [
 # GitHub account can sign up.
 auth_hooks = ["sketch.auth.validate_sketch_token"]
 
-# Keeps a GitHub photo fresh on each sign-in, and leaves an uploaded one alone.
-on_login = ["sketch.profile.refresh_github_photo"]
+# The address check comes first, so a refused sign-in runs nothing else of Sketch's. The second keeps a
+# GitHub photo fresh on each sign-in, and leaves an uploaded one alone.
+on_login = ["sketch.sign_in.require_exact_address", "sketch.profile.refresh_github_photo"]
 
 # Generators
 # ----------
@@ -254,10 +258,12 @@ doc_events = {
 	"User": {
 		"before_insert": [
 			"sketch.oauth_hooks.set_username_for_social_signup",
+			"sketch.oauth_hooks.give_role_to_social_signup",
 			"sketch.visits.stamp_signup",
+			"sketch.welcome.mark_signup",
 		],
 		"after_insert": "sketch.visits.record_signup",
-		"validate": "sketch.user_hooks.validate_username",
+		"validate": ["sketch.user_hooks.validate_username", "sketch.user_hooks.refuse_outside_photo"],
 		# `Sketch Agent.user` is Data, so nothing else removes a deleted user's agent rows.
 		"on_trash": ["sketch.user_hooks.on_trash", "sketch.agents.on_user_trash"],
 		"after_delete": "sketch.user_hooks.after_delete",
@@ -313,11 +319,17 @@ scheduler_events = {
 
 # Overriding Methods
 # ------------------------------
-#
-# override_whitelisted_methods = {
-# 	"frappe.desk.doctype.event.event.get_events": "sketch.event.get_events"
-# }
-#
+
+# GitHub's sign-in callback finds the account by its GitHub id before its email, and keeps the
+# addresses GitHub has verified (sketch/github_sign_in.py). Core has two more names for that callback, and
+# an override of one name does not follow another.
+override_whitelisted_methods = {
+	"frappe.integrations.oauth2_logins.login_via_github": "sketch.github_sign_in.login_via_github",
+	"frappe.www.login.login_via_github": "sketch.github_sign_in.login_via_github",
+	"frappe.integrations.oauth2_logins.custom": "sketch.github_sign_in.custom",
+	"frappe.desk.search.get_names_for_mentions": "sketch.mention_search.get_names_for_mentions",
+}
+
 # each overriding function accepts a `data` argument;
 # generated from the base implementation of the doctype dashboard,
 # along with any modifications made in other Frappe apps
@@ -345,7 +357,16 @@ ignore_links_on_delete = ["Sketch Event"]
 # or token Authorization scheme (frappe/auth.py:649-651, 734-738). This hook
 # runs inside init_request (frappe/app.py:183-184), ahead of all three. It
 # returns at once on every path but /mcp.
-before_request = ["sketch.mcp.http.before_request"]
+# The first two keep a shared link's secret out of logs and error reports, so they come before the session
+# check, which can refuse a request. The check comes before the hooks that read who is signed in. The last hook runs on
+# every request and closes core's own @mention search.
+before_request = [
+	"sketch.error_reports.before_request",
+	"sketch.share_link.before_request",
+	"sketch.request_session.before_request",
+	"sketch.mcp.http.before_request",
+	"sketch.mention_search.close_core_search",
+]
 
 # The one /mcp case that is decided before before_request itself. Core parses
 # the request body in make_form_dict (frappe/app.py:302-308) and throws its own
@@ -362,7 +383,11 @@ before_request = ["sketch.mcp.http.before_request"]
 # exception path (frappe/app.py:121-123) and below sync_database on the good one
 # (frappe/app.py:127). A tool call that raised and rolled back to its savepoint
 # still leaves its row. See sketch/events.py.
-after_request = ["sketch.mcp.http.after_request", "sketch.events.flush_after_request"]
+after_request = [
+	"sketch.request_session.after_request",
+	"sketch.mcp.http.after_request",
+	"sketch.events.flush_after_request",
+]
 
 # Job Events
 # ----------
@@ -416,4 +441,3 @@ require_type_annotated_api_methods = True
 # ------------
 # List of apps whose translatable strings should be excluded from this app's translations.
 # ignore_translatable_strings_from = []
-

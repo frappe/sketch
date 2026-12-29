@@ -11,7 +11,8 @@
  * that part (the toast), because it also reloads the history list.
  */
 import { computed, ref, watch } from 'vue'
-import { Button, Dialog, ErrorMessage, LoadingText, toast, useCall } from 'frappe-ui'
+import { Button, ErrorMessage, LoadingText, toast, useCall } from 'frappe-ui'
+import AppDialog from '../../../runtime/shared/AppDialog.vue'
 import PrototypeChangeList from './PrototypeChangeList.vue'
 import { errorText, method } from '../store'
 import type { PrototypeVersion, RestorePreview, RestoreResult } from '../types'
@@ -114,7 +115,7 @@ function chevronFor(isOpen: boolean): string {
 </script>
 
 <template>
-  <Dialog v-model:open="open" size="md" title="Restore this version?">
+  <AppDialog v-model:open="open" :busy="restore.loading" size="md" title="Restore this version?">
     <template #default>
       <div class="min-h-24 space-y-3">
         <LoadingText v-if="dryRun.loading" />
@@ -176,5 +177,5 @@ function chevronFor(isOpen: boolean): string {
         </template>
       </div>
     </template>
-  </Dialog>
+  </AppDialog>
 </template>

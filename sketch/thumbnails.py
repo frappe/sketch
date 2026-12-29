@@ -192,7 +192,7 @@ def capture(name: str) -> list[str]:
 	`shots` list writes nothing, so a broken tree keeps the last good card
 	instead of blanking it.
 	"""
-	from sketch import checkd
+	from sketch import checkd, versions
 
 	if not frappe.db.exists("Sketch Prototype", name):
 		return []
@@ -204,6 +204,12 @@ def capture(name: str) -> list[str]:
 		return []
 
 	report = checkd.run(doc, screenshot=False, thumbnails=True)
+	try:
+		# The browser took seconds. A delete in the meantime took the pictures too, and none may come back.
+		versions.lock(name)
+	except frappe.DoesNotExistError:
+		return []
+
 	return store(name, report.get("thumbnails") or [], rev)
 
 

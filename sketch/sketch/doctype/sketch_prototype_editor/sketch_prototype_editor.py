@@ -22,15 +22,18 @@ class SketchPrototypeEditor(Document):
 	if TYPE_CHECKING:
 		from frappe.types import DF
 
+		invited_as: DF.Data | None
 		prototype: DF.Data
 		user: DF.Link
 	# end: auto-generated types
 
 	def after_insert(self):
-		from sketch import maps
+		from sketch import email_invites, maps
 
-		# Only the owner may see how the Prototype was before.
-		maps.more_may_look(self.prototype)
+		# Whoever takes the seat of their own email invite could look since that came (`SketchEmailInvite`).
+		if not email_invites.since(self.prototype, self.user):
+			# Only the owner may see how the Prototype was before.
+			maps.more_may_look(self.prototype)
 
 
 def on_doctype_update():

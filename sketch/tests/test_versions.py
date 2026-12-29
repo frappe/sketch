@@ -28,7 +28,7 @@ import time
 from unittest.mock import patch
 
 import frappe
-from frappe.tests import IntegrationTestCase
+from frappe.tests import IntegrationTestCase, set_user
 
 from sketch import api, build_state, prototype_files, versions
 from sketch.mcp import tools
@@ -51,6 +51,25 @@ SEED = {
 VERBATIM = 'Make  the "hero" bigger\n\t& keep <Button> as it is\n'
 
 BLANK_PROMPTS = ("", "   ", "\t", "\n  \t\n")
+
+
+class TestWriteAfterDelete(IntegrationTestCase):
+	"""A write that waited for a delete stops (`versions.lock`), and brings no files back."""
+
+	def test_it_brings_nothing_back(self):
+		owner = utils.make_user("vergone", "d2tvergone")
+		self.addCleanup(utils.drop_user, owner)
+		self.addCleanup(frappe.set_user, "Administrator")
+		doc = utils.make_prototype(owner, "d2t-ver-gone")
+		folder = prototype_files.prototype_dir(doc.name)
+		frappe.delete_doc("Sketch Prototype", doc.name, force=True, ignore_permissions=True)
+
+		with set_user(owner), patch.object(tools, "reachable", return_value=(doc, "owner")):
+			answer = tools.call_tool(
+				"write_files", {"prototype": doc.slug, "files": [{"path": "src/App.vue", "content": "x"}]}
+			)
+		self.assertTrue(answer["isError"], answer)
+		self.assertFalse(os.path.exists(folder))
 
 
 class TestVersions(IntegrationTestCase):
@@ -488,7 +507,7 @@ class TestVersions(IntegrationTestCase):
 	def test_the_surface_includes_file_workflows_and_commit(self):
 		"""File workflows remain available beside version recording."""
 		self.assertEqual(sorted(tools.TOOLS), sorted(tools.build_tools()))
-		self.assertEqual(len(tools.TOOLS), 20)
+		self.assertEqual(len(tools.TOOLS), 22)
 		self.assertIn("commit", tools.TOOLS)
 
 	def test_commit_requires_the_prototype_and_the_prompt(self):

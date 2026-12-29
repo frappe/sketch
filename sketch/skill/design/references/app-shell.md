@@ -12,7 +12,7 @@
 ## When to use
 
 Any app with more than one place to go. On a computer: a sidebar. On a phone:
-a tab bar of the four or five places people go most, plus "You".
+a tab bar of the four places people go most, plus Profile.
 
 ## The decisions
 
@@ -70,17 +70,24 @@ Adapted from the support desk (`TicketsDesktop.vue`):
 
 ## On a phone
 
-`MobileShell` with a `MobileNav` in its `#nav` slot. Four places plus "You"
-(the avatar), which opens a sheet with what the sidebar's foot held. Search can
-be a tab that opens the palette. The tab bar shows only on the top-level
-screens; a detail page hides it and shows Back instead.
+`AppShell` from `sketch:ui` does all of this; the rest is for a shell you build
+yourself.
+
+- **Tab bar**: the first four places, then Profile (the avatar).
+- **Profile** is a page: the face, the name, then rows for the theme and for
+  what the sidebar's foot held, and Log out. Settings opens from here, with a
+  way back.
+- **The page's title opens every place** in a `BottomSheet`, and so does
+  holding the current tab. A group of the sidebar is one row with its count,
+  and opens inside the sheet with a way back.
+- **Search** is an icon in the header that opens a sheet with the field on top.
+- A record's page shows Back instead of the title menu.
 
 ```vue
 <MobileNav>
-  <MobileNavItem label="Tickets" icon="lucide-ticket" active />
-  <MobileNavItem label="Search" icon="lucide-search" @click="searchOpen = true" />
-  <MobileNavItem label="Notifications" icon="lucide-bell" @click="notificationsOpen = true" />
-  <MobileNavItem label="You" :active="youOpen" @click="youOpen = true">
+  <MobileNavItem label="Tickets" icon="lucide-ticket" route="/" />
+  <MobileNavItem label="Customers" icon="lucide-users" route="/customers" />
+  <MobileNavItem label="Profile" route="/profile">
     <template #default="{ active }">
       <Avatar :label="me.name" :image="photo(me.name)" size="md" :class="active ? 'ring-2 ring-outline-gray-4' : ''" />
     </template>
@@ -97,7 +104,7 @@ screens; a detail page hides it and shows Back instead.
 
 ## A theme switch of your own
 
-`AppShell` from `sketch:ui` has this in its account menu. For a shell you build
+`AppShell` from `sketch:ui` has this in its account menu, and on Profile on a phone. For a shell you build
 yourself:
 
 ```ts

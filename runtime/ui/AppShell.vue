@@ -1,21 +1,25 @@
 <script setup lang="ts">
 // The whole frame: sidebar with logo, search, sections, counts and the account menu (theme included) on a desktop;
-// a tab bar and a menu sheet on a phone. App.vue is one <AppShell> with your nav. `layout="top"` puts the nav in a bar
+// a tab bar with a Profile tab, and sheets for the menu and Search, on a phone. App.vue is one <AppShell> with your nav. `layout="top"` puts the nav in a bar
 // across the top, for a site customers use (booking, a shop, a portal) or an app of one or two pages.
 import { computed, defineAsyncComponent, h, provide, ref } from 'vue'
-import { RouterView, useRoute } from 'vue-router'
+import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 import { useMediaQuery } from '@vueuse/core'
 import {
-  BottomSheet, Button, DesktopShell, Dropdown, MobileNav, MobileNavItem, MobileShell, Progress, ScrollArea, Sidebar, SidebarHeader, SidebarItem,
-  useColorScheme, useKeyboardShortcut,
+  Button, DesktopShell, Dropdown, MobileNav, MobileNavItem, MobileShell, Progress, ScrollArea, Sidebar, SidebarHeader, SidebarItem,
+  useKeyboardShortcut,
 } from 'frappe-ui'
 import { logo } from 'sketch:people'
+import { holdCurrentTab } from './hold'
 import Mark from './Mark.vue'
+import MenuSheet from './MenuSheet.vue'
+import type { NavGroup, NavItem } from './nav'
+import Profile from './Profile.vue'
+import SearchSheet from './SearchSheet.vue'
 import { SHELL, type NavWidth } from './surfaces'
+import { useTheme } from './theme'
 import type { Tone } from './tones'
 
-type NavItem = { label: string; to: string; icon?: string; count?: number | string; company?: string; person?: string }
-type NavGroup = { label: string; items: NavItem[] }
 const props = defineProps<{
   name: string; sub?: string; logo?: string
   /** Who is signed in. Left out on a page anyone opens (an invoice, a booking). */
@@ -34,10 +38,14 @@ const top = computed(() => (props.layout ? props.layout === 'top' : props.nav.le
 // The bar shares the page's width when there is one page. With several it keeps one width, so the logo stays put.
 const NAV: Record<NavWidth, string> = { shared: 'max-w-6xl', narrow: 'max-w-2xl', default: 'max-w-5xl', edge: 'max-w-none !px-1', fill: 'max-w-none !px-0' }
 const navWidth = ref<NavWidth>('shared')
-provide(SHELL, { top, alone: computed(() => groups.value[0].items.length < 2), fit: (width) => { navWidth.value = width } })
 const Search = defineAsyncComponent(() => import('./Search.vue'))
 const searching = ref(false)
-const found = computed(() => [{ label: 'Pages', items: all.value.filter((n) => !n.company && !n.person) }, ...(Array.isArray(props.search) ? props.search : [])])
+// A record pinned in the nav is found once, with the other records.
+const found = computed(() => {
+  const records = Array.isArray(props.search) ? props.search : []
+  const isRecord = (n: NavItem) => !!(n.company || n.person) || records.some((g) => g.items.some((item) => item.to === n.to))
+  return [{ label: 'Pages', items: all.value.filter((n) => !isRecord(n)) }, ...records]
+})
 useKeyboardShortcut({ combo: 'Mod+K', allowInInput: true, handler: () => { if (props.search) searching.value = true } })
 
 const desktop = useMediaQuery('(min-width: 768px)')
@@ -56,15 +64,30 @@ const isActive = (item: NavItem) => {
   // Two items can share a page; only the first of them lights.
   return best === item
 }
+// ---- On a phone
+const router = useRouter()
 const menu = ref(false)
-const { colorScheme, setColorScheme } = useColorScheme()
+const openMenu = () => { menu.value = true }
+const tabbed = computed(() => all.value.length > 1)
+// What stands at the foot of the sidebar is on Profile. With nobody signed in there is no Profile, so the menu has it.
+const menuPages = computed(() => (props.user ? groups.value[0].items : all.value.filter((n) => !groups.value.slice(1).some((g) => g.items.includes(n)))))
+const hidden = computed(() => menuPages.value.length > tabs.value.length || groups.value.length > 1)
+// Profile is no page of the app, so it is a query on the page it was opened from: Back closes it, and a reload keeps it.
+const onProfile = computed(() => !desktop.value && !!props.user && route.query.profile !== undefined)
+const profile = computed(() => ({ query: { ...route.query, profile: '' } }))
+const isFoot = computed(() => !!props.bottom?.some(isActive))
+const hold = holdCurrentTab(openMenu)
+provide(SHELL, {
+  top, alone: computed(() => groups.value[0].items.length < 2), fit: (width) => { navWidth.value = width },
+  openMenu: computed(() => (!desktop.value && tabbed.value ? openMenu : undefined)),
+  openSearch: computed(() => (!desktop.value && props.search ? () => { searching.value = true } : undefined)),
+  back: computed(() => (!desktop.value && props.user && isFoot.value ? { label: 'Profile', to: profile.value } : undefined)),
+})
+
+const { themes } = useTheme()
 const account = computed(() => [{
   label: 'Theme', icon: 'lucide-sun-moon',
-  submenu: ([['Light', 'light', 'lucide-sun'], ['Dark', 'dark', 'lucide-moon'], ['System', 'system', 'lucide-monitor']] as const).map(([label, value, icon]) => ({
-    label, icon, selected: colorScheme.value === value,
-    slots: { suffix: ({ selected }: any) => (selected ? h('span', { class: 'lucide-check size-4 shrink-0 text-ink-gray-7' }) : null) },
-    onClick: () => setColorScheme(value),
-  })),
+  submenu: themes.value.map((t) => ({ ...t, slots: { suffix: ({ selected }: any) => (selected ? h('span', { class: 'lucide-check size-4 shrink-0 text-ink-gray-7' }) : null) } })),
 }, { label: 'Log out', icon: 'lucide-log-out' }])
 const brand = computed(() => props.logo ?? logo(props.name))
 </script>
@@ -119,23 +142,33 @@ const brand = computed(() => props.logo ?? logo(props.name))
     </DesktopShell>
 
     <MobileShell v-else>
-      <div class="flex h-full flex-col"><RouterView /></div>
-      <!-- One page has no other to go to. -->
-      <template v-if="all.length > 1" #nav>
-        <MobileNav>
-          <MobileNavItem v-for="n in tabs" :key="n.to" :label="n.label" :icon="n.icon ?? 'lucide-circle'" :route="n.to" :active="isActive(n)" />
-          <MobileNavItem label="Menu" icon="lucide-menu" :active="menu" @click="menu = true" />
-        </MobileNav>
-        <BottomSheet v-model:open="menu" title="Menu">
-          <div class="px-2 pb-4">
-            <RouterLink v-for="n in all" :key="n.to" :to="n.to" class="flex h-11 items-center gap-3 rounded-4 px-3 text-base text-ink-gray-8 active:bg-surface-gray-2" @click="menu = false">
-              <span :class="n.icon ?? 'lucide-circle'" class="size-5 text-ink-gray-6" aria-hidden="true" />{{ n.label }}
-              <span v-if="n.count !== undefined" class="ms-auto text-sm text-ink-gray-5">{{ n.count }}</span>
-            </RouterLink>
+      <div class="flex h-full flex-col">
+        <!-- Under a top nav a page has no bar of its own, so the brand stands here. With more pages than tabs it opens them all. -->
+        <header v-if="top && !onProfile" class="flex h-12 shrink-0 items-center gap-2 border-b border-outline-gray-1 px-3">
+          <component :is="hidden ? 'button' : RouterLink" v-bind="hidden ? { type: 'button', 'aria-haspopup': 'dialog', 'aria-expanded': menu, onClick: openMenu } : { to: '/' }" class="flex min-w-0 items-center gap-2">
+            <Mark :company="props.logo ? undefined : name" :image="props.logo" size="md" /><span class="truncate text-lg-semibold text-ink-gray-9">{{ name }}</span><span v-if="hidden" class="lucide-chevron-down size-4 shrink-0 text-ink-gray-6" aria-hidden="true" />
+          </component>
+          <div class="ms-auto flex shrink-0 items-center gap-2">
+            <Button v-if="search" variant="ghost" icon="lucide-search" label="Search" @click="searching = true" />
+            <slot name="actions" />
+            <Dropdown v-if="user && !tabbed" :options="account" align="end"><Button variant="ghost" class="!rounded-full !p-0" :label="`Account: ${user.name}`"><template #icon><Mark :person="user.name" class="!size-7" /></template></Button></Dropdown>
           </div>
-        </BottomSheet>
+        </header>
+        <Profile v-if="user && onProfile" :user="user" :items="bottom ?? []" />
+        <RouterView v-else />
+      </div>
+      <!-- One page has no other to go to. -->
+      <template v-if="tabbed" #nav>
+        <MobileNav class="select-none [&_a]:[-webkit-touch-callout:none]" v-on="hold.press" @click.capture="hold.click">
+          <MobileNavItem v-for="n in tabs" :key="n.to" :label="n.label" :icon="n.icon ?? 'lucide-circle'" :route="n.to" :active="!onProfile && isActive(n)" @click="onProfile && router.push(n.to)" />
+          <MobileNavItem v-if="user" label="Profile" :active="onProfile || isFoot" @click="onProfile || router.push(profile)">
+            <template #default="{ active }"><span class="grid size-6 place-items-center rounded-full" :class="active && 'ring-2 ring-outline-gray-5'"><Mark :person="user.name" size="md" /></span></template>
+          </MobileNavItem>
+        </MobileNav>
+        <MenuSheet v-model:open="menu" :pages="menuPages" :groups="groups.slice(1)" :is-active="(n) => !onProfile && isActive(n)" />
       </template>
     </MobileShell>
-    <Search v-if="search && searching" v-model:open="searching" :groups="found" />
+    <SearchSheet v-if="search && !desktop" v-model:open="searching" :groups="found" />
+    <Search v-if="search && desktop && searching" v-model:open="searching" :groups="found" />
   </div>
 </template>

@@ -108,6 +108,95 @@ async function tops() {
   }
 }
 
+// A phone, with touch: the menu, Search and Profile of an app with a sidebar.
+async function phone() {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+  const page = await context.newPage()
+  page.on('pageerror', (e) => answer.errors.push(String(e).slice(0, 300)))
+  page.on('console', (m) => m.type() === 'error' && answer.errors.push(m.text().slice(0, 300)))
+  const settle = () => page.waitForTimeout(500)
+  const go = async (route) => {
+    await page.goto(`${url}#${route}`, { waitUntil: 'load', timeout: 60000 })
+    await page.reload()
+    await page.waitForFunction(() => window.__sketch, null, { timeout: 60000 })
+    await settle()
+  }
+  const hash = () => page.evaluate(() => location.hash)
+  const sheets = () => page.getByRole('dialog').count()
+  const words = async (found) => (await found.allInnerTexts()).map((text) => text.trim().replace(/\s+/g, ' '))
+  const tab = (name) => page.locator(`[data-slot=mobile-nav-item][aria-label="${name}"]`)
+
+  await go('/crm/deals')
+  answer.tabs = await words(page.locator('[data-slot=mobile-nav-item]'))
+  answer.toolbar = {}
+  for (const name of ['few', 'many']) answer.toolbar[name] = await page.locator(`[data-test=${name}]`).evaluate((box) => {
+    const line = box.querySelector('[data-slot=tab-buttons]').getBoundingClientRect(), tabs = [...box.querySelectorAll('[data-slot=tab-button]')]
+    const sizes = tabs.map((el) => el.getBoundingClientRect().width)
+    return {
+      fills: line.width >= box.getBoundingClientRect().width - 1,
+      equal: Math.max(...sizes) - Math.min(...sizes) < 1,
+      cut: tabs.flatMap((el) => [...el.querySelectorAll('*')]).filter((el) => el.scrollWidth > el.clientWidth + 1 && el.clientWidth).length,
+      scrolls: [...box.querySelectorAll('*')].some((el) => el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX === 'auto'),
+    }
+  })
+
+  const rows = page.getByRole('dialog').locator('nav > *')
+  await page.getByRole('button', { name: 'deals, all pages' }).click()
+  await settle()
+  answer.menu = await words(rows)
+  await page.getByRole('button', { name: /^Pinned/ }).click()
+  await settle()
+  answer['menu group'] = await words(rows)
+  await rows.first().click()
+  await settle()
+  answer['menu picked'] = [await hash(), await sheets()]
+
+  const touch = await context.newCDPSession(page)
+  const press = async (name, ms, drift = 0) => {
+    await go('/crm/deals')
+    const box = await tab(name).boundingBox()
+    const at = (dx) => [{ x: box.x + box.width / 2 + dx, y: box.y + box.height / 2 }]
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(0) })
+    if (drift) await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(drift) })
+    await page.waitForTimeout(ms)
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await settle()
+    return [await sheets(), await hash()]
+  }
+  answer.holds = { hold: await press('Deals', 700), tap: await press('Deals', 60), drag: await press('Deals', 700, 30), other: await press('People', 700) }
+
+  await go('/crm/deals')
+  await page.getByRole('button', { name: 'Search', exact: true }).click()
+  await settle()
+  await page.keyboard.type('north')
+  await page.waitForTimeout(200)
+  answer.search = await words(page.getByRole('dialog').getByRole('link'))
+  await page.keyboard.press('Enter')
+  await settle()
+  answer['search opened'] = await hash()
+
+
+  await tab('Profile').click()
+  await settle()
+  answer.profile = await words(page.locator('p:visible, [data-slot=list-row] span.truncate, button').filter({ hasText: /^(Mei Lin|Sales|Appearance|Settings|Log out)$/ }))
+  await page.getByText('Settings', { exact: true }).click()
+  await settle()
+  const opened = await hash()
+  await page.getByRole('link', { name: 'Back to Profile' }).click()
+  await settle()
+  answer['profile back'] = [opened, await tab('Profile').innerText(), await page.getByText('Log out').isVisible()]
+  await go('/crm/deals')
+  await tab('Profile').click()
+  await settle()
+  await tab('Deals').click()
+  await settle()
+  answer['profile left'] = [await hash(), await page.getByText('Log out').isVisible()]
+
+  await go('/shop/list')
+  answer.site = await words(page.locator('header').first().locator('a, button'))
+  await context.close()
+}
+
 // The widths of a table's columns, in rem: with room, without enough, and with none.
 async function widths() {
   const { tracks } = await import('../../runtime/ui/columns.ts')
@@ -122,6 +211,7 @@ try {
   await links()
   await week()
   await tops()
+  await phone()
   await narrow()
 } finally {
   await browser.close()

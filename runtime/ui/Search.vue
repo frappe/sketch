@@ -1,16 +1,16 @@
 <script setup lang="ts">
-// The palette behind AppShell's Search: the app's pages, and the records it was given. Loaded on first use.
+// The palette behind AppShell's Search on a computer: the app's pages, and the records it was given. Loaded on first use.
 import { CommandPalette, CommandPaletteEmpty, CommandPaletteGroup, CommandPaletteInput, CommandPaletteItem, CommandPaletteList } from 'frappe-ui/experimental'
 import { useRouter } from 'vue-router'
 import Mark from './Mark.vue'
-type Item = { label: string; to: string; icon?: string; company?: string; person?: string }
-defineProps<{ groups: { label: string; items: Item[] }[] }>()
+import type { NavGroup, NavItem } from './nav'
+defineProps<{ groups: NavGroup[] }>()
 const open = defineModel<boolean>('open')
 const router = useRouter()
 </script>
 
 <template>
-  <CommandPalette v-model:open="open" @select="(item: Item) => router.push(item.to)">
+  <CommandPalette v-model:open="open" @select="(item: NavItem) => router.push(item.to)">
     <CommandPaletteInput placeholder="Search" />
     <CommandPaletteList>
       <CommandPaletteGroup v-for="g in groups" :key="g.label" :label="g.label">

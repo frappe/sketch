@@ -57,11 +57,15 @@ const CANVAS = `@supports (max-height:calc-size(max-content,size + 1px)){[data-c
 // An empty page has room to spare, and an empty panel or side column does not.
 const EMPTY = `[data-empty]{padding-block:4.5rem}:is([data-panel-body],aside) [data-empty]{padding-block:2.5rem}`
 
+// The white under a pulled-up sheet starts 1px inside it. frappe-ui starts it at the edge, where a hairline shows. Goes when
+// frappe-ui has the fix (PR 1495).
+const SHEET = '.bottom-sheet-content::after{margin-top:-1px}'
+
 /** Puts the parts' own rules on the page once. `data-accent` picks a colour, in both themes. */
 export function addStyles() {
   if (document.getElementById('sketch-ui')) return
   const style = document.createElement('style')
   style.id = 'sketch-ui'
-  style.textContent = ACCENTS + GAPS + GROUNDS + CANVAS + NARROW + MOTION + EMPTY + KANBAN
+  style.textContent = ACCENTS + GAPS + GROUNDS + CANVAS + NARROW + MOTION + EMPTY + SHEET + KANBAN
   document.head.append(style)
 }

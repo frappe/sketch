@@ -17,14 +17,21 @@ from frappe.tests import IntegrationTestCase
 from sketch import prototype, runtime_assets
 from sketch.tests import utils
 
-#: `/shop` pages are in a site with a nav on top, the others in an app of one page. `/own` has no shell at all.
+#: `/shop` pages are in a site with a nav on top, `/crm` pages in an app with a sidebar, the others in an app of one page.
+#: `/own` has no shell at all.
 APP = """<script setup>
 import { AppShell } from 'sketch:ui'
 const one = [{ label: 'Parts', to: '/' }], shop = [{ label: 'Orders', to: '/shop/list' }, { label: 'Order', to: '/shop/order' }]
+const crm = [
+  { label: 'Deals', to: '/crm/deals', count: 9 }, { label: 'People', to: '/crm/people' }, { label: 'Calls', to: '/crm/calls' }, { label: 'Mail', to: '/crm/mail' }, { label: 'Reports', to: '/crm/reports' },
+  { label: 'Pinned', items: [{ label: 'Northlight', to: '/crm/deals/1' }] },
+]
+const foot = [{ label: 'Settings', to: '/crm/settings' }], records = [{ label: 'Records', items: [{ label: 'Northlight', to: '/crm/deals/1' }, { label: 'Fernwood', to: '/crm/deals/2' }] }]
 </script>
 <template>
   <RouterView v-if="$route.path === '/own'" />
-  <AppShell v-else-if="$route.path.startsWith('/shop')" name="Shop" :nav="shop" layout="top" />
+  <AppShell v-else-if="$route.path.startsWith('/shop')" name="Shop" :nav="shop" layout="top"><template #actions><button>Sign in</button></template></AppShell>
+  <AppShell v-else-if="$route.path.startsWith('/crm')" name="Crm" :user="{ name: 'Mei Lin', sub: 'Sales' }" :nav="crm" :bottom="foot" :search="records" />
   <AppShell v-else name="Lab" :nav="one" accent="red" />
 </template>
 """
@@ -35,9 +42,11 @@ import Narrow from './pages/Narrow.vue'
 import Own from './pages/Own.vue'
 import Fill from './pages/Fill.vue'
 import Order from './pages/Order.vue'
+import Crm from './pages/Crm.vue'
 export default [
   { path: '/', component: Values }, { path: '/links', component: Links }, { path: '/gone', component: Own }, { path: '/week', component: Week },
   { path: '/narrow', component: Narrow }, { path: '/own', component: Own }, { path: '/fill', component: Fill }, { path: '/shop/list', component: Fill }, { path: '/shop/order', component: Order },
+  { path: '/crm/:page/:id?', component: Crm },
 ]
 """
 FILL = """<script setup>
@@ -54,6 +63,18 @@ import { Fields, Page, RecordHeader } from 'sketch:ui'
   <Page title="Order 42" :back="{ label: 'Orders', to: '/shop/list' }">
     <template #actions><Button label="Cancel order" /></template><template #panel><Fields :items="[{ label: 'Total', value: 9 }]" /></template>
     <RecordHeader title="Order 42" />
+  </Page>
+</template>
+"""
+CRM = """<script setup>
+import { Page, Toolbar } from 'sketch:ui'
+const few = ['All', 'Open', 'Won'], many = ['Everything', 'Waiting for a reply', 'Won this month', 'Lost this month', 'Archived']
+const tabs = (labels) => labels.map((label) => ({ label, value: label }))
+</script>
+<template>
+  <Page :title="$route.params.id ? `Deal ${$route.params.id}` : $route.params.page" :back="$route.params.id ? { label: 'Deals', to: '/crm/deals' } : undefined">
+    <div data-test="few"><Toolbar tab="All" :tabs="tabs(few)" /></div>
+    <div data-test="many"><Toolbar tab="Everything" :tabs="tabs(many)" /></div>
   </Page>
 </template>
 """
@@ -135,6 +156,7 @@ TREE = {
 			"Own": OWN,
 			"Fill": FILL,
 			"Order": ORDER,
+			"Crm": CRM,
 		}.items()
 	},
 }
@@ -197,6 +219,30 @@ class TestUiParts(IntegrationTestCase):
 			self.check(f"fill {width}", {"titles": ["Pipeline"], "words": ["Add deal", "Pipeline"]})
 			self.check(f"shop {width}", {"titles": ["Pipeline"], "words": ["Add deal", "Pipeline"]})
 			self.check(f"order {width}", {"titles": ["Order 42"], "words": ["Cancel order", "Order 42", "Orders"]})
+
+	def test_on_a_phone_a_title_opens_the_menu_and_a_group_opens_inside_it(self):
+		self.check("menu", ["Deals 9", "People", "Calls", "Mail", "Reports", "Pinned 1"])
+		self.check("menu group", ["Northlight"])
+		self.check("menu picked", ["#/crm/deals/1", 0])
+
+	def test_on_a_phone_holding_the_current_tab_opens_the_menu(self):
+		self.check("holds", {"hold": [1, "#/crm/deals"], "tap": [0, "#/crm/deals"], "drag": [0, "#/crm/deals"], "other": [0, "#/crm/people"]})
+
+	def test_on_a_phone_search_is_a_sheet_and_finds_a_pinned_record_once(self):
+		self.check("search", ["Northlight"])
+		self.check("search opened", "#/crm/deals/1")
+
+	def test_on_a_phone_the_last_tab_is_a_profile_with_the_foot_of_the_sidebar(self):
+		self.check("tabs", ["Deals", "People", "Calls", "Mail", "Profile"])
+		self.check("profile", ["Mei Lin", "Sales", "Appearance", "Settings", "Log out"])
+		self.check("profile back", ["#/crm/settings", "Profile", True])
+		self.check("profile left", ["#/crm/deals", False])
+
+	def test_on_a_phone_tabs_fill_the_line_and_long_ones_scroll(self):
+		self.check("toolbar", {"few": {"fills": True, "equal": True, "cut": 0, "scrolls": False}, "many": {"fills": True, "equal": False, "cut": 0, "scrolls": True}})
+
+	def test_on_a_phone_a_site_keeps_its_brand_and_actions(self):
+		self.check("site", ["Shop", "Sign in"])
 
 	def test_the_toolbar_keeps_a_control_in_a_box_and_drops_words(self):
 		self.check("bar", ["Sort", "Plain"])

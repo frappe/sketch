@@ -5,7 +5,7 @@ import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import CommentPopover from '../shell/CommentPopover.vue'
 import NotePopover from '../shell/NotePopover.vue'
 import { layout, onMove, pointOn, view } from './camera'
-import { box, boxThread, boxTurn, close, deleteNote, onCreated, saveNote, toNote, words } from './talk'
+import { box, boxThread, boxTurn, cancelNote, close, deleteNote, onCreated, saveNote, toNote, words } from './talk'
 
 const holder = ref<HTMLElement>()
 const menus = ref<HTMLElement>()
@@ -52,7 +52,7 @@ onMounted(rest)
 				:editing="!!box.note"
 				:avoid="avoid"
 				@save="saveNote"
-				@cancel="close"
+				@cancel="cancelNote"
 				@delete="deleteNote"
 			/>
 			<CommentPopover

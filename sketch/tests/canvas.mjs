@@ -205,6 +205,52 @@ try {
 	answer.pin.after = await pinned()
 	await owner.unroute('**/*-e.json')
 
+	// Words that are not saved are kept, whatever closed the box: a new note as a draft pin, a change to a saved one on its pin.
+	await canvas(owner, '&view=variants&pick=var:layout-ijc3')
+	const tool = (label) => owner.getByRole('toolbar', { name: 'Tools' }).getByRole('button', { name: label, exact: true }).click()
+	const railItem = (label) => owner.locator('[data-slot=sidebar-rail]').getByRole('button', { name: label }).click()
+	const pin = (label) => owner.getByRole('button', { name: label, exact: true })
+	const typed = owner.locator('[data-note-popover] textarea')
+	const there = async (label) => {
+		await sleep(SETTLE_MS)
+		return [await pin(label).count(), await typed.count()]
+	}
+	const reopened = async (label) => {
+		await pin(label).click()
+		await sleep(400)
+		return typed.inputValue()
+	}
+	const HALF = 'Draft note: Half a thought'
+	const MORE = 'Draft note: Shorter rows please and wider'
+	answer.drafts = {}
+	await tool('Note')
+	await owner.locator('[data-tile-id="var:layout-ijc3:compact"] [data-page]').click()
+	await owner.keyboard.type('Half a thought')
+	await railItem('Screens')
+	await sleep(SETTLE_MS)
+	await railItem('Variants')
+	answer.drafts.view = await there(HALF)
+	await owner.screenshot({ path: `${shots}/draft-note.png` })
+	answer.drafts.words = await reopened(HALF)
+	await tool('Select')
+	await tool('Note')
+	answer.drafts.tool = await there(HALF)
+	await reopened('Note 1: Shorter rows please')
+	await owner.keyboard.type(' and wider')
+	await tool('Select')
+	await tool('Note')
+	answer.drafts.edit = await there(MORE)
+	await owner.screenshot({ path: `${shots}/draft-edit.png` })
+	answer.drafts.edited = await reopened(MORE)
+	await owner.getByRole('button', { name: 'Cancel', exact: true }).click()
+	answer.drafts.cancelled = await there('Note 1: Shorter rows please')
+	await reopened(HALF)
+	await owner.keyboard.press('Meta+Enter')
+	answer.drafts.sent = await there('Note 2: Half a thought')
+	await reopened('Note 2: Half a thought')
+	await owner.getByRole('button', { name: 'Delete note' }).click()
+	await sleep(2000)
+
 	// ---- A tweak for the agent: listed on the canvas, and opened on the live page it was made on
 	const saved = (await call(owner, 'load_annotations'))
 	const tweak = { id: 'tw1', route: '/two', selector: 'p', component: '', file: 'src/pages/Two.vue', path: [], kind: '', element: 'p', text: 'compact here', viewport: '1280x800', original: { classes: [], props: {} }, classes: ['text-ink-red-7'], props: {} }

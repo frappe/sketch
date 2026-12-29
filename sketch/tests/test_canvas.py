@@ -394,6 +394,22 @@ class TestCanvas(IntegrationTestCase):
 		self.assertAlmostEqual(after["x"], 160 / 1280, delta=0.02, msg=self.say())
 		self.assertAlmostEqual(after["y"], 80 / 800, delta=0.02, msg=self.say())
 
+	def test_a_note_that_was_not_saved_keeps_its_words(self):
+		"""How many pins say so, and how many boxes are open, after another view, another tool and Cancel."""
+		self.assertEqual(
+			self.answer["drafts"],
+			{
+				"view": [1, 0],
+				"words": "Half a thought",
+				"tool": [1, 0],
+				"edit": [1, 0],
+				"edited": "Shorter rows please and wider",
+				"cancelled": [1, 0],
+				"sent": [1, 0],
+			},
+			self.say(),
+		)
+
 	def test_the_control_that_glows_goes_to_the_next_step(self):
 		self.assertEqual(
 			self.answer["glow"],

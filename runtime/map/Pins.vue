@@ -1,34 +1,37 @@
 <script setup lang="ts">
 // The pins on the canvas's tiles, in its own world, so a pan moves them with it: a comment's while commenting, a note's while
 // noting, and none while looking around. A pin keeps its size on screen. One that would lie over another steps to the right,
-// with a small gap, so each can be reached. The place a new one is being written for has a pin too, and a comment that was
-// typed and not sent keeps one as a draft.
+// with a small gap, so each can be reached. The place a new one is being written for has a pin too, and one that was typed and
+// not sent keeps it as a draft.
 import { computed } from 'vue'
 import { noteNumber, notes, type Note } from '../shell/annotate'
-import { heldDrafts, matching, plain, spotOfThread, type Thread } from '../shell/comments'
+import { matching, plain, spotOfThread, type Thread } from '../shell/comments'
 import { host } from '../shell/host'
 import PinShape from '../shell/PinShape.vue'
 import { bodyAt, layout, vSized } from './camera'
 import { placeOf } from './elements'
-import { box, openDraft, openNoteAt, openThreadAt, pinsOf, tileHere } from './talk'
+import { box, held, openDraft, openNoteAt, openThreadAt, pinsOf, tileHere } from './talk'
 
 type Pin = { id: string; kind: 'comment' | 'note'; key: string; fx: number; fy: number; thread?: Thread; note?: Note; draft?: boolean; held?: boolean }
 const onTile = (key: string | null, anchor: Parameters<typeof placeOf>[1], pin: Omit<Pin, 'key' | 'fx' | 'fy'>): Pin[] => (key ? [{ ...pin, key, ...placeOf(key, anchor) }] : [])
+// The words of a draft, or of a change to a saved note.
+const heldOf = (id: string) => held.value.find((h) => h.id === id || h.note === id)?.text
 const pins = computed<Pin[]>(() => {
 	const kind = pinsOf.value
 	const b = box.value
 	const draft: Pin[] = b?.anchor && b.key && layout.value?.tiles.has(b.key) ? [{ id: 'draft', kind: b.kind, key: b.key, fx: b.fx, fy: b.fy, draft: true }] : []
+	const kept = held.value.flatMap(({ id, kind: of, anchor: a }) => (of === kind && a?.tile ? onTile(tileHere({ route: a.route, tile: a.tile }), a, { id, kind, held: true }) : []))
 	if (kind === 'comment')
 		return [
 			...matching.value.flatMap((t) => {
 				const spot = spotOfThread(t)
 				return spot ? onTile(tileHere(spot), t.anchor, { id: t.id, kind, thread: t }) : []
 			}),
-			...heldDrafts.value.flatMap(({ id, anchor: a }) => (a.tile ? onTile(tileHere({ route: a.route, tile: a.tile }), a, { id, kind, held: true }) : [])),
+			...kept,
 			...draft,
 		]
 	if (kind === 'note')
-		return [...notes.value.flatMap((n) => (n.tile ? onTile(tileHere({ route: n.route, tile: n.tile }, n.id), n, { id: n.id, kind, note: n }) : [])), ...draft]
+		return [...notes.value.flatMap((n) => (n.tile ? onTile(tileHere({ route: n.route, tile: n.tile }, n.id), n, { id: n.id, kind, note: n, held: !!heldOf(n.id) }) : [])), ...kept, ...draft]
 	return []
 })
 const draftNumber = computed(() => notes.value.filter((n) => n.tile).length + 1)
@@ -77,7 +80,7 @@ function open(p: Pin) {
 }
 const replies = (n: number) => (n ? `, ${n} ${n === 1 ? 'reply' : 'replies'}` : '')
 const label = (p: Pin) => {
-	if (p.held) return `Draft comment: ${heldDrafts.value.find((h) => h.id === p.id)?.text.slice(0, 80) ?? ''}`
+	if (p.held) return `Draft ${p.kind}: ${heldOf(p.id)?.slice(0, 80) ?? ''}`
 	return p.thread ? `Comment from ${p.thread.name}${replies(p.thread.replies.length)}: ${plain(p.thread.text).slice(0, 80)}` : `Note ${noteNumber(p.note!)}: ${p.note!.note.slice(0, 80)}`
 }
 </script>

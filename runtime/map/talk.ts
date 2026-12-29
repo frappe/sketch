@@ -4,7 +4,7 @@
 import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { addNote, notes, removeNote, updateNote, type Note } from '../shell/annotate'
 import { canvas } from '../shell/canvas'
-import { heldDrafts, load, openThread, read, spotOfThread, startListening, stopListening, threadById, type Anchor, type Thread } from '../shell/comments'
+import { load, openThread, read, spotOfThread, startListening, stopListening, threadById, type Anchor, type Thread } from '../shell/comments'
 import { host } from '../shell/host'
 import { restoreNotes, refreshNotes, startSaving } from '../shell/notes'
 import { initBadges } from '../shell/badges'
@@ -84,14 +84,27 @@ function show(next: Box, text = '') {
 	words.value = text
 	boxTurn.value++
 }
-// A new comment with words in it is kept as a Draft pin, whatever closed it.
+// Words that were typed and not sent or saved, until the page reloads. A new comment or note is a Draft pin. A saved note
+// that was being changed (`note`) wears the look of one, and opens with them.
+type Held = { id: string; kind: Box['kind']; text: string; anchor?: Anchor; note?: string }
+export const held = ref<Held[]>([])
+// Whatever closes a box keeps its words.
 export function close() {
 	const b = box.value
-	if (b?.kind === 'comment' && b.anchor && words.value.trim()) heldDrafts.value = [...heldDrafts.value, { id: `draft-${Date.now()}`, anchor: b.anchor, text: words.value, state: null }]
+	if (b && words.value.trim() && (b.note ? unsaved(b) : b.anchor)) held.value = [...held.value, { id: `draft-${Date.now()}`, kind: b.kind, text: words.value, anchor: b.anchor, note: b.note }]
+	drop()
+}
+function drop() {
 	box.value = null
 	words.value = ''
 	aim.value = null
 }
+function take(h?: Held) {
+	held.value = held.value.filter((x) => x !== h)
+	return h?.text
+}
+// The Cancel button of a saved note is what gives up a change to it.
+export const cancelNote = () => (box.value?.note ? drop() : close())
 // What a box is about, in its first line. A page is its name: beside no other tile of it, "Default" says nothing.
 const titleOf = (tile: TileRef) => (tile.kind === 'default' ? tile.page || 'Default' : tileLabel(tile))
 const unsaved = (b: Box) => b.kind === 'note' && (b.note ? words.value !== notes.value.find((n) => n.id === b.note)?.note : !!words.value.trim())
@@ -157,13 +170,11 @@ export function saveNote() {
 	if (!b || !note) return
 	if (b.note) updateNote(b.note, note)
 	else addNote({ ...b.anchor!, note })
-	box.value = null
-	words.value = ''
-	aim.value = null
+	drop()
 }
 export function deleteNote() {
 	if (box.value?.note) removeNote(box.value.note)
-	box.value = null
+	drop()
 }
 // A thread just started stays open, as itself.
 export function onCreated(t: Thread) {
@@ -191,14 +202,17 @@ export function tileHere(spot: TileSpot, note?: string): string | null {
 export function openThreadAt(t: Thread, key: string) {
 	show({ kind: 'comment', key, ...placeOf(key, t.anchor), place: '', thread: t.id })
 }
-export function openNoteAt(n: Note, key: string) {
-	show({ kind: 'note', key, ...placeOf(key, n), place: n.tile ? titleOf(n.tile) : '', note: n.id }, n.note)
+function showNote(n: Note, at: Pick<Box, 'key' | 'fx' | 'fy' | 'at'>) {
+	// It may be the one that is open.
+	close()
+	show({ kind: 'note', ...at, place: n.tile ? titleOf(n.tile) : '', note: n.id }, take(held.value.find((h) => h.note === n.id)) ?? n.note)
 }
+export const openNoteAt = (n: Note, key: string) => showNote(n, { key, ...placeOf(key, n) })
 export function openDraft(id: string, key: string) {
-	const d = heldDrafts.value.find((h) => h.id === id)
-	if (!d) return
-	show({ kind: 'comment', key, ...placeOf(key, d.anchor), place: '', anchor: d.anchor }, d.text)
-	heldDrafts.value = heldDrafts.value.filter((h) => h.id !== id)
+	const d = held.value.find((h) => h.id === id)
+	if (!d?.anchor) return
+	const { kind, anchor } = d
+	show({ kind, key, ...placeOf(key, anchor), place: kind === 'note' && anchor.tile ? titleOf(anchor.tile) : '', anchor }, take(d))
 }
 
 // ---- From a list or a link
@@ -237,7 +251,7 @@ export async function chooseNote(n: Note, row?: HTMLElement) {
 	const at = beside(row)
 	const key = await reach({ route: n.route, tile: n.tile }, n.id)
 	if (key) openNoteAt(n, key)
-	else show({ kind: 'note', key: '', fx: 0, fy: 0, at, place: titleOf(n.tile), note: n.id }, n.note)
+	else showNote(n, { key: '', fx: 0, fy: 0, at })
 }
 // A tweak is on an element of the live page, and opens there.
 export const chooseTweak = (id: string) => location.assign(prototypeUrl(routeOfRow(id), { tweak: id }))

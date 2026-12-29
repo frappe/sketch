@@ -3,7 +3,7 @@
 //
 // A still is a Prototype's own markup. The reader's browser draws it only in a frame no script runs in, with a CSP that
 // lets nothing out (runtime/map/copies.ts), and that is what keeps the reader safe. What is taken out here is taken out so
-// that a still asks for nothing and leads nowhere even without that.
+// that a still runs nothing and leads nowhere even without that. An address in its styles stays: only the CSP stops it.
 import { constants, brotliCompress } from 'node:zlib'
 import { promisify } from 'node:util'
 

@@ -20,7 +20,7 @@ from urllib.parse import unquote
 import frappe
 from frappe.tests import IntegrationTestCase
 
-from sketch import comments, organisation, prototype, sharing, sign_in, viewer_api, welcome
+from sketch import comments, github_sign_in, organisation, prototype, sharing, sign_in, viewer_api, welcome
 from sketch.tests import utils
 from sketch.tests.test_comments import ANCHOR
 
@@ -451,7 +451,6 @@ class GithubCase(SignInCase):
 	):
 		"""Come back from GitHub as this test's GitHub account. The response is left in `self.response`."""
 		from frappe.handler import execute_cmd
-		from frappe.utils.oauth import create_oauth_state
 
 		answers = {
 			"user": {
@@ -473,8 +472,9 @@ class GithubCase(SignInCase):
 		self.response = frappe._dict()
 		self.login_manager.reset_mock()
 		self._borrow("response", self.response)
-		self._borrow("request", MagicMock(method="GET", cookies={}))
-		self._borrow("form_dict", frappe._dict(code="code", state=state or create_oauth_state(next_page)))
+		left_with, cookies = utils.left_for_github(next_page)
+		self._borrow("request", MagicMock(method="GET", cookies=cookies))
+		self._borrow("form_dict", frappe._dict(code="code", state=state or left_with))
 		with patch("frappe.utils.oauth.get_oauth2_flow", return_value=flow):
 			execute_cmd(GITHUB_CALLBACK)
 
@@ -634,7 +634,7 @@ class TestGithubAccountId(GithubCase):
 		self.account("state", self.github_id)
 		self.github_sign_in(self.new_address("statemoved"), state="forged")
 		self.login_manager.login_as.assert_not_called()
-		self.assertNotIn("location", self.response)
+		self.assertEqual(self.response.location, github_sign_in.REFUSED_PATH)
 
 	def test_a_known_id_goes_back_to_the_page_it_came_from(self):
 		self.account("next", self.github_id)

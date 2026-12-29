@@ -8,7 +8,6 @@ from unittest.mock import MagicMock, patch
 import frappe
 from frappe.handler import execute_cmd
 from frappe.tests import set_user
-from frappe.utils.oauth import create_oauth_state
 
 from sketch import access, api, github_sign_in, organisation, personal_email, sign_in, work_email
 from sketch.patches.v1_0 import move_is_public_to_access
@@ -351,8 +350,9 @@ class TestGithub(OrganisationCase):
 
 		self.login_manager.login_as.side_effect = frappe.set_user
 		self._borrow("response", frappe._dict())
-		self._borrow("request", MagicMock(method="GET", host="sketch.example"))
-		self._borrow("form_dict", frappe._dict(code="code", state=state or create_oauth_state(None)))
+		left_with, cookies = utils.left_for_github()
+		self._borrow("request", MagicMock(method="GET", host="sketch.example", cookies=cookies))
+		self._borrow("form_dict", frappe._dict(code="code", state=state or left_with))
 		with patch("frappe.utils.oauth.get_oauth2_flow", return_value=flow):
 			execute_cmd(GITHUB_CALLBACK)
 

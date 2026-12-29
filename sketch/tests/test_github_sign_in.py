@@ -11,7 +11,6 @@ from unittest.mock import MagicMock, patch
 
 import frappe
 from frappe.tests import IntegrationTestCase
-from frappe.utils.oauth import create_oauth_state
 
 from sketch.tests import utils
 
@@ -67,7 +66,9 @@ class TestGithubSignIn(IntegrationTestCase):
 			patch("frappe.utils.oauth.get_oauth2_flow", return_value=flow),
 			patch("frappe.utils.oauth.get_oauth2_providers", return_value=endpoints),
 		):
-			return utils.app_get(f"{path}code=code&state={create_oauth_state(None)}")
+			state, cookies = utils.left_for_github()
+			cookie = "; ".join(f"{name}={value}" for name, value in cookies.items())
+			return utils.app_get(f"{path}code=code&state={state}", {"Cookie": cookie})
 
 	def left_behind(self) -> tuple:
 		"""What a sign-in leaves on the account: its sessions and its social login rows."""

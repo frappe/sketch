@@ -260,6 +260,7 @@
 					{% endfor %}
 				</div>
 				{% endif %}
+				{% if github_problem %}<p class="auth-error text-p-sm" id="github-error" role="alert">{{ github_problem | e }}</p>{% endif %}
 
 				<p class="auth-legal text-p-sm">
 					By continuing, you agree to our
@@ -547,6 +548,9 @@
 		fromGithub = true;
 		sendCode(emailSubmit, function (wait) { openCode(true, wait); }, emailProblem);
 	}
+
+	/* A reload starts clean, as it does after any other error here. */
+	if ($("github-error")) history.replaceState(null, "", location.pathname);
 
 	/* GitHub leaves the page: the pressed button shows it is working. */
 	var providerButtons = document.querySelectorAll("[data-provider]");

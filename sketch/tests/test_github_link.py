@@ -1,7 +1,7 @@
 # Copyright (c) 2026, Faris Ansari and contributors
 # For license information, please see license.txt
 
-"""GitHub names the work address of an account that does not hold its id: a code comes before it opens anything.
+"""Whose browser GitHub's callback counts in, and the code that comes first when GitHub names a work address.
 
 Whole requests through Frappe's own web app, each browser with cookies of its own. Only GitHub's answers and the
 mail server are stood in for.
@@ -13,13 +13,15 @@ from urllib.parse import parse_qs, quote, unquote, urlencode, urlparse
 
 import frappe
 from frappe.tests import IntegrationTestCase
+from frappe.utils.oauth import create_oauth_state
 
-from sketch import github_link, organisation, sign_in
+from sketch import github_link, github_sign_in, organisation, sign_in
 from sketch.tests import utils
 from sketch.tests.test_github_sign_in import GITHUB
 
 START = "/api/method/sketch.api.continue_sign_in?provider=github"
 INVITED_TO = "sketch_after_login"
+WORDS = "Your login attempt is invalid or has expired. Please try again."
 
 
 class Browser:
@@ -171,11 +173,109 @@ class TestGithubLink(IntegrationTestCase):
 		held = [line for line in back.headers.getlist("Set-Cookie") if line.startswith(github_link.COOKIE)]
 		self.assertIn("HttpOnly", held[0])
 
-	def test_a_forged_state_gets_no_further(self):
-		self.primary = self.email
+	# ------------------------------------------- whose browser it is
+
+	def live(self, label: str = "live") -> str:
+		"""An account GitHub opens with no extra step: every one on the live site."""
+		self.primary = self.new_address(label, "gmail.com")
+		return self.account(self.primary, self.person["id"])
+
+	def assert_refused(self, response, browser: Browser, user: str = "") -> None:
+		"""On /login, which says so. `user` is who was signed in there already, and still is."""
+		found = (response.status_code, response.headers.get("Location"))
+		self.assertEqual(found, (302, github_sign_in.REFUSED_PATH), response.text[:400])
+		self.assertIn(browser.cookie("user_id"), (user,) if user else ("", "Guest"))
+		page = browser.request("GET", github_sign_in.REFUSED_PATH)
+		if user:
+			self.assertEqual(page.status_code, 301, "they are signed in, so /login sends them on")
+			self.assertIn("no-store", page.headers["Cache-Control"], "this once")
+		else:
+			self.assertIn(f'role="alert">{WORDS}</p>', page.text)
+
+	def test_a_callback_from_another_browser_signs_nobody_in(self):
+		"""An attacker's own `code` and `state`, by every URL, opened by somebody signed out or signed in."""
+		attacker = self.live("attacker")
+		for path in GITHUB:
+			with self.subTest(path=path):
+				victim = Browser()
+				self.assert_refused(victim.come_back(Browser().leave_for_github(), path), victim)
+		pressed_too = Browser()
+		pressed_too.leave_for_github()
+		self.assert_refused(pressed_too.come_back(Browser().leave_for_github()), pressed_too)
+		self.assertEqual(self.sessions(attacker), 0)
+
+		victim = Browser()
+		self.assert_signed_in(
+			victim.enter_code(self.email, self.new_code(), github=False), victim, self.owner
+		)
+		self.assert_refused(victim.come_back(Browser().leave_for_github()), victim, self.owner)
+		self.assertEqual(self.sessions(attacker), 0)
+
+	def test_a_state_no_button_made_signs_nobody_in(self):
+		"""Forged, or one that core made for its own login page, or from before this was released."""
+		self.live()
+		for state in ("forged", "", create_oauth_state("/")):
+			with self.subTest(state=state):
+				browser = Browser()
+				browser.leave_for_github()
+				self.assert_refused(browser.come_back(state), browser)
+
+	def test_github_is_asked_nothing_about_a_refused_one(self):
+		with patch("frappe.utils.oauth.get_info_via_oauth") as asked:
+			self.assert_refused(Browser().come_back("forged"), Browser())
+		asked.assert_not_called()
+
+	def test_two_tabs_and_a_press_after_back_all_come_home(self):
+		user = self.live()
+		for order in ((0, 1), (1, 0)):
+			with self.subTest(order=order):
+				browser = Browser()
+				browser.request("GET", "/login")
+				states = [browser.leave_for_github(), browser.leave_for_github()]
+				for tab in order:
+					self.assert_signed_in(browser.come_back(states[tab]), browser, user)
+
+	def test_a_tab_at_github_survives_the_code_step_of_another(self):
+		user, live = self.live(), self.primary
 		browser = Browser()
-		self.assertEqual(browser.come_back("forged").status_code, 417)
-		self.assertIn('var codeAddress = "";', browser.request("GET", "/login").text)
+		waiting = browser.leave_for_github()
+		self.person["id"] = frappe.generate_hash(length=12)
+		self.assertEqual(self.github(browser, self.email).headers.get("Location"), "/login")
+		browser.request("GET", "/login")
+		self.primary = live
+		self.assert_signed_in(browser.come_back(waiting), browser, user)
+
+	def test_the_same_callback_again_leaves_them_signed_in(self):
+		"""Reload, or Back to it."""
+		user = self.live()
+		browser = Browser()
+		state = browser.leave_for_github()
+		self.assert_signed_in(browser.come_back(state), browser, user)
+		self.assert_refused(browser.come_back(state), browser, user)
+
+	def test_after_too_long_at_github_the_next_press_works(self):
+		"""The cookie and the record have both run out."""
+		user = self.live()
+		browser = Browser()
+		state = browser.leave_for_github()
+		browser.client.delete_cookie(github_link.BROWSER_COOKIE)
+		frappe.cache.delete_value(github_link._key("start", state))
+		self.assert_refused(browser.come_back(state), browser)
+		self.assert_signed_in(browser.come_back(browser.leave_for_github()), browser, user)
+
+	def test_the_cookie_can_come_back_from_github(self):
+		"""Lax rides a top-level GET from another site. No script reads it, and each press renews it."""
+		browser = Browser()
+		for press in ("first", "second"):
+			with self.subTest(press=press):
+				headers = browser.request("GET", START).headers.getlist("Set-Cookie")
+				(cookie,) = [one for one in headers if one.startswith(github_link.BROWSER_COOKIE)]
+				for part in ("HttpOnly", "SameSite=Lax", f"Max-Age={github_link.SECONDS}", "Path=/"):
+					self.assertIn(part, cookie)
+
+	def test_login_shows_no_words_to_anybody_else(self):
+		for path in ("/login", "/login?github=<b>x</b>"):
+			self.assertNotIn(WORDS, Browser().request("GET", path).text)
 
 	# ------------------------------------------- the code, and the link
 
@@ -212,8 +312,8 @@ class TestGithubLink(IntegrationTestCase):
 				owner = Browser()
 				if pressed_too:
 					owner.leave_for_github()
-				owner.come_back(attacker.leave_for_github())
-				owner.request("GET", "/login")
+				self.assert_refused(owner.come_back(attacker.leave_for_github()), owner)
+				self.assertIn('var codeAddress = "";', owner.request("GET", "/login").text)
 				frappe.cache.delete_keys("sketch-sign-in|wait")
 				code = self.new_code()
 				self.assert_signed_in(owner.enter_code(self.email, code), owner, self.owner)

@@ -7,6 +7,8 @@ Frappe looks for the User by `User.email` alone, so someone who changes their em
 GitHub got a second, empty account. `override_whitelisted_methods` in `sketch.hooks` sends
 GitHub's callback here instead, to do what Frappe does not. The URL stays the same.
 
+- A callback counts only in the browser that left for GitHub (`sketch.github_link`). Any other goes
+  to /login, before GitHub is asked anything.
 - The GitHub account id finds the account first, whatever its email is now.
 - Else the account whose login is GitHub's primary email, when that is a personal address. GitHub
   verified the address once and never asks again, so whoever has a work address there may have lost
@@ -35,12 +37,17 @@ from sketch.github_link import PROVIDER
 from sketch.user_hooks import SYSTEM_USERS
 
 LOGIN_PATH = "/login"
+#: /login for somebody whose way through GitHub came to nothing. The page says so (`sketch/www/login.py`).
+REFUSED_PATH = f"{LOGIN_PATH}?github=refused"
 
 
 @frappe.whitelist(allow_guest=True)  # nosemgrep: guest-whitelisted-method
 def login_via_github(code: str, state: str) -> None:
 	"""Sign in to the account that holds this GitHub id. When none does, or two do, the email decides."""
 	from rauth.utils import parse_utf8_qsl
+
+	if not github_link.started_here(state):
+		return go_to(REFUSED_PATH)
 
 	answer = {}
 
@@ -74,6 +81,7 @@ def finish(info: dict, state: str, account: str | None = None, others: list[str]
 
 	`account` is the User the GitHub id already names, and beats any address.
 	`others` are verified addresses besides `info["email"]`.
+	The caller knows that this browser left for GitHub with `state`.
 
 	Somebody new gets an account without a code, a work address included. So a person who has left a
 	company can still make one whose login is their old address. A colleague who is given that mailbox
@@ -123,19 +131,16 @@ def needs_code(email: str, github_id: int | str | None) -> bool:
 
 def ask_for_code(email: str, info: dict, state: str) -> None:
 	"""Go to /login, which emails a code to `email` as if they had typed it there. Nobody is signed in yet."""
-	linking = github_link.started_here(state)
 	if oauth.consume_oauth_state(state) is None:
-		# Core's own words for a stale or forged `state`.
-		frappe.respond_as_web_page(
-			_("Invalid Request"),
-			_("Your login attempt is invalid or has expired. Please try again."),
-			http_status_code=417,
-		)
-		return
+		return go_to(REFUSED_PATH)
 
-	github_link.hold(email, info, linking)
+	github_link.hold(email, info)
+	go_to(LOGIN_PATH)
+
+
+def go_to(path: str) -> None:
 	frappe.local.response["type"] = "redirect"
-	frappe.local.response["location"] = LOGIN_PATH
+	frappe.local.response["location"] = path
 
 
 def account_with_github_id(github_id: int | str | None) -> str | None:

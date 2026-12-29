@@ -16,6 +16,7 @@ import re
 from urllib.parse import unquote
 
 import frappe
+from frappe import _
 from frappe.www.login import get_context as get_core_context
 
 from sketch import github_link, github_sign_in, join, organisation, prototype, sharing
@@ -60,6 +61,12 @@ def get_context(context):
 	context.join_name = organisation.name_of(context.join_domain) if context.join_domain else ""
 	# GitHub named the work address of an account: the page asks for a code to it at once.
 	context.code_address = github_link.address_once()
+	# Core's own words, for a sign-in that another browser started or that took too long.
+	context.github_problem = (
+		_("Your login attempt is invalid or has expired. Please try again.")
+		if frappe.form_dict.get("github") == "refused"
+		else ""
+	)
 	# GitHub only: its callback is the one that checks the address (`sketch/github_sign_in.py`).
 	context.provider_logins = [
 		one for one in context.provider_logins if one["name"] == github_sign_in.PROVIDER

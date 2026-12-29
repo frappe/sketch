@@ -113,6 +113,22 @@ try {
 	answer.links.pill = await place(owner)
 	answer.pillBack = await back(owner)
 
+	// ---- The canvas opens round the screen it was opened from. The window is too small for this map to be shown whole.
+	answer.openedAt = {}
+	await owner.setViewportSize({ width: 800, height: 460 })
+	for (const [screen, hash] of Object.entries({ home: '#/', two: '#/two', leads: '#/leads' })) {
+		await go(owner, hash)
+		await onPrototype(owner)
+		await owner.getByRole('link', { name: 'Canvas' }).click()
+		await owner.waitForURL(/map=1/, { timeout: BOOT_MS })
+		await onCanvas(owner)
+		await sleep(SETTLE_MS)
+		const { x, y, width, height } = await owner.locator(`[data-tile-id="${screen}"]`).boundingBox()
+		answer.openedAt[screen] = { x: Math.round(x + width / 2), y: Math.round(y + height / 2), top: Math.round(y), width: Math.round(width) }
+		await owner.screenshot({ path: `${shots}/opened-at-${screen}.png` })
+	}
+	await owner.setViewportSize({ width: 1280, height: 800 })
+
 	// ---- A comment on an option, and the way back to it
 	await canvas(owner, SPEND)
 	const [bars, timeline] = await Promise.all(['bars', 'timeline'].map((o) => owner.locator(tileOf(o)).boundingBox()))

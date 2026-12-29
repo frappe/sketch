@@ -14,7 +14,7 @@ import VariantsView from './VariantsView.vue'
 import { badges, lookAt } from '../shell/badges'
 import { askableOn } from './ask'
 import { layoutTree } from './branches'
-import { enterLayout, mountCanvas, near, packBox, setViewport, showTile, vSized, zoomToArea } from './camera'
+import { enterLayout, mountCanvas, near, openAt, packBox, setViewport, showTile, vSized, zoomToArea } from './camera'
 import { clickToCompare } from './compare'
 import { layoutFlow } from './flow'
 import { hold, useGestures } from './gestures'
@@ -182,12 +182,16 @@ function enter() {
 	if (state.hovered && !tileInfo(state.hovered)) state.hovered = null
 	enterLayout(l)
 	if (!was) {
-		// A link to a tile has it selected. Someone who comes from the prototype's page came to see the whole map, so nothing
-		// steps back: the canvas only goes to where they were.
+		// A link to a tile has it selected. Someone who comes from the prototype's page came to look round from there, so
+		// nothing is selected and nothing steps back.
 		const { key, linked } = arrivedAt((key) => l.tiles.has(key))
-		if (linked) selectTile(key)
-		else if (key) state.screen = key
-		if (key && (linked || key !== model.value.home)) showTile(key)
+		if (key && linked) {
+			selectTile(key)
+			showTile(key)
+		} else if (key) {
+			state.screen = key
+			openAt(key, key === model.value.home)
+		}
 	} else if (was !== l.key && onMap.value && state.selected) showTile(state.selected, true)
 	was = l.key
 }

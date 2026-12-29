@@ -846,9 +846,8 @@ def sign_in_to_comment(back: str = "/") -> None:
 	It goes where every other Sign in goes: the provider's own page when the
 	site has one, else /login (`_sign_in_location`, with its loop guard).
 	"""
-	from sketch.www import sketch as sketch_page
-
 	from sketch import visits
+	from sketch.www import sketch as sketch_page
 
 	visits.sign_in_clicked("comment")
 	if back.startswith("/u/") and sketch_page.is_safe_path(back):

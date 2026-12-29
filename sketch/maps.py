@@ -32,6 +32,7 @@ import os
 import re
 import shutil
 import time
+from collections.abc import Callable
 
 import frappe
 
@@ -144,7 +145,7 @@ def file_path(name: str, stamp: str, filename: str) -> str | None:
 
 
 def forget(name: str) -> None:
-	"""Delete the map of a Prototype: with the Prototype itself, or because nobody may see it any more (`published`)."""
+	"""Delete the map of a Prototype: with the Prototype itself, or because nobody may see it any more (`more_may_look`)."""
 	shutil.rmtree(map_dir(name), ignore_errors=True)
 
 
@@ -205,11 +206,11 @@ def store(name: str, answer: dict, rev: str, had: dict[str, str | bytes] | None 
 		failed="",
 		error="",
 	)
-	# A page may still show the map before the one that was pending.
+	# A page may still show the map before the one that was pending. Those who only just came see nothing of before.
 	kept = (stamp, before, stored.get("before") if stored.get("pending") else None)
-	for entry in os.listdir(map_dir(name)):
-		if STAMP.fullmatch(entry) and entry not in kept:
-			shutil.rmtree(os.path.join(map_dir(name), entry), ignore_errors=True)
+	if _just_published(name):
+		kept = (stamp,)
+	_drop(name, lambda entry: entry not in kept)
 	if _from_before_going_public(name, rev):
 		forget(name)
 		return ""
@@ -474,12 +475,13 @@ def opened(name: str, *, may_refresh: bool) -> dict:
 	return now
 
 
-def published(name: str) -> None:
-	"""The Prototype was made public. A map from before its last change goes: it may show what was taken out first.
+def more_may_look(name: str) -> None:
+	"""More people may see the Prototype now. A map from before its last change goes: it may show what was taken out first.
 
 	So does one whose options and states are still those of the map before it
 	(`map_views.carried`), or stayed so as the second part failed, and what a
-	recording under way brings of the tree before a change.
+	recording under way brings of the tree before a change. Of any other map
+	only the current one stays: those before it answer to their address too.
 	"""
 	# Said before looking, as `store` looks for it after storing: then one of the two always sees the other.
 	frappe.cache().set_value(_published_key(name), 1, expires_in_sec=ONE_AT_A_TIME)
@@ -487,10 +489,24 @@ def published(name: str) -> None:
 	stored = meta(name)
 	if stored and (stored.get("rev") != revision(name) or stored.get("pending") or stored.get("unfinished")):
 		forget(name)
+	elif stored:
+		# A newer one is being written now, and `store` is the one to say which it takes the place of.
+		_drop(name, lambda stamp: int(stamp) < int(stored.get("stamp") or 0))
+
+
+def _drop(name: str, goes: Callable[[str], bool]) -> None:
+	"""Delete the recordings `goes` says yes to, by their stamps."""
+	for entry in os.listdir(map_dir(name)):
+		if STAMP.fullmatch(entry) and goes(entry):
+			shutil.rmtree(os.path.join(map_dir(name), entry), ignore_errors=True)
+
+
+def _just_published(name: str) -> bool:
+	return bool(frappe.cache().exists(_published_key(name)))
 
 
 def _from_before_going_public(name: str, rev: str) -> bool:
-	return rev != revision(name) and bool(frappe.cache().exists(_published_key(name)))
+	return rev != revision(name) and _just_published(name)
 
 
 def changed(name: str) -> None:

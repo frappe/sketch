@@ -90,8 +90,13 @@ class SketchPrototype(Document):
 	def on_update(self):
 		from sketch import maps
 
-		if self.is_public and self.has_value_changed("is_public"):
-			maps.published(self.name)
+		if self._opened_up():
+			maps.more_may_look(self.name)
+
+	def _opened_up(self) -> bool:
+		"""Whether this save lets more people in. The one place that knows how who may look is kept."""
+		before = self.get_doc_before_save()
+		return bool(self.is_public) and not (before and before.is_public)
 
 	def on_trash(self):
 		"""Delete the on-disk tree. Without this, orphan directories build up.

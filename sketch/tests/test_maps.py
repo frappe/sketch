@@ -748,6 +748,25 @@ class TestMapState(MapCase):
 		self.assertEqual(maps.state(self.doc.name)["stamp"], "")
 		self.assertFalse(os.path.exists(maps.file_path(self.doc.name, stamp, maps.MAP)))
 
+	def test_going_public_leaves_only_the_current_map_and_the_one_under_way_only_itself(self):
+		def stamps():
+			return [entry for entry in sorted(os.listdir(maps.map_dir(self.doc.name))) if entry.isdigit()]
+
+		both = [self.store(), self.store()]
+		self.assertEqual(stamps(), both)
+		keep = maps._save_meta
+
+		def published_just_before(name, **changes):
+			# One is written now and is not the current one yet.
+			self.publish()
+			self.assertEqual(len(stamps()), 2)
+			self.assertEqual(stamps()[0], both[1])
+			keep(name, **changes)
+
+		with patch.object(maps, "_save_meta", side_effect=published_just_before):
+			third = self.store()
+		self.assertEqual(stamps(), [third])
+
 	def test_a_recording_from_before_going_public_is_not_kept(self):
 		def cleaned_meanwhile(_doc):
 			if checkd.record.call_count == 1:
@@ -1145,6 +1164,46 @@ class TestMapAccess(IntegrationTestCase):
 			)
 			self.assertEqual(mine.status_code, 200)
 			self.assertNotIn("public", mine.headers["cache-control"])
+
+	def recorded_twice(self, slug: str):
+		"""A private Prototype with a map of before and one of now, and what each answers a person."""
+		doc = utils.make_prototype(self.user, slug, files=TREE)
+		self.addCleanup(utils.drop_prototype, doc.name)
+		self.addCleanup(frappe.cache().delete_value, maps._published_key(doc.name))
+		self.addCleanup(frappe.cache().delete_value, maps._again_key(doc.name))
+		old, now = (maps.store(doc.name, recorded(), maps.revision(doc.name)) for _ in range(2))
+		frappe.db.commit()
+
+		def answers(user: str) -> list[int]:
+			return [
+				self.get(
+					f"/m/d2tmapdoor/{slug}/{stamp}/map.json", headers=utils.api_auth_header(user)
+				).status_code
+				for stamp in (old, now)
+			]
+
+		self.assertEqual(answers(self.user), [200, 200])
+		return doc, answers
+
+	def test_no_map_of_before_is_there_once_it_is_public(self):
+		doc, answers = self.recorded_twice("d2t-map-opens")
+		stranger = utils.make_user("mapnewcomer", "d2tmapnewcomer")
+		self.addCleanup(utils.drop_user, stranger)
+		self.assertEqual(answers(stranger), [404, 404])
+		doc.is_public = 1
+		doc.save(ignore_permissions=True)
+		frappe.db.commit()
+		self.assertEqual((answers(self.user), answers(stranger)), ([404, 200], [404, 200]))
+
+	def test_no_map_of_before_is_there_for_a_new_editor(self):
+		doc, answers = self.recorded_twice("d2t-map-invites")
+		editor = utils.make_user("mapeditor", "d2tmapeditor")
+		self.addCleanup(utils.drop_user, editor)
+		frappe.get_doc({"doctype": "Sketch Prototype Editor", "prototype": doc.name, "user": editor}).insert(
+			ignore_permissions=True
+		)
+		frappe.db.commit()
+		self.assertEqual((answers(self.user), answers(editor)), ([404, 200], [404, 200]))
 
 	def test_the_sidecar_and_odd_names_are_not_there(self):
 		stamp = self.docs["d2t-map-public"]

@@ -26,7 +26,11 @@ class SketchPrototypeEditor(Document):
 		user: DF.Link
 	# end: auto-generated types
 
-	pass
+	def after_insert(self):
+		from sketch import maps
+
+		# Only the owner may see how the Prototype was before.
+		maps.more_may_look(self.prototype)
 
 
 def on_doctype_update():

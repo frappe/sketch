@@ -110,8 +110,9 @@ function scrollBack(frame: HTMLIFrameElement, scroll: Scroll[]) {
 }
 
 // ---- Whose turn it is
-// The copies of tiles are drawn one after the other, and none while the canvas moves.
-let line = Promise.resolve<unknown>(null)
+// The copies of tiles are drawn a few at a time, and none is begun while the canvas moves.
+const lines = Array.from({ length: 3 }, () => Promise.resolve<unknown>(null))
+let next = 0
 const atRest = () =>
 	new Promise<void>((done) => {
 		if (!view.moving) return done()
@@ -121,7 +122,8 @@ const atRest = () =>
 		)
 	})
 export function inTurn<T>(draw: () => Promise<T>): Promise<T> {
-	const turn = line.then(atRest).then(draw)
-	line = turn.catch(() => {})
+	const at = next++ % lines.length
+	const turn = lines[at].then(atRest).then(draw)
+	lines[at] = turn.catch(() => {})
 	return turn
 }

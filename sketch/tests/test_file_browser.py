@@ -11,7 +11,7 @@ Trap 9 applies to a read the same way it applies to a write.
 The address decides which tree. A bare slug means the caller's own, which is
 the gallery card's read and is unchanged. A slug with a `username` means the
 Prototype at `/u/<username>/<slug>`, which is the feed card's read, and
-`is_public` is the whole check there: the feed carries this same browser, so a
+`access` is the whole check there: the feed carries this same browser, so a
 Prototype a stranger may render is one a stranger may read. A private one is
 still refused, and that is the case that matters most here.
 
@@ -75,7 +75,7 @@ class TestFileBrowser(IntegrationTestCase):
 				api.list_prototype_files(self.doc.slug)
 
 	def test_a_stranger_lists_a_public_tree_by_address(self):
-		"""The feed card's read. `username` plus slug, and `is_public` is the
+		"""The feed card's read. `username` plus slug, and `access` is the
 		check."""
 		with set_user(self.other):
 			rows = api.list_prototype_files(self.doc.slug, self.handle)
@@ -91,7 +91,7 @@ class TestFileBrowser(IntegrationTestCase):
 		self.assertEqual([row["path"] for row in rows], sorted(FILES))
 
 	def test_a_stranger_cannot_list_a_private_tree(self):
-		"""The line the address does not cross. `is_public` is the whole
+		"""The line the address does not cross. `access` is the whole
 		check, so this is the case that holds it."""
 		for user in (self.other, "Guest"):
 			with self.subTest(user=user), set_user(user):

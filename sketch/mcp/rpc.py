@@ -83,11 +83,13 @@ CAPABILITIES = {"tools": {}, "resources": {}, "extensions": {skills.EXTENSION: {
 #: serves it over HTTP: core rejects the body before `handle` is ever called.
 PARSE_ERROR = "Parse error: body must be a JSON object"
 
-INSTRUCTIONS = """Sketch MCP server: write high-fidelity frappe-ui prototypes that render in the browser.
+INSTRUCTIONS = """Sketch MCP server: write pages people read and high-fidelity frappe-ui prototypes, rendered in the browser.
 
-Workflow: load the Sketch skills first (skills/list, or call get_skill): brief before a new prototype, prototype and ui-basics and design before you write, variants for options and demo states, review to review one, contribute for someone else's prototype. Then list_prototypes or create_prototype, write the files, verify the result, and finish with commit. Prefer the user's authenticated browser to inspect rendering and test interactions. Use check when that browser is unavailable. If the user mentions notes or tweaks they left on the page, call get_annotations first, apply them, commit, then call clear_annotations. After reviewing a prototype, pin the findings on the page with add_notes instead of listing them in chat. Asked for variants, use `<Variants>` from `sketch:variants`. For personas, roles and workflow phases use `useDemoState` from the same specifier, never a hand-built switcher. Gallery previews refresh independently in the background. Call commit once at the end of each user request, with `prompt` set to the user's message word for word. To undo or go back to an earlier state, call list_versions, then restore_version; do not call commit for the restore. Every tool except get_skill, list_prototypes, list_runtimes and create_prototype takes a `prototype` argument: the slug returned by create_prototype.
+Choose first. A Page is one thing somebody reads: a report, a plan, a review, a comparison, a summary, a dashboard of figures the user has. Read the page skill alone (skill://page/SKILL.md, or get_skill with file page/SKILL.md), then make it with one create_page call. Make one without being asked when the result is for other people to read, such as a report for a team; answer a quick question in chat. It is private until the user shares it. If the user asks for an artifact, or has said where such work goes, follow that. A Prototype is a design of an app: screens people click through, options to compare, states to show. For that, follow the workflow below. A Page is an ordinary private Prototype underneath, so every other tool works on it.
 
-A Prototype is an app-like source tree that lives on this server, not on your disk. Pages go in src/pages/, shared components in src/components/, with src/App.vue and src/router.ts at the top. Every path you pass is a full relative path such as src/pages/Home.vue. Use write_files for new or rewritten files, edit_file for one replacement, and edit_files for related replacements across files. Use upload_asset for images that must render without external requests.
+Prototype workflow: load the other Sketch skills first (skills/list, or call get_skill): brief before a new prototype, prototype and ui-basics and design before you write, variants for options and demo states, review to review one, contribute for someone else's prototype. Then list_prototypes or create_prototype, write the files, verify the result, and finish with commit. Prefer the user's authenticated browser to inspect rendering and test interactions. Use check when that browser is unavailable. If the user mentions notes or tweaks they left on the page, call get_annotations first, apply them, commit, then call clear_annotations. After reviewing a prototype, pin the findings on the page with add_notes instead of listing them in chat. Asked for variants, use `<Variants>` from `sketch:variants`. For personas, roles and workflow phases use `useDemoState` from the same specifier, never a hand-built switcher. Gallery previews refresh independently in the background. Call commit once at the end of each user request, with `prompt` set to the user's message word for word. To undo or go back to an earlier state, call list_versions, then restore_version; do not call commit for the restore. Every tool except get_skill, list_prototypes, list_runtimes, create_prototype and create_page takes a `prototype` argument: the slug those two return.
+
+A Prototype is an app-like source tree that lives on this server, not on your disk. Pages go in src/pages/, shared components in src/components/, with src/App.vue and src/router.ts at the top. Every path you pass is a full relative path such as src/pages/Home.vue. Use write_files for new or rewritten files, edit_file for one replacement, and edit_files for related replacements across files. Use upload_asset for images that must render without external requests, and picture_links first when they are files on your disk.
 
 There is no server and no backend. Data lives in plain refs inside the prototype files. Never import useList, useDoc, useCall, useDoctype, useNewDoc, createResource, createListResource, createDocumentResource, frappeRequest or call. They will throw.
 
@@ -95,7 +97,7 @@ Use list_runtimes to find installed frappe-ui versions and set_runtime to change
 
 TypeScript is stripped, not type-checked. Tailwind classes, frappe-ui components and frappe-ui tokens all work; get_skill documents them.
 
-The optional hosted check verifies rendering, not interactions. It returns errors, visited and skipped routes, and labeled screenshots. Set routes to concrete paths, viewport to width and height, and full_page to true for mobile or long-page checks. Fix every error before you report done. delete_file, set_public and restore_version are annotated destructive, so your client asks before running them."""
+The optional hosted check verifies rendering, not interactions. It returns errors, visited and skipped routes, and labeled screenshots. Set routes to concrete paths, viewport to width and height, and full_page to true for mobile or long-page checks. Fix every error before you report done. delete_file, set_public, set_access and restore_version are annotated destructive, so your client asks before running them."""
 
 
 class RpcError(Exception):
@@ -349,7 +351,7 @@ def skill_call(fn, *args):
 
 
 def handle_skills_list(params: dict, modern: bool) -> dict:
-	"""Every skill in one page: seven entries need no cursor."""
+	"""Every skill in one page: this few entries need no cursor."""
 	return cached({"skills": skills.catalog()}, modern)
 
 

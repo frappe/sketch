@@ -168,11 +168,11 @@ class TestPrototypeRules(IntegrationTestCase):
 		doc = self.insert(title="d2t change")
 		with set_user(self.owner):
 			doc.title = "d2t changed"
-			doc.is_public = 1
+			doc.access = "public"
 			doc.save()
 
 		self.assertEqual(
-			frappe.db.get_value("Sketch Prototype", doc.name, ["title", "is_public"]), ("d2t changed", 1)
+			frappe.db.get_value("Sketch Prototype", doc.name, ["title", "access"]), ("d2t changed", "public")
 		)
 
 

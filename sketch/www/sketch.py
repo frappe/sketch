@@ -6,6 +6,8 @@
 
 import frappe
 
+from sketch import join, welcome
+
 no_cache = 1
 
 #: Where a signed-out visitor at the site root is sent. It is a route of the
@@ -33,21 +35,8 @@ PUBLIC_PATHS = ("/feed", "/about", "/changelog", "/features")
 #: are deep links into the app and send a Guest to sign in.
 ROOT_PATHS = ("", "/index")
 
-#: Where a Guest on a private path is sent when the provider cannot be: the site
-#: has no provider or several, the provider's URL could not be built, or the
-#: last trip there came back signed out. No query string.
+#: Where a Guest on a private path is sent. No query string.
 LOGIN_PATH = "/login"
-
-#: Set when a Guest is sent to the provider, so a second bounce inside the
-#: window goes to /login instead. A provider that sends the visitor back still
-#: signed out (a session cookie the browser refused, say) would otherwise loop:
-#: GitHub approves an app it already knows without a click. `frontend/src/store.ts`
-#: reads and writes the same cookie.
-SIGN_IN_TRIED_COOKIE = "sketch_sign_in_tried"
-
-#: Long enough to cover a round trip GitHub approves without a click, short
-#: enough that a visitor who backs out and tries again soon goes to GitHub.
-SIGN_IN_TRIED_MAX_AGE = 60
 
 #: The cookie that carries the path the visitor asked for, across sign-in.
 #:
@@ -64,9 +53,10 @@ SIGN_IN_TRIED_MAX_AGE = 60
 #: at boot.
 AFTER_LOGIN_COOKIE = "sketch_after_login"
 
-#: How long the cookie lives, in seconds. Long enough for one trip through
-#: GitHub, short enough that an abandoned sign-in moves no later visit.
-AFTER_LOGIN_MAX_AGE = 600
+#: How long the cookie lives, in seconds. Long enough to outlive an email code
+#: (`sketch.sign_in.CODE_SECONDS`) and the username step after it, short enough
+#: that an abandoned sign-in moves no later visit.
+AFTER_LOGIN_MAX_AGE = 1800
 
 
 #: The page kind a visit to each SPA path is filed under (`sketch.visits`).
@@ -96,6 +86,7 @@ REPORTS_PATH = "/reports"
 
 def get_context():
 	_refuse_reports()
+	joining = _join_path()
 	# Before the Guest redirect below: `/?utm_source=...` loses its query on the
 	# way to /feed, and the first touch must be read here or never.
 	_track_visit()
@@ -103,11 +94,12 @@ def get_context():
 		# Returns only for a path in PUBLIC_PATHS. Every other Guest leaves
 		# this page, so no Guest is handed the bundle for a screen that needs
 		# a session.
-		_redirect_guest()
+		_redirect_guest(joining)
 	else:
-		# Only a signed-in visitor proves the last trip to the provider worked.
-		# A Guest reading /feed has not, and the guard must outlive that visit.
-		_forget_sign_in_try()
+		if joining and welcome.pending(frappe.session.user):
+			# The username step comes first, and then the link they opened.
+			remember_path(joining)
+		_hold_at_welcome()
 
 	csrf_token = frappe.sessions.get_csrf_token()
 	frappe.db.commit()
@@ -129,6 +121,21 @@ def _refuse_reports() -> None:
 		raise frappe.PageDoesNotExistError
 
 
+def _join_path() -> str:
+	"""The join link being opened, spelled one way, or "" on any other page (`sketch.join`).
+
+	A domain no organisation can have is the ordinary not-found page.
+	"""
+	path = _path()
+	if path != join.PREFIX.rstrip("/") and not path.startswith(join.PREFIX):
+		return ""
+
+	domain = join.domain_in(path)
+	if not domain:
+		raise frappe.PageDoesNotExistError
+	return f"{join.PREFIX}{domain}"
+
+
 def _path() -> str:
 	request = getattr(frappe.local, "request", None)
 	return (getattr(request, "path", "/") or "/").rstrip("/")
@@ -144,7 +151,21 @@ def _track_visit() -> None:
 	visits.track(PAGE_KINDS.get(path, "app"))
 
 
-def _redirect_guest() -> None:
+def _hold_at_welcome() -> None:
+	"""A new account sees /welcome and nothing else until the username step is done; anyone else never sees it.
+
+	302, like every redirect here: the answer changes the moment the step is done.
+	"""
+	pending = welcome.pending(frappe.session.user)
+	at_welcome = _path() == welcome.PATH
+	if pending == at_welcome:
+		return
+
+	frappe.local.flags.redirect_location = welcome.PATH if pending else welcome.HOME
+	raise frappe.Redirect(302)
+
+
+def _redirect_guest(joining: str = "") -> None:
 	"""Decide what a signed-out visitor gets: the bundle, /feed, or sign-in.
 
 	Three answers, decided by the path.
@@ -171,6 +192,8 @@ def _redirect_guest() -> None:
 	downloads the whole SPA, the SPA calls `get_session`, that throws
 	`PermissionError`, and only then does the browser move. The visitor pays
 	for a bundle they cannot use.
+
+	`joining` is the join link they opened, without whatever was added to it.
 	"""
 	request = getattr(frappe.local, "request", None)
 	path = (getattr(request, "path", "/") or "/").rstrip("/")
@@ -178,81 +201,41 @@ def _redirect_guest() -> None:
 		return
 
 	if path not in ROOT_PATHS:
-		_redirect_to_sign_in(request)
+		_redirect_to_sign_in(request, joining)
 
 	frappe.local.flags.redirect_location = FEED_PATH
 	raise frappe.Redirect(302)
 
 
-def _redirect_to_sign_in(request) -> None:
-	"""Leave this page for the provider, or for /login, with the wanted path in a cookie.
+def _redirect_to_sign_in(request, joining: str = "") -> None:
+	"""Leave this page for /login, with the wanted path in a cookie.
 
-	The provider's own page when the site has exactly one, the same way the
-	feed's "Continue with GitHub" goes (`sketch.api.sign_in_url`), so a Guest
-	never meets a page that only holds that one button. /login otherwise
-	(`_sign_in_location`).
+	/login on every site: it holds the email field beside the providers, so no
+	provider is ever the only way in.
 
 	The redirect carries no query. See AFTER_LOGIN_COOKIE for why a
 	`redirect-to` parameter sends the visitor to the wrong host.
 
-	302, not core's default 301. The provider's URL holds a single-use state
-	token, and a browser may keep a 301 and replay a spent token, or send the
-	same person, signed in, away from /settings for good.
+	302, not core's default 301. A browser may keep a 301, and send the same
+	person, signed in, away from /settings for good.
 	"""
-	back = getattr(request, "full_path", "/") if request else "/"
+	back = joining or (getattr(request, "full_path", "/") if request else "/")
 	# full_path keeps a bare "?" on a query-less URL. Drop it, so the cookie
 	# holds the path the visitor typed.
 	back = back.rstrip("?") or "/"
 
-	_remember_path(back)
+	remember_path(back)
 
-	frappe.local.flags.redirect_location = _sign_in_location(request)
+	frappe.local.flags.redirect_location = LOGIN_PATH
 	raise frappe.Redirect(302)
 
 
-def _sign_in_location(request) -> str:
-	"""The provider's authorize URL, or LOGIN_PATH.
-
-	/login when the last trip to the provider came back signed out inside
-	SIGN_IN_TRIED_MAX_AGE, which breaks a loop, or when the site has no single
-	provider, or when building the URL fails. /login lists what there is.
-	"""
-	# Looked up at call time, not bound at import, so a test that patches
-	# `sketch.api.sign_in_url` reaches this call too.
-	from sketch.api import sign_in_url
-
-	cookies = getattr(request, "cookies", None) or {}
-	if cookies.get(SIGN_IN_TRIED_COOKIE):
-		return LOGIN_PATH
-
-	try:
-		url = sign_in_url()
-	except Exception:
-		# A broken provider key is the site owner's to fix. The visitor still
-		# gets a page: /login, which says what it can.
-		return LOGIN_PATH
-	if not url:
-		return LOGIN_PATH
-
-	_set_cookie(SIGN_IN_TRIED_COOKIE, "1", SIGN_IN_TRIED_MAX_AGE)
-	return url
-
-
-def _forget_sign_in_try() -> None:
-	"""Drop the loop guard once a visitor is signed in, so a sign-out and a
-	quick sign-in after it go to the provider again."""
-	request = getattr(frappe.local, "request", None)
-	cookie_manager = getattr(frappe.local, "cookie_manager", None)
-	if request and cookie_manager and request.cookies.get(SIGN_IN_TRIED_COOKIE):
-		cookie_manager.delete_cookie(SIGN_IN_TRIED_COOKIE)
-
-
-def _remember_path(path: str) -> None:
+def remember_path(path: str) -> None:
 	"""Store the path to come back to, or store nothing.
 
 	An unsafe path is dropped without a word. The visitor still signs in, and
 	after that core sends them to the home page. A path not worth remembering
-	(the feed) also clears an older cookie, which lives ten minutes: a guest who
+	(the feed) also clears an older cookie, which lives half an hour: a guest who
 	backed out of /settings and signs in from /feed must land on My prototypes.
 	"""
 	if is_safe_path(path) and is_worth_remembering(path):
@@ -281,11 +264,15 @@ def _set_cookie(name: str, value: str, max_age: int) -> None:
 
 
 def is_worth_remembering(path: str) -> bool:
-	"""False for a public page, with any query, or its `/sketch` form."""
+	"""False for a public page, with any query, or its `/sketch` form.
+
+	False for the username step too: the server sends whoever needs it there, and
+	coming back to it once it is done would show it a second time.
+	"""
 	page = path.split("?")[0].split("#")[0]
 	if page == "/sketch" or page.startswith("/sketch/"):
 		page = page[len("/sketch") :]
-	return (page.rstrip("/") or "/") not in PUBLIC_PAGES
+	return (page.rstrip("/") or "/") not in (*PUBLIC_PAGES, welcome.PATH)
 
 
 def is_safe_path(path: str) -> bool:

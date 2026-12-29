@@ -22,6 +22,7 @@ class SketchPrototypeEditor(Document):
 	if TYPE_CHECKING:
 		from frappe.types import DF
 
+		invited_as: DF.Data | None
 		prototype: DF.Data
 		user: DF.Link
 	# end: auto-generated types

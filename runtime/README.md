@@ -77,9 +77,10 @@ and the bench running on port 8007.
 | `agent/`, `vite.annotate.config.js` | The shell's agent inside the Prototype's frame: it finds elements, places pins and applies tweaks, and talks to the shell over `postMessage` (`shared/protocol.ts`). One ES module, `agent.js`, that `boot.js` imports when the frame sits in the shell. vue, vue-router, frappe-ui and vueuse are external |
 | `shell/` | The Viewer's shell: Sketch's own page around the frame, with the toolbar, comments, notes, tweaks and the canvas menus. It acts with the reader's session (`sketch/viewer_api.py`). Built by the frontend as its `viewer` entry, not by this folder's scripts |
 | `variants/` | `<Variants>`, the design-option switcher, `useDemoState` (personas and phases), and their two stacked pills. Built as `variants.js` by the same config. `sketch:variants` is a Prototype import, so it exports nothing that writes: Make default, Keep only this and delete live in the shell |
+| `page/` | `sketch:page`: the parts of something people read (`PageLayout`, `Heading`, `Steps`, `Rows` and more) and their fonts. Built as `page.js` by the same config. A new part is one export in `page/index.ts` and one row in `sketch/skill/page/SKILL.md` |
 | `shared/` | Small pure helpers both the runtime and the gallery import, so one person is one colour everywhere (`avatarTheme.ts`). Part of every build's stamp |
 | `internals.css`, `internals.tailwind.config.js` | Layer 1: precompiled frappe-ui CSS |
-| `fonts/inter.css` | Inter, roman only |
+| `fonts/` | Inter, roman only, and two for `sketch:page`: Newsreader for headings, Caveat for the pen (one weight each, Latin letters, OFL) |
 | `viewer/viewer.html` | The document: stylesheets, import map, the data slot |
 | `viewer/boot.js` | Read the tree, compile, link, mount, report |
 | `make-manifest.mjs` | `manifest.json`: assets, import map, sizes. The SPA reads it |

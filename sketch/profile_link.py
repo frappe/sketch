@@ -25,6 +25,8 @@ from urllib.parse import quote
 import frappe
 from frappe.website.page_renderers.base_renderer import BaseRenderer
 
+from sketch import access
+
 
 class ProfileLinkRenderer(BaseRenderer):
 	"""Redirects /u/<username> and /u/<username>/ (the trailing slash is stripped before this runs)."""
@@ -59,7 +61,7 @@ def destination(username: str, reader: str) -> str:
 	if reader != "Guest" and reader == user:
 		return "/"
 
-	if not frappe.db.exists("Sketch Prototype", {"owner": user, "is_public": 1}):
+	if not frappe.db.exists("Sketch Prototype", {"owner": user, "access": access.PUBLIC}):
 		return ""
 
 	return f"/feed?owner={quote(stored)}"

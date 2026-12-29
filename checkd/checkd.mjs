@@ -82,6 +82,7 @@ function deadline(promise, ms, cancelled) {
 	const cap = new Promise((_, reject) => {
 		timer = setTimeout(() => {
 			cancelled.value = true
+			// TIMED_OUT in sketch/checkd.py reads this sentence: change both together.
 			reject(new Error(`the check did not finish in ${ms} ms`))
 		}, ms)
 	})

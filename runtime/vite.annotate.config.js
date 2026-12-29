@@ -8,8 +8,8 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const outDir = process.env.RUNTIME_OUT
 if (!outDir) throw new Error('RUNTIME_OUT is not set. Run runtime/build.sh <version>.')
 
-// The shell agent (the Viewer shell's frame side, imported by boot.js) and `sketch:variants` (imported by Prototypes):
-// one ES module each. Everything the Prototype already loads stays external, so both share its Vue, router, frappe-ui
+// The shell agent (the Viewer shell's frame side, imported by boot.js), `sketch:variants` and `sketch:page` (imported by
+// Prototypes): one ES module each. Everything the Prototype already loads stays external, so they share its Vue, router, frappe-ui
 // and vueuse through the import map and add none of them to the download. `frappe-ui/list` is matched by the pattern
 // with the main entry.
 export default defineConfig({
@@ -28,6 +28,7 @@ export default defineConfig({
         // The Viewer shell's frame side (runtime/agent): boot.js imports it when the payload says chrome 'shell'.
         agent: path.resolve(here, 'agent/index.ts'),
         variants: path.resolve(here, 'variants/index.ts'),
+        page: path.resolve(here, 'page/index.ts'),
       },
       formats: ['es'],
     },

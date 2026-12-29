@@ -242,5 +242,37 @@
       "Builds one option in the editor's own folder that differs on density, joining the existing list set.",
       "Keeps every frappe-ui and Sketch rule from the prototype skill."
     ]
+  },
+  {
+    "skills": [
+      "page"
+    ],
+    "query": "Write up why our night buses run late, from these notes: 96 waits over 20 minutes in eight weeks; 52 because a driver was missing, all on line N4; 27 because of road works; 17 because of a late train. I want to send it to the depot manager.",
+    "expected_behavior": [
+      "Reads the page skill and no other skill.",
+      "Makes the page with one create_page call: no create_prototype, no App.vue, no router.",
+      "The title states the finding, not the topic, and every number on the page is in the notes.",
+      "Imports PageLayout and Heading from sketch:page.",
+      "Gives the user the link and says only they can open it."
+    ]
+  },
+  {
+    "skills": [
+      "page",
+      "prototype"
+    ],
+    "query": "Design a screen where the depot manager assigns drivers to night buses.",
+    "expected_behavior": [
+      "Treats it as a prototype, not a page: does not call create_page."
+    ]
+  },
+  {
+    "skills": [
+      "page"
+    ],
+    "query": "How many minutes is 1.75 hours?",
+    "expected_behavior": [
+      "Answers in chat: does not call create_page."
+    ]
   }
 ]

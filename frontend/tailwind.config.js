@@ -6,11 +6,12 @@ export default {
   content: [
     './index.html',
     './viewer.html',
+    './closed.html',
     './src/**/*.{vue,js,ts,jsx,tsx}',
     // The Viewer shell's UI (frontend/src/viewer).
     '../runtime/shell/**/*.{vue,ts}',
-    // Tweak's pure half, which names the list rows' icons.
-    '../runtime/shared/**/*.ts',
+    // Tweak's pure half, which names the list rows' icons, and what this app and the shell both draw.
+    '../runtime/shared/**/*.{vue,ts}',
     // Tailwind v3 ignores `content` declared in presets, so scan frappe-ui's
     // source for its components' utilities.
     './node_modules/frappe-ui/src/**/*.{vue,js,ts,jsx,tsx}',

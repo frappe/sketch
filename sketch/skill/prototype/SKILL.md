@@ -6,7 +6,8 @@ description: How a Sketch prototype is built and shipped. Covers how the Runtime
 # Building a Sketch prototype
 
 High-fidelity frappe-ui screens that render in the browser. Real components,
-real design tokens, no mock markup. Read this before you write a file.
+real design tokens, no mock markup. Read this before you write a file. For one
+thing somebody reads, such as a report or a plan, use the `page` skill instead.
 
 Reference files, read when the task needs them:
 
@@ -58,7 +59,7 @@ component with a toggle.
 
 ## What you can import
 
-Eleven specifiers resolve. A bare import of anything else fails to compile.
+Twelve specifiers resolve. A bare import of anything else fails to compile.
 
 | Specifier | Holds |
 |---|---|
@@ -73,6 +74,7 @@ Eleven specifiers resolve. A bare import of anything else fails to compile.
 | `dayjs` | dates, the instance frappe-ui configured |
 | `@vueuse/core` | Vue composables, the version frappe-ui uses |
 | `sketch:variants` | `Variants`, `useDemoState`: see the `variants` skill |
+| `sketch:page` | The parts of something people read, such as `PageLayout` and `Steps`: see the `page` skill |
 
 `frappe-ui/editor` and `frappe-ui/charts` are large. They download only when a
 prototype imports them, so import them only on the page that draws them.

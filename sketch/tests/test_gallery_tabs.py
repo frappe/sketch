@@ -1,13 +1,12 @@
 # Copyright (c) 2026, Faris Ansari and contributors
 # For license information, please see license.txt
 
-"""The gallery's tabs "All · Mine · Shared", in a real browser: which one the page opens on, and the address.
+"""The gallery's tabs "All · Prototypes · Pages · Shared", in a real browser: what each holds, and the address.
 
-`gallery_tabs.mjs` loads My prototypes as three people. The page opens on Mine (no parameter); All is `?tab=all`,
-Shared `?tab=shared`, and an old `?tab=mine` still selects Mine. A person with nothing of their own but something
-shared opens on All instead, and never sees Mine's empty state on the way. The tabs show from the first prototype, so
-a person with nothing shared still sees Shared, and `?tab=shared` opens its empty state. A pick goes into the address,
-so a reload keeps it.
+`gallery_tabs.mjs` loads My prototypes as three people. The page opens on All (no parameter), and so does an old
+`?tab=mine`. Every card is in exactly one of the other three: a Page of one's own is under Pages only. The tabs show
+from the first prototype, so a person with no page and nothing shared still finds both, and each says what will show
+there. A pick goes into the address, so a reload keeps it.
 
 Screenshots go to `SKETCH_SHOTS` when it is set. Skips when node, Playwright, the web server or the built frontend is
 absent. A skip is not a pass.
@@ -32,7 +31,8 @@ TREE = {
 	"src/App.vue": "<template>\n  <div class='p-8'>Hello</div>\n</template>\n",
 	"src/router.ts": "export default []\n",
 }
-EMPTY_MINE = "No prototypes of your own yet"
+EMPTY_OWN = "No prototypes of your own yet"
+EMPTY_PAGES = "No pages yet"
 EMPTY_SHARED = "No shared prototypes yet"
 
 
@@ -54,12 +54,15 @@ class TestGalleryTabs(IntegrationTestCase):
 		cls.own_only = utils.make_user("tabown", "d2ttabown")
 		cls.addClassCleanup(utils.drop_user, cls.own_only)
 
-		# "both" owns one; "own-only" owns one and invites "both" and "shared-only" to it.
+		# "both" owns one; "own-only" owns one and a Page, and invites "both" and "shared-only" to it.
 		mine = utils.make_prototype(cls.both, "d2t-tabs-mine", files=TREE, title="Both's own")
 		cls.addClassCleanup(utils.drop_prototype, mine.name)
 		theirs = utils.make_prototype(cls.own_only, "d2t-tabs-theirs", files=TREE, title="Shared one")
 		cls.addClassCleanup(utils.drop_prototype, theirs.name)
-		for doc in (mine, theirs):
+		page = utils.make_prototype(cls.own_only, "d2t-tabs-page", files=TREE, title="A page")
+		cls.addClassCleanup(utils.drop_prototype, page.name)
+		frappe.db.set_value("Sketch Prototype", page.name, "is_page", 1)
+		for doc in (mine, theirs, page):
 			versions.record_created(doc, "Created")
 		with set_user(cls.own_only):
 			for user in (cls.both, cls.shared_only):
@@ -93,56 +96,55 @@ class TestGalleryTabs(IntegrationTestCase):
 	def say(self) -> str:
 		return json.dumps(self.answer, indent=1)[:6000]
 
-	def test_no_parameter_opens_on_mine(self):
-		d = self.answer["bothDefault"]
-		self.assertEqual((d["search"], d["selected"], d["cards"]), ("", "Mine", 1), self.say())
+	def assert_shows(self, case: str, tab: str, cards: int, empty: str = ""):
+		d = self.answer[case]
+		self.assertEqual((d["selected"], d["cards"], d["empty"]), (tab, cards, empty), self.say())
 
-	def test_the_tabs_keep_their_order_and_counts(self):
-		self.assertEqual(self.answer["bothDefault"]["tabs"], ["All 2", "Mine 1", "Shared 1"], self.say())
+	def test_the_page_opens_on_all_in_its_order_with_counts(self):
+		self.assert_shows("bothDefault", "All", 2)
+		self.assertEqual(
+			self.answer["bothDefault"]["tabs"], ["All 2", "Prototypes 1", "Pages 0", "Shared 1"], self.say()
+		)
 
-	def test_tab_all_shows_all(self):
-		d = self.answer["bothAll"]
-		self.assertEqual((d["selected"], d["cards"]), ("All", 2), self.say())
+	def test_each_tab_holds_its_own(self):
+		self.assert_shows("bothAll", "All", 2)
+		self.assert_shows("bothPrototypes", "Prototypes", 1)
+		self.assert_shows("bothShared", "Shared", 1)
 
-	def test_an_old_tab_mine_link_still_shows_mine(self):
-		d = self.answer["bothMine"]
-		self.assertEqual((d["search"], d["selected"], d["cards"]), ("?tab=mine", "Mine", 1), self.say())
+	def test_a_page_is_under_pages_and_not_under_prototypes(self):
+		self.assertEqual(
+			self.answer["ownOnlyDefault"]["tabs"], ["All 2", "Prototypes 1", "Pages 1", "Shared 0"], self.say()
+		)
+		self.assert_shows("ownOnlyDefault", "All", 2)
+		self.assert_shows("ownOnlyPages", "Pages", 1)
 
-	def test_tab_shared_shows_shared(self):
-		d = self.answer["bothShared"]
-		self.assertEqual((d["selected"], d["cards"]), ("Shared", 1), self.say())
+	def test_an_old_tab_mine_link_shows_all(self):
+		self.assert_shows("bothMine", "All", 2)
 
 	def test_a_pick_goes_in_the_address_and_a_reload_keeps_it(self):
-		kept = self.answer["bothReload"]
-		self.assertEqual(kept["All"], {"search": "?tab=all", "after": "All"}, self.say())
-		self.assertEqual(kept["Shared"], {"search": "?tab=shared", "after": "Shared"}, self.say())
-		self.assertEqual(kept["Mine"], {"search": "", "after": "Mine"}, self.say())
-
-	def test_nothing_of_your_own_opens_on_all_with_no_flash_of_mine(self):
-		d = self.answer["sharedOnlyDefault"]
-		self.assertEqual((d["search"], d["selected"], d["cards"], d["empty"]), ("", "All", 1, ""), self.say())
-		self.assertFalse([s for s in d["seen"] if s.startswith("Mine") or EMPTY_MINE in s], self.say())
-
-	def test_an_explicit_tab_mine_still_shows_the_empty_state(self):
-		d = self.answer["sharedOnlyMine"]
-		self.assertEqual((d["selected"], d["empty"], d["cards"]), ("Mine", EMPTY_MINE, 0), self.say())
-
-	def test_picking_mine_there_is_written_out_and_kept(self):
 		self.assertEqual(
-			self.answer["sharedOnlyPickMine"], {"search": "?tab=mine", "after": "Mine"}, self.say()
-		)
-		self.assertEqual(self.answer["sharedOnlyPickAll"], {"search": ""}, self.say())
-
-	def test_with_nothing_shared_the_tabs_still_show_and_open_on_mine(self):
-		d = self.answer["ownOnlyDefault"]
-		self.assertEqual(d["tabs"], ["All 1", "Mine 1", "Shared 0"], self.say())
-		self.assertEqual(
-			(d["search"], d["selected"], d["cards"], d["empty"]), ("", "Mine", 1, ""), self.say()
+			self.answer["bothReload"],
+			{
+				"Shared": {"search": "?tab=shared", "after": "Shared"},
+				"Pages": {"search": "?tab=pages", "after": "Pages"},
+				"Prototypes": {"search": "?tab=prototypes", "after": "Prototypes"},
+				"All": {"search": "", "after": "All"},
+			},
+			self.say(),
 		)
 
-	def test_tab_shared_with_nothing_shared_says_what_will_show_there(self):
-		d = self.answer["ownOnlyStaleShared"]
-		self.assertEqual((d["selected"], d["cards"], d["empty"]), ("Shared", 0, EMPTY_SHARED), self.say())
+	def test_a_tab_with_nothing_says_so(self):
+		self.assert_shows("bothPages", "Pages", 0, EMPTY_PAGES)
+		self.assert_shows("sharedOnlyPrototypes", "Prototypes", 0, EMPTY_OWN)
+		self.assert_shows("ownOnlyStaleShared", "Shared", 0, EMPTY_SHARED)
+
+	def test_nothing_of_your_own_opens_on_what_is_shared(self):
+		self.assert_shows("sharedOnlyDefault", "All", 1)
+		self.assertFalse([s for s in self.answer["sharedOnlyDefault"]["seen"] if EMPTY_OWN in s], self.say())
+
+	def test_the_four_tabs_fit_a_phone(self):
+		self.assertEqual(self.answer["phoneWidth"], 390, self.say())
+		self.assertLessEqual(self.answer["phoneTabsEnd"], 390, self.say())
 
 	def test_no_page_errors(self):
 		self.assertEqual(self.answer["errors"], [], self.say())

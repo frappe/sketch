@@ -8,19 +8,15 @@
  * The GitHub picture is the default. An uploaded photo replaces it until Remove, which goes back to GitHub. The
  * username is shown, never edited: it is in every public link.
  *
- * Delete account is the last row, below a divider (`DeleteAccountRow`).
+ * Below a divider come Work email (`WorkEmailRow`) and, last, Delete account (`DeleteAccountRow`).
  */
 import { computed, ref, watch } from 'vue'
-import { Avatar, Button, FileUploadHandler, Spinner, TextInput, Tooltip, call, toast } from 'frappe-ui'
+import { Avatar, Button, Spinner, TextInput, Tooltip, call, toast } from 'frappe-ui'
 import DeleteAccountRow from './DeleteAccountRow.vue'
+import WorkEmailRow from './WorkEmailRow.vue'
 import { errorText, session } from '../store'
 import { enter } from '../enter'
-
-/** The same limits and words as `sketch/profile.py`. */
-const NAME_MAX_LENGTH = 80
-const PHOTO_MAX_BYTES = 5 * 1024 * 1024
-const PHOTO_TYPES = ['image/jpeg', 'image/png']
-const UPLOAD_ERROR = "That file didn't upload. Use a JPG or PNG under 5 MB."
+import { NAME_MAX_LENGTH, useProfilePhoto } from '../useProfilePhoto'
 
 const me = computed(() => session.data)
 const fullName = computed(() => me.value?.full_name ?? '')
@@ -32,8 +28,14 @@ const draft = ref('')
 watch(fullName, (name) => (draft.value = name), { immediate: true })
 
 const savingName = ref(false)
-const changingPhoto = ref(false)
-const photoError = ref('')
+const {
+  changing: changingPhoto,
+  problem: photoError,
+  openPicker,
+} = useProfilePhoto(async () => {
+  await session.reload()
+  toast.success('Photo updated')
+})
 
 /** Loading: nothing to show yet. The Avatar spins and the buttons wait. */
 const busy = computed(() => !me.value || changingPhoto.value)
@@ -54,41 +56,6 @@ async function save(): Promise<void> {
     toast.error(errorText(error))
   } finally {
     savingName.value = false
-  }
-}
-
-/** One file picker, made when it is asked for, so the template holds no hidden input. */
-function openPicker(): void {
-  const input = document.createElement('input')
-  input.type = 'file'
-  input.accept = PHOTO_TYPES.join(',')
-  input.onchange = () => {
-    const file = input.files?.[0]
-    if (file) void upload(file)
-  }
-  input.click()
-}
-
-async function upload(file: File): Promise<void> {
-  // Checked here first, so a wrong file says so at once. The server checks again and re-encodes what it keeps.
-  if (!PHOTO_TYPES.includes(file.type) || file.size > PHOTO_MAX_BYTES) {
-    photoError.value = UPLOAD_ERROR
-    return
-  }
-  photoError.value = ''
-  changingPhoto.value = true
-  try {
-    await new FileUploadHandler().upload(file, {
-      upload_endpoint: '/api/method/sketch.api.upload_profile_photo',
-    })
-    await session.reload()
-    toast.success('Photo updated')
-  } catch (error) {
-    // The server's own words when it refused the file, the shared message otherwise.
-    const messages = (error as { messages?: string[] })?.messages
-    photoError.value = messages?.[0] || UPLOAD_ERROR
-  } finally {
-    changingPhoto.value = false
   }
 }
 
@@ -183,6 +150,8 @@ async function removePhoto(): Promise<void> {
       </div>
     </section>
 
-    <DeleteAccountRow class="mt-10" />
+    <WorkEmailRow class="mt-10" />
+
+    <DeleteAccountRow class="mt-5" />
   </div>
 </template>

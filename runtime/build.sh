@@ -22,7 +22,7 @@ BASE=/assets/sketch/runtimes/$VERSION
 
 # The shared source that goes into every Runtime. A change to any of it, or
 # to this version's lockfile, changes the stamp.
-SOURCES="runtime-entry tailwind viewer fonts agent variants shared internals.css
+SOURCES="runtime-entry tailwind viewer fonts agent variants page shared internals.css
   internals.tailwind.config.js vite.runtime.config.js vite.annotate.config.js
   make-lucide-map.mjs make-manifest.mjs build.sh package.json"
 STAMP=$(cd "$HERE" && find $SOURCES "versions/$VERSION/package.json" "versions/$VERSION/yarn.lock" \
@@ -89,10 +89,12 @@ NM="$NM" ESBUILD="$ESBUILD" sh "$WORK/tailwind/build.sh" "$STAGE"
 # almost no Prototype sets in italic.
 cp "$NM/frappe-ui/src/fonts/Inter/Inter.var.woff2" "$STAGE/Inter.var.woff2"
 
-echo "[5/6] shell agent and variants"
-# boot.js imports the agent in the Viewer shell's frame, and a Prototype imports variants. It builds after
+echo "[5/6] shell agent, variants and page"
+# boot.js imports the agent in the Viewer shell's frame, and a Prototype imports variants and page. It builds after
 # the frappe-ui step because it shares that step's output folder (emptyOutDir is off in both).
 RUNTIME_OUT="$STAGE" "$NM/.bin/vite" build -c "$WORK/vite.annotate.config.js" >/dev/null
+# The heading face and the pen of `sketch:page`, one weight each, Latin. OFL, licenses beside them in fonts/.
+cp "$WORK/fonts/Newsreader.woff2" "$WORK/fonts/Caveat-SemiBold.woff2" "$STAGE/"
 
 echo "[6/6] viewer + manifest"
 # boot.js is cached by the browser and by Cloudflare. The document names it
@@ -101,10 +103,13 @@ echo "[6/6] viewer + manifest"
 BOOT_VERSION=$(md5sum "$WORK/viewer/boot.js" | cut -c1-8)
 # The stylesheets are cached for a year, so they are named by hash the same way.
 CSS_VERSION=$(md5sum "$STAGE/frappe-ui.css" | cut -c1-8)
+# So is page.js: it gains parts, and a warm client must not miss one an agent already uses.
+PAGE_VERSION=$(md5sum "$STAGE/page.js" | cut -c1-8)
 COMPONENTS_VERSION=$(md5sum "$STAGE/frappe-ui-components.css" | cut -c1-8)
 sed -e "s#RUNTIME#$BASE#g" -e "s#SKETCH_DATA_SLOT#$DATA_SLOT#" \
   -e "s#BOOT_VERSION#$BOOT_VERSION#" \
   -e "s#CSS_VERSION#$CSS_VERSION#" -e "s#COMPONENTS_VERSION#$COMPONENTS_VERSION#" \
+  -e "s#PAGE_VERSION#$PAGE_VERSION#" \
   "$WORK/viewer/viewer.html" > "$STAGE/viewer.html"
 cp "$WORK/viewer/boot.js" "$STAGE/boot.js"
 node "$WORK/make-manifest.mjs" "$VERSION" "$STAGE/manifest.json"

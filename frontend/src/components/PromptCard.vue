@@ -12,8 +12,8 @@
  * the person asks for it.
  */
 import { computed, onBeforeUnmount, ref } from 'vue'
-import { Button } from 'frappe-ui'
-import { SETUP_SENTENCE, fillPrompt, SETUP_PROMPT } from '../setupPrompt'
+import { Button, Checkbox } from 'frappe-ui'
+import { PAGES_LABEL, SETUP_SENTENCE, pagesInSketch, setupPrompt } from '../setupPrompt'
 import { agentToken, copyText } from '../store'
 
 const emit = defineEmits<{ copy: [] }>()
@@ -32,13 +32,13 @@ const areas = computed(() =>
 
 /** The mask is the token's own length, so revealing it cannot rewrap the block. */
 const shown = computed(() =>
-  fillPrompt(SETUP_PROMPT, endpoint.value, revealed.value ? token.value : '•'.repeat(token.value.length)),
+  setupPrompt(endpoint.value, revealed.value ? token.value : '•'.repeat(token.value.length)),
 )
 
 async function copy(): Promise<void> {
   // `copyText` shows its own error toast and rethrows, so a refused copy changes nothing here.
   try {
-    await copyText(fillPrompt(SETUP_PROMPT, endpoint.value, token.value))
+    await copyText(setupPrompt(endpoint.value, token.value))
   } catch {
     return
   }
@@ -52,56 +52,61 @@ onBeforeUnmount(() => window.clearTimeout(timer))
 </script>
 
 <template>
-  <div
-    class="grid items-center gap-x-1 rounded-6 border border-outline-gray-1 p-4"
-    :style="{ gridTemplateColumns: 'minmax(0, 1fr) auto', gridTemplateAreas: areas }"
-  >
-    <p class="text-p-base text-ink-gray-8" style="grid-area: sentence">{{ SETUP_SENTENCE }}</p>
-
-    <Button
-      :aria-expanded="open"
-      class="-ml-2 mt-4 min-w-0 justify-self-start"
-      style="grid-area: link"
-      theme="gray"
-      variant="ghost"
-      @click="open = !open"
+  <div class="rounded-6 border border-outline-gray-1">
+    <div
+      class="grid items-center gap-x-1 p-4"
+      :style="{ gridTemplateColumns: 'minmax(0, 1fr) auto', gridTemplateAreas: areas }"
     >
-      <span class="truncate text-p-xs text-ink-gray-6">See what your agent will read</span>
-      <template #suffix>
-        <span
-          aria-hidden="true"
-          class="size-3.5 text-ink-gray-6"
-          :class="open ? 'lucide-chevron-up' : 'lucide-chevron-down'"
-        />
-      </template>
-    </Button>
-    <Button
-      class="mt-4 shrink-0 justify-self-end"
-      :disabled="!token"
-      :icon-left="copied ? 'lucide-check' : 'lucide-copy'"
-      :label="copied ? 'Copied' : 'Copy prompt'"
-      style="grid-area: copy"
-      theme="gray"
-      variant="solid"
-      @click="copy"
-    />
-    <span aria-live="polite" class="sr-only">{{ copied ? 'Prompt copied' : '' }}</span>
+      <p class="text-p-base text-ink-gray-8" style="grid-area: sentence">{{ SETUP_SENTENCE }}</p>
 
-    <div v-if="open" class="mt-3" style="grid-area: block">
-      <div class="flex h-7 items-center justify-between gap-3">
-        <p class="text-p-sm text-ink-gray-5">Setup prompt</p>
-        <Button
-          :aria-label="revealed ? 'Hide token' : 'Show token'"
-          class="-mr-2"
-          :icon-left="revealed ? 'lucide-eye-off' : 'lucide-eye'"
-          theme="gray"
-          variant="ghost"
-          @click="revealed = !revealed"
-        >
-          {{ revealed ? 'Hide' : 'Show' }}
-        </Button>
+      <Button
+        :aria-expanded="open"
+        class="-ml-2 mt-4 min-w-0 justify-self-start"
+        style="grid-area: link"
+        theme="gray"
+        variant="ghost"
+        @click="open = !open"
+      >
+        <span class="truncate text-p-xs text-ink-gray-6">See what your agent will read</span>
+        <template #suffix>
+          <span
+            aria-hidden="true"
+            class="size-3.5 text-ink-gray-6"
+            :class="open ? 'lucide-chevron-up' : 'lucide-chevron-down'"
+          />
+        </template>
+      </Button>
+      <Button
+        class="mt-4 shrink-0 justify-self-end"
+        :disabled="!token"
+        :icon-left="copied ? 'lucide-check' : 'lucide-copy'"
+        :label="copied ? 'Copied' : 'Copy prompt'"
+        style="grid-area: copy"
+        theme="gray"
+        variant="solid"
+        @click="copy"
+      />
+      <span aria-live="polite" class="sr-only">{{ copied ? 'Prompt copied' : '' }}</span>
+
+      <div v-if="open" class="mt-3" style="grid-area: block">
+        <div class="flex h-7 items-center justify-between gap-3">
+          <p class="text-p-sm text-ink-gray-5">Setup prompt</p>
+          <Button
+            :aria-label="revealed ? 'Hide token' : 'Show token'"
+            class="-mr-2"
+            :icon-left="revealed ? 'lucide-eye-off' : 'lucide-eye'"
+            theme="gray"
+            variant="ghost"
+            @click="revealed = !revealed"
+          >
+            {{ revealed ? 'Hide' : 'Show' }}
+          </Button>
+        </div>
+        <pre class="mt-2 whitespace-pre-wrap break-words rounded-4 bg-surface-gray-1 p-3 font-mono text-p-xs text-ink-gray-8">{{ shown }}</pre>
       </div>
-      <pre class="mt-2 whitespace-pre-wrap break-words rounded-4 bg-surface-gray-1 p-3 font-mono text-p-xs text-ink-gray-8">{{ shown }}</pre>
+    </div>
+    <div class="border-t border-outline-gray-1 px-4 py-3">
+      <Checkbox v-model="pagesInSketch" :label="PAGES_LABEL" size="md" />
     </div>
   </div>
 </template>

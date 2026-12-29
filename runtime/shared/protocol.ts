@@ -848,6 +848,7 @@ export type ToFrame = {
 	display: {
 		newOptions?: string[]
 		reserve?: number
+		shareRoom?: number
 		corner?: string
 		busyTile?: string
 		menuTile?: string
@@ -979,6 +980,7 @@ export const toFrame: { [K in keyof ToFrame]: (d: Obj) => ToFrame[K] | null } = 
 		some({
 			newOptions: strings(d.newOptions, CAPS.options),
 			reserve: num(d.reserve),
+			shareRoom: num(d.shareRoom),
 			corner: str(d.corner, 40),
 			busyTile: str(d.busyTile),
 			menuTile: str(d.menuTile),

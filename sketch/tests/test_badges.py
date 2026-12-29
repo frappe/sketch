@@ -618,7 +618,7 @@ class TestTheSeenDoor(BadgeCase):
 		self.assertEqual(self.mark(self.owner, threads="not json", variants="{}")["marked"], 0)
 
 	def test_a_stranger_on_a_private_prototype_gets_a_404(self):
-		frappe.db.set_value("Sketch Prototype", self.name, "is_public", 0)
+		frappe.db.set_value("Sketch Prototype", self.name, "access", "invited")
 		with self.assertRaises(frappe.DoesNotExistError):
 			self.mark(self.stranger, threads="[]")
 

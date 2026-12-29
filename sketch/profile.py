@@ -56,6 +56,12 @@ GITHUB_AVATAR_URL = "https://avatars.githubusercontent.com/u/{}?v=4"
 
 def set_name(user: str, name: str | None) -> None:
 	"""Trim and store the display name. Refuses an empty or too long one."""
+	# `User.validate` builds `full_name` from these three.
+	_save_user(user, first_name=clean_name(name), middle_name=None, last_name=None)
+
+
+def clean_name(name: str | None) -> str:
+	"""The display name trimmed. Refuses an empty or too long one."""
 	value = (name or "").strip()
 	if not value:
 		frappe.throw(_("Enter a name."), frappe.ValidationError)
@@ -63,9 +69,7 @@ def set_name(user: str, name: str | None) -> None:
 		frappe.throw(
 			_("Use a name of {0} characters or fewer.").format(NAME_MAX_LENGTH), frappe.ValidationError
 		)
-
-	# `User.validate` builds `full_name` from these three.
-	_save_user(user, first_name=value, middle_name=None, last_name=None)
+	return value
 
 
 def upload_photo(user: str, content: bytes | None) -> None:

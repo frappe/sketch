@@ -148,7 +148,9 @@ class TestPeopleServed(IntegrationTestCase):
 		manifest = json.loads(open(os.path.join(self.folder, "manifest.json")).read())
 		self.assertEqual(manifest["importMap"]["sketch:people"], "people.js")
 		html = open(os.path.join(self.folder, "viewer.html")).read()
-		self.assertIn(f'"sketch:people": "/assets/sketch/runtimes/{self.pin}/people.js"', html)
+		# Cached for a year, so a rebuilt file has to be a new URL.
+		for name in ("people", "ui", "page"):
+			self.assertRegex(html, f'"sketch:{name}": "/assets/sketch/runtimes/{self.pin}/{name}.js\\?v=[0-9a-f]{{8}}"')
 
 	def test_every_picture_is_served_with_its_type(self):
 		utils.require_webserver()

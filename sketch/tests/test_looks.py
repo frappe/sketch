@@ -7,6 +7,7 @@ The example app is the page every agent starts from, so it is rendered here from
 changes under it, or a line of it is wrong, this fails before an agent copies it.
 """
 
+import json
 import re
 from pathlib import Path
 from unittest.mock import patch
@@ -14,7 +15,7 @@ from unittest.mock import patch
 import frappe
 from frappe.tests import IntegrationTestCase
 
-from sketch import checkd
+from sketch import checkd, custom_sizes
 from sketch.mcp import tools
 from sketch.tests import utils
 
@@ -112,6 +113,28 @@ class TestLooks(IntegrationTestCase):
 	def test_a_size_made_up_by_hand_is_reported(self):
 		self.assertIn("custom-size", self.page("d2t-looks-sizes", "<p class='max-w-[60rem]'>Tidewell</p>"))
 		self.assertNotIn("custom-size", self.page("d2t-looks-steps", "<p class='max-w-4xl'>Tidewell</p>"))
+
+	def test_every_step_check_names_is_one_the_runtime_draws(self):
+		"""`custom_sizes` keeps frappe-ui's scales by hand, so each step is measured on a page: the second route opens once every style is in."""
+		scales = (
+			("w", "width", custom_sizes.STEPS),
+			("text", "fontSize", custom_sizes.TYPE),
+			("rounded", "borderTopLeftRadius", custom_sizes.CORNERS),
+			("max-w", "maxWidth", custom_sizes.WIDTHS),
+		)
+		steps = [[f"{utility}-{step}", prop, px] for utility, prop, scale in scales for px, step in scale.items()]
+		probes = "".join(f'<i class="{name}" />' for name, _, _ in [*steps, ["rounded-full", "", 0]])
+		script = f"""const px = (name, prop) => parseFloat(getComputedStyle(document.getElementsByClassName(name)[0])[prop])
+			const wrong = {json.dumps(steps)}.filter(([name, prop, size]) => Math.abs(px(name, prop) - size) > 0.1).map(([name, prop]) => `${{name}} is ${{px(name, prop)}}px`)
+			if (!(px('rounded-full', 'borderTopLeftRadius') > {custom_sizes.PILL_CORNER})) wrong.push('rounded-full')
+			if (wrong.length) throw new Error(wrong.join(', '))"""
+		files = {
+			"src/App.vue": f"<template><div hidden>{probes}</div><RouterView /></template>",
+			"src/router.ts": "import Steps from './Steps.vue'\nexport default [{ path: '/', component: { render: () => null } }, { path: '/steps', component: Steps }]",
+			"src/Steps.vue": f"<script setup>{script}</script><template><p>Steps</p></template>",
+		}
+		result = self.check("d2t-looks-scale", files)
+		self.assertEqual((result["status"], result["visited"]), ("ok", ["/", "/steps"]), result["errors"])
 
 	def test_a_record_reads_down_one_narrow_column_with_no_frames(self):
 		script = """import { nextTick, onMounted, ref } from 'vue'

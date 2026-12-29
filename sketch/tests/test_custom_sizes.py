@@ -1,7 +1,7 @@
 # Copyright (c) 2026, Faris Ansari and contributors
 # For license information, please see license.txt
 
-"""Sizes made up by hand: what `check` says about them, and that every step it names is one the runtime draws."""
+"""Sizes made up by hand: what `check` says about them. That the runtime draws every step it names is measured in `test_looks`."""
 
 import time
 from unittest import TestCase

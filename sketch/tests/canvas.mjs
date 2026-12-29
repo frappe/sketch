@@ -2,10 +2,11 @@
 // stdout and makes the assertions.
 //
 //   node canvas.mjs <playwright entry> <json: host, port, viewer, slug, name, sids, csrf, shots>
+import { existsSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 
 const [, , playwrightEntry, about] = process.argv
-const { chromium } = await import(pathToFileURL(playwrightEntry).href)
+const { chromium, webkit } = await import(pathToFileURL(playwrightEntry).href)
 const { host, port, viewer, slug, name, sids, csrf, shots } = JSON.parse(about)
 
 const ORIGIN = `http://${host}:${port}`
@@ -255,6 +256,27 @@ try {
 	answer.fitted.old = await alone(older)
 	await owner.screenshot({ path: `${shots}/fitted-pin.png` })
 	await call(owner, 'comment_delete', { comment: older })
+
+	// ---- Where it opens when its styles come long after its script, in WebKit too where it is installed
+	answer.opens = {}
+	for (const engine of ['chromium', 'webkit']) {
+		if (engine === 'webkit' && !existsSync(webkit.executablePath())) continue
+		const other = engine === 'chromium' ? browser : await webkit.launch()
+		for (const late of [0, 1500]) {
+			const context = await other.newContext({ viewport: { width: 1280, height: 800 } })
+			const page = await context.newPage()
+			await page.route(/\.css(\?|$)/, async (route) => (await sleep(late), route.continue().catch(() => {})))
+			for (const query of ['', '&view=variants', PANEL]) {
+				await page.goto(`${ORIGIN}${viewer}?map=1${query}`, { waitUntil: 'load', timeout: BOOT_MS })
+				await onCanvas(page)
+				await sleep(SETTLE_MS)
+				const at = await page.locator('[data-tile-id]').first().boundingBox()
+				;((answer.opens[engine] ??= {})[query] ??= []).push({ ...at, zoom: await page.getByText(/^\d+%$/).first().innerText() })
+			}
+			await context.close()
+		}
+		if (other !== browser) await other.close()
+	}
 
 	// ---- A note on an option
 	await canvas(owner, '&view=variants&pick=var:layout-ijc3')

@@ -75,11 +75,9 @@ async function read() {
 	page.on('response', (r) => r.url().endsWith('.br') && answer.bundles.push(r.status()))
 	const address = `${site}${viewer}?map=1`
 	const settle = () => page.waitForTimeout(1500)
-	// Fitted by hand (0): in WebKit it opens far too small now and then, when its styles come after its script.
 	const open = async (id) => {
 		await page.goto(address)
 		await page.locator(`[data-tile-id="${id}"]`).waitFor({ timeout: 60000 })
-		await page.keyboard.press('0')
 		await settle()
 	}
 	const copies = () => page.evaluate(() => [...document.querySelectorAll('iframe')].map((f) => ({ sandbox: f.getAttribute('sandbox'), shown: f.style.opacity === '' })))

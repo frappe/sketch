@@ -313,6 +313,14 @@ class TestCanvas(IntegrationTestCase):
 		self.assertLess(home["top"], two["top"], self.say())
 		self.assertGreaterEqual(home["top"], 0, self.say())
 
+	def test_it_opens_at_the_same_place_when_its_styles_are_late(self):
+		"""It measures its room, and Safari can run its script before its style sheets are in."""
+		self.assertIn("chromium", self.answer["opens"], self.say())
+		for engine, views in self.answer["opens"].items():
+			for view, (at_once, late) in views.items():
+				with self.subTest(engine=engine, view=view):
+					self.assertEqual(late, at_once)
+
 	def test_a_prototypes_own_canvas_in_its_address_is_left_alone(self):
 		self.assertIn("#/two?canvas=blue", self.answer["ownCanvas"], self.say())
 

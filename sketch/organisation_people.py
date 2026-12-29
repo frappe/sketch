@@ -324,16 +324,23 @@ def _save_admins(domain: str, users: list[str]) -> None:
 
 @frappe.whitelist(methods=["GET"])
 def removal_preview(domain: str, email: str) -> dict:
-	"""How many prototypes by people here this member was invited to by name, for the confirm dialog. Admins only.
+	"""What the confirm dialog says. Admins only.
+
+	`prototypes` is how many by people here this member was invited to by name. `also_removed` is the
+	work address of every other account that goes with theirs, because it uses the same mailbox.
 
 	An invitation waiting at a private address of theirs is not counted: an admin who sees the count
 	change would learn whose address it is (`sketch.email_invites`).
 	"""
 	require_admin(domain)
-	going = organisation.leaving(domain, _find(domain, email))
+	who = _find(domain, email)
+	going = organisation.leaving(domain, who)
 	_refuse_none_left(admins(domain), going)
 	at_work = set().union(*(organisation.addresses_at(domain, one) for one in going))
-	return {"prototypes": len({row.prototype for _doctype, row in _seats(domain, going, at_work)})}
+	return {
+		"prototypes": len({row.prototype for _doctype, row in _seats(domain, going, at_work)}),
+		"also_removed": sorted(_label(domain, one) for one in going - {who}),
+	}
 
 
 @frappe.whitelist(methods=["POST"])

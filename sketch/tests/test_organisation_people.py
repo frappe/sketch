@@ -538,6 +538,23 @@ class TestRemoval(SharedCase):
 		self.add_back(second)
 		self.assert_in(second)
 
+	def test_the_dialog_is_told_which_accounts_go_too(self):
+		def also(label: str) -> list[str]:
+			email = self.work_address(label)
+			return self.at(self.ana, organisation_people.removal_preview, email)["also_removed"]
+
+		cal, desk = self.member("cal"), self.member("support")
+		self.assertEqual(also("bob"), [])
+		organisation.confirm(self.bob, self.work_address("support+bob"), organisation.CODE)
+		organisation.confirm(cal, self.work_address("support+cal"), organisation.CODE)
+		self.assertEqual(also("bob"), [self.work_address("support")], "cal has an address of their own")
+		second = self.existing_user("second")
+		organisation.confirm(second, self.work_address("support+old"), organisation.CODE)
+		self.assertEqual(also("bob"), [self.work_address("support+old"), self.work_address("support")])
+
+		self.remove(self.ana, "bob")
+		self.assertEqual(organisation.members(self.domain, [self.bob, cal, desk, second]), {cal})
+
 	def test_adding_one_back_brings_back_nobody_else(self):
 		"""Two people read support@, and it has an account of its own. Each is removed, and each is a row."""
 		cal, desk = self.member("cal"), self.member("support")
@@ -916,7 +933,7 @@ class TestRemoval(SharedCase):
 
 		preview = self.at(self.ana, organisation_people.removal_preview, self.work_address("bob"))
 		self.assertEqual(
-			preview, {"prototypes": 2}, "a count with the private one in it would name whose it is"
+			preview["prototypes"], 2, "a count with the private one in it would name whose it is"
 		)
 
 		self.remove(self.ana, "bob", from_prototypes=True)

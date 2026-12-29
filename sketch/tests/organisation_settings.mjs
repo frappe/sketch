@@ -403,6 +403,28 @@ try {
 		await context.close()
 	}
 
+	// Removing somebody who reads a shared inbox takes that inbox's accounts out too, and the dialog names them.
+	{
+		const { context, page, dialog } = await open(sids.inboxes)
+		await panel(page)
+		await ready(dialog)
+		answer.inboxes = {}
+		for (const [key, name] of [
+			['one', 'Ben Ocampo'],
+			['two', 'Cy Duarte'],
+			['none', 'Support'],
+		]) {
+			await menu(page, dialog, name)
+			await page.getByRole('menuitem', { name: `Remove ${name}`, exact: true }).click()
+			await top(page).getByRole('button', { name: 'Remove', exact: true }).and(page.locator(':enabled')).waitFor()
+			answer.inboxes[key] = await text(top(page))
+			await shot(page, `29-remove-shared-inbox-${key}-desktop`)
+			await top(page).getByRole('button', { name: 'Cancel' }).click()
+			await sleep(500)
+		}
+		await context.close()
+	}
+
 	// From one organisation's prototypes to another's in one tab: never the old cards under the new name.
 	{
 		const { context, page } = await open(sids.mover)

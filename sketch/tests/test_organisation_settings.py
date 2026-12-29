@@ -70,6 +70,7 @@ class TestOrganisationSettings(IntegrationTestCase):
 		cls.managed = f"harbourline-{token}.example"
 		cls.shared = f"tidewater-{token}.example"
 		cls.github = f"fernhill-{token}.example"
+		cls.inboxes = f"larkspur-{token}.example"
 		cls.name = organisation.name_of(cls.domain)
 		for domain in (
 			cls.domain,
@@ -81,6 +82,7 @@ class TestOrganisationSettings(IntegrationTestCase):
 			cls.managed,
 			cls.shared,
 			cls.github,
+			cls.inboxes,
 		):
 			cls.addClassCleanup(PeopleCase.drop_domain, domain)
 
@@ -90,6 +92,7 @@ class TestOrganisationSettings(IntegrationTestCase):
 		cls.make_ten()
 		cls.make_two_organisations()
 		cls.make_named_by_github()
+		cls.make_shared_inboxes()
 		frappe.db.commit()
 
 		cls.shots = os.environ.get("SKETCH_SHOTS") or tempfile.mkdtemp(prefix="sketch-organisation-settings-")
@@ -224,6 +227,23 @@ class TestOrganisationSettings(IntegrationTestCase):
 		cls.share_one(admin, "Alderwick rota")
 
 	@classmethod
+	def make_shared_inboxes(cls):
+		"""One inbox has an account of its own, and another has two. A colleague reads each."""
+		admin = cls.person("inboxes", "Ada Quill", cls.inboxes)
+		for label, name, also in (
+			("ben", "Ben Ocampo", "support+ben"),
+			("cy", "Cy Duarte", "press+cy"),
+			("support", "Support", ""),
+			("press", "Press", ""),
+		):
+			user = cls.person(label, name, cls.inboxes)
+			if also:
+				organisation.confirm(user, f"{also}@{cls.inboxes}", organisation.CODE)
+		organisation.confirm(cls.person("press2", "Press Two"), f"press+2@{cls.inboxes}", organisation.CODE)
+		with set_user(admin):
+			organisation_people.become_admin(cls.inboxes)
+
+	@classmethod
 	def make_two_organisations(cls):
 		"""Dana manages the first and shares with the second, which has an admin of its own."""
 		both = cls.person("both", "Dana Whitlock", cls.managed)
@@ -280,6 +300,7 @@ class TestOrganisationSettings(IntegrationTestCase):
 			"longest": "longest",
 			"many": "many",
 			"ten": "ten",
+			"inboxes": "inboxes",
 			"both": "both",
 			"mover": "mover",
 			"named": "gita",
@@ -389,6 +410,15 @@ class TestOrganisationSettings(IntegrationTestCase):
 		self.assertFalse(
 			frappe.db.count(sharing.EDITOR, {"user": self.users["bob"]}), "the invitations stay gone"
 		)
+
+	def test_removing_names_the_accounts_that_go_too(self):
+		seen = self.answer["inboxes"]
+		self.assertIn(
+			f"This also removes support@{self.inboxes}, which uses the same mailbox.", seen["one"], self.say()
+		)
+		self.assertIn("This also removes 2 other accounts that use the same mailbox.", seen["two"])
+		self.assertNotIn("This also removes", seen["none"])
+		self.assertNotIn("This also removes", self.answer["admin"]["removeDialog"])
 
 	def test_invites_are_listed_and_can_be_cancelled(self):
 		seen = self.answer["admin"]

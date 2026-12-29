@@ -13,8 +13,6 @@ import type { Organisation } from '../types'
 const emit = defineEmits<{ confirmed: [organisation: Organisation]; cancel: [] }>()
 
 const CODE_LENGTH = 6
-/** The server refuses another code sooner than this (`sketch/sign_in.py`). */
-const RESEND_SECONDS = 30
 
 const step = ref<'email' | 'code'>('email')
 const email = ref('')
@@ -24,7 +22,7 @@ const wait = ref(0)
 const form = ref<HTMLElement | null>(null)
 let timer: number | undefined
 
-const send = useCall<unknown, { email: string }>({
+const send = useCall<{ resend_in: number }, { email: string }>({
   url: '/api/v2/method/sketch.work_email.send_code',
   method: 'POST',
   immediate: false,
@@ -55,20 +53,21 @@ async function sendCode(): Promise<void> {
   if (send.loading || !email.value.trim()) return
   problem.value = ''
   try {
-    await send.submit({ email: email.value.trim() })
+    const sent = await send.submit({ email: email.value.trim() })
+    countDown(sent?.resend_in ?? 0)
   } catch (error) {
     problem.value = errorText(error)
     return
   }
   code.value = ''
   step.value = 'code'
-  countDown()
   await focusField()
 }
 
-function countDown(): void {
+/** Resend stays locked for as long as the server refuses another code. */
+function countDown(seconds: number): void {
   window.clearInterval(timer)
-  wait.value = RESEND_SECONDS
+  wait.value = seconds
   timer = window.setInterval(() => {
     wait.value -= 1
     if (wait.value <= 0) window.clearInterval(timer)

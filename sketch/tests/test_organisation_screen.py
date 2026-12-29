@@ -124,7 +124,11 @@ class TestOrganisationScreen(IntegrationTestCase):
 		self.assertEqual((page["path"], page["bar"]), ("/", [OURS, THEIRS]), self.say())
 
 	def test_adding_a_work_email_in_settings_says_it_is_confirmed(self):
-		self.assertEqual((self.answer["workEmail"]["toast"], self.answer["workEmail"]["form"]), (1, 0), self.say())
+		found = self.answer["workEmail"]
+		self.assertEqual((found["toast"], found["form"]), (1, 0), self.say())
+
+	def test_resend_stays_locked_for_as_long_as_the_server_says(self):
+		self.assertRegex(self.answer["workEmail"]["locked"], "^Resend in [67]s$", self.say())
 
 	def test_the_bar_fits_at_every_width_with_a_long_domain(self):
 		for at in self.answer["busyWidths"]:

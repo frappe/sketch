@@ -276,7 +276,7 @@
 				</p>
 				<div class="auth-code-actions">
 					<button class="auth-btn auth-btn--ghost" id="resend" type="button" disabled>
-						<span class="auth-btn-label">Resend in 30s</span>
+						<span class="auth-btn-label">Resend code</span>
 					</button>
 					<button class="auth-btn auth-btn--ghost" id="change-email" type="button">
 						<span class="auth-btn-label">Change email</span>
@@ -292,7 +292,6 @@
 <script>
 (function () {
 	var LENGTH = 6;
-	var RESEND_SECONDS = 30;
 	var NETWORK_ERROR = "Couldn't reach Sketch. Check your connection and try again.";
 	var GENERIC_ERROR = "Something went wrong. Try again.";
 
@@ -377,17 +376,17 @@
 		var value = emailInput.value.trim();
 		if (!EMAIL.test(value)) { emailProblem("Enter a valid email."); emailInput.focus(); return; }
 		address = value;
-		sendCode(emailSubmit, function () { openCode(true); }, emailProblem);
+		sendCode(emailSubmit, function (wait) { openCode(true, wait); }, emailProblem);
 	});
 
-	/* The same call serves the first send and Resend. */
+	/* The same call serves the first send and Resend. `done` gets the seconds until the next one. */
 	function sendCode(button, done, fail) {
 		busy = true;
 		setLoading(button, true);
 		call("sketch.sign_in.send_code", { email: address }).then(function (result) {
 			busy = false;
 			setLoading(button, false);
-			if (result.ok) done(); else fail(result.message);
+			if (result.ok) done(result.message.resend_in); else fail(result.message);
 		});
 	}
 
@@ -483,9 +482,8 @@
 		});
 	}
 
-	/* Resend is locked for 30 seconds after a code goes out. */
-	function startCountdown() {
-		var left = RESEND_SECONDS;
+	/* Resend is locked for a while after a code goes out. The server says how long. */
+	function startCountdown(left) {
 		clearInterval(timer);
 		function paint() {
 			resend.disabled = left > 0;
@@ -502,14 +500,14 @@
 	resend.addEventListener("click", function () {
 		if (busy) return;
 		codeProblem("");
-		sendCode(resend, function () {
+		sendCode(resend, function (wait) {
 			boxes.forEach(function (b) { b.value = ""; });
-			startCountdown();
+			startCountdown(wait);
 			focusBox(0);
 		}, function (message) { codeProblem(message); });
 	});
 
-	function openCode(push) {
+	function openCode(push, wait) {
 		title.textContent = "Check your email";
 		sub.textContent = "We sent a 6-digit code to " + address + ".";
 		emailStep.hidden = true;
@@ -518,7 +516,7 @@
 		codeProblem("");
 		codeStatus.hidden = true;
 		setBoxesDisabled(false);
-		startCountdown();
+		startCountdown(wait);
 		if (push) history.pushState({ step: "code" }, "", "#code");
 		focusBox(0);
 	}

@@ -74,5 +74,8 @@ class TestLoginCode(IntegrationTestCase):
 			self.seen["closed"], "/u/nobody-here/nothing?theme=dark#/deals?s=deals.loading", self.say()
 		)
 
+	def test_resend_stays_locked_for_as_long_as_the_server_says(self):
+		self.assertRegex(self.seen["locked"].strip(), "^Resend in [67]s$", self.say())
+
 	def test_no_page_errors(self):
 		self.assertEqual(self.seen["errors"], [], self.say())

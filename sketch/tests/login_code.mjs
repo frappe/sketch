@@ -50,7 +50,7 @@ try {
 	{
 		const page = await browser.newPage()
 		page.on('pageerror', (e) => answer.errors.push(String(e).slice(0, 300)))
-		await page.route('**/sketch.sign_in.send_code', (route) => route.fulfill({ json: { message: { resend_in: 30 } } }))
+		await page.route('**/sketch.sign_in.send_code', (route) => route.fulfill({ json: { message: { resend_in: 7 } } }))
 		await page.route('**/sketch.sign_in.verify_code', (route) => {
 			answer.sent.push(route.request().postDataJSON().code)
 			const message = JSON.stringify([JSON.stringify({ message: REFUSAL })])
@@ -60,6 +60,7 @@ try {
 		await page.fill('#email', 'code@example.com')
 		await page.keyboard.press('Enter')
 		await page.locator('#step-code').waitFor()
+		answer.locked = await page.locator('#resend').innerText()
 
 		answer.refused = await refuse(page)
 		await page.keyboard.press('Backspace')

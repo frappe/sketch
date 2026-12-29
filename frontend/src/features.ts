@@ -22,7 +22,7 @@ export interface Feature {
 }
 
 /** Bump when a picture is recaptured under the same name. Assets are cached for 12 hours. */
-const IMAGES_VERSION = '2026-12-15'
+const IMAGES_VERSION = '2026-12-30'
 
 export function imageUrl(name: string, theme: 'light' | 'dark'): string {
   return `/assets/sketch/images/features/${name}-${theme}.webp?v=${IMAGES_VERSION}`
@@ -39,7 +39,14 @@ export const features: Feature[] = [
     id: 'pages',
     title: 'Pages',
     line: 'Reports, plans and reviews made with frappe-ui, with charts and a contents list.',
-    shots: [],
+    shots: [
+      {
+        name: 'pages',
+        alt: 'A Page about where new teams stop, with a contents list, a bar chart and a Share button',
+        width: 1588,
+        height: 1026,
+      },
+    ],
   },
   {
     id: 'variants',
@@ -109,13 +116,27 @@ export const features: Feature[] = [
     id: 'sharing',
     title: 'Sharing',
     line: 'Invite editors by email or username, and choose who else can open a prototype: your organisation, anyone with the link, or everyone.',
-    shots: [{ name: 'share', alt: 'The Share dialog', width: 1500, height: 660 }],
+    shots: [
+      {
+        name: 'share',
+        alt: 'The Share dialog, with two editors and Who can open it set to Anyone with the link',
+        width: 1588,
+        height: 737,
+      },
+    ],
   },
   {
     id: 'organisation',
     title: 'Organisation',
     line: 'Everyone with the same work email domain, in one place. Share with all of them at once.',
-    shots: [],
+    shots: [
+      {
+        name: 'organisation',
+        alt: 'The Organisation settings of Lumenworks, with its five members and an Invite button',
+        width: 1588,
+        height: 889,
+      },
+    ],
   },
   {
     id: 'history',

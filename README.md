@@ -50,6 +50,13 @@ Real frappe-ui components and tokens, rendered in the browser and reloaded on ev
 **Pages**<br>
 Reports, plans and reviews made with frappe-ui, with charts and a contents list.
 
+<div align="center">
+<picture>
+    <source media="(prefers-color-scheme: dark)" srcset="sketch/public/images/features/pages-dark.webp">
+    <img alt="A Page about where new teams stop, with a contents list, a bar chart and a Share button" src="sketch/public/images/features/pages-light.webp">
+</picture>
+</div>
+
 <br>
 
 **Variants and canvas**<br>
@@ -122,7 +129,7 @@ Invite editors by email or username, and choose who else can open a prototype: y
 <div align="center">
 <picture>
     <source media="(prefers-color-scheme: dark)" srcset="sketch/public/images/features/share-dark.webp">
-    <img alt="The Share dialog" src="sketch/public/images/features/share-light.webp">
+    <img alt="The Share dialog, with two editors and Who can open it set to Anyone with the link" src="sketch/public/images/features/share-light.webp">
 </picture>
 </div>
 
@@ -130,6 +137,13 @@ Invite editors by email or username, and choose who else can open a prototype: y
 
 **Organisation**<br>
 Everyone with the same work email domain, in one place. Share with all of them at once.
+
+<div align="center">
+<picture>
+    <source media="(prefers-color-scheme: dark)" srcset="sketch/public/images/features/organisation-dark.webp">
+    <img alt="The Organisation settings of Lumenworks, with its five members and an Invite button" src="sketch/public/images/features/organisation-light.webp">
+</picture>
+</div>
 
 <br>
 

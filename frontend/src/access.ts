@@ -18,9 +18,7 @@ export function levelChoices(domain: string | null): LevelChoice[] {
     {
       value: 'domain',
       label: domain ? `Anyone at ${domain}` : 'Anyone at your organisation',
-      help: domain
-        ? `Anyone signed in with an email at ${domain} can view and comment. Listed for everyone at ${domain}.`
-        : '',
+      help: domain ? 'They can view and comment, and see it listed.' : '',
     },
     { value: 'link', label: 'Anyone with the link', help: "No sign-in needed to view. It isn't listed anywhere." },
     { value: 'public', label: 'Public', help: "Anyone can view it, and it's listed in public prototypes." },

@@ -51,17 +51,18 @@ def recorded(bundle: str) -> dict:
 	}
 	keys = ("home", "two", "flow:go:0", "flow:go:1")
 	return {
-		"files": {"0-s": PICTURE, "1-c": bundle},
+		"files": {"0-s": PICTURE, "1-c": bundle, "2-l": PICTURE},
 		"map": {
 			"v": 1,
 			"size": {"w": 1280, "h": 800},
 			"home": "home",
-			"screens": [screen("home"), screen("two", parent="home")],
-			"areas": [{"name": "All", "ids": ["home", "two"]}],
+			"screens": [screen("home"), screen("two", parent="home"), screen("big", parent="home")],
+			"areas": [{"name": "All", "ids": ["home", "two", "big"]}],
 			"links": [],
 			"flows": [flow],
-			"pics": {key: [0, 0] for key in keys},
+			"pics": {key: [0, 0] for key in (*keys, "big")},
 			"copies": {key: [1, 0 if key == "home" else 1] for key in keys},
+			"photos": {"big": [2, 2]},
 		},
 	}
 
@@ -109,6 +110,10 @@ class TestMapCopies(IntegrationTestCase):
 			self.assertEqual([copy["shown"] for copy in answer["tiles"]], [True, True], said)
 			self.assertEqual([copy["shown"] for copy in answer["enlarged"]], [True], said)
 			self.assertEqual(answer["errors"], [], said)
+
+	def test_a_page_that_could_not_be_kept_is_its_large_picture(self):
+		for answer, said in self.each():
+			self.assertEqual(answer["large"], [["0-s.webp", "2-l.webp"]] * 2, said)
 
 	def test_only_the_fonts_of_sketch_are_asked_for(self):
 		ours = f"http://{utils.site_host()}:{utils.webserver_port()}/sketch-runtime/ours.woff2"

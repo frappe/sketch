@@ -73,6 +73,15 @@ class TestCheckdHostilePage(IntegrationTestCase):
 	def test_a_still_that_is_far_larger_once_drawn_is_not_kept(self):
 		self.assertEqual(self.answers["bomb"], [0, -1])
 
+	def test_a_page_that_is_too_large_to_be_kept_has_a_large_picture(self):
+		many, heavy = self.answers["many"], self.answers["heavy"]
+		self.assertEqual((many["copies"], list(many["photos"])), (["few"], ["many"]))
+		self.assertEqual((heavy["copies"], list(heavy["photos"])), ([], ["heavy"]))
+		for answer in (many, heavy):
+			for pair in answer["photos"].values():
+				self.assertTrue({f"{number}-l" for number in pair} <= set(answer["files"]), answer["files"])
+			self.assertFalse(answer["unfinished"])
+
 	def test_a_page_does_not_speak_for_the_service(self):
 		# Each of these has the caller ask again, for ever if the page may say it.
 		for key in ("busy", "stopped", "busyList", "stoppedList"):

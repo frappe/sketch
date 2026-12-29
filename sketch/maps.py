@@ -42,6 +42,8 @@ ROOT = ("private", "files", "sketch-maps")
 
 META = "meta.json"
 MAP = "map.json"
+#: What is on each picture of the recording (`map_recording.pack_lists`).
+LISTS = "elements.gz"
 #: What the second part of a recording needs from the first. It is never served (`file_path`).
 PLAN = "plan.json"
 #: Empty. Its mtime is when somebody last opened the map. A file of its own, so a reader never writes `meta.json`
@@ -131,9 +133,8 @@ def file_path(name: str, stamp: str, filename: str) -> str | None:
 	"""Absolute path of one file of one recording, or None when it is not a name this module writes."""
 	stem, dot, kind = filename.partition(".")
 	known = (
-		filename == MAP
+		filename in (MAP, LISTS)
 		or (dot and kind == "webp" and map_recording.PICTURE.fullmatch(stem))
-		or (dot and kind == "json" and map_recording.ELEMENTS.fullmatch(stem))
 		or (dot and kind == "br" and map_recording.COPIES.fullmatch(stem))
 	)
 	if not known or not STAMP.fullmatch(stamp):
@@ -147,12 +148,12 @@ def forget(name: str) -> None:
 	shutil.rmtree(map_dir(name), ignore_errors=True)
 
 
-def store(name: str, answer: dict, rev: str, had: dict[str, str] | None = None) -> str:
+def store(name: str, answer: dict, rev: str, had: dict[str, str | bytes] | None = None) -> str:
 	"""Keep a recording as the current map of a Prototype. Returns its stamp, or "" when it shows nothing.
 
 	`rev` is the tree the recording was made of, read before it started, so a
 	file written meanwhile leaves the map stale (as in `thumbnails.store`).
-	`had` is the pictures of an earlier recording this one still shows, by path.
+	`had` is the files of an earlier recording this one still shows (`map_views.stored_files`).
 	"""
 	from sketch import map_views
 
@@ -172,8 +173,12 @@ def store(name: str, answer: dict, rev: str, had: dict[str, str] | None = None) 
 	folder = os.path.join(map_dir(name), stamp)
 	os.makedirs(folder)
 	try:
-		for key in map_recording.used(recording) & files.keys():
-			_keep(files[key], os.path.join(folder, map_recording.file_name(key)))
+		kept = {key: files[key] for key in map_recording.used(recording) & files.keys()}
+		lists = {key: kept.pop(key) for key in list(kept) if map_recording.ELEMENTS.fullmatch(key)}
+		for key, picture in kept.items():
+			_keep(picture, os.path.join(folder, map_recording.file_name(key)))
+		if lists:
+			_keep(map_recording.pack_lists(lists), os.path.join(folder, LISTS))
 		with open(os.path.join(folder, MAP), "w", encoding="utf-8") as handle:
 			json.dump(recording, handle, ensure_ascii=False, separators=(",", ":"))
 		if plan:
@@ -184,6 +189,9 @@ def store(name: str, answer: dict, rev: str, had: dict[str, str] | None = None) 
 		raise
 
 	stored = meta(name)
+	if stored.get("recorder") != map_recording.RECORDER:
+		# Kept in another way, and many times as large. A page that shows it asks for this one within seconds.
+		stored = {}
 	before = stored.get("stamp")
 	unfinished = int(time.time()) if answer["map"].get("unfinished") is True else 0
 	_save_meta(
@@ -450,7 +458,8 @@ def opened(name: str, *, may_refresh: bool) -> dict:
 
 	The owner and invited editors get a new recording whenever the tree has
 	changed. Anyone else only gets the first one, with its second part when that
-	got lost, and all of them together one at a time: a stranger must not be
+	got lost, and the first of a newer recorder, as the one there is may show no
+	page sharply. All of them together get one at a time: a stranger must not be
 	able to buy browser runs by reading (the rule `api` has for thumbnails).
 	"""
 	from sketch import map_views
@@ -459,7 +468,8 @@ def opened(name: str, *, may_refresh: bool) -> dict:
 		_note_opened(name)
 
 	now = state(name)
-	if now["state"] == "missing" or (now["state"] == "stale" and (may_refresh or map_views.due(name))):
+	old = meta(name).get("recorder") != map_recording.RECORDER
+	if now["state"] == "missing" or (now["state"] == "stale" and (may_refresh or old or map_views.due(name))):
 		now["recording"] = request_refresh(name, after_commit=False, visitor=not may_refresh)
 	return now
 

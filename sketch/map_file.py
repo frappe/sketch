@@ -5,9 +5,9 @@
 
     state.json               what `maps.state` says now, never cached. A page that waits for a recording reads it
     <stamp>/map.json         the screens, flows, options and states of one recording
-    <stamp>/<n>-e.json       what is on a picture: its elements and their boxes, for the pins
-    <stamp>/<n>-<x>.webp     one picture of it: a page, small (s), or an option's part (p)
-    <stamp>/<n>-c.br         the stills of some of its pages, compressed, for the ones looked at closely
+    <stamp>/elements.gz      what is on each picture: its elements and their boxes, for the pins
+    <stamp>/<n>-<x>.webp     one picture of it: a page, small (s) or large (l), or an option's part (p)
+    <stamp>/<n>-c.br         the stills of some of its pages, for the ones looked at closely
 
 The one door to `sketch/maps.py`'s private files, with the thumbnail's access
 rule (`sketch/thumbnail.py`): the map of a Prototype is for whoever may open
@@ -30,6 +30,7 @@ STATE = "state.json"
 KINDS = {
 	".webp": "image/webp",
 	".json": "application/json; charset=utf-8",
+	".gz": "application/json; charset=utf-8",
 	".br": "text/plain; charset=utf-8",
 }
 
@@ -79,7 +80,9 @@ class SketchMapRenderer(BaseRenderer):
 
 		cache = f"public, {PUBLIC_MAX_AGE}" if self.doc.is_public else f"private, {IMMUTABLE}"
 		headers = self.headers_for(KINDS[os.path.splitext(self.file)[1]], cache)
-		if self.file.endswith(".br"):
+		if self.file.endswith(".gz"):
+			headers["Content-Encoding"] = "gzip"
+		elif self.file.endswith(".br"):
 			headers |= {"Content-Encoding": "br", "Content-Security-Policy": "sandbox; default-src 'none'"}
 		return self.build_response(data, 200, headers)
 

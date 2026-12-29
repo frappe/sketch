@@ -1,6 +1,6 @@
 // What is on the pictures: the elements of each, as the recorder saw them (checkd/record-lib.mjs `__elements`). A comment or
 // a note is on the element that was clicked, and its pin stays on it when the page is laid out anew.
-import { reactive } from 'vue'
+import { shallowRef } from 'vue'
 import type { TileTarget } from '../shared/tiles'
 import type { Anchor } from '../shell/comments'
 import { PAGE, type Rect } from './layout'
@@ -13,32 +13,31 @@ import { boot } from './boot'
 export type El = Rect & Omit<TileTarget, 'x' | 'y'>
 type Row = [string, number, number, number, number, string, string, string]
 
-// By the address of the list, so a newer recording's are fetched anew. A picture without a list has none of its elements known.
-const lists = reactive(new Map<string, El[] | null>())
-const asked = new Map<string, Promise<El[]>>()
-function urlOf(pic: string) {
-	const r = recording.value
-	const n = r?.map.pics[pic]?.[0]
-	return r && n !== undefined ? `${boot.base}${r.stamp}/${n}-e.json` : ''
+// Those of a whole recording are one file, by the number of the picture. It is fetched when the first is asked for.
+type Lists = Record<string, Row[]>
+let asked = { stamp: '', all: Promise.resolve<Lists>({}) }
+const held = shallowRef({ stamp: '', all: {} as Lists })
+function load(): Promise<Lists> {
+	const stamp = recording.value?.stamp ?? ''
+	if (asked.stamp !== stamp) {
+		const all: Promise<Lists> = fetch(`${boot.base}${stamp}/elements.gz`, { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : {})).catch(() => ({}))
+		asked = { stamp, all }
+		void all.then((all) => asked.stamp === stamp && (held.value = { stamp, all }))
+	}
+	return asked.all
 }
 const selectorOf = (place: string) => place.split('.').map((n) => `:nth-child(${+n + 1})`).join(' > ')
-async function read(url: string): Promise<El[]> {
-	const rows: Row[] = await fetch(url, { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : []), () => [])
-	return rows.map(([place, x, y, w, h, tag, text, label]) => ({ selector: selectorOf(place), x, y, w, h, tag, text, label }))
-}
-function load(pic: string): Promise<El[]> {
-	const url = urlOf(pic)
-	if (!url) return Promise.resolve([])
-	if (!asked.has(url)) {
-		lists.set(url, null)
-		asked.set(url, read(url).then((all) => (lists.set(url, all), all)))
-	}
-	return asked.get(url)!
+const read = new WeakMap<Row[], El[]>()
+function listOf(all: Lists, pic: string): El[] {
+	const rows = all[recording.value?.map.pics[pic]?.[0] ?? '']
+	if (!rows) return []
+	if (!read.has(rows)) read.set(rows, rows.map(([place, x, y, w, h, tag, text, label]) => ({ selector: selectorOf(place), x, y, w, h, tag, text, label })))
+	return read.get(rows)!
 }
 export function elementsOf(pic: string): El[] {
-	const url = urlOf(pic)
-	if (url && !lists.has(url)) void Promise.resolve().then(() => load(pic))
-	return lists.get(url) ?? []
+	if (held.value.stamp === recording.value?.stamp) return listOf(held.value.all, pic)
+	void load()
+	return []
 }
 
 // ---- A tile and its page
@@ -64,7 +63,7 @@ const within = (r: Rect, of: Rect) => inside(of, r.x, r.y) && inside(of, r.x + r
 const drawnOn = (s: Sheet, all: El[]) => (s.own ? all.filter((e) => within(e, s.own!)) : all)
 
 // The list of a tile's picture is there: a box opened from a list or a link then stands at its pin.
-export const ready = (key: string) => load(sheetOf(key)?.pic ?? '')
+export const ready = async (key: string) => listOf(await load(), sheetOf(key)?.pic ?? '')
 
 // The smallest one under a place on a tile, and the last of two as small: that is the one in front, or the one inside.
 function under(s: Sheet, all: El[], fx: number, fy: number): El | null {
@@ -85,7 +84,7 @@ export function aimAt(key: string, fx: number, fy: number): Aim | null {
 // What a click is on, as a comment or a note stores it. It waits for the list: with no pointer over the tile before it, a finger is there first.
 export async function targetAt(key: string, fx: number, fy: number): Promise<TileTarget | null> {
 	const s = sheetOf(key)
-	const el = s && under(s, await load(s.pic), fx, fy)
+	const el = s && under(s, listOf(await load(), s.pic), fx, fy)
 	if (!el) return null
 	const { x, y } = toPage(s, fx, fy)
 	const { selector, tag, text, label } = el

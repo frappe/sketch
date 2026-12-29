@@ -22,8 +22,10 @@ const MAX_LOTS = 100
 const MAX_LOTS_JSON = 5 * MAX_JSON
 // "busy" and "stopped" are this service's and its caller's own words, and each has the recording asked for again.
 const OURS = ['busy', 'stopped']
-// The picture of a page, for the map seen whole. A tile looked at closely is the still itself.
+// The picture of a page, for the map seen whole. A tile looked at closely is the still itself, or this large one when the
+// still cannot be kept.
 const SMALL = { scale: 0.5, quality: 72 }
+const LARGE = { scale: 2, quality: 75 }
 // What sketch/map_recording.py keeps at most, in base64: a picture past it is not worth carrying there.
 const MAX_PICTURE = 2_000_000
 const MAX_PICTURES = 80_000_000
@@ -96,7 +98,7 @@ export async function runRecord(browser, { url, only = 'all', timeoutMs = RECORD
 			await drawer.run()
 		}
 		return {
-			map: { ...map, pics: drawn.pics, copies: drawn.copies, unfinished: map.unfinished === true || drawn.unfinished, ms: { ...map.ms, ...took, pictures: Date.now() - recorded } },
+			map: { ...map, pics: drawn.pics, copies: drawn.copies, photos: drawn.photos, unfinished: map.unfinished === true || drawn.unfinished, ms: { ...map.ms, ...took, pictures: Date.now() - recorded } },
 			files: drawn.files,
 			// The pictures of the second part are numbered on from these.
 			...(plan ? { plan: { ...plan, next: drawn.next } } : {}),
@@ -140,9 +142,9 @@ export async function runViews(browser, { url, plan, timeoutMs = VIEWS_TIMEOUT_M
 		await page.close().catch(() => {})
 		const { sets, states } = last
 		// One drawn again somewhere else, and not to be had there after all.
-		for (const o of [...sets.flatMap((s) => s.options), ...states]) if (o.why) for (const all of [drawn.pics, drawn.parts, drawn.copies]) delete all[o.pic]
+		for (const o of [...sets.flatMap((s) => s.options), ...states]) if (o.why) for (const all of [drawn.pics, drawn.parts, drawn.copies, drawn.photos]) delete all[o.pic]
 		return {
-			map: { sets, states, pics: drawn.pics, parts: drawn.parts, copies: drawn.copies, unfinished: last.unfinished === true || drawn.unfinished, ms: { ...took, views: recorded - begun, pictures: Date.now() - recorded } },
+			map: { sets, states, pics: drawn.pics, parts: drawn.parts, copies: drawn.copies, photos: drawn.photos, unfinished: last.unfinished === true || drawn.unfinished, ms: { ...took, views: recorded - begun, pictures: Date.now() - recorded } },
 			files: drawn.files,
 		}
 	})
@@ -160,7 +162,7 @@ function within(promise, ms) {
 // without its dark picture before another goes without any; `unfinished` says that happened.
 //
 // `copies` says where a key's still is: { key: [n, i] }, the i-th of the bundle `<n>-c` (copies.mjs). One that is too large
-// to be kept or drawn has only its picture.
+// to be kept has a pair of large pictures instead (`photos`, `<n>-l`), and does not scroll.
 //
 // `parts` is one more pair for a still that shows a part of the page (`crops`, where on it): that part alone (`<n>-p`).
 //
@@ -171,6 +173,7 @@ class Drawn {
 	pics = {}
 	parts = {}
 	copies = {}
+	photos = {}
 	files = {}
 	unfinished = false
 	size = 0
@@ -209,6 +212,7 @@ class Drawer {
 		this.queue = [...same.values()]
 		this.bundle = new Bundle(this.sheet)
 		this.kept = []
+		this.refused = []
 		this.count = this.queue.length
 		this.done = 0
 	}
@@ -217,9 +221,12 @@ class Drawer {
 		await this.open((easel) => this.takeAll(easel))
 		if (this.queue.length && this.drawn.room()) this.drawn.unfinished = true
 		const packed = await this.bundle.pack()
-		if (!packed || !this.drawn.room()) return
-		const n = this.drawn.add({ c: packed })
-		for (const [i, group] of this.kept) for (const key of group) this.drawn.copies[key] = [n, i]
+		if (packed && this.drawn.room()) {
+			const n = this.drawn.add({ c: packed })
+			for (const [i, group] of this.kept) for (const key of group) this.drawn.copies[key] = [n, i]
+		} else this.refused.push(...this.kept.map(([, group]) => group))
+		if (this.refused.length) await this.open((easel) => this.takeLarge(easel))
+		if (this.refused.length) this.drawn.unfinished = true
 	}
 
 	// A few pages at once, each with the sheet of these stills.
@@ -253,9 +260,8 @@ class Drawer {
 				break
 			}
 			try {
-				const { html, dark, scroll } = snaps[group[0]]
 				const crop = areSides(crops[group[0]]?.at, 4) ? crops[group[0]] : null
-				await page.evaluate((s) => window.__draw(s), { html, scroll })
+				await this.draw(page, snaps[group[0]])
 				const on = await page.evaluate((most) => window.__elements(most), MAX_ELEMENTS)
 				const [ids, parts] = [[], []]
 				for (const theme of this.themes) {
@@ -263,8 +269,7 @@ class Drawer {
 						drawn.unfinished = true
 						break
 					}
-					if (theme === 'dark' && dark) await page.evaluate((s) => window.__draw(s), { html: dark, scroll })
-					await page.evaluate((t) => window.__theme(t), theme)
+					await this.draw(page, snaps[group[0]], theme)
 					const small = await take(SMALL)
 					if (ids.length && files[`${ids[0]}-s`] === small) {
 						ids.push(ids[0])
@@ -281,11 +286,36 @@ class Drawer {
 					drawn.pics[key] = [ids[0], ids[1] ?? ids[0]]
 					// Drawn again in a later lot, its still is that one's.
 					delete drawn.copies[key]
+					delete drawn.photos[key]
 					if (parts.length) drawn.parts[key] = [parts[0], parts[1] ?? parts[0]]
 				}
 				await this.keep(page, group)
 			} catch {}
 			this.done++
+		}
+	}
+
+	// In a theme, it is the still on the easel already but for one with another markup in the dark.
+	async draw(page, { html, dark, scroll }, theme) {
+		if (!theme || (theme === 'dark' && dark)) await page.evaluate((s) => window.__draw(s), { html: theme ? dark : html, scroll })
+		if (theme) await page.evaluate((t) => window.__theme(t), theme)
+	}
+
+	// The large pictures of those whose still is not kept.
+	async takeLarge({ page, take }) {
+		const { snaps, drawn, left } = this
+		while (this.refused.length && left() > 2500 && drawn.room()) {
+			const group = this.refused.shift()
+			try {
+				await this.draw(page, snaps[group[0]])
+				const ids = []
+				for (const theme of this.themes) {
+					await this.draw(page, snaps[group[0]], theme)
+					const large = await take(LARGE)
+					if (large.length <= MAX_PICTURE) ids.push(drawn.add({ l: large }))
+				}
+				if (ids.length) for (const key of group) drawn.photos[key] = [ids[0], ids[1] ?? ids[0]]
+			} catch {}
 		}
 	}
 
@@ -314,7 +344,8 @@ class Drawer {
 		const themes = []
 		for (const text of dark && this.themes.includes('dark') ? [html, dark] : [html]) themes.push(await page.evaluate((s) => window.__copy(s), { html: text, scroll }))
 		const i = themes.every(Boolean) ? this.bundle.add(themes) : -1
-		if (i >= 0) this.kept.push([i, group])
+		if (i < 0) this.refused.push(group)
+		else this.kept.push([i, group])
 	}
 }
 

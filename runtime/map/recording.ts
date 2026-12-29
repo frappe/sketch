@@ -9,10 +9,10 @@ import { boot, type MapState } from './boot'
 
 // `pics`: the number of a tile's picture in light and in dark, by its key (sketch/map_recording.py `clean`).
 // `parts`: the same pair for the part of the page a set of variants is, cut out of its picture. `copies`: where the page
-// itself is, the number of a bundle and its place in there (copies.ts).
+// itself is, the number of a bundle and its place in there (copies.ts). `photos`: the pair for one too large to be in one.
 // A recording made before options and states were drawn has neither `sets` nor `states`.
 type Pair = [number, number]
-type Stored = Omit<Recording, 'sets' | 'states'> & Partial<Pick<Recording, 'sets' | 'states'>> & { pics: Record<string, Pair>; parts?: Record<string, Pair>; copies?: Record<string, Pair> }
+type Stored = Omit<Recording, 'sets' | 'states'> & Partial<Pick<Recording, 'sets' | 'states'>> & { pics: Record<string, Pair>; parts?: Record<string, Pair>; copies?: Record<string, Pair>; photos?: Record<string, Pair> }
 
 const POLL_MS = 2500
 const RETRY_MS = 15000
@@ -99,16 +99,17 @@ export async function retry() {
 	schedule()
 }
 
-// A picture of a tile: the page, small (640 by 400), or only the part of it the tile is about, at twice its size. '' when
-// the recording has none.
-export function picUrl(key: string, size: 's' | 'p') {
+// A picture of a tile: the page, small (640 by 400) or large (2560 by 1600), or only the part of it the tile is about, at
+// twice its size. '' when the recording has none.
+const LISTED = { s: 'pics', l: 'photos', p: 'parts' } as const
+export function picUrl(key: string, size: keyof typeof LISTED) {
 	const r = recording.value
-	const n = (size === 'p' ? r?.map.parts : r?.map.pics)?.[key]?.[shown.value === 'dark' ? 1 : 0]
+	const n = r?.map[LISTED[size]]?.[key]?.[shown.value === 'dark' ? 1 : 0]
 	return r && n !== undefined ? `${boot.base}${r.stamp}/${n}-${size}.webp` : ''
 }
 
 // The page itself, for a tile looked at closely: the bundle it is in and its place there. Null for one that was too large to
-// keep. A prototype that sets its own theme has it here too.
+// keep, which has a large picture. A prototype that sets its own theme has it here too.
 export type CopyAt = { url: string; i: number; theme: 'light' | 'dark' }
 export function copyAt(key: string): CopyAt | null {
 	const r = recording.value

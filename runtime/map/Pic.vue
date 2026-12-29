@@ -2,6 +2,7 @@
 // The picture of a page. The small one is there at once, and stays until the one of a newer recording or of the other theme
 // is decoded; the page itself is drawn over it only while the tile is big enough for it (`sharp`, Copy.vue), so the swap
 // shows no flash. A page with no picture is an empty frame with its name.
+// One that could not be kept has a large picture for that.
 // `part`: only this part of the page, which has one picture at twice its size, or else is cut out of the page's. The tile
 // of a flat one is higher than it is (grid.ts), and it stays in its own proportions there.
 // `reach`: `page` hands over the page that is drawn, for what scrolls on it (Scrolls.vue).
@@ -24,7 +25,9 @@ watch([wanted, () => props.pic], async ([url, pic], [, was]) => {
 	}
 	if (url === wanted.value) small.value = url
 })
-const copied = computed(() => props.sharp && !cutOut.value && !!copyAt(props.pic))
+const closer = computed(() => props.sharp && !cutOut.value)
+const copied = computed(() => closer.value && !!copyAt(props.pic))
+const large = computed(() => (closer.value && !copied.value ? picUrl(props.pic, 'l') : ''))
 const picture = 'pointer-events-none absolute inset-0 h-full w-full max-w-none select-none'
 const percent = (n: number, of: number) => `${(n / of) * 100}%`
 const place = computed(() => {
@@ -38,6 +41,7 @@ const place = computed(() => {
 		<template v-if="small">
 			<img :src="small" alt="" draggable="false" decoding="async" :class="[picture, cutOut && 'object-contain']" :style="place" />
 			<div v-if="copied" class="absolute inset-0" :style="place"><Copy :pic="pic" :reach="reach" @page="(doc: Document | null) => $emit('page', doc)" /></div>
+			<img v-else-if="large" :key="large" :src="large" alt="" draggable="false" decoding="async" :class="picture" :style="place" />
 		</template>
 		<!-- Its words are sized by the frame, so they fit a tile and the enlarged page alike. -->
 		<div v-else class="flex h-full w-full items-center justify-center" style="container-type: inline-size">

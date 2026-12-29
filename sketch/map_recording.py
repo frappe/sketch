@@ -12,13 +12,14 @@ it only where nothing in it can act (`runtime/map/copies.ts`).
 """
 
 import base64
+import gzip
 import json
 import re
 
 import frappe
 
 #: Counted up when the recorder learns to do better, so maps made before are made again when they are next opened.
-RECORDER = 8
+RECORDER = 9
 
 MAX_PICTURE = 1_500_000
 #: One bundle of stills, as it is compressed. checkd holds it to 16 MB when it is not (checkd/copies.mjs).
@@ -33,11 +34,9 @@ MAX_STATES = 1000
 MAX_ELEMENTS = 500
 
 ID = re.compile(r"[a-z0-9][a-z0-9-]{0,159}")
-PICTURE = re.compile(r"\d{1,4}-[sp]")
+PICTURE = re.compile(r"\d{1,4}-[slp]")
 ELEMENTS = re.compile(r"\d{1,4}-e")
 COPIES = re.compile(r"\d{1,4}-c")
-#: What a file is, by the letter its key ends with. The rest are pictures.
-KINDS = {"e": "json", "c": "br"}
 PLACE = re.compile(r"\d{1,4}(?:\.\d{1,4}){0,59}")
 SET_ID = re.compile(r"var:[a-z0-9-]{1,80}")
 VIEW = re.compile(r"(?:var|st):[a-z0-9:-]{1,390}")
@@ -243,15 +242,15 @@ def _states(raw: dict, known: set[str], sets: list[dict]) -> list[dict]:
 	return states
 
 
-def _pairs(given, keys: list[str], files: dict, *sizes: str) -> dict:
-	"""Per key, the numbers of the light and the dark picture, when every size of both was sent."""
+def _pairs(given, keys: list[str], files: dict, size: str) -> dict:
+	"""Per key, the numbers of the light and the dark picture, when both were sent."""
 	pairs = {}
 	for key in keys if isinstance(given, dict) else ():
 		pair = given.get(key)
 		if not isinstance(pair, list) or len(pair) != 2:
 			continue
 		numbers = [_whole(number, 9999) for number in pair]
-		if all(n is not None and f"{n}-{size}" in files for n in numbers for size in sizes):
+		if all(n is not None and f"{n}-{size}" in files for n in numbers):
 			pairs[key] = numbers
 	return pairs
 
@@ -327,6 +326,7 @@ def clean(raw: dict, files: dict) -> dict:
 		"pics": pics,
 		"parts": _pairs(raw.get("parts"), [view["pic"] for view in views if view["pic"] in pics], files, "p"),
 		"copies": _copies(raw.get("copies"), pics, files),
+		"photos": _pairs(raw.get("photos"), list(pics), files, "l"),
 		**({"pending": True} if pending else {}),
 		**({"unfinished": True} if unfinished else {}),
 	}
@@ -379,9 +379,22 @@ def _elements(data) -> bytes:
 	return json.dumps(kept, ensure_ascii=False, separators=(",", ":")).encode() if kept else b""
 
 
+def pack_lists(files: dict) -> bytes:
+	"""What is on every picture, in one file by the picture's number: the lists of two pages are nearly the same."""
+	lists = ",".join(f'"{key[:-2]}":{listed.decode()}' for key, listed in files.items())
+	return gzip.compress(f"{{{lists}}}".encode(), mtime=0)
+
+
+def unpack_lists(packed: bytes) -> dict[str, bytes]:
+	return {
+		f"{number}-e": json.dumps(rows, ensure_ascii=False, separators=(",", ":")).encode()
+		for number, rows in json.loads(gzip.decompress(packed)).items()
+	}
+
+
 def file_name(key: str) -> str:
-	"""`12-s.webp`, `12-e.json` for what is on that picture, `12-c.br` for a bundle of stills."""
-	return f"{key}.{KINDS.get(key[-1], 'webp')}"
+	"""`12-s.webp`, or `12-c.br` for a bundle of stills."""
+	return f"{key}.br" if COPIES.fullmatch(key) else f"{key}.webp"
 
 
 def used(recording: dict) -> set[str]:
@@ -390,4 +403,5 @@ def used(recording: dict) -> set[str]:
 		f"{number}-{size}" for pair in recording["pics"].values() for number in pair for size in ("s", "e")
 	}
 	keys |= {f"{number}-p" for pair in recording["parts"].values() for number in pair}
+	keys |= {f"{number}-l" for pair in recording["photos"].values() for number in pair}
 	return keys | {f"{bundle}-c" for bundle, _ in recording["copies"].values()}

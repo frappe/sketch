@@ -227,9 +227,9 @@ try {
 		}, roomy)
 	}
 	answer.pin = { before: await pinned() }
-	await owner.route('**/*-e.json', (route) => route.fulfill({ json: [['0.3', 80, 40, 160, 80, 'button', 'Save', ''], ['0.0.1', 560, 360, 160, 80, 'button', 'Cancel', '']] }))
+	await owner.route('**/elements.gz', (route) => route.fulfill({ json: { 0: [['0.3', 80, 40, 160, 80, 'button', 'Save', ''], ['0.0.1', 560, 360, 160, 80, 'button', 'Cancel', '']] } }))
 	answer.pin.after = await pinned()
-	await owner.unroute('**/*-e.json')
+	await owner.unroute('**/elements.gz')
 
 	// Words that are not saved are kept, whatever closed the box: a new note as a draft pin, a change to a saved one on its pin.
 	await canvas(owner, '&view=variants&pick=var:layout-ijc3')

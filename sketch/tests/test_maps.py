@@ -11,6 +11,7 @@ real recording. Only the last two need a server, checkd or a Runtime.
 """
 
 import base64
+import gzip
 import json
 import os
 import threading
@@ -224,6 +225,14 @@ class TestMapClean(IntegrationTestCase):
 		self.assertEqual(self.clean(copies={"home": [0], "request": "0"})["copies"], {})
 		self.assertEqual(self.clean(copies=[1])["copies"], {})
 
+	def test_a_large_picture_is_named_only_with_its_page_and_when_it_was_sent(self):
+		photos = {"home": [3, 4], "request": [3, 9], "gone": [3, 3]}
+		answer = recorded(photos=photos)
+		kept = map_recording.clean(answer["map"], {**FILES, "3-l": WEBP, "4-l": WEBP})
+
+		self.assertEqual(kept["photos"], {"home": [3, 4]})
+		self.assertTrue({"3-l", "4-l"} <= map_recording.used(kept))
+
 	def test_options_and_states_come_through_with_their_pictures_or_with_a_reason(self):
 		of = look("empty", pic="st:row-a1b2:line:data:empty", set="var:row-a1b2", of="line")
 		kept = map_recording.clean(
@@ -383,6 +392,12 @@ class TestMapClean(IntegrationTestCase):
 		self.assertEqual(json.loads(kept["0-e"]), [good, [*good[:6], "x" * 80, ""]])
 
 
+def lists_of(name: str, stamp: str) -> dict:
+	"""What is on the pictures of a recording, by the number of the picture."""
+	with gzip.open(maps.file_path(name, stamp, maps.LISTS), "rt", encoding="utf-8") as handle:
+		return json.load(handle)
+
+
 class MapCase(IntegrationTestCase):
 	"""One account with one Prototype per test."""
 
@@ -420,19 +435,17 @@ class TestMapStore(MapCase):
 		with open(maps.file_path(self.doc.name, stamp, "1-s.webp"), "rb") as handle:
 			self.assertEqual(handle.read(), WEBP)
 
-	def test_what_is_on_a_picture_is_beside_it_for_as_long_as_it_is(self):
-		row = ["0.1", 8, 16, 64, 24, "button", "Save", ""]
+	def test_what_is_on_the_pictures_is_kept_together_for_as_long_as_they_are(self):
+		row = ["0.1", 8, 16, 64, 24, "button", "Spa\u00f1a", ""]
 		stamp = maps.store(
 			self.doc.name,
 			{**recorded(), "files": {**FILES, "0-e": listed([row]), "9-e": listed([row])}},
 			"rev",
 		)
 
-		with open(maps.file_path(self.doc.name, stamp, "0-e.json"), encoding="utf-8") as handle:
-			self.assertEqual(json.load(handle), [row])
-		self.assertFalse(os.path.exists(maps.file_path(self.doc.name, stamp, "9-e.json")))
+		self.assertEqual(lists_of(self.doc.name, stamp), {"0": [row]})
 		again = map_views.store(self.doc.name, stamp, {"status": "error"})
-		self.assertTrue(os.path.isfile(maps.file_path(self.doc.name, again, "0-e.json")))
+		self.assertEqual(lists_of(self.doc.name, again), {"0": [row]})
 
 	def test_the_map_before_stays_for_the_pages_that_show_it_and_older_ones_go(self):
 		first, second, third = self.store(), self.store(), self.store()
@@ -441,6 +454,15 @@ class TestMapStore(MapCase):
 		self.assertEqual(sorted(folders), [second, third])
 		self.assertNotIn(first, folders)
 		self.assertEqual(maps.meta(self.doc.name)["stamp"], third)
+
+	def test_a_map_of_an_older_recorder_goes_at_once(self):
+		with patch.object(map_recording, "RECORDER", map_recording.RECORDER - 1):
+			self.store()
+			self.store()
+		stamp = self.store()
+
+		folders = [entry for entry in os.listdir(maps.map_dir(self.doc.name)) if entry.isdigit()]
+		self.assertEqual((folders, maps.meta(self.doc.name)["before"]), ([stamp], None))
 
 	def test_a_recording_with_no_screen_is_not_a_map(self):
 		self.assertEqual(maps.store(self.doc.name, recorded(screens=[]), "rev"), "")
@@ -457,6 +479,7 @@ class TestMapStore(MapCase):
 			("1" * 19, "1-s.png"),
 			("1" * 19, "1-s.json"),
 			("1" * 19, "1-e.webp"),
+			("1" * 19, "1-e.gz"),
 		):
 			self.assertIsNone(maps.file_path(self.doc.name, stamp, name))
 
@@ -609,6 +632,18 @@ class TestMapState(MapCase):
 
 			maps.opened(self.doc.name, may_refresh=True)
 			self.assertEqual(ask.call_count, 2)
+
+	def test_a_stranger_gets_the_first_map_of_a_newer_recorder_too(self):
+		with patch.object(map_recording, "RECORDER", map_recording.RECORDER - 1):
+			stamp = self.store()
+		with patch.object(maps, "request_refresh", return_value=True) as ask:
+			now = maps.opened(self.doc.name, may_refresh=False)
+			# The one there is stays on show meanwhile.
+			self.assertEqual((now["stamp"], now["recording"], ask.call_count), (stamp, True, 1))
+
+			self.store()
+			self.assertFalse(maps.opened(self.doc.name, may_refresh=False)["recording"])
+			self.assertEqual(ask.call_count, 1)
 
 	def test_nobody_asks_again_for_one_that_failed(self):
 		self.record({"status": "boot-failed", "errors": []})
@@ -823,12 +858,17 @@ class TestMapSecondPart(MapCase):
 			"pics": {"var:row-a1b2:card": [3, 3], "var:row-a1b2:line": [3, 3], "home": [3, 3]},
 			"parts": {"var:row-a1b2:card": [3, 3]},
 			"copies": {"var:row-a1b2:line": [4, 1], "home": [4, 0]},
+			"photos": {"var:row-a1b2:card": [5, 5]},
 		}
 		return {
 			"status": "ok",
 			"errors": [],
 			"map": {**found, **more},
-			"files": {"3-s": PICTURE, "3-p": PICTURE, "4-c": COPIES},
+			"files": {
+				**{key: PICTURE for key in ("3-s", "3-p", "5-l")},
+				"3-e": listed([["0", 1, 2, 3, 4, "b", "Card", ""]]),
+				"4-c": COPIES,
+			},
 		}
 
 	def map(self) -> dict:
@@ -864,7 +904,9 @@ class TestMapSecondPart(MapCase):
 		)
 		self.assertEqual(len(kept["flows"]), 1)
 		self.assertEqual(kept["copies"], {"home": [0, 0], "var:row-a1b2:line": [4, 1]})
-		for kept_file in ("0-s.webp", "3-p.webp", "0-c.br", "4-c.br"):
+		self.assertEqual(kept["photos"], {"var:row-a1b2:card": [5, 5]})
+		self.assertEqual(lists_of(self.doc.name, whole).keys(), {"3"})
+		for kept_file in ("0-s.webp", "3-p.webp", "5-l.webp", "0-c.br", "4-c.br"):
 			self.assertTrue(os.path.isfile(maps.file_path(self.doc.name, whole, kept_file)), kept_file)
 		self.assertTrue(os.path.isfile(maps.file_path(self.doc.name, stamp, "0-s.webp")))
 
@@ -926,6 +968,11 @@ class TestMapSecondPart(MapCase):
 
 		pics = self.map()["pics"]
 		self.assertTrue({"var:row-a1b2:card", "var:row-a1b2:line"} <= set(pics))
+		(number, _dark) = pics["var:row-a1b2:card"]
+		self.assertEqual(
+			lists_of(self.doc.name, maps.meta(self.doc.name)["stamp"])[str(number)][0][6], "Card"
+		)
+		self.assertEqual(self.map()["photos"].keys(), {"var:row-a1b2:card"})
 		self.assertEqual(self.map()["parts"].keys(), {"var:row-a1b2:card"})
 
 	def test_a_busy_service_is_asked_again_for_the_second_part_only(self):
@@ -1324,11 +1371,7 @@ class TestMapRecording(MapCase):
 		self.assertEqual([row[6] for row in on if row[5] == "button"], ["Reject", "Approve"])
 
 	def elements(self, found: dict, key: str) -> list:
-		path = maps.file_path(
-			self.doc.name, maps.meta(self.doc.name)["stamp"], f"{found['pics'][key][0]}-e.json"
-		)
-		with open(path, encoding="utf-8") as handle:
-			return json.load(handle)
+		return lists_of(self.doc.name, maps.meta(self.doc.name)["stamp"])[str(found["pics"][key][0])]
 
 	def test_a_written_flow_is_shown_as_it_is_written(self):
 		found = self.recorded({**LIVE, "src/flows/answer.ts": FLOW})

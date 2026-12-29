@@ -111,6 +111,16 @@ async function read() {
 	await settle()
 	answer.afterEnlarged = { ...enlarged, ...(await after()) }
 
+	// One that is too large to be kept.
+	const pictures = (on) => page.evaluate((on) => [...document.querySelectorAll(`${on} img[src*="/m/"]`)].map((i) => i.src.split('/').at(-1)), on)
+	await page.goto(address)
+	await page.locator('[data-tile-id="big"]').waitFor()
+	await settle()
+	answer.large = [await pictures('[data-tile-id="big"]')]
+	await page.locator('[data-tile-id="big"]').dblclick()
+	await settle()
+	answer.large.push(await pictures('[role=dialog]'))
+
 	// A step of a flow: the page scrolls under the wheel, and the glow stays on its control.
 	await page.goto(`${address}&view=flows`)
 	await page.locator('[data-tile-id="step-0"]').dblclick()

@@ -5,6 +5,7 @@
 //
 //   node checkd_hostile_page.mjs <port for checkd>
 import { spawn } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
 import { createServer } from 'node:http'
 import { fileURLToPath } from 'node:url'
 import { brotliDecompressSync } from 'node:zlib'
@@ -19,10 +20,17 @@ const ANSWER = { map: { theme: 'light', screens: [] }, snaps: { home: { html: ST
 const CROPS = { fine: [200, 100], huge: [1e7, 1e7], none: [-5, 0] }
 const LOT = { ...ANSWER, sets: [], states: [], unfinished: false, done: true, snaps: {}, crops: {} }
 for (const [name, size] of Object.entries(CROPS)) Object.assign(LOT, { snaps: { ...LOT.snaps, [name]: ANSWER.snaps.home }, crops: { ...LOT.crops, [name]: { at: [0, 0, 100, 100], size } } })
+// Pages that are too large to be kept: one with more elements than any page has, next to one that is kept, and one whose
+// pictures do not get smaller when they are packed.
+const page = (html) => ({ html: `<html xmlns="http://www.w3.org/1999/xhtml">${html}</html>`, scroll: [] })
+const MANY = { ...ANSWER, map: { screens: [] }, snaps: { many: page('<i/>'.repeat(20_001)), few: page('<b>words</b>') } }
+const HEAVY = { ...ANSWER, snaps: { heavy: page('<img src="sketch-pic-0"/>') }, pictures: [`data:image/png;base64,${randomBytes(3_300_000).toString('base64')}`] }
 const script = (json) => JSON.stringify(json).replaceAll('</', '<\\/')
 const PAGES = {
 	'/hung': `<script>let asked = 0; Object.defineProperty(window, '__sketch', { get() { while (asked++) asked = 1; return ${READY} } })</script>`,
 	'/still': `<script>window.__sketch = ${READY}; window.__sketchRecord = async () => (${script(ANSWER)})</script>`,
+	'/many': `<script>window.__sketch = ${READY}; window.__sketchRecord = async () => (${script(MANY)})</script>`,
+	'/heavy': `<script>window.__sketch = ${READY}; window.__sketchRecord = async () => (${script(HEAVY)})</script>`,
 	'/crops': `<script>window.__sketch = ${READY}; window.__sketchRecord = () => {}; window.__sketchViews = async () => (${script(LOT)})</script>`,
 	'/busy': `<script>window.__sketch = { ...${READY}, status: 'busy' }</script>`,
 	'/busy-list': `<script>window.__sketch = { ...${READY}, status: ['busy'] }</script>`,
@@ -52,7 +60,7 @@ async function ask(route, body, signal) {
 	const { status, errors, files, map } = await answer.json()
 	const parts = Object.fromEntries(Object.entries(map?.parts ?? {}).map(([key, [n]]) => [key, files[`${n}-p`]]))
 	const bundle = Object.keys(files ?? {}).find((key) => key.endsWith('-c'))
-	return { status, message: errors?.[0]?.message ?? '', files: Object.keys(files ?? {}), parts, kept: bundle ? brotliDecompressSync(Buffer.from(files[bundle], 'base64')).toString().split('\n').at(-1) : '' }
+	return { status, message: errors?.[0]?.message ?? '', files: Object.keys(files ?? {}), copies: Object.keys(map?.copies ?? {}), photos: map?.photos, unfinished: map?.unfinished, parts, kept: bundle ? brotliDecompressSync(Buffer.from(files[bundle], 'base64')).toString().split('\n').at(-1) : '' }
 }
 
 try {
@@ -70,6 +78,8 @@ try {
 	await left
 	answers.recordAfter = await ask('/record', { url: at('/fine') })
 	answers.still = await ask('/record', { url: at('/still') })
+	answers.many = await ask('/record', { url: at('/many') })
+	answers.heavy = await ask('/record', { url: at('/heavy') })
 	// One picture, named a hundred times by a page that is small without it.
 	const bundle = new Bundle({ css: '', fonts: '', pictures: [`data:image/png;base64,${'A'.repeat(1e6)}`], box: '' })
 	answers.bomb = [1, 100].map((times) => bundle.add([{ html: '<img src="sketch-pic-0"/>'.repeat(times), scroll: [] }]))

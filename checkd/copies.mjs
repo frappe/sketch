@@ -30,7 +30,7 @@ export class Bundle {
 		// A sheet too large to draw with leaves no room for any still.
 		this.#size = filled(this.sheet[0], this.pictures) > MAX_STILL ? MAX_BUNDLE : this.sheet.reduce((n, part) => n + part.length, 0)
 	}
-	// Its place in the bundle, or -1 when there is no room for it.
+	// Its place in the bundle, or -1 when there is no room for it: it has a large picture then (record-lib.mjs `takeLarge`).
 	add(themes) {
 		const size = themes.reduce((n, still) => n + still.html.length, 0)
 		if (this.#size + size > MAX_BUNDLE || themes.some((still) => filled(still.html, this.pictures) > MAX_STILL)) return -1

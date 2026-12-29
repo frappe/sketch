@@ -109,15 +109,15 @@ def _read(name: str, stamp: str, filename: str) -> dict:
 		return json.load(handle)
 
 
-def carried(name: str, new: dict, files: dict) -> dict[str, str]:
+def carried(name: str, new: dict, files: dict) -> dict[str, str | bytes]:
 	"""Until the second part is there, options and states look as they did before, so the tiles stay as they were.
 
 	Adds them to the first part (`new`), under numbers its own `files` do not
-	have, and returns their files by path, as `maps.store` takes them. An
+	have, and returns their files as `maps.store` takes them. An
 	option that is back (Undo) can still be on the map before the last.
 	"""
 	stored = maps.meta(name)
-	had: dict[str, str] = {}
+	had: dict[str, str | bytes] = {}
 	for stamp in (stored.get("before"), stored.get("stamp")):
 		try:
 			old = _read(name, stamp, maps.MAP) if stamp else {}
@@ -138,7 +138,7 @@ def _add_states(new: dict, old: dict) -> None:
 	new["states"] = list(states.values())
 
 
-def _add_looks(name: str, stamp: str, new: dict, old: dict, start: int) -> dict[str, str]:
+def _add_looks(name: str, stamp: str, new: dict, old: dict, start: int) -> dict[str, str | bytes]:
 	sets = {one["id"]: one for one in old.get("sets", [])}
 	new["sets"] = [_as_before(one, sets[one["id"]]) if one["id"] in sets else one for one in new["sets"]]
 	listed = {one["pic"] for one in new["states"]} | {o["pic"] for one in new["sets"] for o in one["options"]}
@@ -148,14 +148,11 @@ def _add_looks(name: str, stamp: str, new: dict, old: dict, start: int) -> dict[
 	def number(was: int) -> int:
 		return numbers.setdefault(was, start + len(numbers))
 
-	for part in ("pics", "parts"):
+	for part in ("pics", "parts", "photos"):
 		new[part] |= {key: [*map(number, pair)] for key, pair in views[part].items()}
 	new["copies"] |= {key: [number(bundle), i] for key, (bundle, i) in views["copies"].items()}
-	return {
-		f"{numbers[int(was)]}-{size}": path
-		for (was, size), path in _pictures(name, stamp).items()
-		if int(was) in numbers
-	}
+	files = {tuple(key.split("-")): file for key, file in stored_files(name, stamp).items()}
+	return {f"{numbers[int(was)]}-{size}": file for (was, size), file in files.items() if int(was) in numbers}
 
 
 def _as_before(new: dict, old: dict) -> dict:
@@ -181,17 +178,23 @@ def _as_before(new: dict, old: dict) -> dict:
 def _looks(recording: dict, wanted) -> dict:
 	return {
 		part: {key: value for key, value in recording.get(part, {}).items() if wanted(key)}
-		for part in ("pics", "parts", "copies")
+		for part in ("pics", "parts", "copies", "photos")
 	}
 
 
-def _pictures(name: str, stamp: str) -> dict[tuple[str, str], str]:
+def stored_files(name: str, stamp: str) -> dict[str, str | bytes]:
+	"""The files of a recording by key: the path of each, and what is on a picture itself, as those are one file."""
 	folder = os.path.join(maps.map_dir(name), stamp)
-	return {
-		tuple(entry.split(".")[0].split("-")): os.path.join(folder, entry)
+	files = {
+		entry.split(".")[0]: os.path.join(folder, entry)
 		for entry in os.listdir(folder)
-		if entry.endswith((".webp", "-e.json", "-c.br"))
+		if entry.endswith((".webp", ".br"))
 	}
+	try:
+		with open(os.path.join(folder, maps.LISTS), "rb") as handle:
+			return files | map_recording.unpack_lists(handle.read())
+	except (OSError, ValueError):
+		return files
 
 
 def store(name: str, stamp: str, answer: dict) -> str:
@@ -201,11 +204,7 @@ def store(name: str, stamp: str, answer: dict) -> str:
 		# Without the looks it had from the map before (`carried`), whose numbers are used again.
 		first |= _looks(first, lambda key: not map_recording.VIEW.fullmatch(key))
 	used = map_recording.used(first)
-	had = {
-		f"{number}-{size}": path
-		for (number, size), path in _pictures(name, stamp).items()
-		if f"{number}-{size}" in used
-	}
+	had = {key: file for key, file in stored_files(name, stamp).items() if key in used}
 	more = (
 		answer.get("map")
 		if answer.get("status") == "ok" and isinstance(answer.get("map"), dict)
@@ -216,7 +215,7 @@ def store(name: str, stamp: str, answer: dict) -> str:
 		**{part: more[part] for part in ("sets", "states", "parts") if part in more},
 		"pending": False,
 	}
-	for part in ("pics", "copies"):
+	for part in ("pics", "copies", "photos"):
 		# What the first part drew is not the second one's to change.
 		whole[part] = {**(more[part] if isinstance(more.get(part), dict) else {}), **first[part]}
 	whole["unfinished"] = more.get("unfinished") is True or bool(maps.meta(name).get("unfinished"))

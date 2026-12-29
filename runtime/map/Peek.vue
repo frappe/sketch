@@ -3,14 +3,16 @@
 // dimmed, blurred and out of reach. Left and right step to the tile before and after; on a step of a flow the control that
 // leads on glows, and a click on it goes there. A page that scrolls in the prototype scrolls here too. An option or a state
 // becomes the prototype's own page a moment after it opens, where its address alone shows it.
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useWindowSize } from '@vueuse/core'
 import { Badge, Button, Tooltip } from 'frappe-ui'
 import type { Spot } from '../record/types'
+import { askDelete } from './deleting'
 import { tileEl } from './keys'
 import { PAGE } from './layout'
 import { bar, canvasColours, surface } from './look'
 import { openPrototype } from './menu'
+import { canDelete } from './options'
 import { peek, peekBefore, peekGo, peekIndex, peekItem, peekItems, peekNext, peekTo } from './peek'
 import { narrow, state } from './store'
 import Live from './Live.vue'
@@ -118,7 +120,16 @@ const SCROLL: Record<string, () => void> = {
 	PageDown: () => scroll(scrolls.value?.page() ?? 0),
 	PageUp: () => scroll(-(scrolls.value?.page() ?? 0)),
 }
+// Delete on an enlarged option: it goes back to its tile first, and the question is asked over the canvas.
+async function onDelete() {
+	const key = peek.value
+	if (!key || closing.value || !canDelete(key)) return
+	await close()
+	await nextTick()
+	askDelete(key)
+}
 function onKey(e: KeyboardEvent) {
+	if ((e.key === 'Delete' || e.key === 'Backspace') && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) return void onDelete()
 	const act = SCROLL[e.key] ?? { Escape: close, ArrowLeft: () => go(() => peekGo(-1)), ArrowRight: () => go(() => peekGo(1)), Tab: () => onTab(e.shiftKey) }[e.key]
 	if (!act) return
 	e.preventDefault()

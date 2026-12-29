@@ -342,6 +342,7 @@ class TestCanvas(IntegrationTestCase):
 		self.assertIn("Its branch stays and moves up a level.", d["words"], self.say())
 		self.assertEqual(d["focused"], "Cancel", self.say())
 		self.assertTrue(d["escapeCancels"], self.say())
+		self.assertEqual(self.answer["deleteKey"], ["Delete “Bars”?"] * 2, self.say())
 		self.assertEqual(self.answer["deleted"]["tiles"], ["Totals", "Timeline", "Table"], self.say())
 		self.assertNotIn("#bars", self.answer["deleted"]["source"], self.say())
 		self.assertEqual(

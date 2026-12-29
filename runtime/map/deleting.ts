@@ -62,11 +62,11 @@ export function askKeep(key: string): boolean {
 	return true
 }
 
-// Something is open over the canvas: a menu, a dialog, a popover, the comment box.
-const layerOpen = () => !!document.querySelector('[role="dialog"], [role="menu"], [role="listbox"], [data-dismissable-layer], [data-comment-popover]')
+// Something is open over the canvas: a menu, a dialog, a popover, the comment box. A tooltip is not in the way.
+const layerOpen = () => !!document.querySelector('[role="dialog"], [role="menu"], [role="listbox"], [data-dismissable-layer]:not(:has([role="tooltip"])), [data-comment-popover]')
 
 // Delete (or Backspace) on the selected option asks. Never while the person types, holds a modifier, or has a menu,
-// dialog or popover open. Called in a component's setup: its listener goes when the component does.
+// dialog or popover open; on the enlarged one Peek.vue hears it. Called in a component's setup: its listener goes when the component does.
 export function listenForDelete() {
 	useEventListener(document, 'keydown', (e: KeyboardEvent) => {
 		if (e.key !== 'Delete' && e.key !== 'Backspace') return

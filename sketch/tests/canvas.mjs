@@ -460,8 +460,19 @@ try {
 	await owner.keyboard.press('Escape')
 	await owner.getByRole('dialog').waitFor({ state: 'detached', timeout: 10000 })
 	answer.delete.escapeCancels = (await tiles(owner)).length === 4
-	await menu(owner, 'bars')
-	await choose(owner, 'Delete variant')
+	// The key asks the same: with a tooltip on show, and from the enlarged option, which goes back to its tile first.
+	await owner.locator(tileOf('bars')).click()
+	await owner.getByRole('button', { name: 'Zoom in' }).hover()
+	await owner.locator('[role="tooltip"]').first().waitFor({ state: 'attached', timeout: 10000 })
+	await owner.keyboard.press('Delete')
+	answer.deleteKey = [(await question(owner)).title]
+	await owner.keyboard.press('Escape')
+	await owner.getByRole('dialog').waitFor({ state: 'detached', timeout: 10000 })
+	await owner.locator(tileOf('bars')).dblclick()
+	await owner.getByRole('dialog', { name: /^Preview of/ }).waitFor({ timeout: 10000 })
+	await owner.keyboard.press('Backspace')
+	await owner.getByRole('dialog', { name: /^Preview of/ }).waitFor({ state: 'detached', timeout: 10000 })
+	answer.deleteKey.push((await question(owner)).title)
 	await owner.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
 	await said(owner, 'Deleted Bars')
 	await sleep(SETTLE_MS)

@@ -82,6 +82,7 @@ const twelve = Array.from({ length: 12 }, (_, i) => i)
       <p><HandMark>{{ long }}</HandMark></p>
       <PageTable :columns="[{ label: 'Name', width: '2fr' }, { label: 'n', width: '1fr', number: true }]" :rows="[[long + long, 0], [long, 0]]" />
       <p id="marks"><Rich text="**Stops at `Stopped`** and `**` stays" /></p>
+      <p id="star"><Rich text="**Use `SELECT *`** now, **`a ** b` too**, **5` wide** and 2 * 3" /></p>
     </section>
   </PageLayout>
 </template>
@@ -223,6 +224,14 @@ class TestPageParts(IntegrationTestCase):
 	def test_code_inside_strong_is_code(self):
 		for full in self.on_every_runtime("full"):
 			self.assertEqual(full["1280"]["marks"], "<strong>Stops at <code>Stopped</code></strong> and <code>**</code> stays")
+
+	def test_an_asterisk_in_code_does_not_end_the_strong_words_around_it(self):
+		for full in self.on_every_runtime("full"):
+			self.assertEqual(
+				full["1280"]["star"],
+				"<strong>Use <code>SELECT *</code></strong> now, <strong><code>a ** b</code> too</strong>, "
+				"<strong>5` wide</strong> and 2 * 3",
+			)
 
 	def test_an_hour_before_the_start_stops_at_the_edge(self):
 		"""22:00 to 06:00 is eight hours: 21:00 to 23:00 draws the first, and 23:30 to 00:30 crosses midnight."""

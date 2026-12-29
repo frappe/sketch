@@ -54,6 +54,7 @@ const parts = (page) =>
 		const lefts = (id) => new Set([...document.querySelectorAll(`#${id} li`)].map((li) => Math.round(li.getBoundingClientRect().left))).size
 		const share = (e, prop) => Math.round((parseFloat(getComputedStyle(e)[prop]) / e.parentElement.clientWidth) * 100)
 		const spans = (id) => [...document.querySelectorAll(`#${id} [role=img] > span`)].map((e) => `${share(e, 'left')}/${share(e, 'width')}`)
+		const marks = (id) => document.getElementById(id).innerHTML.replace(/ class="[^"]*"|<!--.*?-->/g, '')
 		// The tip of the arrow is 11px in from the end of the pen's drawing.
 		const red = document.querySelector('#midnight [role=img] > span:last-child').getBoundingClientRect()
 		const tip = document.querySelector('#midnight .page-pen svg').getBoundingClientRect().right - 11
@@ -74,7 +75,8 @@ const parts = (page) =>
 			sixLefts: lefts('six'),
 			twelveLefts: lefts('twelve'),
 			cellRoom: Math.min(...[...document.querySelectorAll('[role=cell]')].map((c) => c.closest('[role=row]').getBoundingClientRect().height - c.getBoundingClientRect().height)),
-			marks: document.querySelector('#marks').innerHTML.replace(/ class="[^"]*"|<!--.*?-->/g, ''),
+			marks: marks('marks'),
+			star: marks('star'),
 			zeroBars: document.querySelectorAll('#zero [aria-hidden]').length,
 			bars: [...document.querySelectorAll('#bars [aria-hidden]')].map((e) => share(e, 'width')),
 			spans: spans('spans'),

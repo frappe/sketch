@@ -3,10 +3,11 @@ import { computed } from 'vue'
 
 // `code` and **strong** inside a line of text, and code inside strong. A code too long for a phone may break.
 const props = withDefaults(defineProps<{ text: string; codeSize?: string }>(), { codeSize: 'text-sm' })
-// Splitting on the marks leaves the marked runs at the odd places.
+// Splitting on the marks leaves the marked runs at the odd places. Strong holds code whole, so an asterisk in the code
+// does not end it, and a backtick with no partner is a letter.
 const parts = computed(() =>
   props.text
-    .split(/(\*\*[^*]+\*\*|`[^`]+`)/)
+    .split(/(\*\*(?:`[^`]+`|[^*`]|`(?![^`]+`))+\*\*|`[^`]+`)/)
     .map((run, i) => (i % 2 === 0 ? { text: run } : run[0] === '`' ? { code: run.slice(1, -1) } : { strong: run.slice(2, -2) })),
 )
 </script>

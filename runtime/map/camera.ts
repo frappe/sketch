@@ -349,7 +349,7 @@ export function zoomAt(x: number, y: number, factor: number) {
 	zoomAround({ x, y }, clampK(v.k * factor))
 	apply(false, true)
 }
-export function zoomStep(factor: number) {
+function zoomStep(factor: number) {
 	const l = layout.value
 	if (!l) return
 	const k = clampK(v.k * factor)
@@ -362,9 +362,11 @@ export function zoomStep(factor: number) {
 	zoomAround(at && at.x > a.l && at.x < a.r && at.y > a.t && at.y < a.b ? at : middle(), k)
 	apply(true)
 }
+const STEP = 1.3
+export const zoomIn = () => zoomStep(STEP)
+export const zoomOut = () => zoomStep(1 / STEP)
 // To a size, 1 for 100%, around the same thing as a step.
 export const zoomTo = (size: number) => zoomStep((size * U) / v.k)
-export const zoomFull = () => zoomTo(1)
 // A tile as large as it is at 100%, or as fits. Esc goes back, as from an area.
 export function zoomToTile(key: string) {
 	const cell = placed(key)?.cell

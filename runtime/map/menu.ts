@@ -5,7 +5,7 @@ import { h } from 'vue'
 import { KeyboardShortcut, toast, type DropdownOptions } from 'frappe-ui'
 import { askFor, askForStates, askableOn, askedStates, undoAsk } from './ask'
 import { canNote, prototypeUrl } from './boot'
-import { fitAll, pickScreen, zoomStep, zoomTo, zoomToTile } from './camera'
+import { fitAll, pickScreen, zoomIn, zoomOut, zoomTo, zoomToTile } from './camera'
 import { compareFrom } from './compare'
 import { linkTo } from './link'
 import { defaultOf, hasStates, optionAt, sets, stateAt, stateLines } from './model'
@@ -98,8 +98,8 @@ export function tileItems(key: string): DropdownOptions {
 export const zoomItems = () =>
 	grouped([
 		[
-			item('Zoom in', '', () => zoomStep(1.3), '+'),
-			item('Zoom out', '', () => zoomStep(1 / 1.3), '-'),
+			item('Zoom in', '', zoomIn, '+'),
+			item('Zoom out', '', zoomOut, '-'),
 			item('Fit all', '', fitAll, '0'),
 			{ ...item('Zoom to selection', '', () => zoomToTile(state.selected!), 'Shift+2'), disabled: !state.selected },
 		],

@@ -1,7 +1,7 @@
 // The keys of the canvas. They work wherever the focus is, but for a field, an open menu, and a button that has the same key.
 import { nextTick, onBeforeUnmount, onMounted } from 'vue'
 import { zoomOfKey } from '../shared/zoom'
-import { fitAll, layout, leaveArea, nextTile, showTile, view, zoomFull, zoomStep, zoomToTile } from './camera'
+import { fitAll, layout, leaveArea, nextTile, showTile, view, zoomIn, zoomOut, zoomTo, zoomToTile } from './camera'
 import { hold } from './gestures'
 import { enlarge, openPeek, peek } from './peek'
 import { pickSet, pickStates, selectTile, setPanel, state, type Tool } from './store'
@@ -56,7 +56,7 @@ export function useKeys(openMenu: (key: string) => void) {
 		const to = zoomOfKey(e)
 		if (to && (e.metaKey || e.ctrlKey)) {
 			e.preventDefault()
-			return zoomStep(to === 'in' ? 1.3 : 1 / 1.3)
+			return to === 'in' ? zoomIn() : zoomOut()
 		}
 		// With a comment or a note open, keys are for its words, wherever the focus went.
 		if (typing || box.value || e.metaKey || e.ctrlKey || e.altKey) return
@@ -72,9 +72,10 @@ export function useKeys(openMenu: (key: string) => void) {
 		}
 		if (to || e.key === '0') {
 			e.preventDefault()
-			if (to === 'in' || to === 'out') zoomStep(to === 'in' ? 1.3 : 1 / 1.3)
+			if (to === 'in') zoomIn()
+			else if (to === 'out') zoomOut()
 			else if (to === 'selection') state.selected && zoomToTile(state.selected)
-			else if (to === '1') zoomFull()
+			else if (to === '1') zoomTo(1)
 			else fitAll()
 			return
 		}

@@ -245,8 +245,9 @@ class TestMapClean(IntegrationTestCase):
 				**recorded()["map"],
 				"sets": [variants()],
 				"states": [
-					look("empty", kind="role", app=True),
-					look("late", why="Looks the same as the default"),
+					look("empty", kind="role", app=True, reason="same"),
+					look("late", why="Looks the same as the default", reason="same"),
+					look("odd", why="It broke", reason=["same"]),
 					of,
 				],
 				"pics": {"home": [0, 1], "var:row-a1b2:card": [2, 2], "st:home:data:empty": [0, 1]},
@@ -261,10 +262,11 @@ class TestMapClean(IntegrationTestCase):
 		self.assertEqual([o.get("why") for o in row["options"]], [None, "There was no time left to draw it."])
 		self.assertEqual(
 			[s.get("why") for s in kept["states"]],
-			[None, "Looks the same as the default", "There was no time left to draw it."],
+			[None, "Looks the same as the default", "It broke", "There was no time left to draw it."],
 		)
+		self.assertEqual([s.get("reason") for s in kept["states"]], [None, "same", None, None])
 		self.assertEqual((kept["states"][0]["kind"], kept["states"][0]["app"]), ("role", True))
-		self.assertEqual((kept["states"][2]["set"], kept["states"][2]["of"]), ("var:row-a1b2", "line"))
+		self.assertEqual((kept["states"][3]["set"], kept["states"][3]["of"]), ("var:row-a1b2", "line"))
 		self.assertEqual(kept["parts"], {"var:row-a1b2:card": [2, 2]})
 		self.assertEqual(maps.clean({**kept, "v": 1}, {**maps.pictures(FILES), "2-p": WEBP}), kept)
 
@@ -796,7 +798,7 @@ class TestMapSecondPart(MapCase):
 
 	def test_a_change_keeps_the_options_as_they_were_until_they_are_drawn_again(self):
 		self.first()
-		self.second(self.drawn(states=[look("empty"), look("late", why="Looks the same as the default")]))
+		self.second(self.drawn(states=[look("empty"), look("late", why="Looks the same", reason="same")]))
 		self.touch()
 		answer = recorded(
 			sets=[{**variants(options=[option("line"), option("new")]), "part": None}],
@@ -813,6 +815,7 @@ class TestMapSecondPart(MapCase):
 			(row["part"], [o["value"] for o in row["options"]]), ([244, 159, 636, 167], ["line", "new"])
 		)
 		self.assertEqual([s["pic"] for s in kept["states"]], ["st:home:data:empty", "st:home:data:late"])
+		self.assertEqual(kept["states"][1]["reason"], "same")
 		# Its number is not one of the pictures that are new.
 		(number, _dark) = kept["pics"]["var:row-a1b2:line"]
 		self.assertGreater(number, 2)
@@ -1378,6 +1381,7 @@ class TestMapRecording(MapCase):
 			missing,
 			{"Lost/A": "No page of the prototype uses it.", "Lost/B": "No page of the prototype uses it."},
 		)
+		self.assertEqual({name for name, o in options.items() if o.get("reason") == "no-page"}, set(missing))
 		under = {o["in"]["name"]: (o["in"]["screen"], o["in"]["under"]) for o in options.values()}
 		self.assertEqual(
 			under,
@@ -1454,7 +1458,10 @@ class TestMapRecording(MapCase):
 		)
 		self.assertIn(states["home/Empty"]["pic"], found["pics"])
 		self.assertNotIn(states["home/Full"]["pic"], found["pics"])
-		self.assertEqual(states["home/Full"]["why"], "Looks the same as the default")
+		self.assertEqual(
+			(states["home/Full"]["why"], states["home/Full"]["reason"]),
+			("Looks the same as the default", "same"),
+		)
 		self.assertEqual((states["home/Manager"]["kind"], states["home/Manager"]["app"]), ("role", True))
 		self.assertIn(states["home/Manager"]["pic"], found["pics"])
 		of = states[f"{options['Row/Card']['in']['id']}/Busy"]

@@ -78,8 +78,7 @@ export const sets = computed<MapSet[]>(() =>
 )
 // None of its options is on a page (runtime/record/views.ts): a leftover of the code, or for a page that is switched off. It
 // is named at the end of the list and takes no room on the canvas. An option that could not be drawn is another matter.
-const ON_NO_PAGE = /^No page/
-export const isUnused = (set: OptionSet) => !pending.value && set.options.every((o) => ON_NO_PAGE.test(o.why ?? ''))
+export const isUnused = (set: OptionSet) => !pending.value && set.options.every((o) => o.reason === 'no-page')
 export type OptionAt = { set: MapSet; option: SetOption }
 const options = computed(() => new Map<string, OptionAt>(sets.value.flatMap((set) => set.options.map((option) => [option.pic, { set, option }] as const))))
 export const optionAt = (key: string | null) => options.value.get(key ?? '')
@@ -99,11 +98,10 @@ export type StateTile = { key: string; line: string; name: string; of: string; p
 // which have no tile. `missing`: declared, but the recorder could not draw them.
 export type StateLine = { id: string; screen: Screen; title: string; option?: OptionAt; tiles: StateTile[]; same: StateLook[] }
 
-const LOOKS_SAME = /^looks the same/i
 export const stateName = (s: StateLook) => (s.kind === 'role' ? `Seen as ${s.option}` : s.option)
 function lineOf(id: string, screen: Screen, title: string, first: Omit<StateTile, 'line' | 'of'>, looks: StateLook[], option?: OptionAt): StateLine {
 	const asked = option ? [] : asks.value.filter((a) => a.route === screen.route && !looks.some((l) => slug(l.option) === slug(a.state)))
-	const same = looks.filter((l) => LOOKS_SAME.test(l.why ?? ''))
+	const same = looks.filter((l) => l.reason === 'same')
 	const drawn = looks.filter((l) => !same.includes(l))
 	const several = new Set(looks.filter((l) => l.kind === 'state').map((l) => l.key)).size > 1
 	return {

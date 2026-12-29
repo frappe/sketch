@@ -50,7 +50,7 @@ PLAN = "plan.json"
 OPENED = "opened"
 
 #: Counted up when the recorder learns to do better, so maps made before are made again when they are next opened.
-RECORDER = 6
+RECORDER = 7
 
 #: The most recordings one account may queue in a window. One takes checkd's recording lane for a minute or more.
 RECORDINGS_PER_ACCOUNT = 12
@@ -90,6 +90,8 @@ ELEMENTS = re.compile(r"\d{1,4}-e")
 PLACE = re.compile(r"\d{1,4}(?:\.\d{1,4}){0,59}")
 SET_ID = re.compile(r"var:[a-z0-9-]{1,80}")
 VIEW = re.compile(r"(?:var|st):[a-z0-9:-]{1,390}")
+#: Why there is no picture, for the Canvas to act on (`Reason` in runtime/record/types.ts). `why` is for people.
+REASONS = ("no-page", "same")
 STAMP = re.compile(r"\d{10,20}")
 
 
@@ -294,9 +296,14 @@ def _view(entry: dict, taken: set[str]) -> dict | None:
 		return None
 
 	taken.add(pic)
-	why = _text(entry.get("why"), 300)
-	live = {"live": True} if entry.get("live") is True else {}
-	return {"pic": pic, "path": _text(entry.get("path"), 500), **live, **({"why": why} if why else {})}
+	view = {"pic": pic, "path": _text(entry.get("path"), 500)}
+	if entry.get("live") is True:
+		view["live"] = True
+	if why := _text(entry.get("why"), 300):
+		view["why"] = why
+	if entry.get("reason") in REASONS:
+		view["reason"] = entry["reason"]
+	return view
 
 
 def _sets(raw: dict, known: set[str]) -> list[dict]:
@@ -441,6 +448,7 @@ def clean(raw: dict, files: dict) -> dict:
 	for view in views:
 		if view["pic"] in pics:
 			view.pop("why", None)
+			view.pop("reason", None)
 		elif not pending:
 			view.setdefault("why", frappe._("There was no time left to draw it."))
 	size = raw.get("size") if isinstance(raw.get("size"), dict) else {}

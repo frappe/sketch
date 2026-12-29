@@ -13,7 +13,7 @@ import { through } from './gate'
 import { signature } from './look'
 import { firstOf, isPlain, lookAt, looksOf, Moments, NO_TIME, words, type Chosen, type Known, type LookWork, type Moment, type SetWork } from './moments'
 import { locate, NAV, pressable, type Site } from './sitemap'
-import type { Crop, Do, OptionSet, Rect4, Snap, StateLook } from './types'
+import type { Crop, Do, OptionSet, Reason, Rect4, Snap, StateLook } from './types'
 import { open, settled, type Env, type World } from './worlds'
 
 // What the first part leaves for the second, which runs in a page of its own.
@@ -104,13 +104,18 @@ export class Views {
       if (!(e instanceof Late)) throw e
       this.unfinished = true
     }
-    for (const w of this.waiting()) this.say(w.set, this.unfinished ? NO_TIME : this.used(w) ? LOST : UNUSED)
+    for (const w of this.waiting()) {
+      if (this.unfinished) this.say(w.set, NO_TIME)
+      else this.say(w.set, this.used(w) ? LOST : UNUSED, 'no-page')
+    }
     for (const { look } of this.plan.looks) if (!this.snaps[look.pic] && !this.drawn.has(look.pic)) look.why ??= NO_TIME
   }
 
   // ---- What is left, and where it is
   private waiting = () => this.plan.sets.filter((w) => !this.drawn.has(w.set.id))
-  private say = (set: OptionSet, why: string) => set.options.forEach((o) => (o.why ??= why))
+  private say = (set: OptionSet, why: string, reason?: Reason) => {
+    for (const o of set.options) if (!o.why) Object.assign(o, { why, reason })
+  }
   private hosts = (file: string) => this.plan.screens.filter((s) => s.file && this.env.variants!.reaches(s.file, file))
   private inApp = (file: string) => this.env.variants!.reaches('src/App.vue', file)
   private used = (w: SetWork) => this.hosts(w.set.file).length > 0 || this.inApp(w.set.file)
@@ -222,6 +227,7 @@ export class Views {
     for (const o of set.options) {
       const s = shots.get(o.value)!
       delete o.why
+      delete o.reason
       delete o.part
       delete this.snaps[o.pic]
       delete this.crops[o.pic]
@@ -335,12 +341,12 @@ export class Views {
       look.path = v.states().some((s) => s.id === w.id) ? this.address(world, at.picks) : look.path
       if (!/[?&]s=/.test(look.path)) look.live = false
       if (owner) look.screen = owner.set.screen
-      if (signature() === base.sign) look.why = SAME
+      if (signature() === base.sign) Object.assign(look, { why: SAME, reason: 'same' })
       else this.snaps[look.pic] = await still(this.env)
       this.note(world, at, chosen)
     } catch (e: any) {
       if (e instanceof Late) throw e
-      look.why = `It could not be drawn: ${e?.message ?? e}`
+      Object.assign(look, { why: `It could not be drawn: ${e?.message ?? e}`, reason: undefined })
     } finally {
       world?.end()
     }

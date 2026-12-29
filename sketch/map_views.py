@@ -172,7 +172,7 @@ def _as_before(new: dict, old: dict) -> dict:
 				**option,
 				**{
 					key: was[option["value"]][key]
-					for key in ("part", "why")
+					for key in ("part", "why", "reason")
 					if key in was.get(option["value"], {})
 				},
 			}

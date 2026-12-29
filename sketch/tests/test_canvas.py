@@ -123,7 +123,7 @@ SETS = [
 	option_set("old-card", "zz9a", "Old card", "home", "src/components/Old.vue", "/", ["plain", "boxed"]),
 ]
 for left_over in SETS[-1]["options"]:
-	left_over["why"] = "No page of the prototype uses it."
+	left_over |= {"why": "No page of the prototype uses it.", "reason": "no-page"}
 STATES = [
 	{
 		"screen": "leads",

@@ -463,9 +463,9 @@ PARTS_NOTE = (
 
 
 def hand_built(name: str, files: list[dict]) -> bool:
-	"""True when a first draft gets pages and nothing in it uses `sketch:ui`. Later work on the user's own design is left alone."""
+	"""True when a first draft gets pages and nothing in it uses `sketch:ui`. Once any version exists, a fork's first one too, the design is the user's own and is left alone."""
 	pages = [f for f in files if re.fullmatch(r"src/pages/.+\.vue", f.get("path") or "")]
-	if not pages or len(versions.history(name)) > 1:
+	if not pages or versions.history(name):
 		return False
 	sources = [row["path"] for row in prototype_files.list_files(name) if row["path"].endswith((".vue", ".ts"))]
 	return not any("sketch:ui" in row["content"] for row in prototype_files.read_files(name, sources))

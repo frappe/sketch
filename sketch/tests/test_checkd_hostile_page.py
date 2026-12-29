@@ -64,8 +64,12 @@ class TestCheckdHostilePage(IntegrationTestCase):
 		kept = self.answers["still"]["kept"]
 		self.assertIn("<b>words</b>", kept)
 		self.assertIn('href="#"', kept)
+		self.assertIn('src="sketch-pic-0(%23b)"', kept)
 		for gone in ("script", "onerror", "picture", "ping", "action", "iframe"):
 			self.assertNotIn(gone, kept)
+
+	def test_a_still_that_is_far_larger_once_drawn_is_not_kept(self):
+		self.assertEqual(self.answers["bomb"], [0, -1])
 
 	def test_a_page_does_not_speak_for_the_service(self):
 		# Each of these has the caller ask again, for ever if the page may say it.

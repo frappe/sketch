@@ -8,7 +8,7 @@ import { constants, brotliCompress } from 'node:zlib'
 import { promisify } from 'node:util'
 
 // The largest page of all we know is 4.1 MB, with 6,600 elements (forty portraits drawn as SVG).
-const MAX_STILL = 6_000_000
+const MAX_STILL = 8_000_000
 const MAX_NODES = 20_000
 const MAX_BUNDLE = 16_000_000
 // In base64, as sketch/map_recording.py `MAX_COPIES`.
@@ -18,20 +18,25 @@ const NOT_XML = /[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]|[\ud800-\udbff](?![\ud
 const PICTURE = /^data:(?:image|font|application)\/[^\s"'<>]*$/
 const plain = (text) => String(text ?? '').replace(NOT_XML, '')
 
+// How long a text is with its pictures in it, as it is drawn: a page can name one large picture a million times over.
+const filled = (text, pictures) => [...text.matchAll(/sketch-pic-(\d+)(?!\d)/g)].reduce((size, [, n]) => size + (pictures[n]?.length ?? 0), text.length)
+
 // One bundle: a line of JSON that says how long each part is, then the parts one after the other (runtime/map/copies.ts
 // `read`). `stills` are light and dark: [{ html, scroll }, { html, scroll }?].
 export class Bundle {
 	#stills = []
 	#size
 	constructor({ css, fonts, pictures, box }) {
-		this.sheet = [plain(css), plain(fonts), ...(pictures ?? []).map((url) => (PICTURE.test(url) ? url : 'data:,'))]
+		this.pictures = (pictures ?? []).map((url) => (PICTURE.test(url) ? plain(url) : 'data:,'))
+		this.sheet = [plain(css), plain(fonts), ...this.pictures]
 		this.box = plain(box)
-		this.#size = this.sheet.reduce((n, part) => n + part.length, 0)
+		// A sheet too large to draw with leaves no room for any still.
+		this.#size = filled(this.sheet[0], this.pictures) > MAX_STILL ? MAX_BUNDLE : this.sheet.reduce((n, part) => n + part.length, 0)
 	}
 	// Its place in the bundle, or -1 when there is no room for it.
 	add(themes) {
 		const size = themes.reduce((n, still) => n + still.html.length, 0)
-		if (this.#size + size > MAX_BUNDLE) return -1
+		if (this.#size + size > MAX_BUNDLE || themes.some((still) => filled(still.html, this.pictures) > MAX_STILL)) return -1
 		this.#size += size
 		return this.#stills.push(themes) - 1
 	}
@@ -52,7 +57,8 @@ export const LIMITS = { still: MAX_STILL, nodes: MAX_NODES }
 export function setUpCopies({ still: most, nodes }) {
 	const GONE = new Set('script noscript template iframe frame frameset object embed applet portal link meta base audio video animate animatemotion animatetransform set'.split(' '))
 	const LEADS = new Set('action formaction ping target download srcdoc background poster data codebase manifest autofocus loading name'.split(' '))
-	const OWN = /^(?:data:image\/|sketch-pic-\d+$)/i
+	// A picture is named by its number (runtime/record/pictures.ts), and a drawn one can go on after it: `sketch-pic-4(%23b)…`.
+	const OWN = /^(?:data:image\/|sketch-pic-\d)/i
 	const tidy = (e) => {
 		for (const a of [...e.attributes]) {
 			const name = a.localName.toLowerCase()

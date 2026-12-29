@@ -8,12 +8,13 @@ import { spawn } from 'node:child_process'
 import { createServer } from 'node:http'
 import { fileURLToPath } from 'node:url'
 import { brotliDecompressSync } from 'node:zlib'
+import { Bundle } from '../../checkd/copies.mjs'
 
 const PORT = Number(process.argv[2])
 const READY = `{ status: 'ok', routes: [], errors: [], warnings: [], consoleErrors: [] }`
 // What a page may answer in the recorder's place: a still that runs code where it is drawn, on the site's own origin.
-const STILL = `<html xmlns="http://www.w3.org/1999/xhtml"><img src="data:," onerror="new Image().src='/reached'"/><img src="/picture"/><script>1</script><a id="a" href="javascript:1" ping="/ping">a</a><form action="/form"><iframe src="/frame"/><b>words</b></form></html>`
-const ANSWER = { map: { theme: 'light', screens: [] }, snaps: { home: { html: STILL, scroll: [] } }, css: '', fonts: '', pictures: [], box: '' }
+const STILL = `<html xmlns="http://www.w3.org/1999/xhtml"><img src="data:," onerror="new Image().src='/reached'"/><img src="/picture"/><script>1</script><a id="a" href="javascript:1" ping="/ping">a</a><form action="/form"><iframe src="/frame"/><b>words</b></form><img src="sketch-pic-0(%23b)"/></html>`
+const ANSWER = { map: { theme: 'light', screens: [] }, snaps: { home: { html: STILL, scroll: [] } }, css: '', fonts: '', pictures: ['data:image/svg+xml,x'], box: '' }
 // The same in the second part: parts of the page to cut out, two of them with a size no part has.
 const CROPS = { fine: [200, 100], huge: [1e7, 1e7], none: [-5, 0] }
 const LOT = { ...ANSWER, sets: [], states: [], unfinished: false, done: true, snaps: {}, crops: {} }
@@ -69,6 +70,9 @@ try {
 	await left
 	answers.recordAfter = await ask('/record', { url: at('/fine') })
 	answers.still = await ask('/record', { url: at('/still') })
+	// One picture, named a hundred times by a page that is small without it.
+	const bundle = new Bundle({ css: '', fonts: '', pictures: [`data:image/png;base64,${'A'.repeat(1e6)}`], box: '' })
+	answers.bomb = [1, 100].map((times) => bundle.add([{ html: '<img src="sketch-pic-0"/>'.repeat(times), scroll: [] }]))
 	answers.crops = await ask('/record', { url: at('/crops'), only: 'views', plan: { theme: 'light', sets: [], looks: [] } })
 	answers.busy = await ask('/record', { url: at('/busy') })
 	answers.busyList = await ask('/record', { url: at('/busy-list') })

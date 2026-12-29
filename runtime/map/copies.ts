@@ -34,23 +34,29 @@ function bundleAt(url: string): Promise<Bundle> {
 	return held
 }
 const xml = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;')
+const attr = (text: string) => xml(text).replace(/"/g, '&quot;')
 const filled = (text: string, pictures: string[]) => text.replace(/sketch-pic-(\d+)(?!\d)/g, (was, n) => pictures[n] ?? was)
 function read(text: string): Bundle {
 	let at = text.indexOf('\n') + 1
 	const { box, sheet, stills }: Head = JSON.parse(text.slice(0, at))
 	const next = (length: number) => text.slice(at, (at += length))
 	const [css, fonts, ...pictures] = sheet.map(next)
-	const styles = [fonts, filled(css, pictures), BASE].map((s) => `<style>${xml(s)}</style>`).join('')
+	// A blob has no address for Sketch's own fonts to be relative to.
+	const ours = fonts.replace(/url\((["']?)\/(?!\/)/g, `url($1${location.origin}/`)
+	const styles = [ours, filled(css, pictures), BASE].map((s) => `<style>${xml(s)}</style>`).join('')
+	// The frame has loaded only when these have, so its words are never seen in another font first.
+	const waited = [...new Set([...ours.matchAll(/url\(["']?([^"')]+)/g)].map(([, url]) => url))].filter((url) => url.startsWith(FONTS))
+	const early = waited.slice(0, 4).map((url) => `<link rel="preload" as="font" crossorigin="" href="${attr(url)}"/>`).join('')
 	return {
 		box,
-		head: `<head><meta http-equiv="Content-Security-Policy" content="${CSP}"/>${styles}</head>`,
+		head: `<head><meta http-equiv="Content-Security-Policy" content="${CSP}"/>${early}${styles}</head>`,
 		pictures: pictures.map(xml),
 		stills: stills.map((themes) => themes.map(({ length, scroll }) => ({ html: next(length), scroll }))),
 	}
 }
 // XHTML, as it was recorded (runtime/record/capture.ts).
 const pageOf = ({ box, head, pictures }: Bundle, { html }: Still, theme: string) =>
-	`<html xmlns="http://www.w3.org/1999/xhtml" data-theme="${theme}">${head}<body><div id="copy" class="${xml(box).replace(/"/g, '&quot;')}" data-theme="${theme}">${filled(html, pictures)}</div></body></html>`
+	`<html xmlns="http://www.w3.org/1999/xhtml" data-theme="${theme}">${head}<body><div id="copy" class="${attr(box)}" data-theme="${theme}">${filled(html, pictures)}</div></body></html>`
 
 // ---- Drawing one
 const PATIENCE = 8000

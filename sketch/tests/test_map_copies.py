@@ -101,6 +101,10 @@ class TestMapCopies(IntegrationTestCase):
 		self.assertEqual([copy["shown"] for copy in self.answer["enlarged"]], [True], self.say())
 		self.assertEqual(self.answer["errors"], [], self.say())
 
+	def test_only_the_fonts_of_sketch_are_asked_for(self):
+		ours = f"http://{utils.site_host()}:{utils.webserver_port()}/sketch-runtime/ours.woff2"
+		self.assertEqual(set(self.answer["fonts"]), {ours}, self.say())
+
 	def test_no_script_may_run_in_one(self):
 		"""On a tile nothing can reach in either. Enlarged, the canvas can, to scroll it."""
 		self.assertEqual({copy["sandbox"] for copy in self.answer["tiles"]}, {""}, self.say())

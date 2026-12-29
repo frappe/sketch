@@ -27,7 +27,7 @@ const SCROLLS = `<main style="position:absolute;inset:60px 0 0 200px;overflow:au
 const still = (html, scroll = []) => ({ html: `<div xmlns="http://www.w3.org/1999/xhtml" style="height:800px">${html}</div>`, scroll })
 
 async function pack() {
-	const bundle = new Bundle({ css: `@import url(${OUTSIDE}/reached-sheet); body{background:url(${OUTSIDE}/reached-sheet-css);font-family:y}`, fonts: `@font-face{font-family:y;src:url(${OUTSIDE}/reached-sheet-font)}`, pictures: [], box: 'x' })
+	const bundle = new Bundle({ css: `@import url(${OUTSIDE}/reached-sheet); body{background:url(${OUTSIDE}/reached-sheet-css);font-family:y}`, fonts: `@font-face{font-family:y;src:url(${OUTSIDE}/reached-sheet-font)} @font-face{font-family:z;src:url("/sketch-runtime/ours.woff2")}`, pictures: [], box: 'x' })
 	bundle.add([still(HOSTILE)])
 	bundle.add([still(SCROLLS), still(SCROLLS.replace('Rows', 'Dark rows'))])
 	return { packed: await bundle.pack() }
@@ -37,10 +37,11 @@ async function read() {
 	const { chromium } = await import(pathToFileURL(playwright).href)
 	const browser = await chromium.launch({ args: [`--host-resolver-rules=MAP ${host} 127.0.0.1`, '--force-device-scale-factor=2', '--window-size=1280,900'] })
 	const page = await (await browser.newContext({ viewport: null, colorScheme: 'light' })).newPage()
-	const answer = { reached: [], errors: [], bundles: [] }
+	const answer = { reached: [], errors: [], bundles: [], fonts: [] }
 	const heard = createServer((req, res) => (answer.reached.push(`outside ${req.url}`), res.writeHead(200, { 'access-control-allow-origin': '*' }).end())).listen(outside, '127.0.0.1')
 	// One the browser refused is told of too, and was never sent.
 	page.context().on('response', (r) => r.url().includes('reached') && answer.reached.push(r.url()))
+	page.context().on('response', (r) => r.url().includes('/sketch-runtime/') && answer.fonts.push(r.url()))
 	page.context().on('page', () => answer.reached.push('a new window'))
 	page.on('dialog', (d) => (answer.reached.push('a dialog'), d.dismiss()))
 	page.on('pageerror', (e) => answer.errors.push(String(e).slice(0, 300)))

@@ -24,6 +24,8 @@ import subprocess
 import tempfile
 import time
 import unittest
+from threading import Thread
+from unittest.mock import patch
 
 import frappe
 import requests
@@ -77,6 +79,24 @@ def request(method: str, path: str, **kwargs) -> requests.Response:
 	kwargs.setdefault("timeout", 60)
 	kwargs.setdefault("allow_redirects", False)
 	return requests.request(method, base_url() + path, headers=headers, **kwargs)
+
+
+def app_get(path: str, headers: dict | None = None):
+	"""One GET through Frappe's own web app in this process, in a thread as a web worker is. Needs no server,
+	and a patch the test holds reaches it. The answer is read whole, and nothing of the request outlives it."""
+	site, answers = frappe.local.site, []
+
+	def run():
+		with patch("frappe.app.get_site_name", return_value=site):
+			response = frappe.utils.get_test_client(use_cookies=False).get(path, headers=headers)
+			response.get_data()
+			response.close()
+			answers.append(response)
+
+	worker = Thread(target=run)
+	worker.start()
+	worker.join()
+	return answers[0]
 
 
 def webserver_reason() -> str | None:

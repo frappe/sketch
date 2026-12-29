@@ -30,6 +30,7 @@ from sketch import (
 	comments,
 	feed,
 	likes,
+	outgoing,
 	profile,
 	prototype,
 	prototype_files,
@@ -888,7 +889,7 @@ def read_prototype_file(slug: str, path: str, username: str = "") -> dict:
 	file, and for a file that is not UTF-8 text.
 	"""
 	doc = prototype.resolve_readable(slug, username)
-	return prototype_files.read_text(doc.name, path)
+	return outgoing.file(doc.name, path)
 
 
 @frappe.whitelist(allow_guest=True)
@@ -906,7 +907,7 @@ def export_prototype(slug: str, username: str = "") -> None:
 	"""
 	doc = prototype.resolve_readable(slug, username)
 	frappe.response["filename"] = f"{doc.slug}.zip"
-	frappe.response["filecontent"] = prototype_files.zip_bytes(doc.name, doc.slug)
+	frappe.response["filecontent"] = outgoing.archive(doc.name, doc.slug)
 	frappe.response["type"] = "download"
 
 
@@ -1007,7 +1008,7 @@ def fork_prototype(username: str, slug: str) -> dict:
 	# What other people added to the source stays with its owner: a fork is a copy of their work.
 	tree = {
 		path: content
-		for path, content in prototype_files.read_tree(source.name).items()
+		for path, content in outgoing.tree(source.name).items()
 		if not sharing.is_editor_path(path)
 	}
 

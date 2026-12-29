@@ -9,6 +9,8 @@ import xml.etree.ElementTree as ET
 import frappe
 from PIL import Image, UnidentifiedImageError
 
+from sketch import image_metadata
+
 MAX_ASSET_BYTES = 512_000
 MIME_FORMATS = {
 	"image/png": "PNG",
@@ -42,7 +44,15 @@ def image_module(data_base64: str, mime_type: str) -> str:
 				if image.format != MIME_FORMATS[mime_type]:
 					raise ValueError("image format does not match mime_type")
 				image.verify()
-	except (ValueError, ET.ParseError, UnidentifiedImageError, OSError, Image.DecompressionBombError):
+			raw = image_metadata.strip(raw, MIME_FORMATS[mime_type])
+	except (
+		ValueError,
+		SyntaxError,
+		ET.ParseError,
+		UnidentifiedImageError,
+		OSError,
+		Image.DecompressionBombError,
+	):
 		frappe.throw("data_base64 must contain a valid image matching mime_type")
 
 	url = f"data:{mime_type};base64,{base64.b64encode(raw).decode('ascii')}"

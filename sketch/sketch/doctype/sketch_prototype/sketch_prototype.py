@@ -4,11 +4,19 @@
 import frappe
 from frappe.model.document import Document
 
+from sketch.silent_save import SilentSave
+
 #: Fields Sketch alone writes, through `frappe.db.set_value`, with what a new Prototype starts with.
-SERVER_FIELDS = {"pending_changes": None, "annotations": None, "annotations_epoch": 0, "moved_from_pin": None}
+SERVER_FIELDS = {
+	"pending_changes": None,
+	"annotations": None,
+	"annotations_epoch": 0,
+	"moved_from_pin": None,
+	"like_count": 0,
+}
 
 
-class SketchPrototype(Document):
+class SketchPrototype(SilentSave, Document):
 	# begin: auto-generated types
 	# This code is auto-generated. Do not modify anything in this block.
 

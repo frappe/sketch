@@ -280,12 +280,12 @@ def error_response(error: str) -> Response:
 	whole point: `invalid_token` is a stale paste, `wrong_auth_scheme` is a
 	misconfigured client, `no_credentials` is a client sending no header at all.
 	"""
-	from sketch import api, events, throttle
+	from sketch import api, events, throttle, visits
 
 	status, message, challenge = ERRORS[error]
-	client = f"mcp-auth-failed|{getattr(frappe.local, 'request_ip', None)}"
-	if throttle.allow(client, AUTH_FAILED_ROWS_PER_CLIENT, AUTH_FAILED_WINDOW) and throttle.allow(
-		"mcp-auth-failed", AUTH_FAILED_ROWS_PER_SITE, AUTH_FAILED_WINDOW
+	client = visits.client_id(getattr(frappe.local, "request", None))
+	if throttle.allow_client(
+		"mcp-auth-failed", client, AUTH_FAILED_ROWS_PER_CLIENT, AUTH_FAILED_ROWS_PER_SITE, AUTH_FAILED_WINDOW
 	):
 		# `user` is left to default. It resolves to the session user, which is
 		# Guest and therefore stored empty for the three token failures, and the

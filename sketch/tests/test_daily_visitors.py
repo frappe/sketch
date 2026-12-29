@@ -8,6 +8,7 @@
 - The salt is one per day and yesterday's is deleted (`sketch.salts`).
 - A Frappe Cloud admin page ("login as") is a direct visit, not a source.
 - A browser that reports `navigator.webdriver` is dropped for the day.
+- A loop on the Sign in button writes a bounded number of rows.
 """
 
 import os
@@ -21,7 +22,8 @@ from frappe.utils import add_days, get_datetime, getdate, now_datetime
 from werkzeug.test import EnvironBuilder
 from werkzeug.wrappers import Request
 
-from sketch import analytics, events, salts, viewer, visits
+from sketch import analytics, events, salts, throttle, viewer, visits
+from sketch.mcp import http
 from sketch.tests import utils
 
 DESKTOP = "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
@@ -195,6 +197,64 @@ class RequestCase(SaltFolder):
 			names.append(frappe.get_doc(row).insert(ignore_permissions=True).name)
 		events._buffer().clear()
 		self.addCleanup(frappe.db.delete, "Sketch Event", {"name": ("in", names or [""])})
+
+
+class TestAddressIsNotKept(RequestCase):
+	"""A limit per client counts in the cache, and logs its key when the cache fails: neither holds the address."""
+
+	def setUp(self):
+		super().setUp()
+		frappe.cache().delete_keys("sketch-throttle")
+
+	def refuse_and_click(self) -> None:
+		fake_request(DESKTOP)
+		visits.sign_in_clicked("top_bar")
+		http.error_response("no_credentials")
+
+	def test_no_key_holds_it(self):
+		with patch.object(throttle, "allow", return_value=True) as allow:
+			self.refuse_and_click()
+		self.assertEqual(allow.call_count, 4)
+		self.assertNotIn(IP, str(allow.mock_calls))
+
+	def test_no_log_line_holds_it(self):
+		with (
+			patch.object(type(frappe.cache()), "incrby", side_effect=ConnectionError("down")),
+			patch.object(frappe, "logger") as logger,
+		):
+			self.refuse_and_click()
+		self.assertIn("not counted", str(logger.mock_calls))
+		self.assertNotIn(IP, str(logger.mock_calls))
+
+	def test_a_client_is_one_whatever_its_browser(self):
+		for _ in range(http.AUTH_FAILED_ROWS_PER_CLIENT):
+			fake_request(DESKTOP)
+			http.error_response("no_credentials")
+		fake_request(PHONE)
+		http.error_response("no_credentials")
+		self.assertEqual(len(events._buffer()), http.AUTH_FAILED_ROWS_PER_CLIENT)
+
+		fake_request(DESKTOP, ip="203.0.113.10")
+		http.error_response("no_credentials")
+		self.assertEqual(len(events._buffer()), http.AUTH_FAILED_ROWS_PER_CLIENT + 1)
+
+	def test_with_no_salt_the_limit_is_the_sites(self):
+		"""Nobody can be told apart then, so nobody uses up another's share."""
+		with patch.object(salts, "today", return_value=None):
+			for _ in range(http.AUTH_FAILED_ROWS_PER_SITE + 5):
+				fake_request(DESKTOP)
+				self.assertEqual(http.error_response("no_credentials").status_code, 401)
+		self.assertEqual(len(events._buffer()), http.AUTH_FAILED_ROWS_PER_SITE)
+
+
+class TestSignInClicks(RequestCase):
+	def test_a_loop_writes_a_bounded_number_of_rows(self):
+		frappe.cache().delete_keys("sketch-throttle")
+		with patch.object(throttle.time, "time", return_value=1_800_000_000):
+			for _ in range(visits.CLICKS_PER_CLIENT + 10):
+				fake_request(DESKTOP)
+				visits.sign_in_clicked("top_bar")
+		self.assertEqual(len(events._buffer()), visits.CLICKS_PER_CLIENT)
 
 
 class TestBurstReplay(RequestCase):

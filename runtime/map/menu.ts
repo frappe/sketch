@@ -4,7 +4,7 @@
 import { h } from 'vue'
 import { KeyboardShortcut, toast, type DropdownOptions } from 'frappe-ui'
 import { askFor, askForStates, askableOn, askedStates, undoAsk } from './ask'
-import { canComment, canNote, prototypeUrl } from './boot'
+import { canNote, prototypeUrl } from './boot'
 import { fitAll, pickScreen } from './camera'
 import { compareFrom } from './compare'
 import { linkTo } from './link'
@@ -13,7 +13,6 @@ import { askDelete, askKeep } from './deleting'
 import { canDelete, canKeep, canMakeDefault, setDefault } from './options'
 import { openPeek, peekItems } from './peek'
 import { openSet, openStates, picked, pickSet, pickStates, setView, state, tileInfo } from './store'
-import { leaveOn } from './talk'
 
 type Item = { label: string; icon: string; onClick?: () => void; submenu?: Item[]; slots?: { suffix: () => unknown } }
 const item = (label: string, icon: string, onClick: () => void, combo?: string): Item => ({
@@ -48,8 +47,8 @@ function optionItems(key: string): (Item | false)[][] {
 	const line = stateLines.value.find((l) => l.option?.option.pic === option.pic && hasStates(l))
 	const asked = askedStates(key)
 	return [
-		[set.options.length > 1 && item('Compare with…', 'lucide-columns-2', () => compareFrom(key))],
 		[
+			set.options.length > 1 && item('Compare with…', 'lucide-columns-2', () => compareFrom(key)),
 			canMakeDefault(key) && item('Make default', 'lucide-star', () => setDefault(key)),
 			canKeep(key) && item('Keep only this', 'lucide-check', () => askKeep(key)),
 			canDelete(key) && item('Delete variant', 'lucide-trash-2', () => askDelete(key)),
@@ -92,11 +91,7 @@ export function tileItems(key: string): DropdownOptions {
 	return grouped([
 		[peekItems.value.some((i) => i.key === key) && item('Enlarge', 'lucide-maximize-2', () => openPeek(key), 'Space'), item('Open', 'lucide-arrow-up-right', () => openPrototype(key))],
 		...own(key),
-		[
-			canComment && item('Add a comment', 'lucide-message-circle', () => leaveOn('comment', key)),
-			canNote && item('Leave a note', 'lucide-sticky-note', () => leaveOn('note', key)),
-			item('Copy link', 'lucide-link', () => copyLink(key)),
-		],
+		[item('Copy link', 'lucide-link', () => copyLink(key))],
 	])
 }
 export const canvasItems = () => [item('Fit all', 'lucide-maximize', fitAll, '0')] as DropdownOptions

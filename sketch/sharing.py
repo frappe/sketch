@@ -34,6 +34,7 @@ folder nor the file, so it cannot forge or erase an attribution.
 """
 
 import json
+import os
 import posixpath
 import re
 from datetime import datetime
@@ -534,7 +535,8 @@ def credited(name: str, tree_paths, registry: dict) -> tuple[dict, dict]:
 	- A variant the owner adopted is the owner's to keep. One adopted from someone
 	  deleted since, or from a username another account holds now, reads as by
 	  `DELETED_AUTHOR` in the registry returned, which `authors` names "Deleted user" (`people`).
-	  The file on disk is not changed.
+	  Its `from` goes, since that path names them too. The file on disk is not changed, so every
+	  reader gets it through here or through `readable`.
 	- A deleted person's own folder moved to a folder of its own when they went, and
 	  reads as by "Deleted user" (`sketch.variant_folders`, `people`). One left under
 	  their username from before that stays hidden, and a later holder is never shown
@@ -546,7 +548,8 @@ def credited(name: str, tree_paths, registry: dict) -> tuple[dict, dict]:
 	for path, entry in registry.items():
 		if isinstance(entry, dict) and entry.get("author") and entry["author"] != DELETED_AUTHOR:
 			if not belongs(entry["author"], entry.get("at"), since):
-				entry = {**entry, "author": DELETED_AUTHOR}
+				entry = {key: value for key, value in entry.items() if key != "from"}
+				entry["author"] = DELETED_AUTHOR
 		shown[path] = entry
 
 	found = {**authors(tree_paths), **adopted_authors(shown)}
@@ -554,6 +557,19 @@ def credited(name: str, tree_paths, registry: dict) -> tuple[dict, dict]:
 		found.pop(username, None)
 
 	return found, shown
+
+
+def readable(name: str) -> dict:
+	"""{path: content} for the files of a Prototype that read otherwise than they are stored: the
+	registry, when it still names someone deleted since (`credited`). Empty when nothing does."""
+	from sketch import prototype_files
+
+	if not os.path.isfile(prototype_files.safe_join(name, ADOPTED_FILE)):
+		return {}
+
+	stored = read_adopted({ADOPTED_FILE: prototype_files.read_files(name, [ADOPTED_FILE])[0]["content"]})
+	shown = credited(name, [], stored)[1]
+	return {ADOPTED_FILE: json.dumps(shown, indent=2) + "\n"} if shown != stored else {}
 
 
 def holders(usernames) -> dict:

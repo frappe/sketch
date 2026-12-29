@@ -315,6 +315,7 @@ scheduler_events = {
 #
 override_whitelisted_methods = {
 	"frappe.integrations.oauth2_logins.login_via_github": "sketch.github_sign_in.login_via_github",
+	"frappe.desk.search.get_names_for_mentions": "sketch.user_hooks.get_names_for_mentions",
 }
 
 # each overriding function accepts a `data` argument;

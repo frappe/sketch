@@ -27,4 +27,6 @@ class SketchPrototypeVersion(Document):
 		summary: DF.Data | None
 	# end: auto-generated types
 
-	pass
+	def notify_update(self):
+		"""Send nothing. Core's message names who saved, by email, to everyone who may list this DocType,
+		and a Sketch User may list each one whose rows they own."""

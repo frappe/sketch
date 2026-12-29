@@ -225,7 +225,7 @@ def list_files(name: str) -> list[dict]:
 	return sorted(out, key=lambda row: row["path"])
 
 
-def read_text(name: str, path: str, limit: int = MAX_TEXT_BYTES) -> dict:
+def read_text(name: str, path: str, limit: int = MAX_TEXT_BYTES, instead: dict | None = None) -> dict:
 	"""One file as {"path", "size", "content", "truncated"}, for a reader.
 
 	`read_files` is the agent's door and it returns a file whole. This one
@@ -234,10 +234,18 @@ def read_text(name: str, path: str, limit: int = MAX_TEXT_BYTES) -> dict:
 
 	Refuses a file that is not UTF-8 text. Every file an agent writes is
 	source, so this only fires for something no viewer could print anyway.
+
+	`instead` ({path: content}) is what the reader gets for a file they may not read as stored
+	(`sharing.readable`).
 	"""
 	absolute = safe_join(name, path)
 	if not os.path.isfile(absolute):
 		frappe.throw(frappe._("No such file: {0}").format(path), frappe.ValidationError)
+
+	# By the file and not the words: a path can be spelled more than one way.
+	for rel, content in (instead or {}).items():
+		if absolute == safe_join(name, rel):
+			return {"path": path, "size": len(content.encode()), "content": content, "truncated": False}
 
 	size = os.path.getsize(absolute)
 	with open(absolute, "rb") as handle:
@@ -263,7 +271,7 @@ def read_text(name: str, path: str, limit: int = MAX_TEXT_BYTES) -> dict:
 	return {"path": path, "size": size, "content": content, "truncated": truncated}
 
 
-def zip_bytes(name: str, folder: str) -> bytes:
+def zip_bytes(name: str, folder: str, instead: dict | None = None) -> bytes:
 	"""The whole tree as one zip, with every file under `folder`/.
 
 	The folder is why an unzip does not scatter `src/` and `README.md` into
@@ -271,11 +279,15 @@ def zip_bytes(name: str, folder: str) -> bytes:
 
 	Symlinks never appear, because `_walk` skips them. A file that cannot be
 	read, or whose timestamp predates 1980 and so has no place in a zip
-	header, is left out rather than failing the whole archive.
+	header, is left out rather than failing the whole archive. `instead` as in `read_text`.
 	"""
+	instead = instead or {}
 	buffer = io.BytesIO()
 	with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
 		for rel, absolute in _walk(name):
+			if rel in instead:
+				archive.writestr(f"{folder}/{rel}", instead[rel])
+				continue
 			try:
 				archive.write(absolute, arcname=f"{folder}/{rel}")
 			except (OSError, ValueError):
@@ -285,10 +297,16 @@ def zip_bytes(name: str, folder: str) -> bytes:
 
 
 def read_files(name: str, paths: list[str]) -> list[dict]:
-	"""Read the named files as {"path", "content"}. Raises for a missing file."""
-	out = []
+	"""Read the named files as {"path", "content"}. Raises for a missing file.
+
+	A file named twice is read once, so no answer is larger than the tree.
+	"""
+	out, seen = [], set()
 	for rel in paths or []:
 		absolute = safe_join(name, rel)
+		if absolute in seen:
+			continue
+		seen.add(absolute)
 		if not os.path.isfile(absolute):
 			frappe.throw(frappe._("No such file: {0}").format(rel), frappe.ValidationError)
 

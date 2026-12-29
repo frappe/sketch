@@ -24,9 +24,26 @@ async function getBrowser(rule) {
 	const found = browsers.get(key)
 	if (found && found.isConnected()) return found
 
-	const browser = await chromium.launch({ args: rule ? [`--host-resolver-rules=${rule}`] : [] })
+	const browser = await launch(rule ? [`--host-resolver-rules=${rule}`] : [])
 	browsers.set(key, browser)
 	return browser
+}
+
+// The page is anyone's code, so Chromium runs it in its own sandbox. Playwright leaves that off unless
+// asked. A server that allows no user namespaces cannot start it, and there a check still has to answer.
+let sandboxed = true
+
+async function launch(args) {
+	if (!sandboxed) return chromium.launch({ args })
+
+	try {
+		return await chromium.launch({ args, chromiumSandbox: true })
+	} catch (error) {
+		const browser = await chromium.launch({ args })
+		sandboxed = false
+		console.error('[checkd] Chromium cannot start in its sandbox on this server, so pages run without it:', error.message)
+		return browser
+	}
 }
 
 // ------------------------------------------------------------- the queue

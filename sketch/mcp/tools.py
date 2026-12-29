@@ -19,6 +19,7 @@ import json
 import os
 import re
 import time
+import traceback
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
@@ -152,7 +153,10 @@ def log_failure(name: str, e: Exception) -> None:
 
 	The logger is fetched per call: it is bound to the site that asks for it.
 	"""
-	frappe.logger("sketch.mcp").error(f"mcp tool {name} raised: {e}", exc_info=True)
+	# The message can hold what the caller sent, so it is quoted and cut, or a line break in it
+	# would start a log line of the caller's own. The frames hold only Sketch's code.
+	frames = "".join(traceback.format_tb(e.__traceback__))
+	frappe.logger("sketch.mcp").error(f"mcp tool {name} raised: {str(e)[:500]!r}\n{frames}")
 	if not isinstance(e, frappe.ValidationError | frappe.PermissionError):
 		frappe.log_error(title=f"Sketch MCP tool {name} failed")
 

@@ -49,7 +49,7 @@ from urllib.parse import unquote, urlsplit
 
 import frappe
 
-from sketch import events, salts
+from sketch import events, salts, throttle
 
 #: The visitor's first source, `source|medium|campaign`. Set once, never moved.
 SOURCE_COOKIE = "sketch_src"
@@ -169,6 +169,19 @@ def track(page: str, prototype: str | None = None) -> None:
 SIGN_IN_PLACES = ("feed_hero", "top_bar", "signed_out", "private_page", "comment", "login")
 
 
+#: How many `sign_in_clicked` rows one address, and the whole site, may write per 10 minutes. An
+#: office shares an address. A loop past these is still sent on to sign in, and writes no row.
+CLICKS_PER_CLIENT = 30
+CLICKS_PER_SITE = 1000
+CLICK_WINDOW = 600
+
+
+def _room_for_click(request) -> bool:
+	return throttle.allow(
+		f"sign-in-click|{client_ip(request)}", CLICKS_PER_CLIENT, CLICK_WINDOW
+	) and throttle.allow("sign-in-click", CLICKS_PER_SITE, CLICK_WINDOW)
+
+
 def sign_in_clicked(place: str | None) -> None:
 	"""Record one press of a Sign in button, with this visitor's source.
 
@@ -183,6 +196,8 @@ def sign_in_clicked(place: str | None) -> None:
 		place = place if place in SIGN_IN_PLACES else "other"
 		found = context()
 		if not found["visitor"] or is_test(request, found) or is_automated():
+			return
+		if not _room_for_click(request):
 			return
 		events.record(events.SIGN_IN_CLICKED, user="", detail=place, **found)
 	except Exception:

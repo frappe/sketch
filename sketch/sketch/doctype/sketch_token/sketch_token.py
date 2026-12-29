@@ -56,6 +56,10 @@ class SketchToken(Document):
 		if self.user != self.owner:
 			frappe.throw(_("A Sketch Token belongs to its owner."), frappe.PermissionError)
 
+	def notify_update(self):
+		"""Send nothing. Core's message names who saved, by email, to everyone who may list this DocType,
+		and a Sketch User may list each one whose rows they own."""
+
 
 def new_token() -> str:
 	"""A fresh token. `sk_` plus 32 random bytes, URL-safe."""

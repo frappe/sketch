@@ -5,7 +5,13 @@ import frappe
 from frappe.model.document import Document
 
 #: Fields Sketch alone writes, through `frappe.db.set_value`, with what a new Prototype starts with.
-SERVER_FIELDS = {"pending_changes": None, "annotations": None, "annotations_epoch": 0, "moved_from_pin": None}
+SERVER_FIELDS = {
+	"pending_changes": None,
+	"annotations": None,
+	"annotations_epoch": 0,
+	"moved_from_pin": None,
+	"like_count": 0,
+}
 
 
 class SketchPrototype(Document):
@@ -86,6 +92,10 @@ class SketchPrototype(Document):
 
 		for field in (*SERVER_FIELDS, "tree_modified"):
 			self.set(field, before.get(field))
+
+	def notify_update(self):
+		"""Send nothing. Core's message names who saved, by email, to everyone who may list this DocType,
+		and a Sketch User may list each one whose rows they own."""
 
 	def on_trash(self):
 		"""Delete the on-disk tree. Without this, orphan directories build up.

@@ -890,7 +890,7 @@ def read_prototype_file(slug: str, path: str, username: str = "") -> dict:
 	file, and for a file that is not UTF-8 text.
 	"""
 	doc = prototype.resolve_readable(slug, username)
-	return prototype_files.read_text(doc.name, path)
+	return prototype_files.read_text(doc.name, path, instead=sharing.readable(doc.name))
 
 
 @frappe.whitelist(allow_guest=True)
@@ -908,7 +908,9 @@ def export_prototype(slug: str, username: str = "") -> None:
 	"""
 	doc = prototype.resolve_readable(slug, username)
 	frappe.response["filename"] = f"{doc.slug}.zip"
-	frappe.response["filecontent"] = prototype_files.zip_bytes(doc.name, doc.slug)
+	frappe.response["filecontent"] = prototype_files.zip_bytes(
+		doc.name, doc.slug, instead=sharing.readable(doc.name)
+	)
 	frappe.response["type"] = "download"
 
 

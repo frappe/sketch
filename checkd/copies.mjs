@@ -13,10 +13,7 @@ const MAX_NODES = 20_000
 const MAX_BUNDLE = 16_000_000
 // In base64, as sketch/map_recording.py `MAX_COPIES`.
 const MAX_PACKED = 4_000_000
-// The sheet is put in an XML page as it is.
-const NOT_XML = /[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g
 const PICTURE = /^data:(?:image|font|application)\/[^\s"'<>]*$/
-const plain = (text) => String(text ?? '').replace(NOT_XML, '')
 
 // How long a text is with its pictures in it, as it is drawn: a page can name one large picture a million times over.
 const filled = (text, pictures) => [...text.matchAll(/sketch-pic-(\d+)(?!\d)/g)].reduce((size, [, n]) => size + (pictures[n]?.length ?? 0), text.length)
@@ -27,9 +24,9 @@ export class Bundle {
 	#stills = []
 	#size
 	constructor({ css, fonts, pictures, box }) {
-		this.pictures = (pictures ?? []).map((url) => (PICTURE.test(url) ? plain(url) : 'data:,'))
-		this.sheet = [plain(css), plain(fonts), ...this.pictures]
-		this.box = plain(box)
+		this.pictures = (pictures ?? []).map((url) => (PICTURE.test(url) ? url : 'data:,'))
+		this.sheet = [css ?? '', fonts ?? '', ...this.pictures]
+		this.box = box ?? ''
 		// A sheet too large to draw with leaves no room for any still.
 		this.#size = filled(this.sheet[0], this.pictures) > MAX_STILL ? MAX_BUNDLE : this.sheet.reduce((n, part) => n + part.length, 0)
 	}
@@ -69,6 +66,21 @@ export function setUpCopies({ still: most, nodes }) {
 			else if ((name === 'src' || name === 'srcset') && !OWN.test(a.value)) a.value = 'data:,'
 		}
 	}
+	// A frame reads it as HTML, where some elements may not hold others and are closed early. Scripts put them there all the
+	// same, so those get a name that may, and look as they did: the styles of a page are on its classes.
+	const CLOSED = [
+		[`p:has(${'address article aside blockquote details dialog div dl dd dt fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 header hr li main menu nav ol p pre section summary table ul'.split(' ').join()})`, 'div'],
+		['button button, form form', 'div'],
+		['a a', 'span'],
+	]
+	const renamed = (e, name) => {
+		const other = e.ownerDocument.createElementNS(e.namespaceURI, name)
+		for (const a of [...e.attributes]) other.setAttributeNodeNS(e.removeAttributeNode(a))
+		other.append(...e.childNodes)
+		e.replaceWith(other)
+		return other
+	}
+	const shape = (root) => [...root.querySelectorAll('*')].map((e) => `${e.localName} ${e.parentElement === root ? '' : e.parentElement.localName}`).join()
 	window.__copy = ({ html, scroll }) => {
 		const page = new DOMParser().parseFromString(html, 'application/xhtml+xml')
 		const root = page.documentElement
@@ -84,8 +96,16 @@ export function setUpCopies({ still: most, nodes }) {
 		const left = [...root.querySelectorAll('*')]
 		if (left.length > nodes) return null
 		left.forEach(tidy)
-		const xml = [...root.childNodes].map((n) => new XMLSerializer().serializeToString(n)).join('')
+		for (const [found, name] of CLOSED)
+			for (const e of root.querySelectorAll(found)) {
+				const other = renamed(e, name)
+				left[left.indexOf(e)] = other
+				if (scrolled.has(e)) scrolled.set(other, scrolled.get(e))
+			}
+		const out = document.implementation.createHTMLDocument('')
+		const text = out.importNode(root, true).innerHTML
+		out.body.innerHTML = text
 		// Places are counted anew: something before one may be gone.
-		return xml.length > most ? null : { html: xml, scroll: [root, ...left].flatMap((e, i) => (scrolled.has(e) ? [[i - 1, ...scrolled.get(e)]] : [])) }
+		return text.length > most || shape(out.body) !== shape(root) ? null : { html: text, scroll: [root, ...left].flatMap((e, i) => (scrolled.has(e) ? [[i - 1, ...scrolled.get(e)]] : [])) }
 	}
 }

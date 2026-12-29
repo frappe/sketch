@@ -13,7 +13,7 @@ import { Bundle } from '../../checkd/copies.mjs'
 const PORT = Number(process.argv[2])
 const READY = `{ status: 'ok', routes: [], errors: [], warnings: [], consoleErrors: [] }`
 // What a page may answer in the recorder's place: a still that runs code where it is drawn, on the site's own origin.
-const STILL = `<html xmlns="http://www.w3.org/1999/xhtml"><img src="data:," onerror="new Image().src='/reached'"/><img src="/picture"/><script>1</script><a id="a" href="javascript:1" ping="/ping">a</a><form action="/form"><iframe src="/frame"/><b>words</b></form><img src="sketch-pic-0(%23b)"/></html>`
+const STILL = `<html xmlns="http://www.w3.org/1999/xhtml"><img src="data:," onerror="new Image().src='/reached'"/><img src="/picture"/><script>1</script><a id="a" href="javascript:1" ping="/ping">a</a><form action="/form"><iframe src="/frame"/><b>words</b></form><img src="sketch-pic-0(%23b)"/><p class="q"><i>in</i><div>block</div></p></html>`
 const ANSWER = { map: { theme: 'light', screens: [] }, snaps: { home: { html: STILL, scroll: [] } }, css: '', fonts: '', pictures: ['data:image/svg+xml,x'], box: '' }
 // The same in the second part: parts of the page to cut out, two of them with a size no part has.
 const CROPS = { fine: [200, 100], huge: [1e7, 1e7], none: [-5, 0] }

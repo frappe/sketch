@@ -99,14 +99,6 @@ SHELL_HEADERS = {
 	"Content-Type": "text/html; charset=utf-8",
 }
 
-#: The map's page also frames the copies of pages it makes itself (runtime/map/copies.ts), each in a sandbox of its own.
-MAP_HEADERS = {
-	**SHELL_HEADERS,
-	"Content-Security-Policy": SHELL_HEADERS["Content-Security-Policy"].replace(
-		"frame-src 'self'", "frame-src 'self' blob:"
-	),
-}
-
 #: The shell's page, as the frontend build writes it (frontend/viewer.html). It sits beside the SPA's
 #: bundle in public/frontend, because that folder ships in prebuilt assets and a templates path does not.
 SHELL_HTML = ("public", "frontend", "viewer.html")
@@ -391,7 +383,7 @@ class SketchViewerRenderer(BaseRenderer):
 
 		document = document.replace(TITLE, self.head_html(), 1)
 		body = document.replace(SHELL_SLOT, to_json(payload), 1)
-		return self.build_response(body, 200, dict(MAP_HEADERS if self.mode == "map" else SHELL_HEADERS))
+		return self.build_response(body, 200, dict(SHELL_HEADERS))
 
 	def head_html(self) -> str:
 		"""The <title>, the tab icon, and the Open Graph tags a link preview reads.

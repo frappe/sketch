@@ -18,16 +18,16 @@ const HOSTILE = `
 <script>${RUN}</script><img src="data:," onerror="${RUN}"/><img src="/reached-img"/><img src="${OUTSIDE}/reached-img"/>
 <meta http-equiv="refresh" content="0;url=/reached-refresh"/><base href="${OUTSIDE}/"/><link rel="stylesheet" href="/reached-link"/>
 <style>@import url(/reached-import); @font-face{font-family:x;src:url(/reached-font)} #x{background:url(/reached-css);font-family:x}</style><p id="x">x</p>
-<iframe src="/reached-frame"/><iframe srcdoc="&lt;script&gt;${RUN}&lt;/script&gt;"/><object data="/reached-object"/><embed src="/reached-embed"/>
+<iframe src="/reached-frame"></iframe><iframe srcdoc="&lt;script&gt;${RUN}&lt;/script&gt;"></iframe><object data="/reached-object"></object><embed src="/reached-embed"/>
 <svg xmlns="http://www.w3.org/2000/svg" onload="${RUN}"><script>${RUN}</script><image href="/reached-svg"/><use href="/reached-use#a"/></svg>
-<video src="/reached-video" poster="/reached-poster"/><input autofocus="" onfocus="${RUN}"/>
+<video src="/reached-video" poster="/reached-poster"></video><input autofocus="" onfocus="${RUN}"/>
 <a id="js" href="javascript:${RUN}">a</a><a id="top" target="_top" href="/reached-top">a</a><a id="new" target="_blank" href="/reached-new">a</a><a id="ping" ping="/reached-ping" href="#x">a</a>
 <form id="form" action="/reached-form" target="_top"><button>Send</button></form>`
 const SCROLLS = `<main style="position:absolute;inset:60px 0 0 200px;overflow:auto"><button style="position:absolute;left:300px;top:240px;width:120px;height:32px">Go</button><p style="height:1800px">Rows</p></main>`
-const still = (html, scroll = []) => ({ html: `<div xmlns="http://www.w3.org/1999/xhtml" style="height:800px">${html}</div>`, scroll })
+const still = (html, scroll = []) => ({ html: `<div style="height:800px">${html}</div>`, scroll })
 
 async function pack() {
-	const bundle = new Bundle({ css: `@import url(${OUTSIDE}/reached-sheet); body{background:url(${OUTSIDE}/reached-sheet-css);font-family:y} :host{line-height:40px} .x{line-height:inherit}`, fonts: `@font-face{font-family:y;src:url(${OUTSIDE}/reached-sheet-font)} @font-face{font-family:z;src:url("/sketch-runtime/ours.woff2")}`, pictures: [], box: 'x' })
+	const bundle = new Bundle({ css: `@import url(${OUTSIDE}/reached-sheet); body{background:url(${OUTSIDE}/reached-sheet-css);font-family:y} :host{line-height:40px} .x{line-height:inherit} </style><img src="${OUTSIDE}/reached-end">`, fonts: `@font-face{font-family:y;src:url(${OUTSIDE}/reached-sheet-font)} @font-face{font-family:z;src:url("/sketch-runtime/ours.woff2")}`, pictures: [], box: 'x' })
 	bundle.add([still(HOSTILE)])
 	bundle.add([still(SCROLLS), still(SCROLLS.replace('Rows', 'Dark rows'))])
 	return { packed: await bundle.pack() }

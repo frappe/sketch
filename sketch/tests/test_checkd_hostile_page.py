@@ -65,6 +65,8 @@ class TestCheckdHostilePage(IntegrationTestCase):
 		self.assertIn("<b>words</b>", kept)
 		self.assertIn('href="#"', kept)
 		self.assertIn('src="sketch-pic-0(%23b)"', kept)
+		# HTML closes a <p> at a <div>, so there it is one that may hold it.
+		self.assertIn('<div class="q"><i>in</i><div>block</div></div>', kept)
 		for gone in ("script", "onerror", "picture", "ping", "action", "iframe"):
 			self.assertNotIn(gone, kept)
 

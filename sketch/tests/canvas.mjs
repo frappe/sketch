@@ -10,6 +10,7 @@ const { chromium, webkit } = await import(pathToFileURL(playwrightEntry).href)
 const { host, port, viewer, slug, name, sids, csrf, shots } = JSON.parse(about)
 
 const ORIGIN = `http://${host}:${port}`
+const mapFiles = viewer.replace('/u/', '/m/')
 const BOOT_MS = 60000
 const SETTLE_MS = 600
 const HOME = 'src/pages/Home.vue'
@@ -227,6 +228,20 @@ try {
 	await owner.screenshot({ path: `${shots}/fitted-compare.png` })
 	answer.fitted.compared = await owner.locator('[data-compare-page]').evaluateAll((all) => all.map((e) => e.getBoundingClientRect()).map(({ y, width }) => ({ y, w: width })))
 	await owner.keyboard.press('Escape')
+	// The largest is deleted, and a newer recording has only the others.
+	const state = await (await owner.request.get(`${ORIGIN}${mapFiles}/state.json`)).json()
+	await owner.route('**/state.json', (route) => route.fulfill({ json: { ...state, state: 'fresh', stamp: '9', recording: false } }))
+	await owner.route('**/9/map.json', async (route) => {
+		const map = await (await owner.request.get(`${ORIGIN}${mapFiles}/${state.stamp}/map.json`)).json()
+		const set = map.sets.find((s) => s.id === 'var:panel-p4rt')
+		Object.assign(set, { part: [560, 360, 160, 80], options: set.options.filter((o) => o.value !== 'big') })
+		await route.fulfill({ json: map })
+	})
+	await owner.evaluate(() => window.dispatchEvent(new Event('focus')))
+	await owner.locator(panel('big')).waitFor({ state: 'detached', timeout: 10000 })
+	await sleep(SETTLE_MS)
+	answer.fitted.without = await sizes()
+	await owner.unrouteAll()
 	const pinOn = (tile) =>
 		owner.evaluate((tile) => {
 			const [r, on] = [document.querySelector(`${tile} [data-page]`).getBoundingClientRect(), document.querySelector('[data-annotate-pin]').parentElement.getBoundingClientRect()]

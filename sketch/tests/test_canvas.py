@@ -539,6 +539,13 @@ class TestCanvas(IntegrationTestCase):
 					self.assertAlmostEqual(tiles[option]["w"], w * by, delta=0.5, msg=self.say())
 					self.assertAlmostEqual(tiles[option]["h"], h * by, delta=0.5, msg=self.say())
 
+	def test_the_others_stay_as_large_when_the_largest_is_gone(self):
+		was, now = self.answer["fitted"]["open"], self.answer["fitted"]["without"]
+		self.assertEqual(now.keys(), {"small", "plain", "lost"}, self.say())
+		for option in ("small", "plain"):
+			for side in ("w", "h"):
+				self.assertAlmostEqual(now[option][side], was[option][side], delta=0.5, msg=self.say())
+
 	def test_a_card_has_its_own_corners_and_no_edge_of_ours(self):
 		tiles = self.answer["fitted"]["open"]
 		by = tiles["big"]["w"] / 640

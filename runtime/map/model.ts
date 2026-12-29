@@ -40,11 +40,19 @@ const rankOf = (id: string) => rank.value.get(id) ?? Infinity
 // or the whole page.
 export type MapSet = OptionSet & { where: string; frame: Rect; isPart: boolean }
 export const PART_EDGE = 24
-function frameOf({ part, options }: OptionSet): Rect {
+// Options are drawn by the size of the largest one, and that is the largest there was since the canvas was opened: when it is
+// deleted, the others do not grow.
+const largest = new Map<string, { w: number; h: number }>()
+function frameOf({ id, part, options }: OptionSet): Rect {
 	if (!part) return { x: 0, y: 0, ...PAGE }
 	const [x, y, w, h] = part
 	// Each on a picture as large as the largest needs, and not cut out of the page.
-	if (options.some((o) => o.part)) return { x: x - PART_EDGE, y: y - PART_EDGE, w: w + 2 * PART_EDGE, h: h + 2 * PART_EDGE }
+	if (options.some((o) => o.part)) {
+		const was = largest.get(id)
+		const size = { w: Math.max(w + 2 * PART_EDGE, was?.w ?? 0), h: Math.max(h + 2 * PART_EDGE, was?.h ?? 0) }
+		largest.set(id, size)
+		return { x: x - PART_EDGE, y: y - PART_EDGE, ...size }
+	}
 	return onPage(part)
 }
 // Where that is on the picture of the page.

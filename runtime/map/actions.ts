@@ -22,9 +22,6 @@ export const onChange = (then: typeof tell) => void (tell = then)
 
 // What the person looking may do. The server checks each again: these only decide which buttons are drawn.
 export const isOwner = () => boot.role === 'owner'
-// Every teammate's option for the owner, their own for an invited editor. Adopted variants are the owner's files now.
-export const canDelete = (option: string, author: string) =>
-	!!author && !!option && (isOwner() || (boot.role === 'editor' && !!boot.me && option.startsWith(`@${boot.me.username}/`)))
 
 // The tile whose write is in flight: its button spins until the change is on show. One write at a time.
 const saving = ref<string | null>(null)

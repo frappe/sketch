@@ -9,7 +9,8 @@ import { compareFrom, openCompare } from './compare'
 import { bar } from './look'
 import { openPrototype } from './menu'
 import { optionAt } from './model'
-import { busy, canMakeDefault, setDefault } from './options'
+import { busyTile } from './actions'
+import { canMakeDefault, setDefault } from './options'
 import { centred, inset, narrow, selectTile, state } from './store'
 import { toolsFor } from './talk'
 
@@ -39,7 +40,7 @@ const bottom = computed(() => (toolsFor.value.length > 1 || boot.sign_in || narr
 		<template v-else>
 			<Button class="shrink-0" variant="ghost" label="Open" @click="openPrototype(at.option.pic)" />
 			<Button v-if="at.set.options.length > 1" class="shrink-0" variant="ghost" label="Compare" @click="compareFrom(at.option.pic)" />
-			<Button v-if="canMakeDefault(at.option.pic)" class="ml-1 shrink-0" variant="subtle" label="Make default" :loading="busy === at.option.pic" @click="setDefault(at.option.pic)" />
+			<Button v-if="canMakeDefault(at.option.pic)" class="ml-1 shrink-0" variant="subtle" label="Make default" :loading="busyTile === at.option.pic" @click="setDefault(at.option.pic)" />
 		</template>
 	</div>
 </template>

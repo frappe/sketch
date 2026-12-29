@@ -2,8 +2,8 @@
 // deleting.ts). The canvas shows a change at once (edits.ts).
 import { toast } from 'frappe-ui'
 import type { OptionSet } from '../record/types'
-import { busyTile, isOwner, makeDefault, makeFailure, onChange, settled, type Change } from './actions'
-import { askDelete, askKeep, mayDelete, mayKeep } from './deleting'
+import { isOwner, makeDefault, makeFailure, onChange, settled, type Change } from './actions'
+import { mayDelete, mayKeep } from './deleting'
 import { showSet } from './edits'
 import { defaultOf, optionAt, originOf, sets, type OptionAt } from './model'
 import { refresh } from './recording'
@@ -16,9 +16,6 @@ const can = (may: (at: OptionAt) => boolean) => (key: string) => {
 export const canMakeDefault = can(({ set, option }) => isOwner() && !!set.file && set.options.length > 1 && defaultOf(set) !== option)
 export const canKeep = can(mayKeep)
 export const canDelete = can(mayDelete)
-export const busy = busyTile
-export const keepOnlyThis = askKeep
-export const deleteVariant = askDelete
 export async function setDefault(key: string) {
 	const at = optionAt(key)
 	if (at) await makeDefault(at).catch((e: Error) => toast.error(makeFailure(e)))

@@ -9,7 +9,8 @@ import { fitAll, pickScreen } from './camera'
 import { compareFrom } from './compare'
 import { linkTo } from './link'
 import { defaultOf, hasStates, optionAt, sets, stateAt, stateLines } from './model'
-import { canDelete, canKeep, canMakeDefault, deleteVariant, keepOnlyThis, setDefault } from './options'
+import { askDelete, askKeep } from './deleting'
+import { canDelete, canKeep, canMakeDefault, setDefault } from './options'
 import { openPeek, peekItems } from './peek'
 import { openSet, openStates, picked, pickSet, pickStates, setView, state, tileInfo } from './store'
 import { leaveOn } from './talk'
@@ -50,8 +51,8 @@ function optionItems(key: string): (Item | false)[][] {
 		[set.options.length > 1 && item('Compare with…', 'lucide-columns-2', () => compareFrom(key))],
 		[
 			canMakeDefault(key) && item('Make default', 'lucide-star', () => setDefault(key)),
-			canKeep(key) && item('Keep only this', 'lucide-check', () => keepOnlyThis(key)),
-			canDelete(key) && item('Delete variant', 'lucide-trash-2', () => deleteVariant(key)),
+			canKeep(key) && item('Keep only this', 'lucide-check', () => askKeep(key)),
+			canDelete(key) && item('Delete variant', 'lucide-trash-2', () => askDelete(key)),
 		],
 		// With no states yet they can be asked for, as on the screens.
 		[

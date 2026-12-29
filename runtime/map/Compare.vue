@@ -11,7 +11,8 @@ import { tileEl } from './keys'
 import { PAGE } from './layout'
 import { bar, canvasColours } from './look'
 import { optionAt } from './model'
-import { busy, canMakeDefault, setDefault } from './options'
+import { busyTile } from './actions'
+import { canMakeDefault, setDefault } from './options'
 import { picUrl } from './recording'
 import { narrow, selectTile, state } from './store'
 import Pic from './Pic.vue'
@@ -165,7 +166,7 @@ onBeforeUnmount(() => {
 					<span class="shrink-0 whitespace-nowrap text-center text-base tabular-nums text-ink-gray-5" :style="{ minWidth: `${String(keys.length).length * 2 + 3}ch` }">{{ keys.indexOf(p.key) + 1 }} / {{ keys.length }}</span>
 					<Button variant="ghost" icon="lucide-chevron-right" aria-label="Next option" :disabled="!next(p.side, 1)" @click="go(p.side, 1)" />
 				</template>
-				<Button v-if="canMakeDefault(p.key)" :class="keys.length > 2 ? 'ml-1' : ''" variant="subtle" label="Make default" :loading="busy === p.key" @click="setDefault(p.key)" />
+				<Button v-if="canMakeDefault(p.key)" :class="keys.length > 2 ? 'ml-1' : ''" variant="subtle" label="Make default" :loading="busyTile === p.key" @click="setDefault(p.key)" />
 				<span v-else-if="narrow && optionAt(p.key)?.option.isDefault" class="px-2 text-base text-ink-gray-6">Default</span>
 			</div>
 		</template>

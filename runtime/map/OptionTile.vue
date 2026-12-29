@@ -10,7 +10,7 @@ import { sharp } from './camera'
 import type { Placed } from './layout'
 import { openPrototype } from './menu'
 import { originOf, pending, type MapSet } from './model'
-import { busy } from './options'
+import { busyTile } from './actions'
 import { picUrl } from './recording'
 import { narrow } from './store'
 import EmptyTile from './EmptyTile.vue'
@@ -35,7 +35,7 @@ const label = computed(() => [`${props.set.name} › ${props.option.label}`, pro
 			<div class="absolute inset-0" style="background: var(--canvas-2)" />
 			<EmptyTile :at="at.body" title="No picture" :text="option.why" action="Open" icon="lucide-arrow-up-right" @act="openPrototype(option.pic)" />
 		</template>
-		<div v-if="busy === option.pic" class="absolute inset-0 animate-pulse bg-surface-gray-5 opacity-30" />
+		<div v-if="busyTile === option.pic" class="absolute inset-0 animate-pulse bg-surface-gray-5 opacity-30" />
 		<template #words="{ on }">
 			<TruncText
 				:text="option.label"

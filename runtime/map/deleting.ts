@@ -6,7 +6,8 @@ import { useEventListener } from '@vueuse/core'
 import type { SetOption } from '../record/types'
 import { typing } from '../shared/dom'
 import { isClosed, spotOfThread, threads } from '../shell/comments'
-import { canDelete, isOwner } from './actions'
+import { isOwner } from './actions'
+import { boot } from './boot'
 import { optionAt, originOf, type OptionAt } from './model'
 import { tilesOf } from './spots'
 import { state } from './store'
@@ -19,7 +20,8 @@ export const mayKeep = (at: OptionAt) => choosable(at) && isOwner() && !!at.set.
 
 // The owner may delete any option: a slot of their own tag, as for Keep only this, or a variant a person added. An
 // invited editor, only a variant they added.
-export const mayDelete = (at: OptionAt) => choosable(at) && (at.option.author ? canDelete(at.option.value, at.option.author) : mayKeep(at))
+const isMine = (option: SetOption) => boot.role === 'editor' && !!boot.me && option.value.startsWith(`@${boot.me.username}/`)
+export const mayDelete = (at: OptionAt) => choosable(at) && (at.option.author ? isOwner() || isMine(at.option) : mayKeep(at))
 
 // Open threads on one option, by the option's label.
 export type Commented = { label: string; n: number }

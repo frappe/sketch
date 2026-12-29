@@ -21,6 +21,7 @@ def close_core_search() -> None:
 	"""A `before_request` hook: core's function takes no request itself, by any name it is imported under.
 
 	The override above is by name, and Frappe calls a function by any module that holds it. What a request may
-	call is a set of functions kept by each process, so this runs in every worker, before the request is served.
+	call is a set of functions kept by each process, so this runs in every worker, before the request is served. It closes the function for every site
+	that process serves, so a bench with Sketch on it serves Sketch sites only.
 	"""
 	frappe.whitelisted.discard(search.get_names_for_mentions)

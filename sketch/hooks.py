@@ -345,6 +345,7 @@ ignore_links_on_delete = ["Sketch Event"]
 # or token Authorization scheme (frappe/auth.py:649-651, 734-738). This hook
 # runs inside init_request (frappe/app.py:183-184), ahead of all three. It
 # returns at once on every path but /mcp.
+# The second hook runs on every request and closes core's own @mention search.
 before_request = ["sketch.mcp.http.before_request", "sketch.mention_search.close_core_search"]
 
 # The one /mcp case that is decided before before_request itself. Core parses

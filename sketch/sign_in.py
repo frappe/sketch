@@ -12,7 +12,8 @@ def require_exact_address(login_manager) -> None:
 
 	Core finds the User with the address the provider sent, and the database compares it loosely. It then
 	signs in with the address as sent, whichever URL, provider or emailed link the sign-in came through,
-	so this one place sees them all. It runs before core makes the session or commits, so what core
+	so this one place covers those. Not an invitation from Desk, which core accepts before it signs in, or
+	LDAP, which signs in with the name it found: Sketch uses neither. It runs before core makes the session or commits, so what core
 	wrote on the account so far (the social login row) is rolled back with the refusal.
 	"""
 	sent = login_manager.user or ""

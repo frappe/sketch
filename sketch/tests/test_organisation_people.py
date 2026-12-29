@@ -7,6 +7,7 @@ The rule under test is one line: from the request after a removal, nothing share
 that person, whichever way they come back, until an admin adds them back.
 """
 
+import itertools
 import json
 import threading
 from unittest.mock import patch
@@ -530,11 +531,90 @@ class TestRemoval(SharedCase):
 		self.assert_out(second)
 		organisation.confirm(second, self.work_address("never-seen"), organisation.CODE)
 		self.assert_out(second)
-		removed = self.overview(self.ana)["removed"]
-		self.assertEqual(removed["total"], 1, "one person")
-		self.at(self.ana, organisation_people.add_back, removed["rows"][0]["key"])
+		self.assertEqual(self.overview(self.ana)["removed"]["total"], 2, "an account is a person")
+		self.add_back(self.bob)
 		self.assert_in(self.bob)
+		self.assert_out(second)
+		self.add_back(second)
 		self.assert_in(second)
+
+	def test_adding_one_back_brings_back_nobody_else(self):
+		"""Two people read support@, and it has an account of its own. Each is removed, and each is a row."""
+		cal, desk = self.member("cal"), self.member("support")
+		organisation.confirm(self.bob, self.work_address("support+bob"), organisation.CODE)
+		organisation.confirm(cal, self.work_address("support+cal"), organisation.CODE)
+		people = [self.bob, cal, desk]
+		for order in itertools.permutations(people):
+			with self.subTest(order=[sharing.username_of(one) for one in order]):
+				self.remove(self.ana, "bob")
+				self.assert_out(desk)
+				self.remove(self.ana, "cal")
+				rows = self.overview(self.ana)["removed"]["rows"]
+				self.assertEqual(
+					sorted((row["username"], row["full_name"], row["email"]) for row in rows),
+					sorted(
+						(
+							sharing.username_of(user),
+							sharing.person(user)["full_name"],
+							self.work_address(label),
+						)
+						for user, label in ((self.bob, "bob"), (cal, "cal"), (desk, "support"))
+					),
+				)
+				for number, user in enumerate(order, 1):
+					self.add_back(user)
+					inside = organisation.members(self.domain, people)
+					self.assertEqual(inside, set(order[:number]))
+				self.assertEqual(self.removals(), [])
+
+	def test_a_shared_inbox_that_is_back_stays_when_a_removed_reader_deletes_their_account(self):
+		desk = self.member("support")
+		organisation.confirm(self.bob, self.work_address("support+bob"), organisation.CODE)
+		self.remove(self.ana, "bob")
+		self.add_back(desk)
+		self.assert_in(desk)
+		self.assert_out(self.bob)
+		self.call(self.bob, account.delete, self.bob, sharing.username_of(self.bob))
+		self.assertTrue(organisation.includes(self.domain, desk))
+		again = self.existing_user("again")
+		organisation.confirm(again, self.work_address("bob"), organisation.CODE)
+		self.assert_out(again)
+
+	def test_two_removed_readers_of_one_inbox_stay_two_after_their_accounts_are_gone(self):
+		cal = self.member("cal")
+		for user, label in ((self.bob, "bob"), (cal, "cal")):
+			organisation.confirm(user, self.work_address(f"support+{label}"), organisation.CODE)
+		for user, label in ((self.bob, "bob"), (cal, "cal")):
+			self.remove(self.ana, label)
+			frappe.set_user("Administrator")
+			utils.drop_user(user)
+		removed = self.overview(self.ana)["removed"]
+		self.assertEqual(
+			[row["email"] for row in removed["rows"]], [self.work_address("cal"), self.work_address("bob")]
+		)
+		self.at(self.ana, organisation_people.add_back, removed["rows"][1]["key"])
+		self.assertEqual({user for user, _box in self.removals()}, {cal})
+
+	def test_an_account_deleted_twice_is_one_row(self):
+		self.remove(self.ana, "bob")
+		frappe.set_user("Administrator")
+		utils.drop_user(self.bob)
+		for label in ("again", "once-more"):
+			user = self.existing_user(label)
+			organisation.confirm(user, self.work_address("bob"), organisation.CODE)
+			utils.drop_user(user)
+		self.assertEqual(self.overview(self.ana)["removed"]["total"], 1)
+		last = self.existing_user("last")
+		organisation.confirm(last, self.work_address("bob"), organisation.CODE)
+		self.assertEqual(self.overview(self.ana)["removed"]["total"], 1)
+		self.add_back(last)
+		self.assertTrue(organisation.includes(self.domain, last))
+		self.assertEqual(self.removals(), [])
+
+	def add_back(self, user: str) -> None:
+		rows = self.overview(self.ana)["removed"]["rows"]
+		key = next(row["key"] for row in rows if row["username"] == sharing.username_of(user))
+		self.at(self.ana, organisation_people.add_back, key)
 
 	def test_an_admin_can_not_leave_none_by_removing_their_own_second_account(self):
 		second = self.existing_user("second")

@@ -294,6 +294,22 @@ def leaving(domain: str, user: str) -> set[str]:
 	return {user} | (others - stay)
 
 
+def let_in(domain: str, rows: list) -> None:
+	"""Undo the removal that `rows` of `REMOVED` record: one person's, and nobody else's.
+
+	Other removed people may have read an inbox of theirs, and their rows still name it. When that
+	leaves this person no address that counts, those rows let go of the inbox and keep only their
+	own accounts out.
+	"""
+	frappe.db.delete(REMOVED, {"name": ["in", [row.name for row in rows]]})
+	proved = {mailbox(email) for row in rows for email in addresses_at(domain, row.user)}
+	theirs = proved or {row.mailbox for row in rows if row.mailbox}
+	held = {"domain": domain, "mailbox": ["in", sorted(theirs) or [""]]}
+	if theirs and theirs == set(frappe.get_all(REMOVED, filters=held, pluck="mailbox")):
+		frappe.db.set_value(REMOVED, held, "mailbox", "", update_modified=False)
+	recount(domain)
+
+
 def _keep_out(domain: str, user: str) -> None:
 	"""Record what a removed person proved since. Not what GitHub names: they may never have had it."""
 	_record_removal(domain, user, _theirs(domain, user) & addresses_at(domain, user))

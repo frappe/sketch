@@ -215,8 +215,9 @@ def _removed(domain: str, start: int = 0, limit: int = 0) -> dict:
 def _removed_people(domain: str) -> list[list]:
 	"""The removal rows of `domain`, one list per person, newest first.
 
-	Rows that share an account or a mailbox are one person: somebody who deleted their account
-	and came back with the same address has rows under both.
+	A person is an account. Two who read one shared inbox both have a row for it, and stay two. Only
+	an account that is gone is matched by mailbox: somebody who deleted theirs and came back is one
+	person, when everything it was removed by is theirs, and nobody else's.
 	"""
 	rows = frappe.get_all(
 		organisation.REMOVED,
@@ -225,17 +226,29 @@ def _removed_people(domain: str) -> list[list]:
 		order_by="creation asc, name asc",
 		limit_page_length=0,
 	)
-	people, holds = [], {}
+	people = {}
 	for row in rows:
-		keys = (("user", row.user), ("mailbox", row.mailbox))
-		person = [row]
-		for known in {id(holds[key]): holds[key] for key in keys if key in holds}.values():
-			people.remove(known)
-			person = known + person
-		people.append(person)
-		for one in person:
-			holds["user", one.user] = holds["mailbox", one.mailbox] = person
-	return people[::-1]
+		people.setdefault(row.user, []).append(row)
+	_join_accounts_that_are_gone(people)
+	found = [sorted(theirs, key=lambda row: (row.creation, row.name)) for theirs in people.values()]
+	return sorted(found, key=lambda theirs: (theirs[-1].creation, theirs[-1].name), reverse=True)
+
+
+def _join_accounts_that_are_gone(people: dict[str, list]) -> None:
+	"""Give the rows of each deleted account to the one person who has all its mailboxes, if there is one."""
+	boxes = {user: {row.mailbox for row in rows if row.mailbox} for user, rows in people.items()}
+	readers = {}
+	for user, theirs in boxes.items():
+		for box in theirs:
+			readers.setdefault(box, set()).add(user)
+
+	exist = set(frappe.get_all(USER, filters={"name": ["in", list(people)]}, pluck="name"))
+	for user in [one for one in people if one not in exist and boxes[one]]:
+		others = set.intersection(*(readers[box] for box in boxes[user])) & people.keys() - {user}
+		# Deleted twice: one person, whoever else reads that inbox.
+		twins = [one for one in others if one not in exist and boxes[one] == boxes[user]]
+		if twins or len(others) == 1:
+			people[min(twins or others)] += people.pop(user)
 
 
 def _out(rows: list, accounts: dict[str, dict]) -> dict:
@@ -355,8 +368,7 @@ def add_back(domain: str, key: str) -> None:
 	if not rows:
 		frappe.throw(_("Already added back."), frappe.DoesNotExistError)
 
-	frappe.db.delete(organisation.REMOVED, {"name": ["in", [row.name for row in rows]]})
-	organisation.recount(domain)
+	organisation.let_in(domain, rows)
 	log(domain, ADDED_BACK, min(row.email for row in rows))
 
 

@@ -108,11 +108,13 @@ export function picUrl(key: string, size: keyof typeof LISTED) {
 	return r && n !== undefined ? `${boot.base}${r.stamp}/${n}-${size}.webp` : ''
 }
 
+// The theme its pages have here: a prototype that is only ever in one has that one.
+export const pageTheme = () => recording.value?.map.theme || shown.value
 // The page itself, for a tile looked at closely: the bundle it is in and its place there. Null for one that was too large to
-// keep, which has a large picture. A prototype that sets its own theme has it here too.
+// keep, which has a large picture.
 export type CopyAt = { url: string; i: number; theme: 'light' | 'dark' }
 export function copyAt(key: string): CopyAt | null {
 	const r = recording.value
 	const at = r?.map.copies?.[key]
-	return r && at ? { url: `${boot.base}${r.stamp}/${at[0]}-c.br`, i: at[1], theme: r.map.theme || shown.value } : null
+	return r && at ? { url: `${boot.base}${r.stamp}/${at[0]}-c.br`, i: at[1], theme: pageTheme() } : null
 }

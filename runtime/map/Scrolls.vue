@@ -2,6 +2,7 @@
 // What scrolls on the enlarged page, over the copy of it that is drawn (copies.ts). The copy takes no input itself: over each
 // part that scrolls lies an empty one that does, and the copy goes along. The glow on the next step's control is on that
 // control in the copy, wherever it goes.
+// All of it is a step above the frames it lies on: else the wheel goes to those in Safari, though they take no input.
 import { computed, ref, shallowRef, watch } from 'vue'
 import { PAGE, type Rect } from './layout'
 import type { NextStep } from './peek'
@@ -85,14 +86,14 @@ defineExpose({ scrollBy, page: () => (els.value[0]?.clientHeight ?? 0) * 0.85 })
 		v-start="part.el"
 		data-scrolls
 		tabindex="-1"
-		class="absolute overflow-y-auto overflow-x-hidden overscroll-contain outline-none"
+		class="absolute z-[1] overflow-y-auto overflow-x-hidden overscroll-contain outline-none"
 		:style="place(part.at)"
 		@scroll="onScroll($event, part)"
 		@click="emit('page')"
 	>
 		<div :style="{ height: px(part.at.h + part.more) }" />
 	</div>
-	<div v-for="n in lit" :key="n.key" class="pointer-events-none absolute overflow-hidden" :style="place(n.clip)">
+	<div v-for="n in lit" :key="n.key" class="pointer-events-none absolute z-[1] overflow-hidden" :style="place(n.clip)">
 		<NextGlow :key="beat" class="pointer-events-auto" :at="n.at" :scale="scale" :name="n.name" @click="emit('next', n.key)" />
 	</div>
 </template>

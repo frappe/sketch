@@ -3,9 +3,10 @@
 // route, the theme, the viewport and the Demo), and measures, picks and writes tweaks for it.
 // Messages go to the parent alone; one from anywhere else, or of a type it does not know, is dropped.
 import { watch } from 'vue'
-import { envelope, read, toFrame, type FromFrame, type Rect, type Theme, type ToFrame } from '../shared/protocol'
+import { envelope, read, toFrame, type FromFrame, type Place, type Rect, type Theme, type ToFrame } from '../shared/protocol'
 import { isOurs, pageLayerOpen, routeKey, setSourceFiles, typing } from './dom'
 import { startPicking } from './pick'
+import { putAt } from '../shared/places'
 import { startReview } from './review'
 import { startTweak } from './tweakPick'
 // `sketch:variants` as the Prototype's page loaded it (its types only: the module is the page's, imported at run time).
@@ -161,6 +162,21 @@ function pressOutside() {
 	}
 }
 
+// A page that is still growing is given a moment, and then goes as far as it can. What it draws on the way there is on the
+// screen before the answer goes out.
+const [GROWS_MS, LOOK_MS] = [1200, 50]
+async function scrolledTo(places: Place[]) {
+	const until = Date.now() + GROWS_MS
+	const wait = (ms: number) => new Promise((done) => setTimeout(done, ms))
+	const there = () => putAt(document.scrollingElement ?? document.documentElement, places)
+	do {
+		if (there()) {
+			await wait(LOOK_MS)
+			if (there()) return
+		} else await wait(LOOK_MS)
+	} while (Date.now() < until)
+}
+
 // One layout message per frame at most, and only when something in it moved.
 let lastLayout = ''
 let layoutQueued = false
@@ -218,6 +234,7 @@ export async function startAgent({ status, routes, router, files, repaint }: Age
 		'state:set': ({ id, value }) => router && variants?.setDemo(id, value, router),
 		'model:measure': () => router && variants?.measureDemo(router.currentRoute.value),
 		copy: (hints) => repaint(hints),
+		'scroll:set': ({ places }) => void scrolledTo(places).then(() => post('scroll:done', {})),
 		nav: ({ path }) => {
 			if (router && path !== router.currentRoute.value.fullPath) router.push(path).catch(() => {})
 		},

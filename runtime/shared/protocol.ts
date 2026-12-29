@@ -36,6 +36,8 @@ export const CAPS = {
 	tweaks: 500,
 	classes: 120,
 	tokens: 200,
+	// The parts of one page that scroll.
+	places: 60,
 } as const
 
 // The most findings one review pins (sketch/mcp/tools.py MAX_REVIEW_NOTES), with room for a page's older ones.
@@ -302,6 +304,8 @@ export type FromFrame = {
 	// The Prototype's own theme switch chose light, dark or system (runtime/viewer/boot.js): the shell saves it, only
 	// on the person's own click or key (runtime/shell/theme.ts).
 	'theme:choose': { theme: Choice }
+	// Everything that scrolls is where `scroll:set` said, or as near as this page lets it be.
+	'scroll:done': Obj
 	// `backdrop` is the colour a page dialog's backdrop lays over the page ('' with none open), and `layers` the rects of
 	// what the page draws above it (the dialog's panel, a menu from it): the shell's Demo pill sits under both, as it
 	// did in the page.
@@ -528,6 +532,7 @@ export const fromFrame: { [K in keyof FromFrame]: (d: Obj) => FromFrame[K] | nul
 	route: (d) => all({ fullPath: str(d.fullPath, CAPS.route), path: str(d.path, CAPS.route), key: str(d.key, CAPS.route) }),
 	theme: (d) => all({ theme: oneOf(d.theme, THEMES) }),
 	'theme:choose': (d) => all({ theme: oneOf(d.theme, CHOICES) }),
+	'scroll:done': () => ({}),
 	layout: (d) =>
 		all({
 			vw: num(d.vw),
@@ -617,6 +622,13 @@ export type PickRef = { kind: 'set' | 'state'; path: string; key: string; option
 const pickRef = (v: unknown): PickRef | null =>
 	isObj(v) ? all<PickRef>({ kind: oneOf(v.kind, ['set', 'state'] as const), path: str(v.path, CAPS.route), key: str(v.key), option: str(v.option) }) : null
 
+// Something that scrolls: its box in the window, and how far it is scrolled.
+export type Place = Rect & { top: number; left: number }
+const place = (v: unknown): Place | null => {
+	const at = rect(v)
+	return at && isObj(v) ? all<Place>({ ...at, top: num(v.top), left: num(v.left) }) : null
+}
+
 export type ToFrame = {
 	// `active` is the tool picking in the page now: the frame catches the pointer only then.
 	tool: { mode: Mode; active: boolean }
@@ -638,6 +650,9 @@ export type ToFrame = {
 	nav: { path: string }
 	// The pill's theme toggle chose light or dark: the frame paints it now (runtime/viewer/boot.js) and keeps it as its preference.
 	'theme:set': { theme: Theme }
+	// The enlarged page of the canvas: this frame is to take the place of a copy of its page, so what scrolls on it goes to
+	// where it is on the copy (places.ts). The frame answers with `scroll:done`.
+	'scroll:set': { places: Place[] }
 	'state:set': { id: string; value: string }
 	'picks:apply': { picks: PickRef[] }
 	// Sort and measure the Demo's rows again (the card opened, a row is hovered): the frame answers with `model`.
@@ -735,6 +750,7 @@ export const toFrame: { [K in keyof ToFrame]: (d: Obj) => ToFrame[K] | null } = 
 	open: revealStep,
 	nav: (d) => all({ path: str(d.path, CAPS.route) }),
 	'theme:set': (d) => all({ theme: oneOf(d.theme, THEMES) }),
+	'scroll:set': (d) => all({ places: list(d.places, CAPS.places, place) }),
 	'state:set': (d) => all({ id: str(d.id), value: str(d.value) }),
 	'picks:apply': (d) => all({ picks: list(d.picks, CAPS.sets, pickRef) }),
 	'model:measure': () => ({}),

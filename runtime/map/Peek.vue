@@ -16,6 +16,7 @@ import { openPrototype } from './menu'
 import { optionAt, shownOf } from './model'
 import { canDelete } from './options'
 import { peek, peekBefore, peekGo, peekIndex, peekItem, peekItems, peekNext, peekTo } from './peek'
+import { copyAt } from './recording'
 import { narrow, state } from './store'
 import Live from './Live.vue'
 import Pic from './Pic.vue'
@@ -166,7 +167,7 @@ const ROUND =
 		<!-- Its edge is a ring: a border would take its width from the picture, and what is placed on that would be off. -->
 		<div
 			ref="frame"
-			class="absolute origin-top-left overflow-hidden rounded-[10px] bg-surface-base shadow-2xl ring-1 ring-outline-gray-2"
+			class="absolute isolate origin-top-left overflow-hidden rounded-[10px] bg-surface-base shadow-2xl ring-1 ring-outline-gray-2"
 			:style="{ left: `${box.x}px`, top: `${box.y}px`, width: `${box.w}px`, height: `${box.h}px` }"
 		>
 			<template v-if="peekItem">
@@ -174,9 +175,9 @@ const ROUND =
 					<Pic :key="peekItem.key" :pic="peekItem.pic" :name="peekItem.name" :problem="peekItem.problem" sharp reach @page="(doc: Document | null) => (page = doc)" />
 				</div>
 				<Scrolls :key="peekItem.key" ref="scrolls" :page="page" :scale="scale" :glows="glows" :beat="beat" @page="onPage" @next="(key: string) => go(() => peekTo(key))" />
-				<Live v-if="peekItem.live && !narrow && !closing" :key="`${peekItem.key} live`" :path="peekItem.live" :name="peekItem.name" :scale="scale" @ready="liveKey = peekItem.key" @close="close" />
+				<Live v-if="peekItem.live && !narrow && !closing" :key="`${peekItem.key} live`" :path="peekItem.live" :name="peekItem.name" :scale="scale" :copied="!!copyAt(peekItem.pic)" :page="page" @ready="liveKey = peekItem.key" @close="close" />
 				<!-- The part the tile was about, for a moment: from there the eye takes in the rest of the page. -->
-				<div v-if="outline" :key="`${peekItem.key} part`" class="peek-part pointer-events-none absolute rounded-[8px] border-2 border-outline-blue-6" :style="outline" aria-hidden="true" />
+				<div v-if="outline" :key="`${peekItem.key} part`" class="peek-part pointer-events-none absolute z-[1] rounded-[8px] border-2 border-outline-blue-6" :style="outline" aria-hidden="true" />
 			</template>
 		</div>
 

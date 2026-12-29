@@ -1,7 +1,8 @@
 /**
- * Settings is a dialog over whatever screen is open (`AppSettings.vue`), not a page.
+ * Settings is a dialog over whatever screen is open (`AppSettings.vue`), not a page. On a phone it is a bottom sheet,
+ * where the sidebar is a list of its own and each panel is a page behind it.
  *
- * The gear in the top bar opens it on Profile, and so does a plain `/settings`. A link to
+ * The gear in the top bar opens it on Profile, or on a phone on that list, and so does a plain `/settings`. A link to
  * `/settings?tab=<panel>` opens it too, over the gallery, so the address the MCP server and About send people to still
  * works (`router.ts`, the `/settings` route).
  */
@@ -31,12 +32,16 @@ export const DEFAULT_SETTINGS_TAB: SettingsTab = 'profile'
 
 export const settingsOpen = ref(false)
 export const settingsTab = ref<SettingsTab>(DEFAULT_SETTINGS_TAB)
+/** On a phone: the list of panels is on screen, and none of them. */
+export const settingsList = ref(false)
 
 export function isSettingsTab(value: unknown): value is SettingsTab {
   return SETTINGS_PANELS.some((panel) => panel.value === value)
 }
 
-export function openSettings(tab: SettingsTab = DEFAULT_SETTINGS_TAB): void {
-  settingsTab.value = tab
+/** Open it on one panel. With none named, on the first, or on a phone on the list. */
+export function openSettings(tab?: SettingsTab): void {
+  settingsTab.value = tab ?? DEFAULT_SETTINGS_TAB
+  settingsList.value = !tab
   settingsOpen.value = true
 }

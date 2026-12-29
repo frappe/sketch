@@ -10,7 +10,7 @@
  * reader's role or the list changed meanwhile, so the panel says why and reads again.
  */
 import { computed, h, onBeforeUnmount, ref, watch } from 'vue'
-import { Badge, Button, Dropdown, Select, Skeleton, TextInput, dialog, toast } from 'frappe-ui'
+import { Badge, Button, Dropdown, Select, Skeleton, TextInput, toast } from 'frappe-ui'
 import CopyJoinLink from './CopyJoinLink.vue'
 import OrganisationInviteDialog from './OrganisationInviteDialog.vue'
 import OrganisationList from './OrganisationList.vue'
@@ -33,6 +33,7 @@ import {
 } from '../organisationPeople'
 import { errorText, session } from '../store'
 import type { OrganisationInvite, OrganisationMember, OrganisationOverview, RemovedMember } from '../types'
+import { ask } from '../../../runtime/shared/ask'
 
 /** The gallery's own rule: a list this short is read, not searched. */
 const SEARCH_FROM = 10
@@ -202,7 +203,7 @@ function afterRemoval(member: OrganisationMember): void {
 }
 
 function askToStepDown(member: OrganisationMember): void {
-  dialog.confirm({
+  ask.confirm({
     title: 'Stop being admin?',
     message: "You'll stay a member. Only an admin can undo this.",
     confirmLabel: 'Stop being admin',

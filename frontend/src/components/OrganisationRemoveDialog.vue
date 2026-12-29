@@ -6,10 +6,11 @@
  * name. Those invitations go too unless the box is unticked. Remove waits for that count.
  */
 import { computed, ref, watch } from 'vue'
-import { Button, Checkbox, Dialog, ErrorMessage } from 'frappe-ui'
+import { Button, Checkbox, ErrorMessage } from 'frappe-ui'
 import { readRemovalPreview, removeMember } from '../organisationPeople'
 import { errorText } from '../store'
 import type { OrganisationMember } from '../types'
+import AppDialog from '../../../runtime/shared/AppDialog.vue'
 
 const props = defineProps<{ member: OrganisationMember | null; organisation: string; domain: string }>()
 const emit = defineEmits<{ removed: [member: OrganisationMember] }>()
@@ -61,7 +62,7 @@ async function confirm(): Promise<void> {
 </script>
 
 <template>
-  <Dialog v-model:open="open" :dismissible="!busy" size="md" :title="`Remove ${member?.full_name}?`">
+  <AppDialog v-model:open="open" :dismissible="!busy" size="md" :title="`Remove ${member?.full_name}?`">
     <template #default>
       <p class="text-p-base text-ink-gray-7 [overflow-wrap:anywhere]">
         They'll lose access to everything shared with {{ organisation }}.
@@ -85,5 +86,5 @@ async function confirm(): Promise<void> {
         />
       </div>
     </template>
-  </Dialog>
+  </AppDialog>
 </template>

@@ -13,13 +13,14 @@
  * reads as bullets until the person asks to see it.
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { Button, SettingsRow, dialog, toast, useCall } from 'frappe-ui'
+import { Button, SettingsRow, toast, useCall } from 'frappe-ui'
 import AgentLogo from './AgentLogo.vue'
 import { agents as agentLogos } from '../agents'
 import { usePoll } from '../poll'
 import { fillPrompt, SETUP_PROMPT, SETUP_SENTENCE } from '../setupPrompt'
 import { agentToken, connectedAgents, copyText, errorText, method, session } from '../store'
 import type { AgentToken } from '../types'
+import { ask } from '../../../runtime/shared/ask'
 
 const promptOpen = ref(false)
 const revealed = ref(false)
@@ -116,7 +117,7 @@ async function copy(): Promise<void> {
 
 /** Regenerate breaks every connected agent at once, so it asks first. Returning the call keeps the confirm open until the server answers. */
 function askToRegenerate(): void {
-  dialog.confirm({
+  ask.confirm({
     title: 'Regenerate token?',
     message:
       'Every agent that holds the old token stops working at once. You must run the setup prompt again in each client.',

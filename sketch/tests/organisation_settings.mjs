@@ -42,17 +42,18 @@ async function shot(page, name) {
 	if (shots) await page.screenshot({ path: `${shots}/${name}.png` })
 }
 
-/** Whether the panel is as wide as its dialog, with every control inside it. */
+/** Whether the panel is as wide as its dialog, or as a phone's sheet, with every control inside it. */
 const fits = (page) =>
 	page.evaluate(() => {
 		const dialog = document.querySelector('[role="dialog"]')
 		const room = dialog.getBoundingClientRect()
-		const out = [...dialog.querySelectorAll('[role="tabpanel"] button, [role="tabpanel"] input, [role="tabpanel"] li')]
+		const panel = dialog.querySelector('[role="tabpanel"]') ?? dialog.lastElementChild
+		const out = [...panel.querySelectorAll('button, input, li')]
 			.map((one) => one.getBoundingClientRect())
 			.filter((box) => box.width && (box.left < room.left || box.right > room.right + 0.5))
 		// Anything between the dialog and the screen that a finger could push sideways.
 		let slides = false
-		for (let one = dialog.querySelector('[role="tabpanel"]') ?? dialog; one; one = one.parentElement) {
+		for (let one = panel; one; one = one.parentElement) {
 			slides ||= one.scrollWidth > one.clientWidth + 1 && getComputedStyle(one).overflowX !== 'visible'
 		}
 		return { slides, out: out.length, inside: room.left >= 0 && room.right <= innerWidth, page: document.documentElement.scrollWidth <= innerWidth }

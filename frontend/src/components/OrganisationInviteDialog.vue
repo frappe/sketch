@@ -6,12 +6,13 @@
  * and when the mail itself failed it offers the link to send by hand.
  */
 import { computed, nextTick, ref, watch } from 'vue'
-import { Button, Dialog, Textarea, toast } from 'frappe-ui'
+import { Button, Textarea, toast } from 'frappe-ui'
 import CopyJoinLink from './CopyJoinLink.vue'
 import { inviteProblem, mailFailure, NOT_SENT, parseAddresses } from '../inviteAddresses'
 import { sendInvites } from '../organisationPeople'
 import type { InviteResult } from '../organisationPeople'
 import { errorText } from '../store'
+import AppDialog from '../../../runtime/shared/AppDialog.vue'
 
 const props = defineProps<{ domain: string; link: string }>()
 const emit = defineEmits<{ sent: [] }>()
@@ -75,11 +76,11 @@ async function send(): Promise<void> {
 </script>
 
 <template>
-  <Dialog v-model:open="open" :dismissible="!sending" size="md" title="Invite people">
+  <AppDialog v-model:open="open" :dismissible="!sending" size="md" title="Invite people">
     <template #default>
       <div v-if="results.length" class="space-y-3">
         <p ref="said" class="text-p-base text-ink-gray-7 outline-none" tabindex="-1">{{ outcome }}</p>
-        <ul aria-label="Not invited" class="max-h-60 divide-y divide-outline-gray-1 overflow-y-auto">
+        <ul aria-label="Not invited" class="divide-y divide-outline-gray-1 sm:max-h-60 sm:overflow-y-auto">
           <li v-for="one in skipped" :key="one.email" class="py-2">
             <p class="truncate text-base text-ink-gray-8" :title="one.email">{{ one.email }}</p>
             <p class="mt-0.5 text-p-sm text-ink-gray-5">{{ NOT_SENT[one.outcome as keyof typeof NOT_SENT] }}</p>
@@ -121,5 +122,5 @@ async function send(): Promise<void> {
         </template>
       </div>
     </template>
-  </Dialog>
+  </AppDialog>
 </template>

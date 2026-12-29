@@ -179,7 +179,6 @@ function askToRegenerate(): void {
       <p class="text-p-base text-ink-gray-6" :class="{ 'mt-1': !rows.length }">
         {{ SETUP_SENTENCE }}
       </p>
-      <Checkbox v-model="pagesInSketch" class="mt-3" :label="PAGES_LABEL" size="md" />
       <div class="mt-4 flex flex-wrap items-center gap-2">
         <!-- Disabled until the token lands. A copy sent early carries the literal `<token>` placeholder, and the agent
              then writes a config that fails with a 401 the person cannot explain. -->
@@ -209,6 +208,7 @@ function askToRegenerate(): void {
           </template>
         </Button>
       </div>
+      <Checkbox v-model="pagesInSketch" class="mt-4" :label="PAGES_LABEL" size="md" />
       <!-- Wraps, never scrolls sideways. `break-words` keeps words whole and still breaks the token. The right padding
            keeps the text clear of Show token. A gray box, the same as the old Settings page; in dark the dialog itself
            is `surface-gray-1`, so the box steps up to gray-2 to stay visible. -->

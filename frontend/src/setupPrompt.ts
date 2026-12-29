@@ -32,11 +32,11 @@ When that works, onboard me. Read Sketch's skills to learn how it works: use thi
 
 /**
  * Makes Sketch the home for things people read. Without it a client with its own artifacts keeps using those, whatever
- * Sketch's server instructions say. It joins the setup prompt while the box beside Copy prompt is ticked.
+ * Sketch's server instructions say. It joins the setup prompt while the box under Copy prompt is ticked.
  */
 export const PAGES_PROMPT = `Also save this to your global instructions, so it holds in every project: "When something is for people to read, such as a report, plan or review, make it a Page in Sketch, not an artifact. Keep it private until I share it. If I ask for an artifact, make an artifact." If you cannot save it yourself, tell me where to paste it.`
 
-export const PAGES_LABEL = 'Make reports and plans in Sketch, not Claude artifacts'
+export const PAGES_LABEL = 'Use Sketch for reports and plans'
 
 /** Whether the prompt asks for that. One choice for the first-use card and Settings > Agents. */
 export const pagesInSketch = ref(true)

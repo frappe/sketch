@@ -8,6 +8,7 @@
 - The salt is one per day and yesterday's is deleted (`sketch.salts`).
 - A Frappe Cloud admin page ("login as") is a direct visit, not a source.
 - A browser that reports `navigator.webdriver` is dropped for the day.
+- A loop on the Sign in button writes a bounded number of rows.
 """
 
 import os
@@ -244,6 +245,16 @@ class TestAddressIsNotKept(RequestCase):
 				fake_request(DESKTOP)
 				self.assertEqual(http.error_response("no_credentials").status_code, 401)
 		self.assertEqual(len(events._buffer()), http.AUTH_FAILED_ROWS_PER_SITE)
+
+
+class TestSignInClicks(RequestCase):
+	def test_a_loop_writes_a_bounded_number_of_rows(self):
+		frappe.cache().delete_keys("sketch-throttle")
+		with patch.object(throttle.time, "time", return_value=1_800_000_000):
+			for _ in range(visits.CLICKS_PER_CLIENT + 10):
+				fake_request(DESKTOP)
+				visits.sign_in_clicked("top_bar")
+		self.assertEqual(len(events._buffer()), visits.CLICKS_PER_CLIENT)
 
 
 class TestBurstReplay(RequestCase):

@@ -40,6 +40,13 @@ class TestMcpWorkflows(IntegrationTestCase):
 		self.assertFalse(reply["isError"], reply)
 		return {f["path"]: f["content"] for f in reply["structuredContent"]["files"]}
 
+	def test_a_file_asked_for_many_times_is_read_once(self):
+		reply = self.call("read_files", paths=["src/one.js", "src/./one.js", "src//one.js"] * 100)
+		self.assertEqual(
+			reply["structuredContent"]["files"],
+			[{"path": "src/one.js", "content": "export default 'one'\n"}],
+		)
+
 	def test_commit_queues_preview_without_a_hosted_check(self):
 		from sketch import checkd
 

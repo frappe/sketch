@@ -71,8 +71,9 @@ watch(
 )
 
 // ---- The box
+// `was`: the saved note as it was opened, as the agent can clear it while it is being changed.
 // `key`, `fx`, `fy`: the place on a tile it stands at. `at`: a place on the screen instead, for a thread whose tile has gone.
-export type Box = { kind: 'comment' | 'note'; key: string; fx: number; fy: number; at?: { x: number; y: number }; place: string; anchor?: Anchor; thread?: string; note?: string }
+export type Box = { kind: 'comment' | 'note'; key: string; fx: number; fy: number; at?: { x: number; y: number }; place: string; anchor?: Anchor; thread?: string; note?: string; was?: Note }
 export const box = shallowRef<Box | null>(null)
 export const words = ref('')
 // A box of its own each time, so nothing of the last one is left in it.
@@ -85,15 +86,22 @@ function show(next: Box, text = '') {
 	boxTurn.value++
 }
 // Words that were typed and not sent or saved, until the page reloads. A new comment or note is a Draft pin. A saved note
-// that was being changed (`note`) wears the look of one, and opens with them.
+// that was being changed (`note`) wears the look of one, and opens with them. When the agent has cleared that note, they are
+// a new note in its place.
 type Held = { id: string; kind: Box['kind']; text: string; anchor?: Anchor; note?: string }
 export const held = ref<Held[]>([])
 // Whatever closes a box keeps its words.
 export function close() {
 	const b = box.value
-	if (b && words.value.trim() && (b.note ? unsaved(b) : b.anchor)) held.value = [...held.value, { id: `draft-${Date.now()}`, kind: b.kind, text: words.value, anchor: b.anchor, note: b.note }]
+	if (b && words.value.trim() && (b.note ? unsaved(b) : b.anchor)) held.value = [...held.value, { id: `draft-${Date.now()}`, kind: b.kind, text: words.value, anchor: b.anchor ?? anchorOf(b.was), note: b.note }]
 	drop()
 }
+function anchorOf(n?: Note): Anchor | undefined {
+	if (!n) return
+	const { id: _id, note: _note, createdAt: _at, sent: _sent, ...anchor } = n
+	return anchor
+}
+export const isSaved = (note?: string) => notes.value.some((n) => n.id === note)
 function drop() {
 	box.value = null
 	words.value = ''
@@ -107,7 +115,7 @@ function take(h?: Held) {
 export const cancelNote = () => (box.value?.note ? drop() : close())
 // What a box is about, in its first line. A page is its name: beside no other tile of it, "Default" says nothing.
 const titleOf = (tile: TileRef) => (tile.kind === 'default' ? tile.page || 'Default' : tileLabel(tile))
-const unsaved = (b: Box) => b.kind === 'note' && (b.note ? words.value !== notes.value.find((n) => n.id === b.note)?.note : !!words.value.trim())
+const unsaved = (b: Box) => b.kind === 'note' && (b.note ? words.value !== (notes.value.find((n) => n.id === b.note) ?? b.was)?.note : !!words.value.trim())
 // The first click outside a box only closes it; a note with words that are not saved stays open. True when the click was that.
 export function clickOutside() {
 	if (!box.value) return false
@@ -168,8 +176,8 @@ export function saveNote() {
 	const b = box.value
 	const note = words.value.trim()
 	if (!b || !note) return
-	if (b.note) updateNote(b.note, note)
-	else addNote({ ...b.anchor!, note })
+	if (b.note && isSaved(b.note)) updateNote(b.note, note)
+	else addNote({ ...(b.anchor ?? anchorOf(b.was))!, note })
 	drop()
 }
 export function deleteNote() {
@@ -205,7 +213,7 @@ export function openThreadAt(t: Thread, key: string) {
 function showNote(n: Note, at: Pick<Box, 'key' | 'fx' | 'fy' | 'at'>) {
 	// It may be the one that is open.
 	close()
-	show({ kind: 'note', ...at, place: n.tile ? titleOf(n.tile) : '', note: n.id }, take(held.value.find((h) => h.note === n.id)) ?? n.note)
+	show({ kind: 'note', ...at, place: n.tile ? titleOf(n.tile) : '', note: n.id, was: n }, take(held.value.find((h) => h.note === n.id)) ?? n.note)
 }
 export const openNoteAt = (n: Note, key: string) => showNote(n, { key, ...placeOf(key, n) })
 export function openDraft(id: string, key: string) {

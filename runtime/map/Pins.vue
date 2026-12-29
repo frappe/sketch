@@ -10,7 +10,7 @@ import { host } from '../shell/host'
 import PinShape from '../shell/PinShape.vue'
 import { bodyAt, layout, vSized } from './camera'
 import { placeOf } from './elements'
-import { box, held, openDraft, openNoteAt, openThreadAt, pinsOf, tileHere } from './talk'
+import { box, held, isSaved, openDraft, openNoteAt, openThreadAt, pinsOf, tileHere } from './talk'
 
 type Pin = { id: string; kind: 'comment' | 'note'; key: string; fx: number; fy: number; thread?: Thread; note?: Note; draft?: boolean; held?: boolean }
 const onTile = (key: string | null, anchor: Parameters<typeof placeOf>[1], pin: Omit<Pin, 'key' | 'fx' | 'fy'>): Pin[] => (key ? [{ ...pin, key, ...placeOf(key, anchor) }] : [])
@@ -20,7 +20,7 @@ const pins = computed<Pin[]>(() => {
 	const kind = pinsOf.value
 	const b = box.value
 	const draft: Pin[] = b?.anchor && b.key && layout.value?.tiles.has(b.key) ? [{ id: 'draft', kind: b.kind, key: b.key, fx: b.fx, fy: b.fy, draft: true }] : []
-	const kept = held.value.flatMap(({ id, kind: of, anchor: a }) => (of === kind && a?.tile ? onTile(tileHere({ route: a.route, tile: a.tile }), a, { id, kind, held: true }) : []))
+	const kept = held.value.flatMap(({ id, kind: of, anchor: a, note }) => (of === kind && a?.tile && !isSaved(note) ? onTile(tileHere({ route: a.route, tile: a.tile }), a, { id, kind, held: true }) : []))
 	if (kind === 'comment')
 		return [
 			...matching.value.flatMap((t) => {

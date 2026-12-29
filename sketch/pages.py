@@ -10,8 +10,6 @@ from are the Runtime's (`sketch:page`, runtime/page/), so its files hold only
 what is its own.
 """
 
-import posixpath
-
 import frappe
 import requests
 
@@ -39,21 +37,25 @@ VIEWPORTS = ({"width": 1280, "height": 800}, {"width": 390, "height": 844})
 
 def create(title: str, vue: str, files: list[dict]) -> "frappe.model.document.Document":
 	"""A new private Prototype holding `vue` as its one page, with its changes pending."""
-	refuse_own_paths(files)
 	doc = prototype.create(title)
+	refuse_own_paths(doc.name, files)
 	own = [{"path": path, "content": content} for path, content in {**SETUP, PAGE: vue}.items()]
 	written = prototype_files.write_files(doc.name, [*own, *files])
 	versions.note_write(doc.name, written, set())
 	return doc
 
 
-def refuse_own_paths(files: list[dict]) -> None:
-	"""`files` must not replace a file `create` writes: the page would lose its mount without a word."""
+def refuse_own_paths(name: str, files: list[dict]) -> None:
+	"""`files` must not replace a file `create` writes: the page would lose its mount without a word.
+
+	Two spellings are one file when `safe_join`, which places every write, puts them in one place.
+	"""
+	own = {prototype_files.safe_join(name, path): path for path in (*SETUP, PAGE)}
 	for entry in files:
-		path = posixpath.normpath(entry["path"].strip())
+		path = own.get(prototype_files.safe_join(name, entry["path"]))
 		if path == PAGE:
 			frappe.throw(frappe._("files must not hold {0}: pass the page as `vue`.").format(PAGE))
-		if path in SETUP:
+		if path:
 			frappe.throw(frappe._("files must not hold {0}: Sketch writes it for a page.").format(path))
 
 

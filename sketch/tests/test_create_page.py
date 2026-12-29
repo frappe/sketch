@@ -178,7 +178,11 @@ class TestCreatePage(CreatePageCase):
 		cases = (
 			("vue", {"files": [{"path": pages.PAGE, "content": "x"}]}),
 			("src/App.vue", {"files": [{"path": "src/App.vue", "content": "x"}]}),
-			("src/router.ts", {"files": [{"path": "src/../src/router.ts", "content": "x"}]}),
+			("src/router.ts", {"files": [{"path": "./src//router.ts", "content": "x"}]}),
+			("Sketch writes it", {"files": [{"path": "src\\App.vue", "content": "x"}]}),
+			("Sketch writes it", {"files": [{"path": " src\\router.ts", "content": "x"}]}),
+			("pass the page as `vue`", {"files": [{"path": "src\\pages\\Page.vue", "content": "x"}]}),
+			("must not contain '..'", {"files": [{"path": "src/../src/router.ts", "content": "x"}]}),
 			("Path must not", {"files": [{"path": "../outside.ts", "content": "x"}]}),
 			("at most", {"vue": "x" * (prototype_files.MAX_FILE_BYTES + 1)}),
 			("prompt", {"prompt": "  "}),

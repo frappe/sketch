@@ -13,7 +13,7 @@ import { copyAt, picUrl } from './recording'
 import Copy from './Copy.vue'
 
 const props = defineProps<{ pic: string; name: string; problem?: string; sharp?: boolean; part?: Rect; sheet?: Rect; card?: boolean; reach?: boolean }>()
-defineEmits<{ page: [doc: Document | null] }>()
+defineEmits<{ page: [page: HTMLElement | null] }>()
 
 const cutOut = computed(() => (props.part ? picUrl(props.pic, 'p') : ''))
 const wanted = computed(() => cutOut.value || picUrl(props.pic, 's'))
@@ -43,7 +43,7 @@ const alone = computed(() => props.card && !!cutOut.value)
 	<div class="absolute inset-0 [border-radius:inherit]" :class="alone ? '' : 'overflow-hidden'" :style="{ background: alone ? undefined : 'var(--canvas-2)' }">
 		<template v-if="small">
 			<img :src="small" alt="" draggable="false" decoding="async" :class="[picture, cutOut && !sheet && 'object-contain']" :style="place" />
-			<div v-if="copied" class="absolute inset-0" :style="place"><Copy :pic="pic" :reach="reach" @page="(doc: Document | null) => $emit('page', doc)" /></div>
+			<div v-if="copied" class="absolute inset-0" :style="place"><Copy :pic="pic" :reach="reach" @page="(page: HTMLElement | null) => $emit('page', page)" /></div>
 			<img v-else-if="large" :key="large" :src="large" alt="" draggable="false" decoding="async" :class="picture" :style="place" />
 		</template>
 		<!-- Its words are sized by the frame, so they fit a tile and the enlarged page alike. -->

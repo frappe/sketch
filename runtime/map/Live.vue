@@ -12,7 +12,7 @@ import { PAGE } from './layout'
 import { pageTheme } from './recording'
 
 // `copied`: there is a copy of this page, and `page` is that once it is drawn.
-const props = defineProps<{ path: string; name: string; scale: number; copied: boolean; page: Document | null }>()
+const props = defineProps<{ path: string; name: string; scale: number; copied: boolean; page: HTMLElement | null }>()
 const emit = defineEmits<{ ready: []; close: [] }>()
 
 // Once the page is in place, and only when the person stays on it: the arrows can go through many.
@@ -53,7 +53,7 @@ const sleep = (ms: number) => new Promise<void>((done) => later(ms, done))
 async function takeOver() {
 	for (const until = Date.now() + COPY_MS; ; ) {
 		const { page } = props
-		const places = page ? placesOf(page.getElementById('copy')!) : () => []
+		const places = page ? placesOf(page) : () => []
 		const was = places()
 		const same = () => props.page === page && inTheme() && JSON.stringify(places()) === JSON.stringify(was)
 		await sleep(STILL_MS)

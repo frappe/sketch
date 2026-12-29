@@ -113,7 +113,7 @@ function onTab(back: boolean) {
 }
 // The page scrolls where the prototype's does. The map behind it never moves, and a pinch does not zoom the browser.
 const scrolls = ref<InstanceType<typeof Scrolls>>()
-const page = shallowRef<Document | null>(null)
+const page = shallowRef<HTMLElement | null>(null)
 function onWheel(e: WheelEvent) {
 	if (!e.ctrlKey && (e.target as Element).closest('[data-scrolls]')) return
 	e.preventDefault()
@@ -167,7 +167,7 @@ const ROUND =
 		>
 			<template v-if="peekItem">
 				<div class="absolute inset-0" @click="onPage">
-					<Pic :key="peekItem.key" :pic="peekItem.pic" :name="peekItem.name" :problem="peekItem.problem" sharp reach @page="(doc: Document | null) => (page = doc)" />
+					<Pic :key="peekItem.key" :pic="peekItem.pic" :name="peekItem.name" :problem="peekItem.problem" sharp reach @page="(drawn: HTMLElement | null) => (page = drawn)" />
 				</div>
 				<Scrolls :key="peekItem.key" ref="scrolls" :page="page" :scale="scale" :part="peekItem.part" :glows="glows" :beat="beat" @page="onPage" @next="(key: string) => go(() => peekTo(key))" />
 				<Live v-if="peekItem.live && !narrow && !closing" :key="`${peekItem.key} live`" :path="peekItem.live" :name="peekItem.name" :scale="scale" :copied="!!copyAt(peekItem.pic)" :page="page" @ready="liveKey = peekItem.key" @close="close" />

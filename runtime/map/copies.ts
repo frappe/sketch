@@ -134,9 +134,11 @@ export async function drawCopy(at: CopyAt, into: HTMLElement, gone: AbortSignal)
 	frame.remove()
 	return null
 }
+// The page in it, whose own scroll is the window's.
+export const pageIn = (frame: HTMLIFrameElement) => frame.contentDocument!.getElementById('copy')!
 function scrollBack(frame: HTMLIFrameElement, scroll: Scroll[]) {
-	const box = scroll.length ? frame.contentDocument?.getElementById('copy') : null
-	if (!box) return
+	if (!scroll.length) return
+	const box = pageIn(frame)
 	const all = box.querySelectorAll('*')
 	for (const [i, top, left] of scroll) (i < 0 ? box : all[i])?.scrollTo(left, top)
 }

@@ -6,7 +6,6 @@ export type Scroller = { el: Element; at: Rect; more: number }
 
 const MOST = 12
 const [LEAST_W, LEAST_H, LEAST_MORE] = [160, 120, 24]
-const boxOf = (doc: Document) => doc.getElementById('copy')!
 const seen = (e: Element): Rect => {
 	const r = e.getBoundingClientRect()
 	const [x, y] = [Math.max(0, r.left + e.clientLeft), Math.max(0, r.top + e.clientTop)]
@@ -20,12 +19,12 @@ function isFree(doc: Document, el: Element, { x, y, w, h }: Rect) {
 }
 
 // The largest first, and never one in another.
-export function scrollersOf(doc: Document): Scroller[] {
-	const box = boxOf(doc)
+export function scrollersOf(page: Element): Scroller[] {
+	const doc = page.ownerDocument
 	const styleOf = (e: Element) => doc.defaultView!.getComputedStyle(e)
 	const found: Scroller[] = []
-	const all = [box, ...box.querySelectorAll('*')]
-		.filter((e) => e.scrollHeight - e.clientHeight > LEAST_MORE && e.localName !== 'textarea' && (e === box || /auto|scroll/.test(styleOf(e).overflowY)))
+	const all = [page, ...page.querySelectorAll('*')]
+		.filter((e) => e.scrollHeight - e.clientHeight > LEAST_MORE && e.localName !== 'textarea' && (e === page || /auto|scroll/.test(styleOf(e).overflowY)))
 		.map((el) => ({ el, at: seen(el), more: el.scrollHeight - el.clientHeight }))
 		.sort((a, b) => b.at.w * b.at.h - a.at.w * a.at.h)
 	for (const s of all) {

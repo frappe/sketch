@@ -4,12 +4,12 @@
 // drawn page, to be scrolled from here, and is drawn without waiting for its turn.
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useElementSize } from '@vueuse/core'
-import { drawCopy, inTurn } from './copies'
+import { drawCopy, inTurn, pageIn } from './copies'
 import { PAGE } from './layout'
 import { copyAt } from './recording'
 
 const props = defineProps<{ pic: string; reach?: boolean }>()
-const emit = defineEmits<{ page: [doc: Document | null] }>()
+const emit = defineEmits<{ page: [page: HTMLElement | null] }>()
 
 const box = ref<HTMLElement>()
 const stage = ref<HTMLElement>()
@@ -32,7 +32,7 @@ async function draw() {
 	const drawn = await (props.reach ? go() : inTurn(go)).catch(() => null)
 	if (!drawn) return
 	frame = drawn
-	if (props.reach) emit('page', frame.contentDocument)
+	if (props.reach) emit('page', pageIn(frame))
 }
 watch(
 	() => JSON.stringify(copyAt(props.pic)),

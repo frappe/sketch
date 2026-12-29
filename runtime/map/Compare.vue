@@ -101,7 +101,7 @@ watch(
 
 // ---- The keys: Esc closes, the arrows step, Tab stays in here, and no other key reaches the canvas behind.
 const scrolls = ref<InstanceType<typeof Scrolls>[]>([])
-const drawn = shallowReactive<Record<Side, Document | null>>({ a: null, b: null })
+const drawn = shallowReactive<Record<Side, HTMLElement | null>>({ a: null, b: null })
 function onWheel(e: WheelEvent) {
 	e.preventDefault()
 	if (e.ctrlKey || part.value) return
@@ -173,7 +173,7 @@ onBeforeUnmount(() => {
 				:style="{ left: `${p.x}px`, top: `${p.y}px`, ...p.box }"
 				@pointerdown.capture="side = p.side"
 			>
-				<Pic :pic="p.key" :name="nameOf(p.key)" :problem="picUrl(p.key, 's') ? '' : optionAt(p.key)?.option.why" :part="p.part" :sheet="p.sheet" :card="p.card" sharp :reach="!part" @page="(doc: Document | null) => (drawn[p.side] = doc)" />
+				<Pic :pic="p.key" :name="nameOf(p.key)" :problem="picUrl(p.key, 's') ? '' : optionAt(p.key)?.option.why" :part="p.part" :sheet="p.sheet" :card="p.card" sharp :reach="!part" @page="(page: HTMLElement | null) => (drawn[p.side] = page)" />
 				<Scrolls v-if="!part" ref="scrolls" :page="drawn[p.side]" :scale="scale" :glows="[]" :beat="0" />
 			</div>
 

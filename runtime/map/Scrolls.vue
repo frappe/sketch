@@ -10,7 +10,7 @@ import type { NextStep } from './peek'
 import { scrollersOf, type Scroller } from './scrollers'
 import NextGlow from './NextGlow.vue'
 
-const props = defineProps<{ page: Document | null; scale: number; part?: Rect; glows: NextStep[]; beat: number }>()
+const props = defineProps<{ page: HTMLElement | null; scale: number; part?: Rect; glows: NextStep[]; beat: number }>()
 const emit = defineEmits<{ page: []; next: [key: string] }>()
 
 const parts = shallowRef<Scroller[]>([])
@@ -19,7 +19,7 @@ type Held = { el: Element; x: number; y: number; part?: Scroller }
 const PART = ''
 const held = shallowRef(new Map<string, Held>())
 const steps = ref(0)
-const middle = (page: Document, { x, y, w, h }: Rect) => page.elementFromPoint(x + w / 2, y + h / 2)
+const middle = (page: HTMLElement, { x, y, w, h }: Rect) => page.ownerDocument.elementFromPoint(x + w / 2, y + h / 2)
 // The first that is as large as the part, which has an edge round it: one that only scrolls inside of it does not move it.
 function around(el: Element | null, part: Rect) {
 	const edge = 2 * PART_EDGE + 1

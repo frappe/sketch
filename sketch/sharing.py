@@ -34,6 +34,7 @@ folder nor the file, so it cannot forge or erase an attribution.
 """
 
 import json
+import os
 import posixpath
 import re
 from datetime import datetime
@@ -654,7 +655,13 @@ def deleted_person() -> dict:
 
 
 def adopted_authors(registry: dict) -> dict:
-	return people({v.get("author") for v in registry.values() if isinstance(v, dict)})
+	return people({_author(entry) for entry in registry.values()})
+
+
+def _author(entry) -> str:
+	"""The username a registry entry names, "" when it names none. The file is one the owner's agent can write."""
+	author = entry.get("author") if isinstance(entry, dict) else None
+	return author if isinstance(author, str) else ""
 
 
 def credited(name: str, tree_paths, registry: dict) -> tuple[dict, dict]:
@@ -666,26 +673,46 @@ def credited(name: str, tree_paths, registry: dict) -> tuple[dict, dict]:
 	- A variant the owner adopted is the owner's to keep. One adopted from someone
 	  deleted since, or from a username another account holds now, reads as by
 	  `DELETED_AUTHOR` in the registry returned, which `authors` names "Deleted user" (`people`).
-	  The file on disk is not changed.
+	  Its `from` goes, since that path names them too. The file on disk is not changed, so everything
+	  that leaves Sketch goes through `sketch.outgoing`.
+	- One adopted from someone whose account is disabled names nobody, so the page leaves it out,
+	  as it does everything of theirs (`people`), until the account is enabled again.
 	- A deleted person's own folder moved to a folder of its own when they went, and
 	  reads as by "Deleted user" (`sketch.variant_folders`, `people`). One left under
 	  their username from before that stays hidden, and a later holder is never shown
 	  as its author (`stale`).
 	"""
-	adopted_by = {e.get("author") for e in registry.values() if isinstance(e, dict)}
-	since = holders(adopted_by - {DELETED_AUTHOR})
+	since = holders({_author(entry) for entry in registry.values()} - {DELETED_AUTHOR})
 	shown = {}
 	for path, entry in registry.items():
-		if isinstance(entry, dict) and entry.get("author") and entry["author"] != DELETED_AUTHOR:
-			if not belongs(entry["author"], entry.get("at"), since):
-				entry = {**entry, "author": DELETED_AUTHOR}
+		author = _author(entry)
+		if author and author != DELETED_AUTHOR and not belongs(author, entry.get("at"), since):
+			entry = {key: value for key, value in entry.items() if key != "from"} | {"author": DELETED_AUTHOR}
 		shown[path] = entry
 
-	found = {**authors(tree_paths), **adopted_authors(shown)}
+	named = adopted_authors(shown)
+	for path, entry in shown.items():
+		if _author(entry) and _author(entry) not in named:
+			shown[path] = {key: value for key, value in entry.items() if key not in ("author", "from")}
+
+	found = {**authors(tree_paths), **named}
 	for username in stale(name, found):
 		found.pop(username, None)
 
 	return found, shown
+
+
+def readable(name: str) -> dict:
+	"""{path: content} for the files of a Prototype that read otherwise than they are stored: the
+	registry, when it still names someone deleted or disabled since (`credited`). Empty when nothing does."""
+	from sketch import prototype_files
+
+	if not os.path.isfile(prototype_files.safe_join(name, ADOPTED_FILE)):
+		return {}
+
+	stored = read_adopted({ADOPTED_FILE: prototype_files.read_files(name, [ADOPTED_FILE])[0]["content"]})
+	shown = credited(name, [], stored)[1]
+	return {ADOPTED_FILE: json.dumps(shown, indent=2) + "\n"} if shown != stored else {}
 
 
 def holders(usernames) -> dict:

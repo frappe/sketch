@@ -33,3 +33,11 @@ def allow(key: str, limit: int, seconds: int) -> bool:
 		return True
 
 	return count <= limit
+
+
+def allow_client(key: str, client: str | None, per_client: int, per_site: int, seconds: int) -> bool:
+	"""`allow` for one client and then for the whole site, so neither one client nor many together write
+	without end. A client nobody can name (`client` is None) counts for the site alone."""
+	if client is not None and not allow(f"{key}|{client}", per_client, seconds):
+		return False
+	return allow(key, per_site, seconds)

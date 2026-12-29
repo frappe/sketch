@@ -161,6 +161,20 @@ class TestThumbnailStore(IntegrationTestCase):
 		utils.drop_prototype(self.doc.name)
 		self.assertFalse(os.path.isdir(folder))
 
+	def test_a_delete_during_a_capture_leaves_no_picture(self):
+		def deleted_meanwhile(*args, **kwargs):
+			utils.drop_prototype(self.doc.name)
+			return {"thumbnails": [shot("light"), shot("dark")]}
+
+		with patch("sketch.checkd.run", side_effect=deleted_meanwhile):
+			self.assertEqual(thumbnails.capture(self.doc.name), [])
+		self.assertFalse(os.path.exists(thumbnails.thumb_dir(self.doc.name)))
+
+	def test_a_capture_with_no_delete_keeps_its_pictures(self):
+		with patch("sketch.checkd.run", return_value={"thumbnails": [shot("light"), shot("dark")]}):
+			self.assertEqual(thumbnails.capture(self.doc.name), ["light", "dark"])
+		self.assertEqual(thumbnails.read(self.doc.name, "light"), PIXEL)
+
 	def test_a_gallery_row_names_only_the_themes_on_disk(self):
 		with self.set_user(self.user):
 			self.assertIsNone(self.row()["thumbnail"])

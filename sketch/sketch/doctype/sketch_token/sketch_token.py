@@ -10,10 +10,12 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils.password import get_decrypted_password
 
+from sketch.silent_save import SilentSave
+
 TOKEN_PREFIX = "sk_"
 
 
-class SketchToken(Document):
+class SketchToken(SilentSave, Document):
 	# begin: auto-generated types
 	# This code is auto-generated. Do not modify anything in this block.
 

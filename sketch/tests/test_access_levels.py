@@ -13,7 +13,7 @@ import re
 import frappe
 from frappe.tests import IntegrationTestCase, set_user
 
-from sketch import access, api, organisation, sharing, thumbnails
+from sketch import access, api, organisation, prototype_files, sharing, thumbnails
 from sketch.mcp import tools
 from sketch.tests import utils
 from sketch.tests.test_comments import ANCHOR
@@ -209,3 +209,42 @@ class TestLevels(IntegrationTestCase):
 		head = answer.text.split("</head>")[0]
 		self.assertNotIn(self.doc.link_key, re.sub(r"<script.*?</script>", "", head, flags=re.DOTALL))
 		self.assertEqual(answer.headers["Referrer-Policy"], "strict-origin")
+
+	def test_a_link_visitor_gets_only_the_files_the_page_is_drawn_from(self):
+		drawn = {
+			"src/App.vue": "<script setup>\nimport { a } from './data'\n</script>\n"
+			'<template><img src="./assets/logo.js" /></template>\n',
+			"src/router.ts": "import Home from \"./pages/Home.vue\"\nexport default [Home, () => import('../src/late')]\n",
+			"src/pages/Home.vue": "<template><p>home</p></template>\n",
+			"src/pages/Unlinked.vue": "<style>p { color: red }</style>\n",
+			"src/data/index.ts": "export * from './deep.js'\n",
+			"src/data/deep.js": "export const a = 1\n",
+			"src/assets/logo.js": "export default 'x'\n",
+			"src/late.ts": "export default 1\n",
+		}
+		kept_back = {
+			"README.md": "a private word\n",
+			"src/old.ts": "import './older'\nexport const secret = 1\n",
+			"src/older.ts": "export {}\n",
+			"notes/plan.md": "a private word\n",
+		}
+		prototype_files.write_files(
+			self.doc.name, [{"path": p, "content": c} for p, c in {**drawn, **kept_back}.items()]
+		)
+		self.addCleanup(lambda: [prototype_files.delete_file(self.doc.name, path) for path in kept_back])
+
+		self.set_level(access.LINK)
+		for who, expected in (
+			(GUEST_LINK, set(drawn)),
+			(STRANGER_LINK, set(drawn)),
+			(EDITOR, {*drawn, *kept_back}),
+		):
+			with self.subTest(who=who):
+				cookies = self.link if who in LINK_PEOPLE else {}
+				page = utils.request(
+					"GET", f"{PATH}?frame=1", headers=self.headers.get(who), cookies=cookies
+				).text
+				data = re.search(
+					r'<script[^>]*type="application/json"[^>]*>(.*?)</script>', page, flags=re.DOTALL
+				)
+				self.assertEqual(set(json.loads(data.group(1))["files"]), expected)

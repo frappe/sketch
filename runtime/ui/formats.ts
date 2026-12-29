@@ -6,6 +6,9 @@ export function day(value: any): string {
   return dayjs(value).format(dayjs(value).year() === dayjs().year() ? 'MMM D' : 'MMM D, YYYY')
 }
 
+/** Nothing to show. A 0 is a value. */
+export const missing = (value: any) => value === undefined || value === null || value === ''
+
 /** How a figure prints: a name for the usual ones, or your own function. */
 export type Format = 'money' | 'percent' | 'number' | ((value: any) => string)
 export function printer(format: Format | undefined, short = false, currency = 'USD') {

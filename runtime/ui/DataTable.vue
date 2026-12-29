@@ -4,7 +4,9 @@ import { computed, onMounted, onUpdated, ref, watch } from 'vue'
 import { useElementSize } from '@vueuse/core'
 import { Button, Progress, Skeleton } from 'frappe-ui'
 import { List, ListCell, ListGroup, ListHeader, ListHeaderCell, ListHeaderCellSort, ListRow, ListRows } from 'frappe-ui/list'
-import { day } from './formats'
+import { keepClick } from './clicks'
+import { day, missing } from './formats'
+import { intoGroups } from './groups'
 import Dot from './Dot.vue'
 import Mark from './Mark.vue'
 import People from './People.vue'
@@ -55,7 +57,7 @@ const money = computed(() => new Intl.NumberFormat('en-US', { style: 'currency',
 const text = (c: Column, r: Row) => {
   const v = r[c.key]
   if (c.format) return c.format(v, r)
-  if (v === undefined || v === null || v === '') return '–'
+  if (missing(v)) return '–'
   if (c.type === 'money') return money.value.format(v)
   if (c.type === 'number') return typeof v === 'number' ? v.toLocaleString('en-US') : v
   if (c.type === 'date') return day(v)
@@ -107,7 +109,7 @@ const tracks = computed(() => {
 const blank = computed(() => (props.rows.length < 6 ? [] : shown.value.slice(1).filter((c) => props.rows.filter((r) => ['', '–', '-', '—'].includes(text(c, r).trim())).length > props.rows.length * 0.6)).map((c) => c.label))
 const phoneColumn = computed(() => shown.value.slice(1).find((c) => c.phone) ?? shown.value.slice(1).find((c) => c.type === 'status'))
 const template = computed(() => ({
-  base: ['minmax(0,1fr)', ...(phoneColumn.value ? ['minmax(5.5rem,auto)'.replace(',auto', ',7rem')] : [])],
+  base: ['minmax(0,1fr)', ...(phoneColumn.value ? ['minmax(5.5rem,7rem)'] : [])],
   md: [...tracks.value, ...(hasActions.actions ? [`${buttons.value.toFixed(2)}rem`] : [])],
 }))
 const twoLines = computed(() => shown.value[0]?.sub)
@@ -118,18 +120,20 @@ function toggle(c: Column) {
 const sorted = computed(() => {
   const s = sort.value
   if (!s) return props.rows
-  return [...props.rows].sort((a, b) => (a[s.key] > b[s.key] ? 1 : a[s.key] < b[s.key] ? -1 : 0) * (s.dir === 'asc' ? 1 : -1))
+  // A row with no value has no place in the order: it goes last, whichever way it runs.
+  const [some, none] = [props.rows.filter((r) => !missing(r[s.key])), props.rows.filter((r) => missing(r[s.key]))]
+  return [...some.sort((a, b) => (a[s.key] > b[s.key] ? 1 : a[s.key] < b[s.key] ? -1 : 0) * (s.dir === 'asc' ? 1 : -1)), ...none]
 })
 const bands = computed(() => props.groups && props.groupBy
-  ? props.groups.map((g) => ({ ...g, rows: sorted.value.filter((r) => r[props.groupBy!] === g.value) })).filter((g) => g.rows.length)
-  : [{ value: null, label: '', rows: sorted.value } as any])
+  ? intoGroups(sorted.value, props.groups, (r) => r[props.groupBy!])
+  : [{ value: null, label: '', items: sorted.value } as any])
 const closed = ref(new Set<any>())
 const flip = (v: any) => { const next = new Set(closed.value); next.has(v) ? next.delete(v) : next.add(v); closed.value = next }
 
 // Every bar in a column ends at the same place: its figures share the width of the longest one.
-const progress = (c: Column, r: Row) => c.format ? c.format(r[c.key], r) : (c.max && c.max(r) !== 100 ? `${r[c.key]}/${c.max(r)}` : `${Math.round(r[c.key])}%`)
+const progress = (c: Column, r: Row) => c.format ? c.format(r[c.key], r) : missing(r[c.key]) ? '–' : (c.max && c.max(r) !== 100 ? `${r[c.key]}/${c.max(r)}` : `${Math.round(r[c.key])}%`)
 const figures = (c: Column) => `${Math.max(4, ...props.rows.map((r) => progress(c, r).length))}ch`
-const iconOf = (c: Column, r: Row) => (r[c.key] === undefined || r[c.key] === null || r[c.key] === '' ? undefined : typeof c.icon === 'function' ? c.icon(r) : c.icon)
+const iconOf = (c: Column, r: Row) => (missing(r[c.key]) ? undefined : typeof c.icon === 'function' ? c.icon(r) : c.icon)
 const INKS: Record<string, string> = { red: 'text-ink-red-6', amber: 'text-ink-amber-6', green: 'text-ink-green-6', gray: 'text-ink-gray-5' }
 const hide = (c: Column, i: number) => i > 0 && c !== phoneColumn.value && 'max-md:hidden'
 const link = (r: Row) => (props.to ? { route: props.to(r) } : { onClick: () => emit('open', r) })
@@ -152,12 +156,12 @@ const link = (r: Row) => (props.to ? { route: props.to(r) } : { onClick: () => e
           <Button class="mb-1 mt-3 !h-9 w-full !justify-start !bg-surface-gray-1 !px-2.5" :aria-expanded="!closed.has(g.value)" @click="flip(g.value)">
             <template #prefix><span class="lucide-chevron-down size-4 text-ink-gray-5 transition-transform" :class="closed.has(g.value) && '-rotate-90'" aria-hidden="true" /></template>
             <span class="flex items-center gap-2 text-base-medium text-ink-gray-8"><Dot ring :tone="g.tone ?? stageTone(g.label)" :icon="g.icon" />{{ g.label }}</span>
-            <template #suffix><span class="text-base tabular-nums text-ink-gray-5">{{ g.rows.length }}</span></template>
+            <template #suffix><span class="text-base tabular-nums text-ink-gray-5">{{ g.items.length }}</span></template>
           </Button>
         </template>
-        <ListRows v-if="!closed.has(g.value)" :items="g.rows" v-slot="{ item }">
+        <ListRows v-if="!closed.has(g.value)" :items="g.items" v-slot="{ item }">
           <ListRow :value="String(item[rowKey])" v-bind="link(item)">
-            <ListCell v-for="(c, i) in shown" :key="c.key" :class="[hide(c, i), right(c) && 'justify-end', c === phoneColumn && 'max-md:justify-end']">
+            <ListCell v-for="(c, i) in shown" :key="c.key" :class="[hide(c, i), right(c) && 'justify-end', c === phoneColumn && 'max-md:justify-end']" @click="keepClick">
               <slot :name="`cell-${c.key}`" :row="item" :value="item[c.key]">
                 <div v-if="i === 0" class="flex min-w-0 items-center gap-3">
                   <Mark v-if="c.mark" v-bind="c.mark(item)" :size="twoLines ? 'lg' : 'md'" />
@@ -177,8 +181,8 @@ const link = (r: Row) => (props.to ? { route: props.to(r) } : { onClick: () => e
                   <Mark :person="c.type === 'person' ? item[c.key] : undefined" :company="c.type === 'company' ? item[c.key] : undefined" size="sm" />
                   <span class="truncate">{{ item[c.key] }}</span>
                 </span>
-                <span v-else-if="c.type === 'progress'" class="flex w-full items-center gap-3">
-                  <Progress :value="c.max ? (item[c.key] / c.max(item)) * 100 : item[c.key]" size="md" class="flex-1" /><span class="shrink-0 text-end text-sm tabular-nums text-ink-gray-6" :style="{ width: figures(c) }">{{ progress(c, item) }}</span>
+                <span v-else-if="c.type === 'progress' && !missing(item[c.key])" class="flex w-full items-center gap-3">
+                  <Progress :value="c.max ? (item[c.key] / (c.max(item) || 1)) * 100 : item[c.key]" size="md" class="flex-1" /><span class="shrink-0 text-end text-sm tabular-nums text-ink-gray-6" :style="{ width: figures(c) }">{{ progress(c, item) }}</span>
                 </span>
                 <span v-else class="flex min-w-0 items-center gap-2 text-base" :class="[right(c) && 'tabular-nums', INKS[c.tone?.(item) ?? ''] ?? 'text-ink-gray-7']">
                   <span v-if="iconOf(c, item)" :class="iconOf(c, item)" class="size-4 shrink-0 text-ink-gray-5" aria-hidden="true" />

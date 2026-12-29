@@ -6,11 +6,9 @@ import { Button, Tooltip } from 'frappe-ui'
 import { useRouter } from 'vue-router'
 import { Kanban, KanbanCard, KanbanCards, KanbanColumn, type KanbanColumnProps, type KanbanItem, type KanbanMoveEvent } from './kanban'
 import { BOARD_LINK, tellGround } from './surfaces'
-import { addStyles } from './styles'
 import { stageTone, type Tone } from './tones'
 const props = withDefaults(defineProps<{ stages: { value: string; label: string; tone?: Tone; note?: string }[]; items: T[]; stageOf: (item: T) => string; onAdd?: (stage: string) => void; columns?: 'gray' | 'plain' }>(), { columns: 'plain' })
 const emit = defineEmits<{ move: [item: T, stage: string] }>()
-addStyles()
 tellGround(computed(() => (props.columns === 'gray' ? 'gray' : undefined)))
 // Kanban's dots come in six colours.
 const NEAREST: Partial<Record<Tone, Tone>> = { cyan: 'blue', teal: 'green', pink: 'violet', orange: 'amber' }
@@ -28,6 +26,11 @@ const cards = computed(() => {
     }
     return column
   })
+})
+// A card in a stage the board does not have is on no column (`check` reads this).
+const off = computed(() => {
+  const lost = props.items.map(props.stageOf).filter((stage) => !props.stages.some((s) => s.value === stage))
+  return lost.length ? `${lost.length} of the board's cards show nowhere: "${lost[0]}" is not one of its stages` : undefined
 })
 function move({ item, from, to, index }: KanbanMoveEvent) {
   places.value.delete(item.id)
@@ -50,7 +53,7 @@ const open = (card: KanbanItem) => links.get(card.id) && router.push(links.get(c
 
 <template>
   <Kanban
-    :items="cards" group-by="stage" item-key="id" :variant="columns === 'gray' ? 'subtle' : 'ghost'"
+    :items="cards" group-by="stage" item-key="id" :data-off="off" :variant="columns === 'gray' ? 'subtle' : 'ghost'"
     class="-mx-3 flex-1 px-1 pb-3 sm:-mx-5 sm:pb-5" :class="columns === 'gray' ? 'sm:px-5' : 'sm:px-3'" @move="move" @activate="open"
   >
     <KanbanColumn v-for="s in stages" :key="s.value" :value="s.value" :label="s.label" :color="colorOf(s)" :data-ground="columns === 'gray' ? 'gray' : undefined">

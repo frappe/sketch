@@ -5,6 +5,7 @@
 import { computed, inject, provide, type ComputedRef } from 'vue'
 import { List } from 'frappe-ui/list'
 import Dot from './Dot.vue'
+import { intoGroups } from './groups'
 import { BLED, IN_ROWS, useGround } from './surfaces'
 import type { Tone } from './tones'
 type Group = { value: any; label?: string; note?: string; tone?: Tone }
@@ -12,11 +13,9 @@ const props = defineProps<{ items: T[]; compact?: boolean; groupBy?: string; gro
 const ground = useGround()
 const bled = inject<ComputedRef<boolean> | undefined>(BLED, undefined)
 provide(IN_ROWS, true)
-const of = (item: T) => (item as any)[props.groupBy!]
 // Without `groups`, each value heads its own rows, in the order they come.
 const bands = computed<(Group & { items: T[] })[]>(() => props.groupBy
-  ? (props.groups ?? [...new Set(props.items.map(of))].map((value) => ({ value }) as Group))
-      .map((g) => ({ ...g, label: g.label ?? String(g.value), items: props.items.filter((i) => of(i) === g.value) })).filter((g) => g.items.length)
+  ? intoGroups(props.items, props.groups ?? [], (item: any) => item[props.groupBy!])
   : [{ value: null, items: props.items }])
 </script>
 

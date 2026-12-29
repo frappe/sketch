@@ -312,7 +312,17 @@ def before_rename(doc, method=None, old: str = "", new: str = "", merge: bool = 
 	and an editor seat's and a like's (prototype, user) are unique, so the old person's copy
 	would stop the merge with a duplicate-key error. Their other token stops working, and
 	a like of the merged-into person's own Prototype goes, since nobody likes their own.
+
+	Core lets everyone rename their own User, and the name is the address they sign in with. So only a
+	System Manager may: anyone else would take an address nobody proved is theirs. The two ways to delete an
+	account rename it as well, and those go through.
 	"""
+	deleting = frappe.flags.in_personal_data_deletion or frappe.flags.retiring_account == old
+	if not deleting and "System Manager" not in frappe.get_roles():
+		frappe.throw(
+			_("Only a System Manager can change the email address of an account."), frappe.PermissionError
+		)
+
 	if not merge:
 		return
 

@@ -31,7 +31,10 @@ function stub({ routes, kind, options, stuck }) {
 		if (plot) setTimeout(() => (plot.innerHTML = '<div _echarts_instance_="1" style="height: 100px; background: red"></div>'), 1500)
 	}
 	window.__sketchOptions = () => (location.hash === '#/' ? Array.from({ length: options }, (_, i) => ({ link: `card.o${i}`, value: `o${i}`, back: 'a' })) : [])
-	window.__sketchPick = async () => {}
+	// The Viewer writes the option it shows into the address.
+	window.__sketchPick = async (set, value) => {
+		location.hash = value === 'a' ? '#/' : `#/?v=card.${value}`
+	}
 	window.__sketch = { status: 'ok', errors: [], routes: paths }
 }
 

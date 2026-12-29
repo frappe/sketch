@@ -333,13 +333,14 @@ export async function runCheck(
 			// `known` are the faults of the page itself: an option repeats those it does not change, and is told only its own.
 			const known = new Set(faults.map((f) => f.message))
 			for (const option of options) {
+				const link = withOption(route, option.link)
 				const seen = drawn < MAX_OPTIONS && (await within(walkEnd, () => look(path, option)))
 				if (!seen) {
-					skipped.push({ route: withOption(route, option.link), reason: REASON_OPTIONS })
+					skipped.push({ route: link, reason: REASON_OPTIONS })
 					continue
 				}
 				drawn += 1
-				note({ ...seen, faults: seen.faults.filter((f) => !known.has(f.message)) })
+				note({ ...seen, route: link, faults: seen.faults.filter((f) => !known.has(f.message)) })
 			}
 		}
 
@@ -348,14 +349,14 @@ export async function runCheck(
 			// Drive the router directly. Never through the DOM (spec 7.4).
 			await page.evaluate((p) => window.__sketchGoto(p), path)
 			if (option) await page.evaluate((o) => window.__sketchPick(o, o.value), option)
-			const actual = await page.evaluate(() => location.hash.slice(1) || '/')
+			const route = await page.evaluate(() => location.hash.slice(1) || '/')
 			const faults = await page.evaluate(measureLooks).catch(() => [])
 			// A route that names an option (`?v=`) is asked for as it is.
 			const asked = option || thumbnails || /[?&]v=/.test(path)
 			const options = asked ? [] : await page.evaluate(() => window.__sketchOptions?.() ?? []).catch(() => [])
 			const png = screenshot ? await photograph(page, fullPage, left) : null
 			if (option) await page.evaluate((o) => window.__sketchPick(o, o.back), option)
-			return { route: option ? withOption(actual, option.link) : actual, faults, options, png }
+			return { route, faults, options, png }
 		}
 
 		/** Put a finished look in the report. */

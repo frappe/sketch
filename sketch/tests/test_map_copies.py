@@ -130,7 +130,11 @@ class TestMapCopies(IntegrationTestCase):
 	def test_a_page_gets_the_runtimes_own_font_and_the_canvas_asks_for_it_as_nobody(self):
 		"""Once for all of its pages: the canvas is opened four times."""
 		for answer, said in self.each():
-			self.assertEqual({tuple(font) for font in answer["fonts"]}, {(f"/sketch-runtime/{self.pin}/Inter.var.woff2", False)}, said)
+			self.assertEqual(
+				{tuple(font) for font in answer["fonts"]},
+				{(f"/sketch-runtime/{self.pin}/Inter.var.woff2", False)},
+				said,
+			)
 			self.assertLessEqual(len(answer["fonts"]), 4, said)
 			self.assertEqual(answer["fonted"], ["z"], said)
 

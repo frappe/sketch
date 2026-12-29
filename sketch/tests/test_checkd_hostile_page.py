@@ -77,7 +77,7 @@ class TestCheckdHostilePage(IntegrationTestCase):
 		self.assertEqual(styled["kept"].replace("&quot;", '"').count('url("data:,")'), 8, styled["kept"])
 		for stays in (
 			'url("/sketch-runtime/1.3.0/Inter.var.woff2?v=3.19")',
-			"url(\"data:font/woff2;base64,AAAA\")",
+			'url("data:font/woff2;base64,AAAA")',
 			'content: "url(words)"',
 			'url("#own")',
 			'url("sketch-pic-0(%23b)")',

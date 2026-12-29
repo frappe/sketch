@@ -10,6 +10,7 @@ hour, and a rerun must not meet the last run's counts.
 import email
 import email.policy
 import html
+import json
 import re
 import struct
 import time
@@ -19,8 +20,9 @@ from urllib.parse import unquote
 import frappe
 from frappe.tests import IntegrationTestCase
 
-from sketch import prototype, sharing, sign_in, welcome
+from sketch import comments, prototype, sharing, sign_in, viewer_api, welcome
 from sketch.tests import utils
+from sketch.tests.test_comments import ANCHOR
 
 GOOGLE_KEY = "google"
 GITHUB_CALLBACK = "frappe.integrations.oauth2_logins.login_via_github"
@@ -278,6 +280,18 @@ class TestEmailCode(SignInCase):
 		self.assert_refused(
 			"can't sign in here", frappe.PermissionError, lambda: sign_in.verify_code(email, self.sent[email])
 		)
+
+	def test_an_account_with_a_second_step_does_not_skip_it(self):
+		email = self.existing_user("2fa")
+		sign_in.send_code(email)
+		with patch("sketch.sign_in.should_run_2fa", return_value=True) as asked:
+			self.assert_refused(
+				"needs a second step",
+				frappe.PermissionError,
+				lambda: sign_in.verify_code(email, self.sent[email]),
+			)
+		asked.assert_called_once_with(email)
+		self.login_manager.login_as.assert_not_called()
 
 	def test_administrator_cannot_sign_in_by_code(self):
 		email = frappe.db.get_value("User", "Administrator", "email")
@@ -787,6 +801,25 @@ class TestWelcome(IntegrationTestCase):
 			welcome.finish(self.email, f"si-p-{frappe.generate_hash(length=6)}", "Grace", "")
 		current = frappe.db.get_value("User", self.email, "username")
 		self.assertEqual(welcome.finish(self.email, current, "Grace", ""), {"redirect": welcome.HOME})
+
+	def test_the_username_cannot_change_once_a_prototype_names_it(self):
+		"""Or their words are shown as the next person's who takes the name."""
+		username = frappe.db.get_value("User", self.email, "username")
+		owner = utils.make_user(
+			f"si-t-{frappe.generate_hash(length=6)}", f"si-t-{frappe.generate_hash(length=6)}"
+		)
+		self.addCleanup(utils.drop_user, owner)
+		doc = utils.make_prototype(owner, "si-named", is_public=True)
+		self.addCleanup(utils.drop_prototype, doc.name)
+
+		with self.set_user(self.email), self.assertRaises(frappe.PermissionError):
+			viewer_api.comment_add(name=doc.name, text="hello", anchor=json.dumps(ANCHOR))
+		self.assertFalse(frappe.db.exists("Sketch Comment", {"prototype": doc.name}))
+
+		comments.add_thread(doc.name, comments.Actor(username, self.email, False), ANCHOR, "hello")
+		with self.assertRaises(frappe.ValidationError):
+			welcome.finish(self.email, f"si-p-{frappe.generate_hash(length=6)}", "Grace", "")
+		self.assertEqual(welcome.finish(self.email, username, "Grace", ""), {"redirect": welcome.HOME})
 
 	def test_someone_at_the_step_cannot_be_found_or_invited(self):
 		username = frappe.db.get_value("User", self.email, "username")

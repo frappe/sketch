@@ -23,6 +23,7 @@ from sketch.user_hooks import (
 	USERNAME_MAX_LENGTH,
 	USERNAME_MIN_LENGTH,
 	USERNAME_PATTERN,
+	is_named,
 	is_taken,
 	normalise,
 	username_from_email,
@@ -106,6 +107,8 @@ def finish(user: str, username: str, full_name: str, user_image: str | None) -> 
 	if not pending(user):
 		return {"redirect": HOME}
 
+	from sketch import variant_folders
+
 	value = normalise(username)
 	result = check(user, value)
 	if not result["available"]:
@@ -114,6 +117,12 @@ def finish(user: str, username: str, full_name: str, user_image: str | None) -> 
 	doc = frappe.get_doc("User", user, for_update=True)
 	if value != doc.username and frappe.db.exists("Sketch Prototype", {"owner": user}):
 		frappe.throw(_("You already have prototypes, so your username can't change."), frappe.ValidationError)
+	if value != doc.username and (is_named(doc.username) or variant_folders.holding(doc.username)):
+		# Their words and variants would be shown as the next person's who takes the name.
+		frappe.throw(
+			_("A prototype already names you {0}, so your username can't change.").format(doc.username),
+			frappe.ValidationError,
+		)
 
 	image = (user_image or "").strip()
 	if image and image != doc.user_image:

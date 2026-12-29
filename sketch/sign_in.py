@@ -22,6 +22,7 @@ import time
 
 import frappe
 from frappe import _
+from frappe.twofactor import should_run_2fa
 
 from sketch import organisation, prototype, throttle, welcome
 from sketch.user_hooks import SYSTEM_USERS, free_username, username_from_email
@@ -68,6 +69,12 @@ def verify_code(email: str, code: str) -> dict:
 	name = organisation.account_of(email)
 	if name and (name in SYSTEM_USERS or not frappe.db.get_value("User", name, "enabled")):
 		frappe.throw(_("This account can't sign in here."), frappe.PermissionError)
+	if name and should_run_2fa(name):
+		# `login_as` below never asks for the second step, so a code alone would skip it.
+		frappe.throw(
+			_("This account needs a second step to sign in, so an email code is not enough."),
+			frappe.PermissionError,
+		)
 
 	name = name or _make_user(email)
 	organisation.confirm(name, email, organisation.CODE)

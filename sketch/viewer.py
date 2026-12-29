@@ -36,6 +36,7 @@ from sketch import (
 	badges,
 	build_state,
 	comments,
+	drawn_files,
 	email_invites,
 	organisation,
 	prototype,
@@ -536,6 +537,8 @@ class SketchViewerRenderer(BaseRenderer):
 		`check`, which shows the design alone.
 		"""
 		tree = prototype_files.read_tree(self.doc.name)
+		if self.mode == "frame" and not sharing.can_take(self.doc.name, frappe.session.user):
+			tree = drawn_files.only(tree)
 		adopted = sharing.read_adopted(tree)
 		authors, shown = sharing.credited(self.doc.name, tree, adopted)
 		if shown != adopted:

@@ -7,6 +7,7 @@
 import { createServer } from 'node:http'
 import { chromium } from 'playwright'
 import { CHECK_TIMEOUT_MS, hostRewrite, runCheck, validateCheckOptions } from './check-lib.mjs'
+import { launcher } from './launch.mjs'
 
 const PORT = Number(process.env.SKETCH_CHECKD_PORT || 8010)
 const HOST = process.env.SKETCH_CHECKD_HOST || '127.0.0.1'
@@ -18,6 +19,7 @@ const MAX_BODY = 64 * 1024
 // One browser per host rewrite rule. A resolver rule is a launch argument, so
 // a second site would need a second browser. In practice there is one.
 const browsers = new Map()
+const launch = launcher(chromium)
 
 async function getBrowser(rule) {
 	const key = rule ?? 'none'
@@ -27,23 +29,6 @@ async function getBrowser(rule) {
 	const browser = await launch(rule ? [`--host-resolver-rules=${rule}`] : [])
 	browsers.set(key, browser)
 	return browser
-}
-
-// The page is anyone's code, so Chromium runs it in its own sandbox. Playwright leaves that off unless
-// asked. A server that allows no user namespaces cannot start it, and there a check still has to answer.
-let sandboxed = true
-
-async function launch(args) {
-	if (!sandboxed) return chromium.launch({ args })
-
-	try {
-		return await chromium.launch({ args, chromiumSandbox: true })
-	} catch (error) {
-		const browser = await chromium.launch({ args })
-		sandboxed = false
-		console.error('[checkd] Chromium cannot start in its sandbox on this server, so pages run without it:', error.message)
-		return browser
-	}
 }
 
 // ------------------------------------------------------------- the queue

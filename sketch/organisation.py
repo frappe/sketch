@@ -90,7 +90,7 @@ def confirm(user: str, email: str, source: str) -> bool:
 	"""Record that `email` is this person's. The caller has the proof.
 
 	False when it is another account's, or personal: that is nobody's organisation. A code
-	outranks a provider's word, so it replaces the source.
+	outranks GitHub's word, so it replaces the source.
 	"""
 	email = email.lower()
 	if not is_plain(email) or account_of(email) not in (None, user):

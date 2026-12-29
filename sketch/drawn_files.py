@@ -15,9 +15,14 @@ from sketch import sharing
 
 #: What `boot.js` reads by name.
 ROOTS = ("src/router.ts", "src/router.js", sharing.ADOPTED_FILE)
-#: Any relative path in the text. Wider than an import on purpose: the compiler also makes one from
-#: `<img src="./logo.svg">`, and a file sent for nothing costs less than a page that does not open.
-RELATIVE = re.compile(r"""(?<![\w./])\.{1,2}(?:/[^\s'"`,()<>]*)?(?=[\s'"`,()<>])""")
+#: What the page can load by path. `boot.js` refuses to import anything else.
+LOADED = (".vue", ".ts", ".js", ".css")
+#: A comment, which names files without using them. One starts a line or follows a space, so the `//` of an
+#: address and the `/*` of a glob are not taken for one.
+COMMENT = re.compile(r"<!--.*?-->|(?<!\S)/\*.*?\*/|(?<!\S)//[^\n]*", re.DOTALL)
+#: Where a path is used: an import in any form, and the attributes the compiler makes an import from.
+IMPORT = re.compile(r"""\b(?:from|import|require)\s*\(?\s*(['"`])([^'"`\n]+)\1""")
+ATTRIBUTE = re.compile(r"""\b(?:src|srcset|href|poster)\s*=\s*("[^"]*"|'[^']*'|[^\s"'>]+)""")
 #: What `boot.js` tries after a path with no extension (`EXT`).
 EXTENSIONS = ("", ".ts", ".js", ".vue", "/index.ts", "/index.js")
 
@@ -31,7 +36,7 @@ def only(tree: dict[str, str]) -> dict[str, str]:
 	kept = set(waiting)
 	while waiting:
 		path = waiting.pop()
-		for spec in RELATIVE.findall(tree[path]):
+		for spec in _used(tree[path]):
 			found = _resolve(tree, path, spec)
 			if found and found not in kept:
 				kept.add(found)
@@ -40,6 +45,15 @@ def only(tree: dict[str, str]) -> dict[str, str]:
 	return {path: source for path, source in tree.items() if path in kept}
 
 
+def _used(source: str) -> list[str]:
+	"""The relative paths a source uses. A `srcset` holds several, each with its size."""
+	source = COMMENT.sub(" ", source)
+	imports = [spec for _, spec in IMPORT.findall(source)]
+	assets = [spec for value in ATTRIBUTE.findall(source) for spec in re.split(r"[\s,]+", value.strip("\"'"))]
+	return [spec for spec in imports + assets if spec.startswith(".")]
+
+
 def _resolve(tree: dict, base: str, spec: str) -> str | None:
 	target = posixpath.normpath(posixpath.join(posixpath.dirname(base), spec))
-	return next((target + ext for ext in EXTENSIONS if target + ext in tree), None)
+	found = next((target + ext for ext in EXTENSIONS if target + ext in tree), None)
+	return found if found and found.endswith(LOADED) else None

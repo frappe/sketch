@@ -213,17 +213,23 @@ class TestLevels(IntegrationTestCase):
 	def test_a_link_visitor_gets_only_the_files_the_page_is_drawn_from(self):
 		drawn = {
 			"src/App.vue": "<script setup>\nimport { a } from './data'\n</script>\n"
-			'<template><img src="./assets/logo.js" /></template>\n',
+			'<template><img src="./assets/logo.js" srcset="./assets/small.js 1x, ./assets/big.js 2x" /></template>\n',
 			"src/router.ts": "import Home from \"./pages/Home.vue\"\nexport default [Home, () => import('../src/late')]\n",
-			"src/pages/Home.vue": "<template><p>home</p></template>\n",
+			"src/pages/Home.vue": "<!-- see ../../README.md, once import '../old' -->\n"
+			"<script setup>\n// import { secret } from '../old'\n/* import '../older' */\n"
+			"import '../app.css'\nconst from = ['../old', './../../README.md']\n</script>\n"
+			"<template><p>home, from https://a.example</p></template>\n",
+			"src/app.css": "p { color: blue }\n",
 			"src/pages/Unlinked.vue": "<style>p { color: red }</style>\n",
 			"src/data/index.ts": "export * from './deep.js'\n",
 			"src/data/deep.js": "export const a = 1\n",
 			"src/assets/logo.js": "export default 'x'\n",
+			"src/assets/small.js": "export default 'x'\n",
+			"src/assets/big.js": "export default 'x'\n",
 			"src/late.ts": "export default 1\n",
 		}
 		kept_back = {
-			"README.md": "a private word\n",
+			"README.md": "Read [the plan](./notes/plan.md) first\n",
 			"src/old.ts": "import './older'\nexport const secret = 1\n",
 			"src/older.ts": "export {}\n",
 			"notes/plan.md": "a private word\n",

@@ -94,7 +94,7 @@ const rows = computed(() => invoices.filter((i) => (tab.value === 'all' || i.sta
   <Page title="Invoices">
     <template #actions><Button variant="solid" label="New invoice" icon-left="lucide-plus" /></template>
     <Toolbar v-model:tab="tab" v-model:query="query" placeholder="Search invoices" :tabs="[{ label: 'All', value: 'all' }, { label: 'Sent', value: 'sent' }, { label: 'Overdue', value: 'overdue' }]" />
-    <DataTable :rows="rows" to-key="id" :columns="[
+    <DataTable :rows="rows" :columns="[
       { key: 'client', label: 'Client', mark: (r) => ({ company: r.client }) },
       { key: 'id', label: 'Invoice' },
       { key: 'status', label: 'Status', type: 'status' },

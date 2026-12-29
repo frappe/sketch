@@ -81,6 +81,8 @@ export interface OrganisationOverview {
   domain: string
   /** "Frappe" for frappe.io. */
   name: string
+  /** Every one the reader is in, this one too. */
+  organisations: { domain: string; name: string }[]
   /** The join link, the same for everyone. */
   link: string
   is_admin: boolean
@@ -97,7 +99,6 @@ export interface JoinStatus {
   state: 'member' | 'removed' | 'outside'
   domain: string
   name: string
-  message: string
   /** Where a member goes. */
   redirect: string
 }

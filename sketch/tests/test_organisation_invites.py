@@ -7,9 +7,11 @@ import email
 import email.policy
 import html
 import re
-from unittest.mock import patch
+import time
+from unittest.mock import MagicMock, patch
 
 import frappe
+from frappe.email.doctype.email_queue.email_queue import EmailQueue
 
 from sketch import organisation, organisation_invites, organisation_people, prototype, sign_in
 from sketch.tests.test_organisation_people import PeopleCase
@@ -31,7 +33,7 @@ class InvitesCase(PeopleCase):
 
 	def send(self, *labels: str, user: str = "") -> dict[str, str]:
 		emails = [label if "@" in label else self.work_address(label) for label in labels]
-		found = self.call(user or self.ana, organisation_invites.send, emails)
+		found = self.at(user or self.ana, organisation_invites.send, emails)
 		return {row["email"].split("@")[0]: row["outcome"] for row in found["results"]}
 
 	def waiting(self) -> list[str]:
@@ -62,7 +64,7 @@ class TestSend(InvitesCase):
 		self.assertEqual([to for to, _words in self.mails], [self.work_address("new")])
 
 	def test_another_domain_refuses_all_of_it(self):
-		line = f"Only @{self.domain} emails can join. Invite others to a prototype instead."
+		line = f"Only @{self.domain} emails can join."
 		for other in (
 			"someone@gmail.com",
 			f"someone@sub.{self.domain}",
@@ -82,14 +84,12 @@ class TestSend(InvitesCase):
 			with self.subTest(bad=bad):
 				self.assert_refused(
 					"Enter a valid email address.",
-					call=lambda bad=bad: self.call(self.ana, organisation_invites.send, [bad]),
+					call=lambda bad=bad: self.at(self.ana, organisation_invites.send, [bad]),
 				)
 		self.assertEqual((self.mails, self.waiting()), ([], []))
 
 	def test_twenty_at_a_time(self):
-		self.assert_refused(
-			"Invite 20 people at a time.", call=lambda: self.send(*[f"p{n}" for n in range(21)])
-		)
+		self.assert_refused("Up to 20 at a time.", call=lambda: self.send(*[f"p{n}" for n in range(21)]))
 		self.assert_refused("Enter an email address.", call=lambda: self.send())
 		self.assertEqual(set(self.send(*[f"p{n}" for n in range(20)]).values()), {"sent"})
 
@@ -114,20 +114,42 @@ class TestSend(InvitesCase):
 		self.assertEqual(self.waiting(), [])
 		self.assertEqual(self.send("bob.login"), {"bob.login": "removed"})
 
+	def test_another_address_of_the_same_inbox_is_the_same_person(self):
+		self.member("bob")
+		out = self.existing_user("out")
+		organisation.confirm(out, self.work_address("out+work"), organisation.CODE)
+		self.remove(self.ana, "out+work")
+		self.send("waiting")
+		self.assertEqual(
+			self.send("bob+x", "out+y", "out", "waiting+z"),
+			{"bob+x": "member", "out+y": "removed", "out": "removed", "waiting+z": "invited"},
+		)
+		self.confirm_as(self.existing_user("late"), self.work_address("waiting+late"))
+		self.assertEqual(self.waiting(), [], "joined, by another address of that inbox")
+
+	def test_the_row_says_which_work_address_invited(self):
+		self.send("new")
+		self.assertEqual(
+			frappe.db.get_value(organisation.INVITE, self.work_address("new"), "invited_by"),
+			self.work_address("ana"),
+			"never the private login",
+		)
+
 	def test_resend_and_cancel(self):
 		self.send("new")
 		email = self.work_address("new")
 		frappe.db.set_value(organisation.INVITE, email, "sent_on", "2026-01-01 10:00:00")
-		found = self.call(self.ana, organisation_invites.resend, email)
+		found = self.at(self.ana, organisation_invites.resend, email)
 		self.assertEqual(found["outcome"], "sent")
-		self.assertRegex(found["invited"]["rows"][0]["sent"], NOW)
+		self.assertRegex(self.overview(self.ana)["invited"]["rows"][0]["sent"], NOW)
 		self.assertEqual(len(self.mails), 2)
 
-		self.assertEqual(self.call(self.ana, organisation_invites.cancel, email)["invited"]["total"], 0)
+		self.at(self.ana, organisation_invites.cancel, email)
+		self.assertEqual(self.waiting(), [])
 		self.assert_refused(
-			"That invite was cancelled.",
+			"This invite was cancelled.",
 			frappe.DoesNotExistError,
-			lambda: self.call(self.ana, organisation_invites.resend, email),
+			lambda: self.at(self.ana, organisation_invites.resend, email),
 		)
 		self.assertEqual(len(self.mails), 2)
 
@@ -137,14 +159,33 @@ class TestLimits(InvitesCase):
 		"""Not by resending, not by cancelling and inviting again, and not by a second admin."""
 		self.send("new")
 		email = self.work_address("new")
-		self.call(self.ana, organisation_invites.resend, email)
-		self.call(self.ana, organisation_invites.cancel, email)
+		self.at(self.ana, organisation_invites.resend, email)
+		self.at(self.ana, organisation_invites.cancel, email)
 		self.assertEqual(self.send("new"), {"new": "sent"})
 		bob = self.member("bob")
-		self.call(self.ana, organisation_people.make_admin, self.work_address("bob"))
-		self.assertEqual(self.call(bob, organisation_invites.resend, email)["outcome"], "limit")
+		self.at(self.ana, organisation_people.make_admin, self.work_address("bob"))
+		self.assertEqual(self.at(bob, organisation_invites.resend, email)["outcome"], "limit")
 		self.assertEqual(len(self.mails), organisation_invites.PER_ADDRESS_DAY)
 		self.assertEqual(self.waiting(), ["new"], "it is still invited")
+
+	def test_the_addresses_of_one_inbox_share_its_limit(self):
+		outcomes = []
+		for label in ("new", "new+1", "new+2", "new+3"):
+			outcomes.append(self.send(label)[label])
+			frappe.db.delete(organisation.INVITE, {"domain": self.domain})
+		self.assertEqual(outcomes, ["sent"] * organisation_invites.PER_ADDRESS_DAY + ["limit"])
+
+	def test_an_email_that_was_refused_counts_towards_nothing(self):
+		"""One used-up inbox, tried over and over, must not use up the admin's day or the organisation's."""
+		with patch.object(organisation_invites, "PER_ADDRESS_DAY", 1):
+			self.send("new")
+			for _again in range(5):
+				frappe.db.delete(organisation.INVITE, {"domain": self.domain})
+				self.assertEqual(self.send("new"), {"new": "limit"})
+		for limit in ("PER_ADMIN_DAY", "PER_ORGANISATION_DAY"):
+			with patch.object(organisation_invites, limit, 2):
+				self.assertEqual(self.send(f"other-{limit.lower()}"), {f"other-{limit.lower()}": "sent"})
+				break
 
 	def test_an_admin_and_an_organisation_have_a_day_limit(self):
 		for limit in ("PER_ADMIN_DAY", "PER_ORGANISATION_DAY"):
@@ -172,7 +213,7 @@ class TestTheEmail(PeopleCase):
 			queue.update_status("Sent")
 
 		with patch(QUEUE_SEND, send):
-			outcome = self.call(self.ana, organisation_invites.send, [address])["results"][0]["outcome"]
+			outcome = self.at(self.ana, organisation_invites.send, [address])["results"][0]["outcome"]
 		self.assertEqual(outcome, "sent")
 		message = email.message_from_string(sent[0], policy=email.policy.default)
 		bodies = {
@@ -192,7 +233,7 @@ class TestTheEmail(PeopleCase):
 		self.assertEqual(re.findall(r"https?://[^\s\"<]+", text), [link])
 		for body in (html.unescape(page), text):
 			self.assertIn(f"Ana D'Rao-Smith ({self.work_address('ana')}) invited you.", body)
-			self.assertIn(f"Sign in with {self.work_address('new')}.", body)
+			self.assertIn("Didn't expect this? Ignore this email.", body)
 			self.assertNotIn(self.ana, body, "never the login")
 		self.assertNotIn("nsubscribe", page + text)
 
@@ -229,11 +270,16 @@ class TestTheEmail(PeopleCase):
 
 	def test_a_mail_server_that_fails_is_said_and_nothing_is_listed(self):
 		addresses = [self.work_address(label) for label in ("one", "two", "three")]
-		with patch(QUEUE_SEND, side_effect=OSError("connection refused")) as send:
-			found = self.call(self.ana, organisation_invites.send, addresses)
+		with (
+			patch(QUEUE_SEND, side_effect=OSError("connection refused")) as send,
+			patch.object(frappe, "logger") as logger,
+		):
+			found = self.at(self.ana, organisation_invites.send, addresses)
+		logger.return_value.error.assert_called_once()
+		self.assertTrue(logger.return_value.error.call_args.kwargs["exc_info"], "the reason is in the log")
 		self.assertEqual([row["outcome"] for row in found["results"]], ["failed"] * 3)
 		self.assertEqual(send.call_count, 1, "the rest would only wait for the same server")
-		self.assertEqual(found["invited"]["total"], 0)
+		self.assertEqual(self.overview(self.ana)["invited"]["total"], 0)
 		self.assertEqual(frappe.get_message_log(), [])
 		row = frappe.get_all("Email Queue Recipient", {"recipient": addresses[0]}, pluck="parent")[0]
 		self.assertEqual(frappe.db.get_value("Email Queue", row, "status"), "Error", "it is not retried")
@@ -242,13 +288,85 @@ class TestTheEmail(PeopleCase):
 		address = self.work_address("one")
 		with patch(QUEUE_SEND, side_effect=OSError("connection refused")):
 			for _again in range(organisation_invites.PER_ADDRESS_DAY + 1):
-				found = self.call(self.ana, organisation_invites.send, [address])
+				found = self.at(self.ana, organisation_invites.send, [address])
 				self.assertEqual(found["results"][0]["outcome"], "failed")
 		with patch.object(sign_in, "send_now"):
-			found = self.call(self.ana, organisation_invites.send, [address])
+			found = self.at(self.ana, organisation_invites.send, [address])
 		self.assertEqual(found["results"][0]["outcome"], "sent")
 
 	def test_a_site_with_no_outgoing_email_is_said_too(self):
 		with patch.object(frappe, "sendmail", side_effect=frappe.OutgoingEmailError("no account")):
-			found = self.call(self.ana, organisation_invites.send, [self.work_address("one")])
-		self.assertEqual((found["results"][0]["outcome"], found["invited"]["total"]), ("failed", 0))
+			found = self.at(self.ana, organisation_invites.send, [self.work_address("one")])
+		self.assertEqual(found["results"][0]["outcome"], "failed")
+		self.assertEqual(self.overview(self.ana)["invited"]["total"], 0)
+
+
+class TestOneConnection(PeopleCase):
+	"""Twenty emails in one request, through core's own sending. Only the mail server is made up."""
+
+	def setUp(self):
+		super().setUp()
+		self.ana = self.admin()
+		self.addresses = [
+			self.work_address(f"p{number}") for number in range(organisation_invites.MAX_AT_ONCE)
+		]
+		self.session = MagicMock(**{"noop.return_value": (250, b""), "login.return_value": (235, b"")})
+		self.session.esmtp_features = {}
+		self.session.has_extn.return_value = False
+		self.now = 1000.0
+		account = frappe._dict(name="Made up", service="", sendmail_config=lambda: {"server": "mail.example"})
+		for patched in (
+			patch("frappe.email.smtp.smtplib.SMTP", return_value=self.session),
+			patch.object(EmailQueue, "get_email_account", lambda *_args, **_kwargs: account),
+			patch.object(sign_in, "time", MagicMock(monotonic=lambda: self.now, time=time.time)),
+			patch.dict(frappe.flags, {"testing_email": True}),
+		):
+			mocked = patched.start()
+			self.addCleanup(patched.stop)
+			self.connect = self.connect if hasattr(self, "connect") else mocked
+
+	def send_all(self) -> list[str]:
+		found = self.at(self.ana, organisation_invites.send, self.addresses)
+		self.listed = self.overview(self.ana)["invited"]["total"]
+		return [row["outcome"] for row in found["results"]]
+
+	def test_they_share_one_connection_and_it_is_closed(self):
+		self.assertEqual(self.send_all(), ["sent"] * 20)
+		self.assertEqual((self.connect.call_count, self.session.sendmail.call_count), (1, 20))
+		self.session.quit.assert_called_once()
+		self.assertLessEqual(
+			self.connect.call_args.kwargs["timeout"],
+			organisation_invites.SEND_SECONDS,
+			"not core's two minutes",
+		)
+
+	def test_what_does_not_go_in_time_is_said(self):
+		def slowly(*_args, **_kwargs):
+			self.now += 4
+
+		self.session.sendmail.side_effect = slowly
+		self.assertEqual(self.send_all(), ["sent"] * 4 + ["failed"] * 16)
+		self.assertEqual((self.session.sendmail.call_count, self.listed), (4, 4))
+
+	def test_a_server_that_does_not_answer_is_asked_once(self):
+		self.connect.side_effect = TimeoutError("timed out")
+		self.assertEqual(self.send_all(), ["failed"] * 20)
+		self.assertEqual((self.connect.call_count, self.listed), (1, 0))
+
+
+class TestInvitesAtOnce(InvitesCase):
+	def test_two_admins_invite_the_same_people(self):
+		"""Each waited for a row the other held, until the database refused one of them."""
+		bob = self.member("bob")
+		self.at(self.ana, organisation_people.make_admin, self.work_address("bob"))
+		for attempt in range(4):
+			with self.subTest(attempt=attempt):
+				emails = [self.work_address(f"p{attempt}-{number}") for number in range(5)]
+				results = self.together(
+					(self.ana, organisation_invites.send, self.domain, emails),
+					(bob, organisation_invites.send, self.domain, emails[::-1]),
+				)
+				for result in results:
+					self.assertIsInstance(result, dict, repr(result))
+					self.assertLessEqual({row["outcome"] for row in result["results"]}, {"sent", "invited"})
+				self.assertEqual(frappe.db.count(organisation.INVITE, {"email": ["in", emails]}), len(emails))

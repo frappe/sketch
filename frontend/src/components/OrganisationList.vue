@@ -32,7 +32,7 @@ defineEmits<{ more: [] }>()
     <div v-if="shown && shown < total" class="flex items-center gap-2 border-t border-outline-gray-1 pt-3">
       <Button label="Show more" :loading="loading" theme="gray" variant="subtle" @click="$emit('more')" />
       <span class="text-p-sm tabular-nums text-ink-gray-5" role="status">
-        {{ failed ? "Couldn't load more. Try again." : `${shown} of ${total}` }}
+        {{ failed ? "Couldn't load more" : `${shown} of ${total}` }}
       </span>
     </div>
   </section>

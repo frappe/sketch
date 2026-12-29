@@ -12,7 +12,7 @@ import { Alert, Button, Spinner } from 'frappe-ui'
 import AuthPage from '../components/AuthPage.vue'
 import WorkEmail from '../components/WorkEmail.vue'
 import { readJoinStatus } from '../organisationPeople'
-import { errorText, logout, rememberAfterLogin, session, sessionSettled, signedIn } from '../store'
+import { errorText, logout, rememberAfterLogin, sessionSettled, signedIn } from '../store'
 import type { JoinStatus } from '../types'
 
 const route = useRoute()
@@ -27,15 +27,14 @@ const leaving = ref(false)
 
 const title = computed(() => {
   if (!status.value) return 'Join on Sketch'
-  return status.value.state === 'removed' ? `You're not in ${status.value.name}` : `Join ${status.value.name} on Sketch`
+  return status.value.state === 'removed' ? `You were removed from ${status.value.name}` : `Join ${status.value.name} on Sketch`
 })
 const subtitle = computed(() => {
   if (!status.value) return 'One moment.'
-  if (status.value.state === 'removed') return status.value.message
-  if (ownAccount.value) return `${ownAccount.value} already has its own Sketch account.`
-  return `Confirm your @${status.value.domain} email. You keep using this account${handle.value}.`
+  if (status.value.state === 'removed') return 'Ask an admin to add you back.'
+  if (ownAccount.value) return `${ownAccount.value} already has an account.`
+  return `Confirm your @${status.value.domain} email.`
 })
-const handle = computed(() => (session.data?.username ? `, @${session.data.username}` : ''))
 
 async function load(): Promise<void> {
   failure.value = ''

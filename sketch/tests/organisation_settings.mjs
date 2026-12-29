@@ -85,6 +85,13 @@ async function confirmWorkEmail(scope, email) {
 	await scope.getByLabel('6-digit code').fill(code)
 }
 
+/** Open the Select of somebody in two organisations, and read what it offers. */
+async function openOrganisations(page) {
+	await page.getByRole('combobox', { name: 'Organisation' }).click()
+	await page.getByRole('option').first().waitFor()
+	return (await page.getByRole('option').allInnerTexts()).map((one) => one.replace(/\s+/g, ' ').trim())
+}
+
 /** Every state drawn once more at a size and theme, for looking at. */
 async function draw(suffix, viewport, scheme) {
 	const at = (sid) => open(sid, viewport, scheme)
@@ -112,10 +119,12 @@ async function draw(suffix, viewport, scheme) {
 		await dialog.getByLabel('Search members').fill('nobody at all')
 		await dialog.getByText('No members match').waitFor()
 	})
+	await look(sids.both, '25-two-organisations')
+	await look(sids.both, '26-two-organisations-open', (page) => openOrganisations(page))
 	await look(sids.admin, '07-admin-menu', (page, dialog) => menu(page, dialog, setup.names.invitee))
 	await look(sids.admin, '08-remove-dialog', async (page, dialog) => {
 		await menu(page, dialog, setup.names.invitee)
-		await page.getByRole('menuitem', { name: /^Remove from/ }).click()
+		await page.getByRole('menuitem', { name: `Remove ${setup.names.invitee}`, exact: true }).click()
 		await page.getByRole('checkbox').waitFor()
 	})
 	await look(sids.admin, '09-invite-dialog', async (page, dialog) => {
@@ -131,7 +140,7 @@ async function draw(suffix, viewport, scheme) {
 		await dialog.getByRole('button', { name: 'Invite', exact: true }).click()
 		await page.getByLabel('Work emails').fill(`tara@${setup.domain}`)
 		await page.getByRole('button', { name: 'Send invite' }).click()
-		await page.getByText('No invites sent.').waitFor()
+		await page.getByText("Couldn't send the email.").waitFor()
 	})
 
 	for (const [name, act] of [
@@ -227,7 +236,7 @@ try {
 		const { invitee, other } = setup.names
 		answer.admin = { menu: await menu(page, dialog, other) }
 		await page.getByRole('menuitem', { name: 'Make admin' }).click()
-		await toast(page, `${other} is an admin now`)
+		await toast(page, `${other} is now an admin`)
 		await sleep(800)
 		answer.admin.made = await rows(dialog, 'Members')
 		answer.admin.menuOfAdmin = await menu(page, dialog, other)
@@ -236,12 +245,12 @@ try {
 		await sleep(800)
 
 		await menu(page, dialog, invitee)
-		await page.getByRole('menuitem', { name: /^Remove from/ }).click()
+		await page.getByRole('menuitem', { name: `Remove ${setup.names.invitee}`, exact: true }).click()
 		await page.getByRole('checkbox').waitFor()
 		answer.admin.removeDialog = await text(top(page))
 		answer.admin.ticked = await page.getByRole('checkbox').isChecked()
 		await top(page).getByRole('button', { name: 'Remove', exact: true }).click()
-		await toast(page, `Removed ${invitee} from ${setup.name}`)
+		await toast(page, `Removed ${invitee}`)
 		await sleep(800)
 		answer.admin.afterRemoval = { members: await rows(dialog, 'Members'), removed: await rows(dialog, 'Removed') }
 
@@ -268,7 +277,7 @@ try {
 		// The test site has no outgoing email, so this is the real refusal.
 		await field.fill(`tara@${setup.domain}`)
 		await page.getByRole('button', { name: 'Send invite' }).click()
-		await page.getByText('No invites sent.').waitFor()
+		await page.getByText("Couldn't send the email.").waitFor()
 		answer.admin.mailFailed = { said: await text(top(page)), copy: await top(page).getByRole('button', { name: 'Copy join link' }).count() }
 		await page.getByRole('button', { name: 'Done' }).click()
 
@@ -286,6 +295,7 @@ try {
 		await field.fill(`a@${setup.domain} b@${setup.domain}`)
 		await page.getByRole('button', { name: 'Send 2 invites' }).click()
 		await page.getByText('Invited 2 people.').waitFor()
+		answer.admin.focused = await page.evaluate(() => document.activeElement.textContent.trim())
 		answer.admin.mixed = await text(top(page))
 		await shot(page, '10-invite-some-skipped-desktop')
 		await context.close()
@@ -301,6 +311,13 @@ try {
 		await dialog.getByRole('button', { name: 'Show more' }).click()
 		await sleep(1500)
 		answer.many.second = await count()
+		// Everything on screen comes back after a change to a row far down.
+		await menu(page, dialog, setup.farDown)
+		await page.getByRole('menuitem', { name: 'Make admin' }).click()
+		await toast(page, `${setup.farDown} is now an admin`)
+		await sleep(1500)
+		answer.many.afterChange = await count()
+		answer.many.made = (await rows(dialog, 'Members')).slice(0, 2)
 		await dialog.getByLabel('Search members').fill(setup.lastOfMany)
 		await sleep(1500)
 		answer.many.found = await rows(dialog, 'Members')
@@ -310,6 +327,98 @@ try {
 		await dialog.getByRole('button', { name: 'Clear search' }).click()
 		await sleep(1500)
 		answer.many.cleared = await count()
+		await context.close()
+	}
+
+	// Somebody in two: it opens on the one they manage, and each has its own people and its own admins.
+	{
+		const { context, page, dialog } = await open(sids.both)
+		await panel(page)
+		await ready(dialog)
+		const seen = async () => ({
+			picked: await text(page.getByRole('combobox', { name: 'Organisation' })),
+			panel: await text(dialog.getByRole('tabpanel')),
+			rows: await rows(dialog, 'Members'),
+			tab: await text(dialog.getByRole('tab', { name: /Organisation/ })),
+			invite: await dialog.getByRole('button', { name: 'Invite', exact: true }).count(),
+			menus: await dialog.getByRole('button', { name: /^Actions for/ }).count(),
+		})
+		answer.both = { first: await seen(), options: await openOrganisations(page) }
+		await page.getByRole('option').filter({ hasText: setup.both.otherDomain }).click()
+		await dialog.getByText(setup.both.otherPerson).first().waitFor()
+		answer.both.second = await seen()
+		// And a change after going back is made in the one on screen.
+		await openOrganisations(page)
+		await page.getByRole('option').filter({ hasText: setup.both.domain }).click()
+		await dialog.getByText(setup.both.person).first().waitFor()
+		await menu(page, dialog, setup.both.person)
+		await page.getByRole('menuitem', { name: 'Make admin' }).click()
+		await toast(page, `${setup.both.person} is now an admin`)
+		await sleep(800)
+		answer.both.back = await seen()
+		await context.close()
+	}
+
+	// Ten people: a search outlives the tenth one going, and a change outlives a search.
+	{
+		const { context, page, dialog } = await open(sids.ten)
+		await panel(page)
+		await ready(dialog)
+		const search = dialog.getByLabel('Search members')
+		const remove = async (name) => {
+			await menu(page, dialog, name)
+			await page.getByRole('menuitem', { name: `Remove ${name}`, exact: true }).click()
+			const button = top(page).getByRole('button', { name: 'Remove', exact: true })
+			await button.and(page.locator(':enabled')).waitFor()
+			await button.click()
+			await toast(page, `Removed ${name}`)
+		}
+		await search.fill('Crew')
+		await sleep(1200)
+		await remove('Crew C')
+		await sleep(1200)
+		answer.ten = { heading: await text(dialog.getByRole('heading', { name: /^Members/ })), field: await search.count(), typed: await search.inputValue() }
+
+		// The next answer for the whole panel is slow, and they type before it lands.
+		await page.route(/people\.overview/, async (route) => {
+			await sleep(2000)
+			await route.continue()
+		})
+		await remove('Crew D')
+		await search.fill('Crew E')
+		await sleep(4000)
+		await page.unroute(/people\.overview/)
+		answer.ten.typedMeanwhile = { members: await rows(dialog, 'Members'), removed: await rows(dialog, 'Removed') }
+
+		await search.fill('')
+		await sleep(1200)
+		answer.ten.cleared = { field: await search.count(), rows: (await rows(dialog, 'Members')).length }
+		await dialog.getByRole('button', { name: 'Add Crew C back' }).click()
+		answer.ten.added = await toast(page, 'Added Crew C back')
+		await sleep(800)
+		await dialog.getByRole('button', { name: `Add ${setup.ten.accountGone} back` }).click()
+		answer.ten.mayJoin = await toast(page, `${setup.ten.accountGone} can join again`)
+		await context.close()
+	}
+
+	// From one organisation's prototypes to another's in one tab: never the old cards under the new name.
+	{
+		const { context, page } = await open(sids.mover)
+		await page.goto(`${ORIGIN}/organisation`)
+		await page.getByText(setup.mover.oldCard).first().waitFor()
+		await page.evaluate((path) => document.querySelector('#app').__vue_app__.config.globalProperties.$router.push(path), `/join/${setup.both.otherDomain}`)
+		await page.getByLabel('Work email').waitFor()
+		await page.route(/organisation_prototypes/, async (route) => {
+			await sleep(3000)
+			await route.continue()
+		})
+		await confirmWorkEmail(page, setup.mover.email)
+		await page.waitForURL((url) => url.pathname === '/organisation')
+		await sleep(1000)
+		const card = (title) => page.getByText(title).count()
+		answer.mover = { meanwhile: await card(setup.mover.oldCard) }
+		await page.getByText(setup.mover.newCard).first().waitFor()
+		answer.mover.after = await card(setup.mover.oldCard)
 		await context.close()
 	}
 

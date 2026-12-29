@@ -425,7 +425,7 @@ def get_session() -> dict:
 		# The top bar leads to the organisation screen once there is one to see.
 		"organisation_total": feed.organisation_count(mine["domain"]) if mine else 0,
 		# Settings counts them beside "Organisation" before that panel ever loads.
-		"organisation_members": organisation_people.count(mine["domain"]) if mine else 0,
+		"organisation_members": organisation.count(organisation_people.home(user)) if mine else 0,
 		# The account menu offers Reports to a System Manager only.
 		"is_system_manager": "System Manager" in frappe.get_roles(user),
 	}

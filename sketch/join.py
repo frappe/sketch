@@ -15,7 +15,7 @@ is worded for it (`sketch/www/login.py`).
 import frappe
 from frappe import _
 
-from sketch import feed, organisation, sign_in, work_email
+from sketch import feed, organisation, sign_in
 
 PREFIX = "/join/"
 #: Where a member goes: what colleagues shared, or My prototypes while that is nothing.
@@ -38,23 +38,22 @@ def domain_in(path: str) -> str | None:
 
 @frappe.whitelist(methods=["GET"])
 def status(domain: str) -> dict:
-	"""What the join page shows this person: `{state, domain, name, message, redirect}`."""
+	"""What the join page shows this person: `{state, domain, name, redirect}`."""
 	user = sign_in.signed_in_user()
 	domain = domain_in(f"{PREFIX}{domain}")
 	if not domain:
-		frappe.throw(_("That join link doesn't work."), frappe.DoesNotExistError)
+		frappe.throw(_("This link doesn't work."), frappe.DoesNotExistError)
 
 	answer = {
 		"state": OUTSIDE,
 		"domain": domain,
 		"name": organisation.name_of(domain),
-		"message": "",
 		"redirect": "",
 	}
 	if organisation.includes(domain, user):
 		answer.update(state=MEMBER, redirect=_landing(domain, user))
 	elif organisation.removed_from(domain, user):
-		answer.update(state=REMOVED, message=work_email.removed_message(domain))
+		answer["state"] = REMOVED
 	return answer
 
 

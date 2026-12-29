@@ -6,7 +6,7 @@
  * `/settings` or `/settings?tab=profile|organisation|appearance|agents`: that address draws the gallery (`router.ts`) and this opens
  * over it. Closing the dialog leaves the address, so Back and a reload do not bring it up again.
  */
-import { nextTick, watch } from 'vue'
+import { computed, nextTick, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   Avatar,
@@ -31,10 +31,12 @@ import {
   settingsOpen,
   settingsTab,
 } from '../settings'
+import { membersShown } from '../organisationPeople'
 import { connectedAgents, session } from '../store'
 
 const route = useRoute()
 const router = useRouter()
+const organisationMembers = computed(() => membersShown.value || session.data?.organisation_members || 0)
 
 watch(
   () => route.fullPath,
@@ -100,9 +102,9 @@ watch(
           <template v-if="panel.value === 'agents' && connectedAgents.length" #suffix>
             <span class="text-p-sm text-ink-gray-5">{{ connectedAgents.length }}</span>
           </template>
-          <!-- How many people are in it. Nothing before there is one. -->
-          <template v-else-if="panel.value === 'organisation' && session.data?.organisation_members" #suffix>
-            <span class="text-p-sm text-ink-gray-5">{{ session.data.organisation_members }}</span>
+          <!-- How many people are in the one on screen, or in the one the panel opens on. Nothing before there is one. -->
+          <template v-else-if="panel.value === 'organisation' && organisationMembers" #suffix>
+            <span class="text-p-sm text-ink-gray-5">{{ organisationMembers }}</span>
           </template>
         </SettingsNavItem>
       </SettingsNavGroup>

@@ -61,13 +61,27 @@ class TestOrganisationSettings(IntegrationTestCase):
 		# As long as a domain a company would really have, and then some.
 		cls.long = f"the-very-long-named-international-trading-company-{token}.example"
 		cls.crowd = f"meridian-{token}.example"
+		cls.ten = f"alderwick-{token}.example"
+		cls.managed = f"harbourline-{token}.example"
+		cls.shared = f"tidewater-{token}.example"
 		cls.name = organisation.name_of(cls.domain)
-		for domain in (cls.domain, cls.quiet, cls.fresh, cls.long, cls.crowd):
+		for domain in (
+			cls.domain,
+			cls.quiet,
+			cls.fresh,
+			cls.long,
+			cls.crowd,
+			cls.ten,
+			cls.managed,
+			cls.shared,
+		):
 			cls.addClassCleanup(PeopleCase.drop_domain, domain)
 
 		cls.users, cls.token = {}, token
 		cls.make_the_organisation()
 		cls.make_the_others()
+		cls.make_ten()
+		cls.make_two_organisations()
 		frappe.db.commit()
 
 		cls.shots = os.environ.get("SKETCH_SHOTS") or tempfile.mkdtemp(prefix="sketch-organisation-settings-")
@@ -110,7 +124,7 @@ class TestOrganisationSettings(IntegrationTestCase):
 
 		ana = cls.users["ana"]
 		with set_user(ana):
-			organisation_people.become_admin()
+			organisation_people.become_admin(cls.domain)
 		for number, title in enumerate(("Checkout", "Onboarding", "Pricing page")):
 			doc = utils.make_prototype(ana, f"d2t-shared-{number}", access=access.DOMAIN, title=title)
 			cls.addClassCleanup(utils.drop_prototype, doc.name)
@@ -120,8 +134,8 @@ class TestOrganisationSettings(IntegrationTestCase):
 		# Removed, and then the account deleted: the address is nobody's, and still out.
 		left = cls.person("left", "Theo Lang", cls.domain)
 		with set_user(ana):
-			organisation_people.remove_member(f"left@{cls.domain}")
-			organisation_people.remove_member(f"gone@{cls.domain}")
+			organisation_people.remove_member(cls.domain, f"left@{cls.domain}")
+			organisation_people.remove_member(cls.domain, f"gone@{cls.domain}")
 		utils.drop_user(left)
 		cls.waiting = f"sam@{cls.domain}"
 		for email, days in ((cls.waiting, 2), (f"ines@{cls.domain}", 6)):
@@ -129,7 +143,7 @@ class TestOrganisationSettings(IntegrationTestCase):
 				organisation.INVITE,
 				email=email,
 				domain=cls.domain,
-				invited_by=ana,
+				invited_by=f"ana@{cls.domain}",
 				sent_on=add_days(now_datetime(), -days),
 			)
 
@@ -152,11 +166,11 @@ class TestOrganisationSettings(IntegrationTestCase):
 		)
 		cls.person("longer", "Bartholomew Christopher Montgomery-Cholmondeley the Younger", cls.long)
 		with set_user(longest):
-			organisation_people.become_admin()
+			organisation_people.become_admin(cls.long)
 
 		many = cls.person("many", "Milo Hart", cls.crowd)
 		with set_user(many):
-			organisation_people.become_admin()
+			organisation_people.become_admin(cls.crowd)
 		# Rows are enough for a list, and the whole account 212 times over takes minutes.
 		now = now_datetime()
 		people = [(f"d2t-crowd-{n}-{cls.token}@example.com", n) for n in range(MANY - 1)]
@@ -171,12 +185,46 @@ class TestOrganisationSettings(IntegrationTestCase):
 		cls.addClassCleanup(cls.drop_crowd)
 		frappe.db.bulk_insert(
 			organisation.CONFIRMED,
-			fields=["name", "email", "user", "source", "creation", "modified"],
+			fields=["name", "email", "mailbox", "domain", "user", "source", "creation", "modified"],
 			values=[
-				(f"p{n:03}@{cls.crowd}", f"p{n:03}@{cls.crowd}", user, organisation.CODE, now, now)
+				(*[f"p{n:03}@{cls.crowd}"] * 3, cls.crowd, user, organisation.CODE, now, now)
 				for user, n in people
 			],
 		)
+
+	@classmethod
+	def share_one(cls, owner: str, title: str) -> None:
+		doc = utils.make_prototype(
+			owner, f"d2t-{title.split()[0].lower()}", access=access.DOMAIN, title=title
+		)
+		cls.addClassCleanup(utils.drop_prototype, doc.name)
+
+	@classmethod
+	def make_ten(cls):
+		"""Ten people, one admin among them, and somebody who was removed and deleted their account."""
+		admin = cls.person("ten", "Tess Moreau", cls.ten)
+		for letter in "ABCDEFGH":
+			cls.person(f"crew-{letter.lower()}", f"Crew {letter}", cls.ten)
+		cls.person("mover", "Moe Petrov", cls.ten)
+		old = cls.person("old", "Olga Brandt", cls.ten)
+		with set_user(admin):
+			organisation_people.become_admin(cls.ten)
+			organisation_people.remove_member(cls.ten, f"old@{cls.ten}")
+		utils.drop_user(old)
+		cls.share_one(admin, "Alderwick rota")
+
+	@classmethod
+	def make_two_organisations(cls):
+		"""Dana manages the first and shares with the second, which has an admin of its own."""
+		both = cls.person("both", "Dana Whitlock", cls.managed)
+		cls.person("iris", "Iris Falk", cls.managed)
+		omar = cls.person("omar", "Omar Haddad", cls.shared)
+		with set_user(both):
+			organisation_people.become_admin(cls.managed)
+		with set_user(omar):
+			organisation_people.become_admin(cls.shared)
+		organisation.confirm(both, f"dana@{cls.shared}", organisation.CODE)
+		cls.share_one(omar, "Tidewater map")
 
 	@classmethod
 	def drop_crowd(cls):
@@ -207,6 +255,9 @@ class TestOrganisationSettings(IntegrationTestCase):
 			"unmanaged": "quiet",
 			"longest": "longest",
 			"many": "many",
+			"ten": "ten",
+			"both": "both",
+			"mover": "mover",
 			**{one: one for one in ("none", "first", "joiner", "second", "switcher", "leaver")},
 		}.items():
 			sids[key], _csrf = open_session(cls.users[label])
@@ -236,6 +287,19 @@ class TestOrganisationSettings(IntegrationTestCase):
 			},
 			"waiting": cls.waiting,
 			"lastOfMany": f"Person {MANY - 2:03}",
+			"farDown": "Person 080",
+			"both": {
+				"domain": cls.managed,
+				"person": "Iris Falk",
+				"otherDomain": cls.shared,
+				"otherPerson": "Omar Haddad",
+			},
+			"ten": {"accountGone": f"old@{cls.ten}"},
+			"mover": {
+				"email": cls.plant_code(f"moe@{cls.shared}", users["mover"]),
+				"oldCard": "Alderwick rota",
+				"newCard": "Tidewater map",
+			},
 			"firstEmail": cls.plant_code(f"fay@{cls.fresh}", users["first"]),
 			"newEmail": new,
 			"takenEmail": cls.taken,
@@ -254,12 +318,12 @@ class TestOrganisationSettings(IntegrationTestCase):
 
 	def test_the_first_person_starts_it_on_the_account_they_have(self):
 		first = self.answer["first"]
-		self.assertIn(f"Nobody manages {organisation.name_of(self.fresh)} yet.", first["panel"], self.say())
-		self.assertIn("You're the first one here.", first["panel"])
+		self.assertIn("No admin yet", first["panel"], self.say())
+		self.assertIn("Only you so far", first["panel"])
 		self.assertEqual(first["panel"].count("Copy join link"), 1, "one button for one link")
 		self.assertTrue(first["tab"].endswith("1"), first["tab"])
 		self.assertIn("Admin", first["admin"][0])
-		self.assertEqual(first["menu"], ["Stop being admin Make someone else an admin first."])
+		self.assertEqual(first["menu"], ["Stop being admin Add another admin first"])
 		self.assertEqual(organisation_people.admins(self.fresh), [self.users["first"]])
 
 	def test_a_member_sees_the_list_and_the_link_and_nothing_to_press(self):
@@ -274,16 +338,16 @@ class TestOrganisationSettings(IntegrationTestCase):
 
 	def test_an_admin_shares_the_role(self):
 		seen = self.answer["admin"]
-		self.assertEqual(seen["menu"], ["Make admin", f"Remove from {self.name}"], self.say())
+		self.assertEqual(seen["menu"], ["Make admin", "Remove Kofi Mensah"], self.say())
 		self.assertEqual(self.names(seen["made"])[:2], ["Ana Rao", "Kofi Mensah"])
-		self.assertEqual(seen["menuOfAdmin"], ["Remove admin", f"Remove from {self.name}"])
+		self.assertEqual(seen["menuOfAdmin"], ["Remove admin", "Remove Kofi Mensah"])
 
 	def test_removing_says_what_they_lose_and_adding_back_undoes_it(self):
 		seen = self.answer["admin"]
 		for words in (
-			f"Remove Bob Fischer from {self.name}?",
-			f"They can no longer open what is shared with everyone at {self.domain}",
-			"Also remove them from the 2 prototypes they were invited to",
+			"Remove Bob Fischer?",
+			f"They'll lose access to everything shared with {self.name}.",
+			"Also remove from 2 prototypes they're invited to",
 		):
 			self.assertIn(words, seen["removeDialog"])
 		self.assertTrue(seen["ticked"])
@@ -303,16 +367,12 @@ class TestOrganisationSettings(IntegrationTestCase):
 
 	def test_the_field_refuses_another_domain_before_sending(self):
 		seen = self.answer["admin"]["anotherDomain"]
-		self.assertIn(
-			f"Only @{self.domain} emails can join. Invite others to a prototype instead.", seen["said"]
-		)
+		self.assertIn(f"Only @{self.domain} emails can join.", seen["said"])
 		self.assertEqual(seen["sends"], 0)
 
 	def test_no_outgoing_email_offers_the_link(self):
 		seen = self.answer["admin"]["mailFailed"]
-		self.assertIn(
-			"Sketch couldn't send email just now. Copy the join link and send it yourself.", seen["said"]
-		)
+		self.assertIn("Couldn't send the email. Share the join link instead.", seen["said"])
 		self.assertEqual(seen["copy"], 1)
 
 	def test_who_got_no_email_is_said(self):
@@ -320,10 +380,13 @@ class TestOrganisationSettings(IntegrationTestCase):
 			"Invited 2 people.",
 			"Already a member",
 			"Already invited",
-			"Was removed.",
-			"Daily limit",
+			"Removed. Add them back instead.",
+			"Daily limit reached",
 		):
 			self.assertIn(words, self.answer["admin"]["mixed"])
+		self.assertEqual(
+			self.answer["admin"]["focused"], "Invited 2 people.", "where the field had the focus"
+		)
 
 	def test_two_hundred_people_come_in_batches_and_the_server_searches(self):
 		seen = self.answer["many"]
@@ -333,6 +396,42 @@ class TestOrganisationSettings(IntegrationTestCase):
 		self.assertEqual(self.names(seen["found"]), [f"Person {MANY - 2:03}"])
 		self.assertEqual(seen["none"], f"Members 0 of {MANY}")
 		self.assertEqual(seen["cleared"], batch)
+		self.assertEqual(seen["afterChange"], batch * 2, "a change must not take the list back to its start")
+		self.assertEqual(self.names(seen["made"]), ["Milo Hart", "Person 080"])
+
+	def test_somebody_in_two_organisations_picks_one(self):
+		seen = self.answer["both"]
+		first, second, back = seen["first"], seen["second"], seen["back"]
+		self.assertEqual(first["picked"], organisation.name_of(self.managed), self.say())
+		self.assertIn(self.managed, first["panel"])
+		self.assertEqual((self.names(first["rows"]), first["invite"]), (["Dana Whitlock", "Iris Falk"], 1))
+		self.assertEqual(
+			seen["options"],
+			[f"{organisation.name_of(one)} {one}" for one in (self.shared, self.managed)],
+		)
+		self.assertEqual(second["picked"], organisation.name_of(self.shared))
+		self.assertEqual(self.names(second["rows"])[0], "Omar Haddad")
+		self.assertEqual((second["invite"], second["menus"]), (0, 0), "no admin there")
+		self.assertTrue(second["tab"].endswith(str(len(second["rows"]))), second["tab"])
+		self.assertEqual([row.count("Admin") for row in back["rows"]], [1, 1])
+		self.assertEqual(organisation_people.admins(self.shared), [self.users["omar"]])
+
+	def test_a_search_outlives_the_list_dropping_under_ten(self):
+		seen = self.answer["ten"]
+		self.assertEqual((seen["heading"], seen["field"]), ("Members 7 of 9", 1), self.say())
+		self.assertEqual(seen["typed"], "Crew")
+		self.assertEqual(seen["cleared"], {"field": 0, "rows": 8})
+
+	def test_typing_while_a_change_is_read_loses_neither(self):
+		seen = self.answer["ten"]["typedMeanwhile"]
+		self.assertEqual(self.names(seen["members"]), ["Crew E"], self.say())
+		self.assertEqual(self.names(seen["removed"])[:2], ["Crew D", "Crew C"])
+
+	def test_adding_back_says_whether_they_are_in_or_may_join(self):
+		self.assertEqual((self.answer["ten"]["added"], self.answer["ten"]["mayJoin"]), (True, True))
+
+	def test_another_organisation_never_shows_the_old_ones_cards(self):
+		self.assertEqual(self.answer["mover"], {"meanwhile": 0, "after": 0}, self.say())
 
 	def test_every_state_fits_its_screen(self):
 		for name, seen in self.answer["fits"].items():
@@ -344,20 +443,21 @@ class TestOrganisationSettings(IntegrationTestCase):
 	def test_signed_out_the_link_signs_somebody_in_and_survives_the_username_step(self):
 		seen = self.answer["join"]
 		self.assertEqual(seen["login"]["path"], "/login", self.say())
-		for words in (f"Join {self.name} on Sketch", f"Sign in with your @{self.domain} email"):
+		for words in (f"Join {self.name} on Sketch", f"Use your @{self.domain} email."):
 			self.assertIn(words, seen["login"]["text"])
 		self.assertEqual(seen["newcomer"], "/organisation")
 
 	def test_another_account_confirms_the_work_email_in_place(self):
 		seen = self.answer["join"]
 		self.assertIn(f"Join {self.name} on Sketch", seen["outside"]["text"], self.say())
+		self.assertIn(f"Confirm your @{self.domain} email.", seen["outside"]["text"])
 		self.assertEqual(seen["outside"]["bar"], 0)
 		self.assertEqual(seen["joined"], "/organisation")
 		self.assertTrue(organisation.includes(self.domain, self.users["second"]))
 
 	def test_an_address_with_its_own_account_can_be_signed_in_with(self):
 		seen = self.answer["join"]
-		self.assertIn(f"{self.taken} already has its own Sketch account.", seen["ownAccount"], self.say())
+		self.assertIn(f"{self.taken} already has an account.", seen["ownAccount"], self.say())
 		self.assertEqual(seen["switched"]["path"], "/login")
 		self.assertIn(f"Join {self.name} on Sketch", seen["switched"]["text"])
 		self.assertEqual(seen["switchedTo"], "/organisation")
@@ -367,7 +467,7 @@ class TestOrganisationSettings(IntegrationTestCase):
 		self.assertEqual((seen["member"], seen["nothingShared"]), ("/organisation", "/"), self.say())
 
 	def test_a_removed_person_is_told_and_goes_home(self):
-		line = f"You were removed from {self.name}. Ask an admin to add you back."
+		line = f"You were removed from {self.name} Ask an admin to add you back."
 		self.assertIn(line, self.answer["join"]["removed"], self.say())
 		self.assertIn(line, self.answer["join"]["goneAfterCode"])
 

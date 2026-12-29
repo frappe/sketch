@@ -27,7 +27,7 @@ test('one address twice is one address, and nothing is nothing', () => {
 })
 
 test('only the exact domain can be invited', () => {
-  const elsewhere = 'Only @acme.com emails can join. Invite others to a prototype instead.'
+  const elsewhere = 'Only @acme.com emails can join.'
   assert.equal(inviteProblem(['ana@acme.com'], 'acme.com'), '')
   for (const one of ['ana@gmail.com', 'ana@sub.acme.com', 'ana@notacme.com', 'ana@acme.com.evil.com']) {
     assert.equal(inviteProblem(['raj@acme.com', one], 'acme.com'), elsewhere, one)
@@ -35,8 +35,8 @@ test('only the exact domain can be invited', () => {
 })
 
 test('what is no address, and too many, is said', () => {
-  assert.equal(inviteProblem(['ana'], 'acme.com'), '"ana" isn\'t an email address.')
+  assert.equal(inviteProblem(['ana'], 'acme.com'), '"ana" isn\'t an email')
   const many = Array.from({ length: 21 }, (_, n) => `p${n}@acme.com`)
-  assert.equal(inviteProblem(many, 'acme.com'), 'Invite 20 people at a time. You have 21.')
+  assert.equal(inviteProblem(many, 'acme.com'), 'Up to 20 at a time. You have 21.')
   assert.equal(inviteProblem(many.slice(1), 'acme.com'), '')
 })

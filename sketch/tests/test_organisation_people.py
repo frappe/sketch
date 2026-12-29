@@ -15,6 +15,7 @@ import frappe
 from frappe.model.rename_doc import rename_doc
 from frappe.sessions import delete_session
 from frappe.tests import set_user
+from frappe.utils.oauth import create_oauth_state
 
 from sketch import (
 	access,
@@ -33,6 +34,7 @@ from sketch import (
 	work_email,
 )
 from sketch.mcp import tools
+from sketch.patches.v1_0 import fill_mailboxes
 from sketch.tests import utils
 from sketch.tests.test_comments import ANCHOR
 from sketch.tests.test_organisation import OrganisationCase
@@ -74,20 +76,29 @@ class PeopleCase(OrganisationCase):
 			frappe.get_doc("User", user).add_roles("System Manager")
 		return user
 
-	def admin(self, label: str = "ana") -> str:
-		user = self.member(label)
-		self.call(user, organisation_people.become_admin)
+	def admin(self, label: str = "ana", domain: str = "") -> str:
+		user = self.member(label, domain)
+		self.call(user, organisation_people.become_admin, domain or self.domain)
 		return user
+
+	def another_domain(self) -> str:
+		other = f"other-{self.domain}"
+		self.addCleanup(self.drop_domain, other)
+		return other
 
 	def call(self, user: str, method, *args, **kwargs):
 		with set_user(user):
 			return method(*args, **kwargs)
 
-	def remove(self, admin: str, label: str, **kwargs) -> dict:
-		return self.call(admin, organisation_people.remove_member, self.work_address(label), **kwargs)
+	def at(self, user: str, method, *args, **kwargs):
+		"""A call that names the organisation, as every one of the panel's does."""
+		return self.call(user, method, self.domain, *args, **kwargs)
 
-	def overview(self, user: str) -> dict | None:
-		return self.call(user, organisation_people.overview)
+	def remove(self, admin: str, label: str, **kwargs) -> None:
+		return self.at(admin, organisation_people.remove_member, self.work_address(label), **kwargs)
+
+	def overview(self, user: str, *args, **kwargs) -> dict | None:
+		return self.call(user, organisation_people.overview, *args, **kwargs)
 
 	def log(self) -> list[tuple]:
 		return frappe.get_all(
@@ -103,34 +114,65 @@ class PeopleCase(OrganisationCase):
 		self.addCleanup(utils.drop_prototype, doc.name)
 		return doc
 
+	def together(self, *calls) -> list:
+		"""Each call on its own connection, as two requests are."""
+		site, sites_path = frappe.local.site, frappe.local.sites_path
+		frappe.db.commit()
+		results, gate = [None] * len(calls), threading.Barrier(len(calls), timeout=20)
+
+		def work(index, user, method, args):
+			frappe.init(site, sites_path=sites_path)
+			frappe.connect()
+			try:
+				frappe.set_user(user)
+				# A read before the lock, as a request makes: its snapshot is older than the other's commit.
+				organisation.of(user)
+				gate.wait()
+				results[index] = method(*args)
+				frappe.db.commit()
+			except Exception as error:
+				frappe.db.rollback()
+				results[index] = error
+			finally:
+				frappe.destroy()
+
+		threads = [
+			threading.Thread(target=work, args=(index, user, method, args))
+			for index, (user, method, *args) in enumerate(calls)
+		]
+		for thread in threads:
+			thread.start()
+		for thread in threads:
+			thread.join(timeout=60)
+		frappe.db.rollback()
+		return results
+
 
 class TestAdmins(PeopleCase):
 	def test_an_organisation_starts_with_none_and_any_member_may_become_it(self):
 		ana, bob = self.member("ana"), self.member("bob")
 		self.assertEqual((self.overview(bob)["admins"], self.overview(bob)["is_admin"]), (0, False))
 
-		self.assertEqual(self.call(ana, organisation_people.become_admin), {"is_admin": True})
+		self.at(ana, organisation_people.become_admin)
 		self.assertEqual(organisation_people.admins(self.domain), [ana])
 		self.assertTrue(self.overview(ana)["is_admin"])
 		self.assertEqual(self.log(), (("Became admin", "ana@" + self.domain, "ana@" + self.domain),))
 
 		full_name = sharing.person(ana)["full_name"]
 		self.assert_refused(
-			f"{full_name} already manages {self.name}",
-			call=lambda: self.call(bob, organisation_people.become_admin),
+			f"{full_name} is already an admin. Ask them to add you.",
+			call=lambda: self.at(bob, organisation_people.become_admin),
 		)
-		self.call(ana, organisation_people.become_admin)
+		self.at(ana, organisation_people.become_admin)
 		self.assertEqual(organisation_people.admins(self.domain), [ana])
 		self.assertEqual(len(self.log()), 1, "asking twice changes nothing")
 
 	def test_an_admin_shares_the_role_and_takes_it_back(self):
 		ana, bob = self.admin(), self.member("bob")
-		self.assertEqual(
-			self.call(ana, organisation_people.make_admin, self.work_address("bob")), {"admins": 2}
-		)
+		self.at(ana, organisation_people.make_admin, self.work_address("bob"))
 		self.assertEqual(organisation_people.admins(self.domain), [ana, bob])
 
-		self.call(bob, organisation_people.remove_admin, self.work_address("ana"))
+		self.at(bob, organisation_people.remove_admin, self.work_address("ana"))
 		self.assertEqual(organisation_people.admins(self.domain), [bob])
 		self.assertTrue(organisation.includes(self.domain, ana), "still a member")
 		self.assertEqual(
@@ -142,16 +184,16 @@ class TestAdmins(PeopleCase):
 		ana, bob = self.admin(), self.member("bob")
 		mine = self.work_address("ana")
 		for call in (
-			lambda: self.call(ana, organisation_people.remove_admin, mine),
-			lambda: self.call(ana, organisation_people.remove_member, mine),
-			lambda: self.call(ana, organisation_people.removal_preview, mine),
+			lambda: self.at(ana, organisation_people.remove_admin, mine),
+			lambda: self.at(ana, organisation_people.remove_member, mine),
+			lambda: self.at(ana, organisation_people.removal_preview, mine),
 		):
-			self.assert_refused("You're the only admin.", call=call)
+			self.assert_refused("Add another admin first.", call=call)
 		self.assertEqual(organisation_people.admins(self.domain), [ana])
 		self.assertTrue(organisation.includes(self.domain, ana))
 
-		self.call(ana, organisation_people.make_admin, self.work_address("bob"))
-		self.call(ana, organisation_people.remove_member, mine)
+		self.at(ana, organisation_people.make_admin, self.work_address("bob"))
+		self.at(ana, organisation_people.remove_member, mine)
 		self.assertEqual(organisation_people.admins(self.domain), [bob])
 		self.assertFalse(organisation.includes(self.domain, ana))
 
@@ -162,20 +204,20 @@ class TestAdmins(PeopleCase):
 		self.assertFalse(frappe.db.exists("User", ana), "the role never blocks the delete")
 		self.assertEqual(organisation_people.admins(self.domain), [])
 		self.assertEqual(self.log()[-1][0], "No longer admin")
-		self.call(bob, organisation_people.become_admin)
+		self.at(bob, organisation_people.become_admin)
 		self.assertEqual(organisation_people.admins(self.domain), [bob])
 
 	def test_a_disabled_admin_counts_for_nothing(self):
 		ana, bob, cal = self.admin(), self.member("bob"), self.member("cal")
-		self.call(ana, organisation_people.make_admin, self.work_address("bob"))
+		self.at(ana, organisation_people.make_admin, self.work_address("bob"))
 		frappe.db.set_value("User", bob, "enabled", 0)
 		self.assert_refused(
-			"You're the only admin.",
-			call=lambda: self.call(ana, organisation_people.remove_admin, self.work_address("ana")),
+			"Add another admin first.",
+			call=lambda: self.at(ana, organisation_people.remove_admin, self.work_address("ana")),
 		)
 
 		frappe.db.set_value("User", ana, "enabled", 0)
-		self.call(cal, organisation_people.become_admin)
+		self.at(cal, organisation_people.become_admin)
 		frappe.db.set_value("User", ana, "enabled", 1)
 		self.assertEqual(organisation_people.admins(self.domain), [cal], "the role does not come back")
 
@@ -206,27 +248,28 @@ class TestAdmins(PeopleCase):
 			):
 				with self.subTest(email=email, method=method.__name__):
 					self.assert_refused(
-						f"That person is not in {self.name} any more.",
+						f"They're no longer in {self.name}.",
 						frappe.DoesNotExistError,
-						lambda method=method, email=email: self.call(ana, method, email),
+						lambda method=method, email=email: self.at(ana, method, email),
 					)
 		self.assertEqual(organisation_people.admins(self.domain), [ana])
 
 
-#: Every call that is an admin's alone, with arguments that would work for one.
-def admin_calls(case: PeopleCase) -> dict:
+#: Every call that is an admin's alone, with arguments that would work for one of `domain`.
+def admin_calls(case: PeopleCase, domain: str = "") -> dict:
+	domain = domain or case.domain
 	bob, new = case.work_address("bob"), case.work_address("new")
 	return {
-		"make_admin": lambda: organisation_people.make_admin(bob),
-		"remove_admin": lambda: organisation_people.remove_admin(bob),
-		"removal_preview": lambda: organisation_people.removal_preview(bob),
-		"remove_member": lambda: organisation_people.remove_member(bob, True),
-		"add_back": lambda: organisation_people.add_back("x"),
-		"invited": organisation_people.invited,
-		"removed": organisation_people.removed,
-		"send": lambda: organisation_invites.send([new]),
-		"resend": lambda: organisation_invites.resend(new),
-		"cancel": lambda: organisation_invites.cancel(new),
+		"make_admin": lambda: organisation_people.make_admin(domain, bob),
+		"remove_admin": lambda: organisation_people.remove_admin(domain, bob),
+		"removal_preview": lambda: organisation_people.removal_preview(domain, bob),
+		"remove_member": lambda: organisation_people.remove_member(domain, bob, True),
+		"add_back": lambda: organisation_people.add_back(domain, case.removed_key()),
+		"invited": lambda: organisation_people.invited(domain),
+		"removed": lambda: organisation_people.removed(domain),
+		"send": lambda: organisation_invites.send(domain, [new]),
+		"resend": lambda: organisation_invites.resend(domain, new),
+		"cancel": lambda: organisation_invites.cancel(domain, new),
 	}
 
 
@@ -234,6 +277,11 @@ class TestWhoMay(PeopleCase):
 	def setUp(self):
 		super().setUp()
 		self.ana, self.bob, self.cal = self.admin(), self.member("bob"), self.member("cal")
+		self.out = self.member("out")
+		self.remove(self.ana, "out")
+
+	def removed_key(self) -> str:
+		return frappe.db.get_value(organisation.REMOVED, {"domain": self.domain, "user": self.out})
 
 	def assert_all_refused(self, user: str) -> None:
 		before = self.log()
@@ -243,6 +291,7 @@ class TestWhoMay(PeopleCase):
 		self.assertEqual(self.log(), before)
 		self.assertEqual(organisation_people.admins(self.domain), [self.ana])
 		self.assertTrue(organisation.includes(self.domain, self.bob))
+		self.assertFalse(organisation.includes(self.domain, self.out))
 		self.assertFalse(frappe.db.count(organisation.INVITE, {"domain": self.domain}))
 
 	def test_a_member_may_use_none_of_an_admins_calls(self):
@@ -254,45 +303,60 @@ class TestWhoMay(PeopleCase):
 		self.assert_all_refused("Guest")
 		for call in (
 			organisation_people.overview,
-			organisation_people.members,
-			organisation_people.become_admin,
+			lambda: organisation_people.members(self.domain),
+			lambda: organisation_people.become_admin(self.domain),
 			lambda: join.status(self.domain),
 		):
 			self.assertRaises(frappe.PermissionError, self.call, "Guest", call)
 
 	def test_an_admin_of_another_organisation_may_do_nothing_here(self):
-		other = f"other-{self.domain}"
-		self.addCleanup(self.drop_domain, other)
-		eve = self.member("eve", other)
-		self.call(eve, organisation_people.become_admin)
+		other = self.another_domain()
+		eve = self.admin("eve", other)
+		self.assert_all_refused(eve)
+		for call in (organisation_people.members, organisation_people.become_admin):
+			self.assertRaises(frappe.PermissionError, self.at, eve, call)
+		self.assertEqual(self.overview(eve, self.domain)["domain"], other, "never the one they asked for")
+
+		# Naming their own organisation, and people of this one.
 		for name in ("make_admin", "remove_admin", "removal_preview", "remove_member", "add_back"):
 			with self.subTest(call=name):
-				self.assertRaises(frappe.DoesNotExistError, self.call, eve, admin_calls(self)[name])
+				self.assertRaises(frappe.DoesNotExistError, self.call, eve, admin_calls(self, other)[name])
 		for name in ("send", "resend", "cancel"):
 			with self.subTest(call=name):
 				self.assert_refused(
 					f"Only @{other} emails can join.",
-					call=lambda name=name: self.call(eve, admin_calls(self)[name]),
+					call=lambda name=name: self.call(eve, admin_calls(self, other)[name]),
 				)
-		rows = self.call(eve, organisation_people.members)["rows"]
+		self.assertFalse(organisation.includes(self.domain, self.out))
+		rows = self.call(eve, organisation_people.members, other)["rows"]
 		self.assertEqual([row["email"] for row in rows], [f"eve@{other}"])
+
+	def test_the_refusal_is_the_same_for_a_domain_nobody_is_at(self):
+		"""Or asking would tell who is on Sketch. Naming one makes no row for it either."""
+		said = set()
+		for domain in (self.domain, f"nobody-{self.domain}", "gmail.com", "' or 1=1 -- ", ""):
+			with set_user(self.existing_user("nosy")), self.assertRaises(frappe.PermissionError) as refused:
+				organisation_people.become_admin(domain)
+			said.add(str(refused.exception))
+		self.assertEqual(said, {"You're not in this organisation."})
+		self.assertFalse(frappe.db.exists(organisation_people.ORGANISATION, f"nobody-{self.domain}"))
 
 	def test_somebody_with_no_organisation_sees_nothing(self):
 		nobody = self.existing_user("nobody")
 		self.assertIsNone(self.overview(nobody))
 		self.assert_all_refused(nobody)
-		self.assertRaises(frappe.PermissionError, self.call, nobody, organisation_people.members)
-		self.assertRaises(frappe.PermissionError, self.call, nobody, organisation_people.become_admin)
+		self.assertRaises(frappe.PermissionError, self.at, nobody, organisation_people.members)
+		self.assertRaises(frappe.PermissionError, self.at, nobody, organisation_people.become_admin)
 
 	def test_a_system_manager_has_no_power_here_outside_desk(self):
 		manager = self.system_manager()
 		self.assert_all_refused(manager)
 
 	def test_an_admin_who_is_removed_or_steps_down_loses_every_call(self):
-		self.call(self.ana, organisation_people.make_admin, self.work_address("cal"))
-		self.call(self.ana, organisation_people.remove_admin, self.work_address("cal"))
+		self.at(self.ana, organisation_people.make_admin, self.work_address("cal"))
+		self.at(self.ana, organisation_people.remove_admin, self.work_address("cal"))
 		self.assert_all_refused(self.cal)
-		self.call(self.ana, organisation_people.make_admin, self.work_address("cal"))
+		self.at(self.ana, organisation_people.make_admin, self.work_address("cal"))
 		self.remove(self.ana, "cal")
 		self.assert_all_refused(self.cal)
 
@@ -333,7 +397,7 @@ class TestRemoval(PeopleCase):
 				),
 				"agent": not tools.call_tool("list_files", {"prototype": ref})["isError"],
 				"listed for the agent": ref in [row["slug"] for row in listed],
-				"people": self._allowed(organisation_people.members),
+				"people": self._allowed(lambda: organisation_people.members(self.domain)),
 			}
 
 	def _allowed(self, call) -> bool:
@@ -378,11 +442,137 @@ class TestRemoval(PeopleCase):
 		self.assertEqual(self.signed_in(), self.bob, "the address still opens their own account")
 		self.assert_out(self.bob)
 
+	def github(self, *emails: str, user: str = "") -> str:
+		"""Sign in with GitHub, which has verified `emails`, the first its primary one. Returns the account."""
+		github_id = frappe.generate_hash(length=10)
+		if user:
+			frappe.get_doc("User", user).append(
+				"social_logins", {"provider": github_sign_in.PROVIDER, "userid": github_id}
+			).insert(ignore_permissions=True)
+		frappe.set_user("Guest")
+		info = {
+			"id": github_id,
+			"email": emails[0],
+			"email_verified": True,
+			"name": "Bob",
+			"login": f"gh-{github_id}",
+		}
+		# Nothing is kept unless this really is the session that signed in.
+		self.login_manager.login_as.side_effect = frappe.set_user
+		github_sign_in.finish(
+			info,
+			create_oauth_state("/"),
+			account=github_sign_in.account_with_github_id(github_id),
+			others=list(emails),
+		)
+		found = self.signed_in()
+		if not user:
+			self.addCleanup(self.drop_account_at, found)
+		return found
+
 	def test_signing_in_with_github_changes_nothing(self):
 		self.remove(self.ana, "bob")
 		for address in (self.work_address("bob"), self.work_address("bobby")):
-			organisation.confirm(self.bob, address, organisation.GITHUB)
+			self.assertEqual(self.github(address, user=self.bob), self.bob)
 			self.assert_out(self.bob)
+
+	def test_another_address_of_the_same_inbox_is_the_same_person(self):
+		"""bob+anything@ reaches bob@, so its code proves nothing new."""
+		self.remove(self.ana, "bob")
+		email = self.work_address("bob+again")
+		frappe.set_user("Guest")
+		self.addCleanup(self.drop_account_at, email)
+		sign_in.send_code(email)
+		sign_in.verify_code(email, self.sent[email])
+		again = self.signed_in()
+		self.assertEqual(again, email, "a new account")
+		self.assert_out(again)
+		self.assert_out(self.github(self.work_address("bob+gh")))
+		organisation.confirm(again, self.work_address("bob.new"), organisation.CODE)
+		self.assert_out(again)
+
+	def test_removing_the_plus_address_keeps_the_plain_one_out(self):
+		cal = self.existing_user("cal")
+		organisation.confirm(cal, self.work_address("cal+work"), organisation.CODE)
+		self.remove(self.ana, "cal+work")
+		other = self.existing_user("other")
+		organisation.confirm(other, self.work_address("cal"), organisation.CODE)
+		self.assert_out(other)
+		self.member("calum")
+		self.assertEqual(self.overview(self.ana)["members"]["everyone"], 3, "calum is somebody else")
+
+	def test_a_removal_made_before_mailboxes_counts_too(self):
+		self.remove(self.ana, "bob")
+		for doctype in (organisation.REMOVED, organisation.CONFIRMED):
+			frappe.db.sql(f"update `tab{doctype}` set mailbox = null where email like %s", f"%@{self.domain}")
+		fill_mailboxes.execute()
+		again = self.existing_user("again")
+		organisation.confirm(again, self.work_address("bob+x"), organisation.CODE)
+		self.assert_out(again)
+
+	def test_a_second_account_of_the_same_inbox_goes_too(self):
+		second = self.existing_user("second")
+		organisation.confirm(second, self.work_address("bob+old"), organisation.CODE)
+		self.assert_in(second)
+		self.remove(self.ana, "bob")
+		self.assert_out(second)
+		organisation.confirm(second, self.work_address("never-seen"), organisation.CODE)
+		self.assert_out(second)
+		removed = self.overview(self.ana)["removed"]
+		self.assertEqual(removed["total"], 1, "one person")
+		self.at(self.ana, organisation_people.add_back, removed["rows"][0]["key"])
+		self.assert_in(self.bob)
+		self.assert_in(second)
+
+	def test_an_admin_can_not_leave_none_by_removing_their_own_second_account(self):
+		second = self.existing_user("second")
+		organisation.confirm(second, self.work_address("ana+old"), organisation.CODE)
+		self.at(self.ana, organisation_people.make_admin, self.work_address("ana+old"))
+		for method in (organisation_people.remove_member, organisation_people.removal_preview):
+			self.assert_refused(
+				"Add another admin first.",
+				call=lambda method=method: self.at(self.ana, method, self.work_address("ana+old")),
+			)
+		self.assertEqual(organisation_people.admins(self.domain), [self.ana, second])
+
+	def test_a_removed_person_who_reads_a_colleagues_inbox_takes_nobody_out(self):
+		"""A shared inbox: kim is a member by team@, and bob proves team+x@ after he was removed."""
+		kim = self.member("team")
+		self.remove(self.ana, "bob")
+		self.assertRaises(
+			work_email.RemovedFromOrganisationError, self.confirm_as, self.bob, self.work_address("team+x")
+		)
+		self.assert_out(self.bob)
+		self.assertTrue(organisation.includes(self.domain, kim))
+		frappe.set_user("Administrator")
+		self.call(self.bob, account.delete, self.bob, sharing.username_of(self.bob))
+		self.assertTrue(organisation.includes(self.domain, kim))
+
+	def test_alias_after_alias_adds_no_rows(self):
+		"""Each row is read for each member, so a removed person must not be able to pile them up."""
+		self.remove(self.ana, "bob")
+		for number in range(4):
+			organisation.confirm(self.bob, self.work_address(f"bob+{number}"), organisation.CODE)
+		self.assertEqual(frappe.db.count(organisation.REMOVED, {"domain": self.domain}), 1)
+
+	def test_github_naming_a_removed_address_keeps_a_new_account_out_in_any_order(self):
+		for number, removed_first in enumerate((True, False)):
+			with self.subTest(removed_first=removed_first):
+				label = f"leaver{number}"
+				self.member(label)
+				self.remove(self.ana, label)
+				work = [self.work_address(label), self.work_address(f"unseen{number}")]
+				private = f"{utils.PREFIX}-gh{number}-{frappe.generate_hash(length=6)}@gmail.com"
+				self.assert_out(self.github(private, *(work if removed_first else work[::-1])))
+
+	def test_github_naming_a_removed_address_costs_a_member_nothing(self):
+		cal = self.member("cal")
+		self.remove(self.ana, "bob")
+		self.github(
+			self.work_address("cal"), self.work_address("cal.new"), self.work_address("bob"), user=cal
+		)
+		self.assertIn(self.work_address("cal.new"), organisation.addresses(cal))
+		self.assert_in(cal)
 
 	def test_confirming_the_address_again_says_so_only_after_the_code(self):
 		self.remove(self.ana, "bob")
@@ -457,8 +647,8 @@ class TestRemoval(PeopleCase):
 		new = f"{utils.PREFIX}-renamed-{frappe.generate_hash(length=6)}@example.com"
 		self.addCleanup(self._drop, new)
 		frappe.set_user("Administrator")
-		# Core sweeps owner fields in a background job. Not this test's, and a full queue refuses it.
-		with patch.dict(frappe.flags, {"in_personal_data_deletion": True}):
+		# Core sweeps owner fields and the search index in background jobs. Not this test's, and a full queue refuses them.
+		with patch.dict(frappe.flags, {"in_personal_data_deletion": True}), patch("frappe.enqueue"):
 			rename_doc("User", self.bob, new, force=True, show_alert=False)
 		self.assert_out(new)
 		organisation.confirm(new, self.work_address("after-rename"), organisation.CODE)
@@ -475,6 +665,16 @@ class TestRemoval(PeopleCase):
 		self.assertEqual(organisation.of(cal)["email"], self.work_address("cal"))
 		self.assertFalse(organisation.removed_from(self.domain, cal))
 		self.assertEqual(self.overview(self.ana)["removed"]["total"], 1)
+
+	def test_nor_is_a_member_told_that_they_were_removed(self):
+		cal = self.member("cal")
+		self.remove(self.ana, "bob")
+		frappe.set_user("Administrator")
+		utils.drop_user(self.bob)
+		self.assertEqual(
+			self.confirm_as(cal, self.work_address("bob")),
+			{"email": self.work_address("cal"), "domain": self.domain},
+		)
 
 	def test_removed_from_one_domain_keeps_the_other(self):
 		other = f"other-{self.domain}"
@@ -494,19 +694,27 @@ class TestRemoval(PeopleCase):
 		self.assertTrue(organisation.includes(sub, sam))
 		self.assertEqual(self.overview(sam)["admins"], 0)
 
-	def test_look_alike_addresses_are_not_the_person(self):
-		self.remove(self.ana, "bob")
-		for spelling in ("b\u00f6b", "bob\u200b", "bob ", "\u0432ob"):
-			email = f"{spelling}@{self.domain}"
-			with self.subTest(email=email):
+	LOOK_ALIKES = ("b\u00f6b", "bob\u200b", "\u0432ob", "bob\u00a0")
+
+	def test_a_look_alike_does_not_name_a_member(self):
+		for spelling in self.LOOK_ALIKES:
+			with self.subTest(spelling=spelling):
 				self.assertRaises(
-					(frappe.DoesNotExistError, frappe.ValidationError),
-					self.call,
+					frappe.DoesNotExistError,
+					self.at,
 					self.ana,
 					organisation_people.make_admin,
-					email,
+					f"{spelling}@{self.domain}",
 				)
-				self.assertFalse(organisation.confirm(self.bob, email, organisation.CODE))
+		self.assertEqual(organisation_people.admins(self.domain), [self.ana])
+
+	def test_a_look_alike_does_not_bring_a_removed_person_back(self):
+		self.remove(self.ana, "bob")
+		for spelling in self.LOOK_ALIKES:
+			with self.subTest(spelling=spelling):
+				self.assertFalse(
+					organisation.confirm(self.bob, f"{spelling}@{self.domain}", organisation.CODE)
+				)
 		self.assert_out(self.bob)
 		self.assertEqual(
 			frappe.get_all(organisation.REMOVED, filters={"domain": self.domain}, pluck="email"),
@@ -568,40 +776,41 @@ class TestRemoval(PeopleCase):
 		sharing.invite(by_work, self.work_address("bob"))
 		sharing.invite(by_private, private)
 
-		preview = self.call(self.ana, organisation_people.removal_preview, self.work_address("bob"))
+		preview = self.at(self.ana, organisation_people.removal_preview, self.work_address("bob"))
 		self.assertEqual(
 			preview, {"prototypes": 2}, "a count with the private one in it would name whose it is"
 		)
 
-		self.assertEqual(self.remove(self.ana, "bob", from_prototypes=True), {"prototypes": 2})
+		self.remove(self.ana, "bob", from_prototypes=True)
 		self.assertFalse(sharing.can_view(by_name.name, self.bob))
 		self.assertFalse(sharing.can_view(by_work.name, self.bob))
 		self.assertTrue(sharing.can_view(outside.name, self.bob), "nobody here owns it")
-		self.assertTrue(email_invites.waiting(by_private.name), "its owner still sees the invite")
+		self.assertFalse(sharing.can_view(by_private.name, self.bob), "not counted, and gone all the same")
+		self.assertFalse(email_invites.waiting(by_private.name))
 
 	def test_unticked_they_keep_their_invitations(self):
 		doc = utils.make_prototype(self.ana, "d2t-org-named", files=FILES)
 		self.addCleanup(utils.drop_prototype, doc.name)
 		sharing.invite(doc, sharing.username_of(self.bob))
-		self.assertEqual(self.remove(self.ana, "bob"), {"prototypes": 0})
+		self.remove(self.ana, "bob")
 		self.assertTrue(sharing.can_view(doc.name, self.bob))
 
 	def test_adding_back_makes_a_member_and_never_an_admin(self):
-		self.call(self.ana, organisation_people.make_admin, self.work_address("bob"))
+		self.at(self.ana, organisation_people.make_admin, self.work_address("bob"))
 		self.remove(self.ana, "bob")
 		organisation.confirm(self.bob, self.work_address("bobby"), organisation.CODE)
 		removed = self.overview(self.ana)["removed"]
 		self.assertEqual((removed["total"], removed["rows"][0]["email"]), (1, self.work_address("bob")))
 
-		self.call(self.ana, organisation_people.add_back, removed["rows"][0]["key"])
+		self.at(self.ana, organisation_people.add_back, removed["rows"][0]["key"])
 		self.assert_in(self.bob)
 		self.assertEqual(organisation_people.admins(self.domain), [self.ana])
 		self.assertEqual(self.overview(self.ana)["removed"], {"rows": [], "total": 0})
 		self.assertEqual(self.log()[-1][:2], ("Added back", self.work_address("bob")))
 		self.assert_refused(
-			"already added back",
+			"Already added back.",
 			frappe.DoesNotExistError,
-			lambda: self.call(self.ana, organisation_people.add_back, removed["rows"][0]["key"]),
+			lambda: self.at(self.ana, organisation_people.add_back, removed["rows"][0]["key"]),
 		)
 
 	def test_a_person_who_came_back_under_a_new_account_is_one_row(self):
@@ -612,9 +821,25 @@ class TestRemoval(PeopleCase):
 		organisation.confirm(again, self.work_address("bob"), organisation.CODE)
 		removed = self.overview(self.ana)["removed"]
 		self.assertEqual((removed["total"], removed["rows"][0]["username"]), (1, sharing.username_of(again)))
-		self.call(self.ana, organisation_people.add_back, removed["rows"][0]["key"])
+		self.at(self.ana, organisation_people.add_back, removed["rows"][0]["key"])
 		self.assertTrue(organisation.includes(self.domain, again))
 		self.assertFalse(frappe.db.exists(organisation.REMOVED, {"domain": self.domain}))
+
+	def test_the_removed_list_reads_the_accounts_at_once(self):
+		labels = ["r1", "r2", "r3"]
+		for label in labels:
+			self.member(label)
+
+		def queries() -> int:
+			with patch.object(frappe.db, "sql", wraps=frappe.db.sql) as sql:
+				organisation_people._removed(self.domain)
+			return sql.call_count
+
+		self.remove(self.ana, labels[0])
+		one = queries()
+		for label in labels[1:]:
+			self.remove(self.ana, label)
+		self.assertEqual(queries(), one)
 
 	def test_a_list_never_shows_the_login_address(self):
 		self.remove(self.ana, "bob")
@@ -665,7 +890,11 @@ class TestOpenSession(PeopleCase):
 				utils.request(
 					"POST", "/api/method/sketch.viewer_api.comment_add", json=comment, headers=cookie
 				).ok,
-				utils.request("GET", "/api/method/sketch.organisation_people.members", headers=rest).ok,
+				utils.request(
+					"GET",
+					f"/api/method/sketch.organisation_people.members?domain={self.domain}",
+					headers=rest,
+				).ok,
 				not tool.json()["result"].get("isError"),
 			]
 
@@ -689,6 +918,101 @@ class TestLists(PeopleCase):
 		)
 		self.assertEqual(self.call(zed, api.get_session)["organisation_members"], 2)
 
+	def test_the_count_every_page_asks_for_is_kept_until_somebody_joins_or_goes(self):
+		ana = self.admin()
+
+		def seen() -> int:
+			return self.call(ana, api.get_session)["organisation_members"]
+
+		self.assertEqual(seen(), 1)
+		with patch.object(frappe.db, "sql", side_effect=AssertionError("counted again")):
+			self.assertEqual(organisation.count(self.domain), 1)
+		bob = self.member("bob")
+		self.assertEqual(seen(), 2)
+		self.remove(ana, "bob")
+		self.assertEqual(seen(), 1)
+		self.at(ana, organisation_people.add_back, self.overview(ana)["removed"]["rows"][0]["key"])
+		self.assertEqual(seen(), 2)
+		self.call(bob, account.delete, bob, sharing.username_of(bob))
+		self.assertEqual(seen(), 1)
+
+	def test_the_work_does_not_grow_with_members_times_removals(self):
+		"""Rows read, not seconds: 600 members and 600 removals were 360,000 of them."""
+		many, now = 600, frappe.utils.now_datetime()
+		people = [(f"m{n}", f"{utils.PREFIX}-none-{n}@example.com") for n in range(many)]
+		frappe.db.bulk_insert(
+			organisation.CONFIRMED,
+			fields=["name", "email", "domain", "mailbox", "user", "source", "creation", "modified"],
+			values=[
+				(
+					*[self.work_address(label)] * 2,
+					self.domain,
+					self.work_address(label),
+					user,
+					"Code",
+					now,
+					now,
+				)
+				for label, user in people
+			],
+		)
+		frappe.db.bulk_insert(
+			organisation.REMOVED,
+			fields=["name", "domain", "email", "mailbox", "user", "creation", "modified"],
+			values=[
+				(
+					frappe.generate_hash(length=12),
+					self.domain,
+					*[self.work_address(f"r{n}")] * 2,
+					f"r{n}",
+					now,
+					now,
+				)
+				for n in range(many)
+			],
+		)
+
+		def rows_read() -> int:
+			found = frappe.db.sql("show session status like 'Handler_read%%'")
+			return sum(int(value) for _name, value in found)
+
+		before = rows_read()
+		frappe.db.sql(f"select count(*) from {organisation.MEMBERS} w", {"domain": self.domain})
+		self.assertLess(rows_read() - before, many * 20)
+
+	def test_a_picture_is_a_file_here_or_githubs(self):
+		ana, bob = self.admin(), self.member("bob")
+		self.member("cal")
+		github = "https://avatars.githubusercontent.com/u/1?v=4"
+		for url, shown in (
+			("/files/bob.png", "/files/bob.png"),
+			(github, github),
+			("https://evil.example/t.png?who=admin", ""),
+			("//evil.example/t.png", ""),
+			("https://avatars.githubusercontent.com.evil.example/u/1", ""),
+			("https://avatars.githubusercontent.com@evil.example/u/1", ""),
+			("/files/../api/method/logout", ""),
+			("/files\\..\\api", ""),
+			("/api/method/logout", ""),
+			("data:image/svg+xml,x", ""),
+			("javascript:alert(1)", ""),
+		):
+			with self.subTest(url=url):
+				frappe.db.set_value("User", bob, "user_image", url)
+				self.assertEqual(sharing.person(bob)["user_image"], shown)
+				self.assertEqual(
+					sharing.people([sharing.username_of(bob)])[sharing.username_of(bob)]["image"], shown
+				)
+				row = next(
+					row
+					for row in self.overview(ana)["members"]["rows"]
+					if row["email"] == self.work_address("bob")
+				)
+				self.assertEqual(row["user_image"], shown)
+		frappe.db.set_value("User", bob, "user_image", "https://evil.example/t.png")
+		self.remove(ana, "bob")
+		self.assertEqual(self.overview(ana)["removed"]["rows"][0]["user_image"], "")
+
 	def test_two_addresses_are_one_person(self):
 		ana = self.member("ana")
 		organisation.confirm(ana, self.work_address("a.rao"), organisation.CODE)
@@ -706,13 +1030,16 @@ class TestLists(PeopleCase):
 		organisation_people.BATCH = 2
 
 		def seen(**kwargs):
-			found = self.call(ana, organisation_people.members, **kwargs)
+			found = self.at(ana, organisation_people.members, **kwargs)
 			return [row["email"].split("@")[0] for row in found["rows"]], found["total"], found["everyone"]
 
 		self.assertEqual(seen(), (["ana", "p0"], 4, 4))
 		self.assertEqual(seen(start=2), (["p1", "p2"], 4, 4))
 		self.assertEqual(seen(start=4), ([], 4, 4))
 		self.assertEqual(seen(start=-5), (["ana", "p0"], 4, 4))
+		self.assertEqual(seen(start=10**30), ([], 4, 4))
+		for method in (organisation_people.invited, organisation_people.removed):
+			self.assertEqual(self.at(ana, method, start=10**30)["rows"], [])
 		self.assertEqual(seen(search="PERSON 101"), (["p1"], 1, 4))
 		self.assertEqual(seen(search="p2@"), (["p2"], 1, 4))
 		self.assertEqual(seen(search="100%"), (["p0"], 1, 4), "a typed % is a character")
@@ -720,42 +1047,83 @@ class TestLists(PeopleCase):
 		self.assertEqual(seen(search=self.domain.split(".")[0]), ([], 0, 4), "the domain is everybody's")
 		self.assertEqual(seen(search="' or 1=1 -- "), ([], 0, 4))
 
+		def shown(**kwargs) -> int:
+			return len(self.overview(ana, self.domain, **kwargs)["members"]["rows"])
+
+		self.assertEqual((shown(), shown(show_members=4), shown(show_members=-1)), (2, 4, 2))
+		self.assertEqual(shown(search="person 101"), 1)
+		with patch.object(organisation_people, "MAX_SHOWN", 3):
+			self.assertEqual(shown(show_members=10**30), 3)
+
+
+class TestTwoOrganisations(PeopleCase):
+	"""One account with addresses at two companies. Each organisation is its own, and neither can be locked."""
+
+	def setUp(self):
+		super().setUp()
+		self.other = self.another_domain()
+		self.ana = self.admin()
+		organisation.confirm(self.ana, f"ana@{self.other}", organisation.CODE)
+		frappe.db.set_value(organisation.CONFIRMED, self.work_address("ana"), "creation", "2026-01-01")
+		self.assertEqual(
+			organisation.of(self.ana)["domain"], self.other, "the newer one is what they share with"
+		)
+
+	def test_the_only_admin_keeps_managing_the_first(self):
+		self.member("bob")
+		seen = self.overview(self.ana)
+		self.assertEqual(
+			(seen["domain"], seen["is_admin"]), (self.domain, True), "it opens on the one they manage"
+		)
+		self.assertEqual(
+			seen["organisations"],
+			[{"domain": one, "name": organisation.name_of(one)} for one in (self.other, self.domain)],
+		)
+		self.assertEqual(self.call(self.ana, api.get_session)["organisation_members"], 2)
+		self.at(self.ana, organisation_people.make_admin, self.work_address("bob"))
+		self.remove(self.ana, "bob")
+
+	def test_each_has_its_own_admins(self):
+		eve = self.admin("eve", self.other)
+		seen = self.overview(self.ana, self.other)
+		self.assertEqual((seen["domain"], seen["is_admin"], seen["invited"]), (self.other, False, None))
+		self.assertRaises(
+			frappe.PermissionError,
+			self.call,
+			self.ana,
+			organisation_people.remove_member,
+			self.other,
+			f"eve@{self.other}",
+		)
+		self.assertRaises(frappe.PermissionError, self.at, eve, organisation_people.members)
+
+		# Made admin of the one they do not share with, and then left as its only one.
+		self.call(eve, organisation_people.make_admin, self.other, f"ana@{self.other}")
+		self.call(eve, organisation_people.remove_admin, self.other, f"eve@{self.other}")
+		self.assertTrue(self.overview(self.ana, self.other)["is_admin"])
+		self.assertTrue(self.overview(self.ana, self.domain)["is_admin"])
+		self.assert_refused(
+			"Add another admin first.",
+			call=lambda: self.call(
+				self.ana, organisation_people.remove_admin, self.other, f"ana@{self.other}"
+			),
+		)
+
+	def test_with_none_to_manage_it_opens_on_the_one_they_share_with(self):
+		cal = self.member("cal")
+		organisation.confirm(cal, f"cal@{self.other}", organisation.GITHUB)
+		self.assertEqual(self.overview(cal)["domain"], self.domain)
+		self.assertEqual(self.overview(cal, "gmail.com")["domain"], self.domain)
+
+	def test_removed_from_one_the_panel_goes_to_the_other(self):
+		cal = self.member("cal")
+		organisation.confirm(cal, f"cal@{self.other}", organisation.GITHUB)
+		self.remove(self.ana, "cal")
+		seen = self.overview(cal, self.domain)
+		self.assertEqual((seen["domain"], len(seen["organisations"])), (self.other, 1))
+
 
 class TestAtOnce(PeopleCase):
-	"""Each call on its own connection, as two requests are."""
-
-	def together(self, *calls) -> list:
-		site, sites_path = frappe.local.site, frappe.local.sites_path
-		frappe.db.commit()
-		results, gate = [None] * len(calls), threading.Barrier(len(calls), timeout=20)
-
-		def work(index, user, method, args):
-			frappe.init(site, sites_path=sites_path)
-			frappe.connect()
-			try:
-				frappe.set_user(user)
-				# A read before the lock, as a request makes: its snapshot is older than the other's commit.
-				organisation.of(user)
-				gate.wait()
-				results[index] = method(*args)
-				frappe.db.commit()
-			except Exception as error:
-				frappe.db.rollback()
-				results[index] = error
-			finally:
-				frappe.destroy()
-
-		threads = [
-			threading.Thread(target=work, args=(index, user, method, args))
-			for index, (user, method, *args) in enumerate(calls)
-		]
-		for thread in threads:
-			thread.start()
-		for thread in threads:
-			thread.join(timeout=60)
-		frappe.db.rollback()
-		return results
-
 	def refusals(self, results: list) -> list[str]:
 		for result in results:
 			if isinstance(result, Exception):
@@ -768,13 +1136,13 @@ class TestAtOnce(PeopleCase):
 				self.drop_domain(self.domain)
 				people = {label: self.member(f"{label}{attempt}") for label in ("ana", "bob")}
 				results = self.together(
-					*[(user, organisation_people.become_admin) for user in people.values()]
+					*[(user, organisation_people.become_admin, self.domain) for user in people.values()]
 				)
 				managing = organisation_people.admins(self.domain)
 				self.assertEqual(len(managing), 1, results)
 				refused = self.refusals(results)
 				self.assertEqual(len(refused), 1, results)
-				self.assertIn(f"{sharing.person(managing[0])['full_name']} already manages", refused[0])
+				self.assertIn(f"{sharing.person(managing[0])['full_name']} is already an admin", refused[0])
 
 	def test_two_admins_remove_each_other_and_one_stays(self):
 		self.each_against_the_other(organisation_people.remove_member)
@@ -791,9 +1159,10 @@ class TestAtOnce(PeopleCase):
 				self.drop_domain(self.domain)
 				ana, bob = self.admin(f"ana{attempt}"), self.member(f"bob{attempt}")
 				anas, bobs = self.work_address(f"ana{attempt}"), self.work_address(f"bob{attempt}")
-				self.call(ana, organisation_people.make_admin, bobs)
+				self.at(ana, organisation_people.make_admin, bobs)
 				results = self.together(
-					(ana, method, anas if itself else bobs), (bob, method, bobs if itself else anas)
+					(ana, method, self.domain, anas if itself else bobs),
+					(bob, method, self.domain, bobs if itself else anas),
 				)
 				self.assertEqual(len(organisation_people.admins(self.domain)), 1, results)
 				self.assertEqual(len(self.refusals(results)), 1, results)
@@ -926,7 +1295,6 @@ class TestMigration(PeopleCase):
 		seen = self.overview(user)
 		self.assertEqual((seen["admins"], seen["is_admin"], seen["members"]["everyone"]), (0, False, 1))
 		self.assertFalse(frappe.db.exists(organisation_people.ORGANISATION, self.domain))
-		self.assertEqual(github_sign_in.PROVIDER, "github")
 
 
 class TestJoin(PeopleCase):
@@ -936,15 +1304,13 @@ class TestJoin(PeopleCase):
 
 		def told(user: str) -> tuple:
 			found = self.call(user, join.status, self.domain.upper())
-			return found["state"], found["name"], found["message"], found["redirect"]
+			return found["state"], found["name"], found["redirect"]
 
-		self.assertEqual(told(new), ("outside", self.name, "", ""))
-		self.assertEqual(
-			told(out), ("removed", self.name, f"You were removed from {self.name}. {REMOVED_LINE}", "")
-		)
-		self.assertEqual(told(ana), ("member", self.name, "", "/"), "nothing is shared yet")
+		self.assertEqual(told(new), ("outside", self.name, ""))
+		self.assertEqual(told(out), ("removed", self.name, ""))
+		self.assertEqual(told(ana), ("member", self.name, "/"), "nothing is shared yet")
 		self.share(ana)
-		self.assertEqual(told(ana)[3], "/organisation")
+		self.assertEqual(told(ana)[2], "/organisation")
 
 	def test_it_says_the_same_whether_or_not_anyone_is_there(self):
 		self.member("ana")
@@ -1010,7 +1376,7 @@ class TestJoinPage(PeopleCase):
 
 		page = self.get("/login", cookie=f"sketch_after_login={cookie}").text
 		self.assertIn(f"Join {self.name} on Sketch", page)
-		self.assertIn(f"Sign in with your @{self.domain} email", page)
+		self.assertIn(f"Use your @{self.domain} email.", page)
 		self.assertNotIn("evil.example", page)
 
 	def test_the_page_is_the_same_for_a_domain_nobody_is_at(self):

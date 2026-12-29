@@ -8,6 +8,8 @@ Every write goes through `sketch.organisation_invites`. A Sketch User has no acc
 
 from frappe.model.document import Document
 
+from sketch import organisation
+
 
 class SketchOrganisationInvite(Document):
 	# begin: auto-generated types
@@ -21,7 +23,9 @@ class SketchOrganisationInvite(Document):
 		domain: DF.Data
 		email: DF.Data
 		invited_by: DF.Data | None
+		mailbox: DF.Data
 		sent_on: DF.Datetime
 	# end: auto-generated types
 
-	pass
+	def before_validate(self):
+		self.mailbox = organisation.mailbox(self.email)

@@ -8,14 +8,13 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { Button, Dialog, Textarea, toast } from 'frappe-ui'
 import CopyJoinLink from './CopyJoinLink.vue'
-import { inviteProblem, NOT_SENT, parseAddresses } from '../inviteAddresses'
+import { inviteProblem, mailFailure, NOT_SENT, parseAddresses } from '../inviteAddresses'
 import { sendInvites } from '../organisationPeople'
 import type { InviteResult } from '../organisationPeople'
 import { errorText } from '../store'
-import type { ListBatch, OrganisationInvite } from '../types'
 
-const props = defineProps<{ organisation: string; domain: string; link: string }>()
-const emit = defineEmits<{ invited: [invited: ListBatch<OrganisationInvite>] }>()
+const props = defineProps<{ domain: string; link: string }>()
+const emit = defineEmits<{ sent: [] }>()
 const open = defineModel<boolean>('open', { required: true })
 
 const typed = ref('')
@@ -27,11 +26,17 @@ const field = ref<HTMLElement | null>(null)
 const addresses = computed(() => parseAddresses(typed.value))
 const sent = computed(() => results.value.filter((one) => one.outcome === 'sent').length)
 const skipped = computed(() => results.value.filter((one) => one.outcome !== 'sent'))
-const mailFailed = computed(() => results.value.some((one) => one.outcome === 'failed'))
+const failed = computed(() => results.value.filter((one) => one.outcome === 'failed').length)
 /** The link gets in whoever the email couldn't reach. */
-const offerLink = computed(() => mailFailed.value || results.value.some((one) => one.outcome === 'limit'))
+const offerLink = computed(() => failed.value > 0 || results.value.some((one) => one.outcome === 'limit'))
 const people = (count: number) => (count === 1 ? '1 person' : `${count} people`)
-const invitedLine = (count: number) => (count ? `Invited ${people(count)}` : 'No invites sent')
+/** What became of them all. The list under it says why for each address that got no email. */
+const outcome = computed(() => {
+  if (!sent.value) return failed.value ? mailFailure(failed.value) : 'No invites sent.'
+  const invited = `Invited ${people(sent.value)}.`
+  return failed.value ? `${invited} Couldn't email ${failed.value}. Share the join link instead.` : invited
+})
+const said = ref<HTMLElement | null>(null)
 
 watch(typed, () => (problem.value = ''))
 watch(open, async (value) => {
@@ -50,12 +55,17 @@ async function send(): Promise<void> {
 
   sending.value = true
   try {
-    const answer = await sendInvites(addresses.value)
+    const answer = await sendInvites(props.domain, addresses.value)
     results.value = answer.results
-    emit('invited', answer.invited)
-    if (skipped.value.length) return
-    open.value = false
-    toast.success(invitedLine(sent.value))
+    emit('sent')
+    if (!skipped.value.length) {
+      open.value = false
+      toast.success(`Invited ${people(sent.value)}`)
+      return
+    }
+    // The field and its button are gone. Focus on what replaced them reads it out.
+    await nextTick()
+    said.value?.focus()
   } catch (error) {
     problem.value = errorText(error)
   } finally {
@@ -65,13 +75,10 @@ async function send(): Promise<void> {
 </script>
 
 <template>
-  <Dialog v-model:open="open" :dismissible="!sending" size="md" :title="`Invite people to ${organisation}`">
+  <Dialog v-model:open="open" :dismissible="!sending" size="md" title="Invite people">
     <template #default>
       <div v-if="results.length" class="space-y-3">
-        <p class="text-p-base text-ink-gray-7" role="status">
-          {{ invitedLine(sent) }}.
-          <template v-if="mailFailed">Sketch couldn't send email just now. Copy the join link and send it yourself.</template>
-        </p>
+        <p ref="said" class="text-p-base text-ink-gray-7 outline-none" tabindex="-1">{{ outcome }}</p>
         <ul aria-label="Not invited" class="max-h-60 divide-y divide-outline-gray-1 overflow-y-auto">
           <li v-for="one in skipped" :key="one.email" class="py-2">
             <p class="truncate text-base text-ink-gray-8" :title="one.email">{{ one.email }}</p>
@@ -84,7 +91,7 @@ async function send(): Promise<void> {
         <Textarea
           v-model="typed"
           autocapitalize="off"
-          :description="`Separate addresses with a comma, a space or a new line. Only @${domain} emails can join.`"
+          :description="`Only @${domain} emails`"
           :disabled="sending"
           :error="problem"
           label="Work emails"

@@ -43,16 +43,19 @@ def confirm(email: str, code: str) -> dict:
 	if not organisation.confirm(user, email, organisation.CODE):
 		frappe.throw(_("That email already has its own Sketch account."), EmailHasAccountError)
 
-	if organisation.standing(email) == organisation.OUT:
+	domain = personal_email.domain_of(email)
+	# Not the address: a colleague who takes over a leaver's inbox is still a member.
+	if organisation.removed_from(domain, user):
 		# The refusal must not undo what was just kept: that this address is a removed person's.
 		frappe.db.commit()
-		frappe.throw(removed_message(personal_email.domain_of(email)), RemovedFromOrganisationError)
+		frappe.throw(
+			_("You were removed from {0}. Ask an admin to add you back.").format(
+				organisation.name_of(domain)
+			),
+			RemovedFromOrganisationError,
+		)
 
 	return organisation.of(user)
-
-
-def removed_message(domain: str) -> str:
-	return _("You were removed from {0}. Ask an admin to add you back.").format(organisation.name_of(domain))
 
 
 def _work_address(email: str) -> str:

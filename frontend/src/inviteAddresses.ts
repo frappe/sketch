@@ -25,21 +25,25 @@ export function parseAddresses(text: string): string[] {
 /** Why these can't be invited to `domain`, or ''. */
 export function inviteProblem(addresses: string[], domain: string): string {
   const broken = addresses.find((one) => !ADDRESS.test(one))
-  if (broken) return `"${broken}" isn't an email address.`
+  if (broken) return `"${broken}" isn't an email`
   if (addresses.some((one) => !one.endsWith(`@${domain}`))) {
-    return `Only @${domain} emails can join. Invite others to a prototype instead.`
+    return `Only @${domain} emails can join.`
   }
-  if (addresses.length > MAX_INVITES) return `Invite ${MAX_INVITES} people at a time. You have ${addresses.length}.`
+  if (addresses.length > MAX_INVITES) return `Up to ${MAX_INVITES} at a time. You have ${addresses.length}.`
   return ''
 }
 
 export type InviteOutcome = 'sent' | 'member' | 'invited' | 'removed' | 'limit' | 'failed'
 
-/** What happened to an address that got no email. */
+/** Why an address got no email. */
 export const NOT_SENT: Record<Exclude<InviteOutcome, 'sent'>, string> = {
   member: 'Already a member',
   invited: 'Already invited',
-  removed: 'Was removed. Add them back from the list.',
-  limit: 'Daily limit reached. Try again tomorrow, or send the join link.',
-  failed: "The email couldn't be sent",
+  removed: 'Removed. Add them back instead.',
+  limit: 'Daily limit reached',
+  failed: 'Not sent',
 }
+
+/** What to say when the mail server failed for `count` addresses. */
+export const mailFailure = (count: number): string =>
+  `Couldn't send the ${count === 1 ? 'email' : 'emails'}. Share the join link instead.`

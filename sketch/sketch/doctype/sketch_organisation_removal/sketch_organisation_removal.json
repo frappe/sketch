@@ -9,6 +9,7 @@
  "field_order": [
   "domain",
   "email",
+  "mailbox",
   "user"
  ],
  "fields": [
@@ -34,6 +35,15 @@
    "search_index": 1
   },
   {
+   "description": "The inbox the address reaches: the part from a \"+\" on is left out. Set from the address. No address of this inbox makes anyone a member.",
+   "fieldname": "mailbox",
+   "fieldtype": "Data",
+   "label": "Mailbox",
+   "read_only": 1,
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
    "description": "The account that is no longer a member, whichever address it confirms. Data and not Link: the row outlives the account, or a new one would bring them back.",
    "fieldname": "user",
    "fieldtype": "Data",
@@ -47,7 +57,7 @@
  "in_create": 1,
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-29 18:00:00.000000",
+ "modified": "2026-12-29 20:00:00.000000",
  "modified_by": "Administrator",
  "module": "Sketch",
  "name": "Sketch Organisation Removal",

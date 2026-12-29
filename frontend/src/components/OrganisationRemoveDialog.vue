@@ -2,8 +2,8 @@
 /**
  * The confirm step before an admin takes somebody out of the organisation.
  *
- * It says what they lose and what they keep, and asks the server on every open how many prototypes by people here they
- * were invited to by name. Those invitations go too unless the box is unticked. Remove waits for that count.
+ * It says what they lose, and asks the server on every open how many prototypes by people here they were invited to by
+ * name. Those invitations go too unless the box is unticked. Remove waits for that count.
  */
 import { computed, ref, watch } from 'vue'
 import { Button, Checkbox, Dialog, ErrorMessage } from 'frappe-ui'
@@ -22,7 +22,7 @@ const busy = ref(false)
 
 const invitations = computed(() => {
   const count = prototypes.value ?? 0
-  return `Also remove them from the ${count === 1 ? 'prototype' : `${count} prototypes`} they were invited to`
+  return `Also remove from ${count} ${count === 1 ? 'prototype' : 'prototypes'} they're invited to`
 })
 
 watch(open, (value) => {
@@ -35,7 +35,7 @@ async function loadPreview(): Promise<void> {
   alsoFromPrototypes.value = true
   failure.value = ''
   try {
-    const answer = await readRemovalPreview(email)
+    const answer = await readRemovalPreview(props.domain, email)
     if (email === props.member?.email) prototypes.value = answer.prototypes
   } catch (error) {
     failure.value = errorText(error)
@@ -48,7 +48,8 @@ async function confirm(): Promise<void> {
   busy.value = true
   failure.value = ''
   try {
-    await removeMember(member.email, prototypes.value > 0 && alsoFromPrototypes.value)
+    // Ticked with no box on screen too: an invitation waiting at a private address is not counted, and goes all the same.
+    await removeMember(props.domain, member.email, alsoFromPrototypes.value)
     open.value = false
     emit('removed', member)
   } catch (error) {
@@ -60,12 +61,11 @@ async function confirm(): Promise<void> {
 </script>
 
 <template>
-  <Dialog v-model:open="open" :dismissible="!busy" size="md" :title="`Remove ${member?.full_name} from ${organisation}?`">
+  <Dialog v-model:open="open" :dismissible="!busy" size="md" :title="`Remove ${member?.full_name}?`">
     <template #default>
-      <div class="space-y-2 text-p-base text-ink-gray-7 [overflow-wrap:anywhere]">
-        <p>They can no longer open what is shared with everyone at {{ domain }}, starting now.</p>
-        <p>They keep their account and their own prototypes. What they shared with {{ organisation }} stays shared.</p>
-      </div>
+      <p class="text-p-base text-ink-gray-7 [overflow-wrap:anywhere]">
+        They'll lose access to everything shared with {{ organisation }}.
+      </p>
       <!-- Its line is kept while the count loads, so the buttons don't move under the pointer. -->
       <div v-if="prototypes !== 0 && !(prototypes === null && failure)" class="mt-4 min-h-5">
         <Checkbox v-if="prototypes" v-model="alsoFromPrototypes" :disabled="busy" :label="invitations" />

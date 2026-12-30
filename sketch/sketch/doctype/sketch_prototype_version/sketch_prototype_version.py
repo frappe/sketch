@@ -16,15 +16,15 @@ class SketchPrototypeVersion(SilentSave, Document):
 		from frappe.types import DF
 
 		author: DF.Data | None
-		changes: DF.LongText | None
+		changes: DF.Code | None
 		files_added: DF.Int
 		files_deleted: DF.Int
 		files_modified: DF.Int
 		kind: DF.Literal["Request", "Restore", "Created"]
-		manifest: DF.LongText | None
-		prompt: DF.LongText
+		manifest: DF.Code | None
+		prompt: DF.Code
 		prototype: DF.Link
 		restored_from: DF.Int
 		sequence: DF.Int
-		summary: DF.Data | None
+		summary: DF.Code | None
 	# end: auto-generated types

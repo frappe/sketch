@@ -220,9 +220,10 @@ def commit(
 	`prompt` and `summary` set `ignore_xss_filter` on the doctype, so Frappe
 	stores them raw. Without it `_sanitize_content` runs `sanitize_html` on any
 	prompt that holds `<` or `>`, and the person reads back text they never
-	typed. Neither field is ever rendered as HTML: the SPA history dialog
-	prints both through Vue interpolation (`{{ version.prompt }}` in
-	frontend/src/components/PrototypeHistoryDialog.vue), which escapes them.
+	typed. Both are Code fields that are not printed
+	(tests/test_stored_text.py). The SPA history dialog prints both through
+	Vue interpolation (`{{ version.prompt }}` in
+	frontend/src/components/PrototypeHistoryDialog.vue), which escapes them too.
 
 	The caller resolves the Prototype through prototype.resolve_owned first,
 	which is permission-checked, so the row is written with ignore_permissions

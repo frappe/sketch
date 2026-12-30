@@ -444,7 +444,7 @@ def undo_delete(doc, username: str, is_owner: bool, sequence, option: str) -> di
 	if not done or done.action != versions.DELETED_VARIANT:
 		frappe.throw(frappe._("That version did not delete a variant."), frappe.ValidationError)
 
-	if not is_owner and (done.author or "") != username:
+	if not is_owner and (not username or done.author != username):
 		frappe.throw(frappe._("You can undo your own deletions only."), frappe.PermissionError)
 
 	by = None if is_owner else username

@@ -24,6 +24,7 @@ from PIL import Image, ImageCms, ImageOps
 from werkzeug.wrappers import Response
 
 from sketch import assets, throttle
+from sketch.guest import guest_method
 
 HELD_SECONDS = 30 * 60
 
@@ -104,7 +105,7 @@ def _bytes_key(held: str) -> str:
 # --------------------------------------------------------------------- sending
 
 
-@frappe.whitelist(allow_guest=True, methods=["PUT", "POST"])
+@guest_method("PUT", "POST")
 def receive(id: str = "") -> Response:
 	"""Take one picture as the request's body. The id is what lets it in, so there is no session to have."""
 	try:

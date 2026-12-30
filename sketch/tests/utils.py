@@ -25,11 +25,16 @@ import subprocess
 import tempfile
 import time
 import unittest
+from contextlib import contextmanager
 from threading import Thread
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import frappe
+import frappe.app
 import requests
+
+#: An older Frappe also runs a method named in `?cmd=`. A newer one answers 410 to it.
+RUNS_CMD = not hasattr(frappe.app, "Gone")
 
 #: Every fixture name starts with this. It makes a leaked row easy to find.
 PREFIX = "d2t"
@@ -102,13 +107,40 @@ def app_get(path: str, headers: dict | None = None):
 
 def left_for_github(redirect_to: str | None = None) -> tuple[str, dict]:
 	"""The `state` a browser that pressed "Continue with GitHub" left with, and its cookies."""
-	from frappe.utils.oauth import create_oauth_state
-
 	from sketch import github_link
 
-	state, secret = create_oauth_state(redirect_to), frappe.generate_hash(length=32)
+	state, cookies = oauth_state(redirect_to)
+	secret = frappe.generate_hash(length=32)
 	frappe.cache.set_value(github_link._key("start", state), github_link._hash(secret), expires_in_sec=60)
-	return state, {github_link.BROWSER_COOKIE: secret}
+	return state, {**cookies, github_link.BROWSER_COOKIE: secret}
+
+
+def oauth_state(redirect_to: str | None = None) -> tuple[str, dict]:
+	"""A `state` from core, and the cookies core gave the browser with it."""
+	from frappe.auth import CookieManager
+	from frappe.utils.oauth import create_oauth_state
+
+	given = CookieManager()
+	with borrowed_local(cookie_manager=given, request=MagicMock(cookies={})):
+		state = create_oauth_state(redirect_to)
+	return state, {name: cookie["value"] for name, cookie in given.cookies.items()}
+
+
+@contextmanager
+def borrowed_local(**values):
+	"""`frappe.local` with these values, and as it was afterwards."""
+	missing = object()
+	before = {name: getattr(frappe.local, name, missing) for name in values}
+	try:
+		for name, value in values.items():
+			setattr(frappe.local, name, value)
+		yield
+	finally:
+		for name, value in before.items():
+			if value is missing:
+				delattr(frappe.local, name)
+			else:
+				setattr(frappe.local, name, value)
 
 
 def webserver_reason() -> str | None:

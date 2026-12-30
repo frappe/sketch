@@ -20,13 +20,13 @@ class SketchComment(Document):
 	if TYPE_CHECKING:
 		from frappe.types import DF
 
-		anchor: DF.LongText | None
+		anchor: DF.Code | None
 		author: DF.Data
 		edited: DF.Check
 		mentions: DF.SmallText | None
 		prototype: DF.Data
 		resolved: DF.Check
-		text: DF.LongText | None
+		text: DF.Code | None
 		thread: DF.Data | None
 	# end: auto-generated types
 

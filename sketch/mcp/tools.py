@@ -236,8 +236,23 @@ def owned(args: dict):
 
 
 def editor_of(role: str) -> str | None:
-	"""The username to stamp on an editor's work, or None for the owner's."""
-	return sharing.username_of(frappe.session.user) if role == "editor" else None
+	"""The username to stamp on an editor's work, or None for the owner's.
+
+	An editor with no username, which only an account made in Desk can be, has no folder to work in.
+	"""
+	if role != "editor":
+		return None
+
+	username = sharing.username_of(frappe.session.user)
+	if not username:
+		frappe.throw(
+			frappe._(
+				"This account has no username yet, so it has no folder for variants here. Create a prototype of its own first: that gives it one."
+			),
+			frappe.PermissionError,
+		)
+
+	return username
 
 
 def guard_editor_write(doc, role: str, entries: list[dict]) -> str | None:
@@ -705,7 +720,8 @@ def do_list_versions(args: dict) -> ToolResult:
 	history = versions.history(doc.name)
 	if role == "editor":
 		# An editor reads their own versions. The owner's prompts are the owner's.
-		history = [row for row in history if row.get("author") == editor_of(role)]
+		me = editor_of(role)
+		history = [row for row in history if row.get("author") == me]
 
 	rows = [version_row(row) for row in history]
 	shown = rows[:VERSION_TEXT_ROWS]
@@ -845,6 +861,8 @@ ONE_OR_LIST = {"type": ["string", "array"], "minItems": 1, "maxItems": 10}
 MAX_REVIEW_NOTES = 15
 #: A route record's `path` in src/router.ts.
 ROUTE_PATH = re.compile(r"""\bpath\s*:\s*(['"`])(.*?)\1""")
+#: One param of a router path, its own regex included.
+ROUTE_PARAM = re.compile(r":\w+(\([^()]*\))?[*+?]?")
 #: A selector step with nothing that names an element: a bare tag, maybe with a position.
 LOOSE_STEP = re.compile(
 	r"^[a-z][a-z0-9-]*(:(nth-of-type|nth-child|first-child|last-child|first-of-type|last-of-type)(\([^)]*\))?)*$"
@@ -933,15 +951,35 @@ def prototype_routes(name: str) -> list[str]:
 def route_matches(route: str, pattern: str) -> bool:
 	"""`route` (query left out) is one `pattern` from the router serves: `:id` is one segment, a `(.*)` param any rest.
 
-	A child record's relative path matches the end of the route: which parent it sits under is not read.
+	A child record's relative path matches the end of the route: which parent it sits under is not read. Compared
+	segment by segment and never as one regex, which a pattern of many params makes endless.
 	"""
-	path = route.split("?", 1)[0].rstrip("/") or "/"
-	parts = re.split(r"(:\w+(?:\([^)]*\))?[*+?]?)", pattern.rstrip("/") or "/")
-	regex = "".join((".*" if ".*" in p else "[^/]+") if p.startswith(":") else re.escape(p) for p in parts)
-	if not pattern.startswith("/"):
-		return bool(re.fullmatch(f"(.*/)?{regex}", path))
+	path = route.split("?", 1)[0].rstrip("/").split("/")
+	marked = ROUTE_PARAM.sub(lambda m: ":*" if ".*" in (m.group(1) or "") else ":", pattern)
+	steps = marked.rstrip("/").split("/")
+	rest = next((at for at, step in enumerate(steps) if ":*" in step), None)
+	if rest is not None:
+		# Text before the param, as in `file-:rest(.*)`, still has to match.
+		steps = steps[: rest if steps[rest].startswith(":") else rest + 1]
 
-	return bool(re.fullmatch(regex, path))
+	if not pattern.startswith("/"):
+		if rest is not None:
+			return all(":" in step or step in path for step in steps)
+		path = path[-len(steps) :]
+
+	if len(path) < len(steps) or (rest is None and len(path) > len(steps)):
+		return False
+	return all(_segment_matches(*pair) for pair in zip(path, steps, strict=False))
+
+
+def _segment_matches(segment: str, step: str) -> bool:
+	before, param, after = step.partition(":")
+	if not param:
+		return segment == step
+
+	# Of a segment with two params, what follows the first is not read.
+	tail = "" if ":" in after or after.startswith("*") else after
+	return len(segment) > len(before + tail) and segment.startswith(before) and segment.endswith(tail)
 
 
 def is_loose(selector: str) -> bool:
@@ -1012,7 +1050,9 @@ def do_check(args: dict) -> ToolResult:
 	if not doc.is_page:
 		report["looks"] = [*(report.get("looks") or []), *custom_sizes.looks(prototype_files.read_tree(doc.name))]
 	content = picture_blocks(report)
-	uncommitted = versions.pending_count(doc.name, editor_of(role))
+	# A check changes nothing, so it also answers an editor with no username, who has no work here to count.
+	username = sharing.username_of(frappe.session.user) if role == "editor" else None
+	uncommitted = 0 if username == "" else versions.pending_count(doc.name, username)
 	report["uncommitted"] = uncommitted
 	status = str(report.get("status") or "unknown")
 	# The quality signal for the whole product: how often an agent writes Vue
@@ -1636,6 +1676,7 @@ def build_tools() -> dict[str, Tool]:
 								"properties": {
 									"route": {
 										"type": "string",
+										"maxLength": 500,
 										"description": "The page the element is on, a route of the prototype, such as /settings.",
 									},
 									"file": {

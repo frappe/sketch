@@ -426,12 +426,15 @@ def mark(name: str, user: str, variants=(), threads=()) -> int:
 	Anything that is not a variant or a thread of this Prototype is dropped, so a stale
 	page marks nothing it should not. Returns how many were recorded.
 	"""
-	from sketch import editor_variants
+	from sketch import editor_variants, prototype_files
 
 	if not standing(name, user):
 		raise frappe.DoesNotExistError
 
 	options = [v for v in _strings(variants) if editor_variants.is_extra(v)]
+	if options:
+		on_disk = {f["path"] for f in prototype_files.list_files(name)}
+		options = [v for v in options if editor_variants.path_of(v) in on_disk]
 	ids = _strings(threads)
 	if ids:
 		ids = frappe.get_all(

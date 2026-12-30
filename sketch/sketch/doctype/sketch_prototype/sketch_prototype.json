@@ -112,16 +112,18 @@
   },
   {
    "fieldname": "pending_changes",
-   "fieldtype": "Long Text",
+   "fieldtype": "Code",
    "hidden": 1,
    "label": "Pending Changes",
+   "print_hide": 1,
    "read_only": 1
   },
   {
    "fieldname": "annotations",
-   "fieldtype": "Long Text",
+   "fieldtype": "Code",
    "hidden": 1,
    "label": "Annotations",
+   "print_hide": 1,
    "read_only": 1
   },
   {
@@ -135,7 +137,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-29 12:00:00.000000",
+ "modified": "2026-12-30 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Sketch",
  "name": "Sketch Prototype",

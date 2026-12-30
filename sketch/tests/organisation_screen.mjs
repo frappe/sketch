@@ -125,6 +125,43 @@ try {
 		await search.fill('nothing like it')
 		await sleep(1500)
 		answer.busyNotFound = (await read(page)).text
+
+		// The tabs and the person, alone, together, with a search that finds nothing, and cleared.
+		const seen = () =>
+			page.evaluate(() => ({
+				address: location.search,
+				tabs: [...document.querySelectorAll('h1.sr-only ~ div [role="radio"]')].map((t) => t.innerText.replace(/\s+/g, ' ').trim()),
+				titles: [...document.querySelectorAll('h1.sr-only ~ div div.grid.gap-6 > *')].map((c) => c.innerText.match(/Shared \d+/)?.[0]),
+				text: document.body.innerText.slice(0, 1500),
+			}))
+		const tabs = page.locator('h1.sr-only ~ div [role="radio"]')
+		answer.busyFilters = {}
+		await load(page, '/organisation')
+		answer.busyFilters.all = await seen()
+		await tabs.nth(2).click()
+		await sleep(1000)
+		answer.busyFilters.pages = await seen()
+		await page.screenshot({ path: `${shots}/organisation-pages.png` })
+		await load(page, '/organisation')
+		await page.getByRole('button', { name: 'Created by' }).or(page.getByText('Created by', { exact: true })).first().click()
+		await sleep(400)
+		await page.screenshot({ path: `${shots}/organisation-people.png` })
+		await page.getByRole('option').last().click()
+		await sleep(1000)
+		answer.busyFilters.person = await seen()
+		await page.screenshot({ path: `${shots}/organisation-person.png` })
+		await tabs.nth(2).click()
+		await sleep(1000)
+		answer.busyFilters.both = await seen()
+		await search.fill('nothing like it')
+		await sleep(1500)
+		answer.busyFilters.none = await seen()
+		await page.screenshot({ path: `${shots}/organisation-none.png` })
+		await page.getByRole('button', { name: 'Clear filters' }).click()
+		await sleep(1500)
+		answer.busyFilters.cleared = await seen()
+		await load(page, '/organisation?owner=nobody-here')
+		answer.busyFilters.unknown = await seen()
 		await context.close()
 	}
 

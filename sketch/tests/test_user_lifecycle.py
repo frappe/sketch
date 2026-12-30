@@ -15,6 +15,7 @@ The rules this file holds:
 - A renamed person keeps their token and read marks. The old email never opens the token again.
 - Whoever makes a Prototype without a username gets one from their email, so no link
   carries `None` or `//`. A username that is set is never changed.
+- An invited editor without a username changes nothing in the Prototype.
 """
 
 import json
@@ -36,6 +37,7 @@ from sketch import (
 	user_hooks,
 	variant_order,
 	versions,
+	viewer_api,
 )
 from sketch.mcp import tools
 from sketch.sketch.doctype.sketch_token import sketch_token
@@ -739,6 +741,55 @@ class TestUsernameOnCreate(IntegrationTestCase):
 		self.addCleanup(utils.drop_prototype, doc.name)
 
 		self.assertEqual(utils.username_of(self.user), "d2tlcblank")
+
+
+class TestEditorWithoutUsername(IntegrationTestCase):
+	"""An editor whose account has no username, as Desk can make one, has no folder, so nothing here is theirs to change."""
+
+	def setUp(self):
+		super().setUp()
+		self.host = utils.make_user("lchost", "d2tlchost")
+		self.addCleanup(utils.drop_user, self.host)
+		self.editor = utils.make_user("lcblank", "d2tlcblank")
+		self.addCleanup(utils.drop_user, self.editor)
+		self.doc = utils.make_prototype(
+			self.host, "d2t-lc-host", files={"src/App.vue": "<template><p /></template>\n"}
+		)
+		self.addCleanup(utils.drop_prototype, self.doc.name)
+		with set_user(self.host):
+			api.invite_editor(self.doc.slug, "d2tlcblank")
+		frappe.db.set_value("User", self.editor, "username", None)
+
+	def test_their_agent_changes_no_file(self):
+		before = prototype_files.read_tree(self.doc.name)
+		page = {"path": "src/App.vue", "content": "<template><b /></template>\n"}
+		calls = (
+			("write_files", {"files": [page]}),
+			("edit_file", {"path": "src/App.vue", "old_string": "<p />", "new_string": "<b />"}),
+			("delete_file", {"path": "src/App.vue"}),
+			("commit", {"prompt": "mine"}),
+			("list_versions", {}),
+		)
+		for tool, args in calls:
+			with self.subTest(tool=tool), set_user(self.editor):
+				reply = tools.call_tool(tool, {"prototype": f"d2tlchost/{self.doc.slug}", **args})
+				self.assertTrue(reply["isError"])
+				self.assertIn("no username yet", reply["content"][0]["text"])
+		self.assertEqual(prototype_files.read_tree(self.doc.name), before)
+
+	def test_their_agent_can_still_check(self):
+		with set_user(self.editor), mock.patch.object(tools.checkd, "run", return_value={"status": "ok"}):
+			reply = tools.call_tool("check", {"prototype": f"d2tlchost/{self.doc.slug}"})
+		self.assertFalse(reply.get("isError"), reply)
+
+	def test_they_cannot_undo_what_the_owner_deleted(self):
+		path = "src/variants/@d2tlcother/compact.vue"
+		prototype_files.write_files(self.doc.name, [{"path": path, "content": VARIANT}])
+		versions.note(self.doc.name, path, versions.ADDED, None)
+		with set_user(self.host):
+			gone = viewer_api.delete_variant(self.doc.name, "@d2tlcother/compact")
+		with set_user(self.editor), self.assertRaises(frappe.PermissionError):
+			viewer_api.undo_delete_variant(self.doc.name, "@d2tlcother/compact", str(gone["sequence"]))
 
 
 class TestUsernameFromEmail(IntegrationTestCase):

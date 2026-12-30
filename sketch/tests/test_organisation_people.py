@@ -10,13 +10,12 @@ that person, whichever way they come back, until an admin adds them back.
 import itertools
 import json
 import threading
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import frappe
 from frappe.model.rename_doc import rename_doc
 from frappe.sessions import delete_session
 from frappe.tests import set_user
-from frappe.utils.oauth import create_oauth_state
 
 from sketch import (
 	access,
@@ -441,12 +440,14 @@ class SharedCase(PeopleCase):
 		}
 		# Nothing is kept unless this really is the session that signed in.
 		self.login_manager.login_as.side_effect = frappe.set_user
-		github_sign_in.finish(
-			info,
-			create_oauth_state("/"),
-			account=github_sign_in.account_with_github_id(github_id),
-			others=list(emails),
-		)
+		state, cookies = utils.oauth_state("/")
+		with utils.borrowed_local(request=MagicMock(cookies=cookies)):
+			github_sign_in.finish(
+				info,
+				state,
+				account=github_sign_in.account_with_github_id(github_id),
+				others=list(emails),
+			)
 		found = self.signed_in()
 		if not user:
 			self.addCleanup(self.drop_account_at, found)
@@ -1566,7 +1567,13 @@ class TestJoinPage(PeopleCase):
 		):
 			with self.subTest(domain=domain):
 				answer = self.get(f"/join/{domain}")
-				self.assertEqual(answer.status_code, 404)
+				if answer.status_code == 308:
+					# A newer Frappe tidies a doubled slash away first, and stays on this site.
+					self.assertEqual(
+						answer.headers["Location"], f"http://{utils.site_host()}/join/evil.example"
+					)
+				else:
+					self.assertEqual(answer.status_code, 404)
 				self.assertNotIn("sketch_after_login", answer.cookies)
 
 	def test_a_cookie_somebody_wrote_words_nothing(self):

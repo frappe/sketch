@@ -9,6 +9,7 @@ drive the tool as the agent, and the shell's save door as the open page.
 """
 
 import json
+import time
 
 import frappe
 from frappe.tests import IntegrationTestCase, set_user
@@ -250,10 +251,36 @@ class TestRouteMatches(IntegrationTestCase):
 			("/settings?tab=team", "/settings", True),
 			("/settings/", "/settings", True),
 			("/team/members", "members", True),
+			("/team/people", "members", False),
+			("/", "/:pathMatch(.*)*", True),
+			("/projects/", "/projects/:id", False),
+			("/projects/user-7", "/projects/user-:id", True),
+			("/projects/team-7", "/projects/user-:id", False),
+			("/projects/7.html", "/projects/:id.html", True),
+			("/projects/7", "/projects/:id.html", False),
+			("/projects/7", "/projects/:id([^/]+)", True),
+			("/projects/7", r"/projects/:id(\\d+)", True),
+			("/docs/a/b", "/docs/:rest(.*)*", True),
+			("/blog/a/b", "/docs/:rest(.*)*", False),
+			("/team/docs/a/b", "docs/:rest(.*)*", True),
+			("/team/blog/a/b", "docs/:rest(.*)*", False),
 		]
 		for route, pattern, ok in cases:
 			with self.subTest(route=route, pattern=pattern):
 				self.assertEqual(tools.route_matches(route, pattern), ok)
+
+	def test_a_pattern_of_many_params_is_quick(self):
+		route = "/" + "a" * 499
+		for pattern in (
+			"/" + ":a" * 100_000 + "!",
+			"/:a" * 100_000,
+			"/" + ":a(" * 100_000,
+			"/" + ":a(.*)" * 50_000 + "!",
+		):
+			with self.subTest(pattern=pattern[:12]):
+				started = time.monotonic()
+				tools.route_matches(route, pattern)
+				self.assertLess(time.monotonic() - started, 2)
 
 	def test_loose_selectors(self):
 		for sel, loose in [

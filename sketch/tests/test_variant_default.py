@@ -16,6 +16,7 @@ file stays byte for byte. The traps:
   restores the old order.
 """
 
+import time
 from unittest.mock import patch
 from urllib.parse import urlencode
 
@@ -122,6 +123,27 @@ class TestMoveSlot(IntegrationTestCase):
 		out = variant_default.record_slot(SIMPLE, "Spend summary", "totals", leading=True)
 
 		self.assertIn('default="totals"', out)
+
+	def test_a_tag_full_of_blank_space_is_read_quickly(self):
+		source = SIMPLE.replace(
+			'<Variants name="Spend summary"', '<Variants name="Spend summary"' + " " * 500_000 + "x", 1
+		)
+		self.assertNotEqual(source, SIMPLE)
+		(entry,) = variant_default.find_sets(source, "Spend summary")
+		started = time.monotonic()
+		variant_default.recorded_prop(source, entry, variant_default.DEFAULT_ATTR)
+		variant_default.recorded_prop(source, entry, variant_default.BRANCHES_ATTR)
+		self.assertLess(time.monotonic() - started, 2)
+
+	def test_closing_tags_that_match_nothing_are_read_quickly(self):
+		source = "<template>" + "<a>" * 100_000 + "</b>" * 100_000 + SIMPLE
+		started = time.monotonic()
+		(entry,) = variant_default.find_sets(source, "Spend summary")
+		self.assertLess(time.monotonic() - started, 5)
+		self.assertEqual(
+			[s["key"] for s in entry["slots"]],
+			[s["key"] for s in variant_default.find_sets(SIMPLE, "Spend summary")[0]["slots"]],
+		)
 
 	def test_the_default_prop_can_be_dropped(self):
 		once = variant_default.record_slot(SIMPLE, "Spend summary", "budget-bars")

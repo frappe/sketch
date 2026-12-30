@@ -23,7 +23,7 @@ GITHUB = (
 	"/api/v2/method/frappe.integrations.oauth2_logins.login_via_github?",
 	"/api/method/frappe.www.login.login_via_github?",
 	"/api/v2/method/frappe.www.login.login_via_github?",
-	"/?cmd=frappe.www.login.login_via_github&",
+	*(["/?cmd=frappe.www.login.login_via_github&"] if utils.RUNS_CMD else []),
 	"/api/method/frappe.integrations.oauth2_logins.custom/github?",
 	"/api/method/frappe.integrations.oauth2_logins.custom/GitHub?",
 )

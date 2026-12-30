@@ -34,6 +34,7 @@ from frappe.utils import oauth
 
 from sketch import github_link, organisation, personal_email
 from sketch.github_link import PROVIDER
+from sketch.guest import guest_method
 from sketch.user_hooks import SYSTEM_USERS
 
 LOGIN_PATH = "/login"
@@ -41,7 +42,7 @@ LOGIN_PATH = "/login"
 REFUSED_PATH = f"{LOGIN_PATH}?github=refused"
 
 
-@frappe.whitelist(allow_guest=True)  # nosemgrep: guest-whitelisted-method
+@guest_method("GET", "POST")  # nosemgrep: guest-whitelisted-method
 def login_via_github(code: str = "", state: str = "") -> None:
 	"""Sign in to the account that holds this GitHub id. When none does, or two do, the email decides.
 
@@ -68,7 +69,7 @@ def login_via_github(code: str = "", state: str = "") -> None:
 	)
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET", "POST"])  # nosemgrep: guest-whitelisted-method
+@guest_method("GET", "POST")  # nosemgrep: guest-whitelisted-method
 def custom(code: str = "", state: str = "") -> None:
 	"""Core's callback for a provider the site added itself. It takes GitHub too, and must not skip `finish`."""
 	from frappe.integrations import oauth2_logins

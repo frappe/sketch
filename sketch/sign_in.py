@@ -30,6 +30,7 @@ from frappe.email.smtp import SMTPServer
 from frappe.twofactor import should_run_2fa
 
 from sketch import github_link, organisation, prototype, signup_role, throttle, welcome
+from sketch.guest import guest_method
 from sketch.user_hooks import SYSTEM_USERS, free_username, username_from_email
 
 CODE_LENGTH = 6
@@ -60,13 +61,13 @@ HOUR = 60 * 60
 LOGO = "/assets/sketch/images/sketch-logo.png"
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@guest_method("POST")
 def send_code(email: str) -> dict:
 	"""Email a fresh code to `email`, new or existing. Returns the address and the seconds until Resend."""
 	return issue_code(clean_email(email))
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@guest_method("POST")
 def verify_code(email: str, code: str, github: bool = False) -> dict:
 	"""Sign in with the code from the email. Makes the account for a new address. Returns `{redirect}`.
 

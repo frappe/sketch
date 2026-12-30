@@ -24,7 +24,7 @@ class SketchAgent(Document):
 		first_seen: DF.Datetime
 		last_used: DF.Datetime
 		user: DF.Data
-		version: DF.Data | None
+		version: DF.Code | None
 	# end: auto-generated types
 
 	pass

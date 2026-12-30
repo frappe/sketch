@@ -29,8 +29,9 @@ VOID = frozenset("area base br col embed hr img input link meta param source tra
 TAG_NAME = re.compile(r"[A-Za-z][\w:.-]*")
 SLOT_ATTR = re.compile(r"""(?:^|\s)(?:#|v-slot:)([^\s=/>"']+)""")
 NAME_ATTR = re.compile(r"""(?:^|\s)name\s*=\s*(?:"([^"]*)"|'([^']*)')""")
-DEFAULT_ATTR = re.compile(r"""(\s+)default\s*=\s*(?:"([^"]*)"|'([^']*)')""")
-BRANCHES_ATTR = re.compile(r"""(\s+)branches\s*=\s*(?:"([^"]*)"|'([^']*)')""")
+#: The lookbehind starts at the first space of a run only, so a long run is read once.
+DEFAULT_ATTR = re.compile(r"""(?<!\s)(\s+)default\s*=\s*(?:"([^"]*)"|'([^']*)')""")
+BRANCHES_ATTR = re.compile(r"""(?<!\s)(\s+)branches\s*=\s*(?:"([^"]*)"|'([^']*)')""")
 
 
 class Tag:
@@ -121,6 +122,7 @@ def find_sets(source: str, name: str | None) -> list[dict]:
 	lo, hi = top_template(source)
 	found = []
 	stack = []  # open elements: (lower-case name, set, slot or None)
+	places = {}  # {name: where it is open in `stack`}, so a closing tag that matches nothing costs no search
 	for tag in tags(source[lo:hi]):
 		tag.start += lo
 		tag.end += lo
@@ -139,6 +141,7 @@ def find_sets(source: str, name: str | None) -> list[dict]:
 					label = attr.group(1) if attr.group(1) is not None else attr.group(2)
 
 				entry = {"label": label, "slots": [], "tag": (tag.start, tag.end)}
+				places.setdefault(lower, []).append(len(stack))
 				stack.append((lower, entry, None))
 				if label == name or (name is None and label is not None):
 					found.append(entry)
@@ -152,17 +155,21 @@ def find_sets(source: str, name: str | None) -> list[dict]:
 					slot = {"key": attr.group(1), "start": tag.start, "end": None}
 					parent[1]["slots"].append(slot)
 
+			places.setdefault(lower, []).append(len(stack))
 			stack.append((lower, None, slot))
 			continue
 
 		# A closing tag pops back to its opener, so a stray unclosed tag
 		# cannot swallow the rest of the file.
-		for k in range(len(stack) - 1, -1, -1):
-			if stack[k][0] == lower:
-				if stack[k][2]:
-					stack[k][2]["end"] = tag.end
-				del stack[k:]
-				break
+		if not places.get(lower):
+			continue
+
+		opener = places[lower][-1]
+		if stack[opener][2]:
+			stack[opener][2]["end"] = tag.end
+		for opened, _set, _slot in stack[opener:]:
+			places[opened].pop()
+		del stack[opener:]
 
 	return found
 

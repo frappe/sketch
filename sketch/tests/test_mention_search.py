@@ -13,7 +13,9 @@ from sketch.tests.test_viewer_api import open_session
 NAME = "frappe.desk.search.get_names_for_mentions"
 #: Every module of Frappe that holds the same function under a name of its own.
 OTHER_NAMES = ("frappe.tests.test_search.get_names_for_mentions",)
-ROUTES = ("/api/method/{}?", "/api/v1/method/{}?", "/api/v2/method/{}?", "/?cmd={}&")
+ROUTES = ("/api/method/{}?", "/api/v1/method/{}?", "/api/v2/method/{}?") + (
+	("/?cmd={}&",) if utils.RUNS_CMD else ()
+)
 
 
 class TestMentionSearch(IntegrationTestCase):

@@ -27,7 +27,7 @@ import json
 
 import frappe
 from frappe.query_builder import DocType
-from frappe.query_builder.functions import Count
+from frappe.query_builder.functions import Count, Sum
 from frappe.utils import get_datetime
 
 from sketch import access, sharing
@@ -43,6 +43,10 @@ MAX_SEARCH = 140
 NEWEST = "newest"
 POPULAR = "popular"
 
+#: The organisation screen's two tabs beside All: `?tab=` on the screen, `kind` on the API.
+PROTOTYPES = "prototypes"
+PAGES = "pages"
+
 Prototype = DocType("Sketch Prototype")
 User = DocType("User")
 
@@ -52,9 +56,19 @@ def batch(limit: int, cursor: str, search: str, owner: str) -> tuple[list[dict],
 	return _newest(_filtered(_public(), search, owner), limit, cursor)
 
 
-def organisation_batch(domain: str, limit: int, cursor: str, search: str) -> tuple[list[dict], str | None]:
+def organisation_batch(
+	domain: str, limit: int, cursor: str, search: str, owner: str, kind: str
+) -> tuple[list[dict], str | None]:
 	"""One batch of what anyone shared with `domain`, newest first. The caller has checked the reader is in it."""
-	return _newest(_filtered(_shared_with(domain), search, ""), limit, cursor)
+	query = _filtered(_shared_with(domain), search, owner)
+	if kind:
+		query = query.where(Prototype.is_page == int(kind == PAGES))
+	return _newest(query, limit, cursor)
+
+
+def organisation_owners(domain: str) -> list[dict]:
+	"""Everyone who shared something with `domain`: how many each has, and how many of those are Pages."""
+	return _by_owner(_shared_with(domain))
 
 
 def organisation_count(domain: str) -> int:
@@ -128,9 +142,19 @@ def popular_batch(limit: int, cursor: str, search: str, owner: str) -> tuple[lis
 
 def owners() -> list[dict]:
 	"""Everyone with something public, and how many each has: true totals, not a loaded count."""
+	return _by_owner(_public())
+
+
+def _by_owner(query) -> list[dict]:
+	"""The owners of `query`'s rows, most first."""
 	rows = (
-		_public()
-		.select(User.username, User.full_name, User.user_image, Count(Prototype.name).as_("count"))
+		query.select(
+			User.username,
+			User.full_name,
+			User.user_image,
+			Count(Prototype.name).as_("count"),
+			Sum(Prototype.is_page).as_("pages"),
+		)
 		.groupby(User.username, User.full_name, User.user_image)
 		.run(as_dict=True)
 	)
@@ -141,6 +165,7 @@ def owners() -> list[dict]:
 				"full_name": row.full_name or row.username,
 				"user_image": sharing.photo(row.user_image),
 				"count": row.count,
+				"pages": int(row.pages or 0),
 			}
 			for row in rows
 		),

@@ -94,14 +94,17 @@ function commonAncestor(els: Element[]): Element | null {
 	return a
 }
 
-// The dialog an element sits in, by its title: what labels it, else its first heading.
+// The dialog an element sits in, by its title: what labels it, else its first heading. frappe-ui labels a dialog that
+// was given no title "Dialog", for screen readers, which names nothing.
 function insideOf(el: Element): string {
 	const layer = layerOf(el)
 	if (!layer || !['dialog', 'alertdialog'].includes(layer.getAttribute('role') ?? '')) return ''
 	const by = layer.getAttribute('aria-labelledby')
 	const label = by ? document.getElementById(by) : null
-	const heading = layer.querySelector('h1, h2, h3, h4')
-	return (label && textOf(label, 60)) || (heading ? textOf(heading, 60) : '')
+	const heading = [...layer.querySelectorAll('h1, h2, h3, h4')].find((h) => h !== label)
+	const title = label ? textOf(label, 60) : ''
+	if (title && title !== 'Dialog') return title
+	return heading ? textOf(heading, 60) : ''
 }
 
 // The control the agent named as showing the area, as a step the shell can ask to press (pick.ts `open`).

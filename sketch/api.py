@@ -1191,23 +1191,29 @@ def conversations() -> list[dict]:
 
 
 @frappe.whitelist()
-def organisation_prototypes(limit: int = feed.DEFAULT_LIMIT, cursor: str = "", search: str = "") -> dict:
+def organisation_prototypes(
+	limit: int = feed.DEFAULT_LIMIT, cursor: str = "", search: str = "", owner: str = "", kind: str = ""
+) -> dict:
 	"""One batch of what anyone shared with the caller's organisation, their own included, newest first.
 
-	`{"items", "next", "total"}`: the rows of "Shared with me", the cursor for the next batch
-	(`sketch/feed.py`) and how many there are before the search. The domain is the one the
-	caller confirmed and is never an argument, so nobody can list another organisation's.
+	`{"items", "next", "total", "owners"}`: the rows of "Shared with me", the cursor for the next
+	batch (`sketch/feed.py`), and, before any filter, how many there are and whose. `owner` is a
+	username and `kind` is "prototypes" or "pages". The domain is the one the caller confirmed and
+	is never an argument, so nobody can list another organisation's.
 	"""
+	if kind not in ("", feed.PROTOTYPES, feed.PAGES):
+		frappe.throw(frappe._("Unknown kind"), frappe.ValidationError)
 	mine = organisation.of(frappe.session.user)
 	if not mine:
-		return {"items": [], "next": None, "total": 0}
+		return {"items": [], "next": None, "total": 0, "owners": []}
 
-	rows, after = feed.organisation_batch(mine["domain"], limit, cursor, search)
+	rows, after = feed.organisation_batch(mine["domain"], limit, cursor, search, owner, kind)
 	cards = (_shared_row(row.name, "") for row in rows)
 	return {
 		"items": [card for card in cards if card],
 		"next": after,
 		"total": feed.organisation_count(mine["domain"]),
+		"owners": feed.organisation_owners(mine["domain"]),
 	}
 
 

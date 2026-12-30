@@ -34,10 +34,11 @@
  */
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Avatar, Button, Combobox, TabButtons, TextInput } from 'frappe-ui'
+import { Avatar, Button, TabButtons, TextInput } from 'frappe-ui'
 import FeedCard from '../components/FeedCard.vue'
 import FeedCardSkeleton from '../components/FeedCardSkeleton.vue'
 import FeedHero from '../components/FeedHero.vue'
+import OwnerPicker from '../components/OwnerPicker.vue'
 import { sessionSettled, signedIn } from '../store'
 import {
   feedFailed,
@@ -143,27 +144,7 @@ const pickedCount = computed(() => {
   return `${count} public ${count === 1 ? 'prototype' : 'prototypes'}`
 })
 
-/**
- * "Everyone" is a real option, picked while nobody is. The button shows a pick's `label`, so this one's label is
- * "Created by" and the list draws its `listLabel`; the Combobox's one `placeholder` is left to the search box. The
- * search matches `label`. The value cannot be a username, which is `[a-z0-9-]`.
- */
-const ANYONE = '__anyone__'
-const pickerValue = computed<string>({
-  get: () => owner.value ?? ANYONE,
-  set: (value) => setOwner(value === ANYONE ? null : value),
-})
-
-const ownerOptions = computed(() => [
-  { label: 'Created by', listLabel: 'Everyone', value: ANYONE },
-  ...feedOwners.value.map((one) => ({
-    label: one.full_name,
-    value: one.username,
-    username: one.username,
-    image: one.user_image,
-    count: one.count,
-  })),
-])
+const pickerValue = computed<string | null>({ get: () => owner.value, set: setOwner })
 
 /** The filters the grid answers right now: what was last sent, not what is being typed. */
 const filtered = computed(() => Boolean(feedFilters.value.search || feedFilters.value.owner))
@@ -276,34 +257,7 @@ watch(signedIn, (yes) => {
         <TextInput v-model="query" class="w-full sm:w-64" aria-label="Search prototypes" placeholder="Search prototypes">
           <template #prefix><span class="lucide-search size-4 text-ink-gray-5" aria-hidden="true" /></template>
         </TextInput>
-        <Combobox
-          v-model="pickerValue"
-          :disabled="feedOwnersFailed"
-          class="w-full sm:w-52"
-          :class="owner ? '' : '!text-ink-gray-4'"
-          :options="ownerOptions"
-          placeholder="Search people"
-          trigger="button"
-        >
-          <!-- While nobody is picked the button reads "Created by" in the muted grey of a prompt (`:class` above). -->
-          <template #item-prefix="{ item }">
-            <Avatar v-if="item.username" :image="item.image" :label="item.label" size="sm" />
-          </template>
-          <!-- The list grows to its longest name, so a long one is cut here or the list runs off a phone. -->
-          <!--
-            "Everyone" has no avatar, and its words start where the avatars do. frappe-ui still draws its prefix box,
-            empty, and the row's 8px gap after it, so `-ml-2` takes that gap back. Only the list draws this slot; the
-            button shows its pick's label on its own.
-          -->
-          <template #item-label="{ item }">
-            <span class="block max-w-60 truncate leading-tighter" :class="item.username ? '' : '-ml-2'" :title="item.listLabel ?? item.label">
-              {{ item.listLabel ?? item.label }}
-            </span>
-          </template>
-          <template #item-suffix="{ item }">
-            <span v-if="item.count" class="text-xs tabular-nums text-ink-gray-5">{{ item.count }}</span>
-          </template>
-        </Combobox>
+        <OwnerPicker v-model="pickerValue" :owners="feedOwners" :disabled="feedOwnersFailed" />
       </div>
     </div>
 

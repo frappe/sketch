@@ -216,11 +216,12 @@ export interface SharedPrototype extends Prototype {
   owner: SharePerson
 }
 
-/** One batch of the organisation screen (`sketch.api.organisation_prototypes`). `total` is before any search. */
+/** One batch of the organisation screen (`sketch.api.organisation_prototypes`). `total` and `owners` are before any filter. */
 export interface OrganisationPage {
   items: SharedPrototype[]
   next: string | null
   total: number
+  owners: PublicOwner[]
 }
 
 /**
@@ -265,12 +266,16 @@ export interface PublicFeedPage {
   next: string | null
 }
 
-/** Somebody with public Prototypes, for the feed's owner picker. `count` is their true total on the server. */
+/**
+ * Somebody with Prototypes in a list, for its owner picker (`OwnerPicker.vue`). `count` is their true total on the
+ * server, and `pages` how many of those are Pages.
+ */
 export interface PublicOwner {
   username: string
   full_name: string
   user_image: string
   count: number
+  pages: number
 }
 
 /** See `Prototype.thumbnail`. Written by `sketch/thumbnails.py`. */

@@ -177,6 +177,30 @@ class TestLevels(IntegrationTestCase):
 						[row["name"] for row in found["items"]], [self.doc.name] if listed else []
 					)
 
+	def test_the_organisation_filters_narrow_the_list_and_reach_nothing_else(self):
+		owner = frappe.db.get_value("User", self.users[OWNER], "username")
+		self.set_level(access.DOMAIN)
+		with set_user(self.users[COLLEAGUE]):
+
+			def names(**filters):
+				found = api.organisation_prototypes(search="d2t levels", **filters)["items"]
+				return [row["name"] for row in found]
+
+			self.assertEqual(names(owner=owner, kind="prototypes"), [self.doc.name])
+			self.assertEqual(names(owner=owner, kind="pages"), [])
+			self.assertEqual(names(owner="d2t-nobody"), [])
+			mine = {one["username"]: one for one in api.organisation_prototypes()["owners"]}[owner]
+			self.assertEqual((mine["count"], mine["pages"]), (1, 0))
+			with self.assertRaises(frappe.ValidationError):
+				api.organisation_prototypes(kind="secret")
+		with set_user(self.users[STRANGER]):
+			self.assertEqual(names(owner=owner), [])
+			self.assertNotIn(owner, [one["username"] for one in api.organisation_prototypes()["owners"]])
+		self.set_level(access.INVITED)
+		with set_user(self.users[COLLEAGUE]):
+			self.assertEqual(names(owner=owner), [])
+			self.assertNotIn(owner, [one["username"] for one in api.organisation_prototypes()["owners"]])
+
 	def test_an_agent_lists_only_its_own_and_invited_prototypes_at_every_level(self):
 		for level in access.LEVELS:
 			self.set_level(level)

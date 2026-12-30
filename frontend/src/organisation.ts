@@ -8,7 +8,7 @@
  */
 import { computed, ref, watch } from 'vue'
 import { method, session } from './store'
-import type { OrganisationPage, SharedPrototype } from './types'
+import type { OrganisationPage, PublicOwner, SharedPrototype } from './types'
 
 const BATCH = 24
 
@@ -23,8 +23,18 @@ watch(
   (data) => (organisationTotal.value = data?.organisation_total ?? 0),
   { immediate: true },
 )
-/** The search `organisationItems` answers. */
-export const organisationSearch = ref('')
+/** Everyone who shared something, before any filter. */
+export const organisationOwners = ref<PublicOwner[]>([])
+
+/** What narrows the list. `kind` is the tab. */
+export interface OrganisationFilters {
+  search: string
+  owner: string
+  kind: '' | 'prototypes' | 'pages'
+}
+const NONE: OrganisationFilters = { search: '', owner: '', kind: '' }
+/** The filters `organisationItems` answers. */
+export const organisationFilters = ref<OrganisationFilters>(NONE)
 /** True once a first batch answered, either way. It latches. */
 export const organisationSettled = ref(false)
 export const organisationLoadingMore = ref(false)
@@ -41,7 +51,8 @@ watch(domain, () => {
   restarting = false
   next = null
   organisationItems.value = []
-  organisationSearch.value = ''
+  organisationOwners.value = []
+  organisationFilters.value = NONE
   organisationSettled.value = false
   organisationLoadingMore.value = false
   organisationFailed.value = false
@@ -50,26 +61,28 @@ watch(domain, () => {
 export const organisationReady = (): boolean =>
   Boolean(next) && !organisationFailed.value && !organisationLoadingMore.value && !restarting
 
-/** The first batch for `search`. The cards on screen stay until it lands, and stay if a re-read of them fails. */
-export async function readOrganisation(search = ''): Promise<void> {
+/** The first batch for `filters`. The cards on screen stay until it lands, and stay if a re-read of them fails. */
+export async function readOrganisation(filters: OrganisationFilters = NONE): Promise<void> {
   const mine = ++generation
   restarting = true
   organisationLoadingMore.value = false
   organisationFailed.value = false
   try {
-    const page = await readPage(search, '')
+    const page = await readPage(filters, '')
     if (mine !== generation) return
     organisationItems.value = page.items
     organisationTotal.value = page.total
+    organisationOwners.value = page.owners
     next = page.next
   } catch {
     if (mine !== generation) return
-    if (search !== organisationSearch.value) organisationItems.value = []
+    const shown = organisationFilters.value
+    if (filters.search !== shown.search || filters.owner !== shown.owner || filters.kind !== shown.kind) organisationItems.value = []
     next = null
     organisationFailed.value = true
   } finally {
     if (mine === generation) {
-      organisationSearch.value = search
+      organisationFilters.value = filters
       organisationSettled.value = true
       restarting = false
     }
@@ -81,7 +94,7 @@ export async function loadMoreOrganisation(): Promise<void> {
   const mine = generation
   organisationLoadingMore.value = true
   try {
-    const page = await readPage(organisationSearch.value, next!)
+    const page = await readPage(organisationFilters.value, next!)
     if (mine !== generation) return
     const seen = new Set(organisationItems.value.map((row) => row.name))
     organisationItems.value = [...organisationItems.value, ...page.items.filter((row) => !seen.has(row.name))]
@@ -96,15 +109,15 @@ export async function loadMoreOrganisation(): Promise<void> {
 
 /** "Try again": the batch that failed, first or later. */
 export function retryOrganisation(): Promise<void> {
-  if (!next) return readOrganisation(organisationSearch.value)
+  if (!next) return readOrganisation(organisationFilters.value)
   organisationFailed.value = false
   return loadMoreOrganisation()
 }
 
-async function readPage(search: string, cursor: string): Promise<OrganisationPage> {
+async function readPage(filters: OrganisationFilters, cursor: string): Promise<OrganisationPage> {
   const query = new URLSearchParams({ limit: String(BATCH) })
   if (cursor) query.set('cursor', cursor)
-  if (search) query.set('search', search)
+  for (const [name, value] of Object.entries(filters)) if (value) query.set(name, value)
   const response = await fetch(`${method('organisation_prototypes')}?${query}`, { credentials: 'same-origin' })
   if (!response.ok) throw new Error(`The server answered ${response.status}.`)
   return (await response.json()).data as OrganisationPage

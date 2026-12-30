@@ -133,7 +133,7 @@ class TestMcpWorkflows(IntegrationTestCase):
 		self.assertFalse(self.call("commit", prompt="Build it my way")["isError"])
 		self.assertNotIn("built by hand", write(self.doc.slug, "Settings"))
 
-		frappe.db.set_value("Sketch Prototype", self.doc.name, "is_public", 1)
+		frappe.db.set_value("Sketch Prototype", self.doc.name, "access", "public")
 		fork = api.fork_prototype("d2tworkflow", self.doc.slug)
 		self.addCleanup(utils.drop_prototype, frappe.db.get_value("Sketch Prototype", {"slug": fork["slug"], "owner": self.owner}))
 		self.assertNotIn("built by hand", write(fork["slug"], "Reports"))

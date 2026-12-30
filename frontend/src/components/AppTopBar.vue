@@ -236,7 +236,7 @@ const menu = computed<DropdownOptions>(() => [
             GitHub / Sign in row needs on a phone.
           -->
           <span class="hidden text-base-semibold text-ink-gray-8 sm:inline"
-            >Frappe Sketch</span
+            >Sketch</span
           >
         </router-link>
       </div>

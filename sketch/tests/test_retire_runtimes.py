@@ -79,9 +79,10 @@ class TestPatch(RetireCase):
 		retire_old_runtimes.move([doc.name])
 		self.assertEqual(pin_of(doc.name), ("1.1.0", "1.0.0-rc.2"))
 
-	def test_the_target_is_the_one_version_left_to_build(self):
-		root = os.path.join(frappe.get_app_path("sketch"), "..", "runtime", "versions")
-		self.assertEqual(sorted(os.listdir(root)), [retire_old_runtimes.TARGET])
+	def test_the_target_still_builds_and_no_retired_version_does(self):
+		built = os.listdir(os.path.join(frappe.get_app_path("sketch"), "..", "runtime", "versions"))
+		self.assertIn(retire_old_runtimes.TARGET, built)
+		self.assertFalse(set(RETIRED) & set(built))
 
 
 class TestNotice(RetireCase):

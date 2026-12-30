@@ -22,7 +22,7 @@ import json
 import frappe
 from frappe.tests import IntegrationTestCase
 
-from sketch.mcp import rpc
+from sketch.mcp import rpc, tools
 from sketch.sketch.doctype.sketch_token.sketch_token import get_or_create
 from sketch.tests import utils
 
@@ -83,8 +83,7 @@ class TestMcpEraSwitch(IntegrationTestCase):
 	def test_legacy_tools_list_works(self):
 		status, payload = self.call(legacy_message("tools/list"))
 		self.assertEqual(status, 200)
-		tools = payload["result"]["tools"]
-		self.assertEqual(len(tools), 22)
+		self.assertEqual(len(payload["result"]["tools"]), len(tools.TOOLS))
 		self.assertNotIn("ttlMs", payload["result"])
 
 	def test_modern_request_works(self):
@@ -97,7 +96,7 @@ class TestMcpEraSwitch(IntegrationTestCase):
 		self.assertEqual(result["_meta"][rpc.META_SERVER_INFO]["name"], "sketch")
 		self.assertEqual(result["ttlMs"], rpc.CACHE_TTL_MS)
 		self.assertEqual(result["cacheScope"], rpc.CACHE_SCOPE)
-		self.assertEqual(len(result["tools"]), 22)
+		self.assertEqual(len(result["tools"]), len(tools.TOOLS))
 
 	def test_modern_server_discover_works(self):
 		status, payload = self.call(

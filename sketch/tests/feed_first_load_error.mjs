@@ -15,6 +15,7 @@ const { chromium } = await import(pathToFileURL(playwrightEntry).href)
 
 const ORIGIN = `http://${host}:${port}`
 const LISTING = '**/api/v2/method/sketch.api.public_prototypes*'
+const SESSION = '**/method/sketch.api.get_session*'
 const OWNERS = '**/api/v2/method/sketch.api.public_owners*'
 const BOOT_MS = 60000
 const TITLE = "Couldn't load public prototypes"
@@ -158,6 +159,27 @@ try {
 		answer.memberRetry = await retryAndLoad(page, gate)
 		await sleep(500)
 		answer.memberPickerAfter = await pickerDisabled(page)
+		await context.close()
+	}
+
+	// Signed in, the batch answering before the session: placeholders until both are in, then the answer, once.
+	{
+		const { context, page } = await open(1440, true)
+		await failFirstBatches(page)
+		let letSessionIn
+		const held = new Promise((r) => (letSessionIn = r))
+		await page.route(SESSION, async (route) => {
+			await held
+			return route.continue()
+		})
+		const batch = page.waitForResponse(LISTING)
+		await page.goto(`${ORIGIN}/feed`, { waitUntil: 'load', timeout: BOOT_MS })
+		await batch
+		await sleep(300)
+		const alert = page.getByRole('alert').filter({ hasText: TITLE })
+		answer.shownBeforeSession = await alert.count()
+		letSessionIn()
+		answer.shownAfterSession = await alert.waitFor({ timeout: 20000 }).then(() => true, () => false)
 		await context.close()
 	}
 

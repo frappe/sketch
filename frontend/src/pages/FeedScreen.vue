@@ -65,9 +65,12 @@ const items = computed(() => feedItems.value)
 
 /**
  * True until the first batch lands, and until the owner picker's list does too when this reader gets one, so the
- * toolbar and the grid arrive together.
+ * toolbar and the grid arrive together. Whether they get one is known once the session has answered: without the wait, a
+ * batch that lands first shows, turns back into placeholders for the people list, then shows again.
  */
-const firstLoad = computed(() => !feedSettled.value || (wantsOwners.value && !feedOwnersSettled.value))
+const firstLoad = computed(
+  () => !feedSettled.value || !sessionSettled.value || (wantsOwners.value && !feedOwnersSettled.value),
+)
 
 /**
  * The front-door block, and when it is drawn.

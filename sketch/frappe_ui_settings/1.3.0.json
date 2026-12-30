@@ -32,7 +32,8 @@
 		"CommandPaletteGroup": {"props":["label"],"required":[],"passes":["as","asChild"]},
 		"CommandPaletteInput": {"props":["placeholder"],"required":[],"passes":["as","asChild","autoFocus","disabled","modelValue"]},
 		"CommandPaletteItem": {"props":["as","disabled","keywords","label","value"],"required":["value"],"open":true},
-		"CommandPaletteList": {"props":[],"required":[],"passes":["as","asChild"]}
+		"CommandPaletteList": {"props":[],"required":[],"passes":["as","asChild"]},
+		"Stepper": {"props":["clickable","completed","edge","failed","loading","modelValue","size","steps","substeps","vertical"],"required":["steps"],"passes":[]}
 	},
 	"frappe-ui/list": {
 		"List": {"props":["active","columns","divider","rowHeight","selectable","selection"],"required":[],"passes":[]},

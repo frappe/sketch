@@ -1,119 +1,199 @@
 ---
 name: design
-description: The frappe-ui design language for Sketch prototypes - principles, screen shapes, geometry, colour with meaning, icon sizes, empty and loading states - plus a library of design references distilled from frappe-ui's own apps, organised by design decision (app shell, lists, toolbars, record pages, cards and boards, status and colour, empty states, phone layouts, motion, phone fixes). Use when designing or restyling any screen of any kind of app, choosing a layout, making a screen work on a phone, or when a prototype looks generic, cluttered or unfinished.
+description: How a Sketch screen gets to look finished on the first draft - the ready-made parts in `sketch:ui` (app shell, table, board, cards, record page, figures, calendar, split view), which layout suits which job, how to turn one request into a whole product, sample data that looks real, and the last look before you finish. Use when designing or restyling any screen of any kind of app, choosing a layout, making a screen work on a phone, or when a prototype looks plain, empty, cluttered or unfinished.
 ---
 
-# Design language
+# Design
 
-Every prototype is a frappe-ui app: quiet, dense, gray first. These rules hold
-for any domain. Pair them with the `ui-basics` skill.
+The bar is a shipped product: Linear, Mercury, Attio, Plausible. Everything
+lined up, real data, one thing to do.
 
-## Principles
+## Decide the product first
 
-1. **Gray first.** Ink-gray on surface-base. Colour only where it carries
-   meaning. The primary button is `solid` plus `gray`.
-2. **Hierarchy through ink, not boxes.** The ink ladder, the type scale and
-   `divide-y divide-outline-gray-1`. A border must earn its place.
-3. **One primary action per screen**, usually in the page header. Everything
-   else is `subtle` or `ghost`.
-4. **Dense but breathable.** 13 to 14px body, 40 to 60px rows, 48px header,
-   generous padding at the bottom of a scroll area.
-5. **Alignment over flow.** A repeating trailing element (a badge, a date, an
-   avatar) gets a fixed-width column, not a ragged flex row.
-6. **Icons support a label.** Icon-only buttons are for universal actions only.
-7. **At most one accent per screen.**
+A request names one case, or one screen, of a product. Build the product, with
+that case open in it. "A quiz for Friday's lesson" is a quiz app: a teacher has
+many quizzes, each with questions and results, and Friday's is one of them.
 
-## Screen shapes
+1. **Name the product** and who would use it every week. Never name it after a
+   record (a couple, a trip, a client): that is one row of its data.
+2. **List the things it keeps**, and what belongs to what. For each, ask: can
+   there be a second one? Then there is a place that lists them, a button to
+   start one, and a page for one at `/quizzes/:id`, with its parts inside it.
+3. **The sidebar holds the product's places**, not the parts of one record. A
+   group of the main records in it lets people switch.
+4. **Open on what they asked for**, filled in, one click from the rest. Two or
+   three records are complete; every link leads somewhere real.
 
-Pick by the shape of the problem, not the domain. The references below show
-each one built.
+Is it one step in somebody else's site (a check-in link, a public form)? Then it
+is only that page, with no app around it.
 
-| The user needs to | Shape | Composition |
-|---|---|---|
-| work through many similar records | Data table | `List` with `:columns`, `ListHeader`, rows `h-14` with a meta line |
-| skim a stream (messages, activity) | Feed list | `List` in feed mode, two or three lines per row, unread in bold |
-| move things through stages | Board | columns on `bg-surface-gray-1`, cards on `bg-surface-elevation-1` |
-| read and change one record | Record page | tabs and activity on the left, a `w-[22rem] border-s` field panel on the right |
-| browse visual items | Grid | cards with a preview, `grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] sm:gap-3` |
-| write | Compose | focused page, no sidebar, `Editor` plus `EditorFixedMenu`, `max-w-[770px]` |
-| see how things stand | Dashboard | centred `max-w-4xl space-y-6`, KPI strip as `divide-x divide-outline-gray-2` |
-| change settings | Settings | `SettingsDialog`, nav groups, `space-y-11 pt-6` sections of `SettingsRow` |
+## Then the main thing on the page
 
-A list and its detail are two routes with the id as a parameter, not one
-component with a toggle. The top bar holds `Breadcrumbs` on every page: one
-crumb on a page opened from the sidebar, the parent first on a nested one.
-Never a plain title or a heading there.
+Before the first file, write one line as a comment at the top of the main page:
+**who opens this, what they do here, and the one thing they look at.** That
+thing leads the page and takes the most room. It is your design:
 
-## Geometry
+- When a part of `sketch:ui` shows it well, use the part.
+- When it has a shape of its own (a route, seats, a room, a plant, a ticket),
+  draw that, as SVG or plain blocks in colour tokens, from the data. A drawing
+  tells them something: which is free, which is late, which one is theirs. Draw
+  it well or use the part.
 
-Sidebar `14rem`. Page header `min-h-12`. Gutters `px-3 sm:px-5`, the same pair
-on header and body. Reading pages `max-w-[940px]` centred, prose
-`max-w-[770px]`, dashboards `max-w-4xl`. Stacks: sections `space-y-6`, form
-fields `space-y-4`, sidebar nav `space-y-0.5`, inline actions `gap-2`. Page top
-`pt-5`, scroll-area bottom `pb-10` or more. The layout swaps for phone below
-768px (`max-md:`, or `useMediaQuery('(min-width: 768px)')`), not at `sm`. On a phone,
-rows and sheet items are at least `h-11` (44px) and header icon buttons are
-`size="lg"` (40px, the largest `Button`).
+Everything around it (the frame, lists, tables, forms, cards, charts, controls)
+comes from `sketch:ui`, where alignment, icons, faces, dark mode and the phone
+layout are done. Stop when the job is done.
 
-## Colour with meaning
-
-Status and unread dots `bg-surface-{red,amber,blue,green}-7`. Negative
-`text-ink-red-5`, positive `text-ink-green-5`. Map status in one lookup:
-`({ open: 'blue', closed: 'gray', error: 'red', done: 'green' })[s] ?? 'gray'`.
-Not encoding state, sign, severity or unread? Then it is gray.
-
-## Icons
-
-`size-4` default, `size-3.5` inline meta, `size-5` a phone row's leading icon,
-`size-2` a status dot. Muted icons are `text-ink-gray-5` or `-6`, never the
-text's own ink.
-
-## Empty, loading and hover states are part of the screen
-
-Every list gets two empty states: First use (nothing exists yet; the primary
-action) and No results (a search or filter found nothing; a Clear filters
-button). Every screen that loads gets a skeleton. With
-no server, loading is a demo state (`useDemoState`, see the `variants` skill)
-that holds the skeleton still until it is switched, never a timer.
+## The parts
 
 ```ts
-const view = useDemoState('State', ['Default', 'Loading', 'Empty'])
-const loading = computed(() => view.value === 'Loading')
-const rows = computed(() => (view.value === 'Empty' ? [] : ISSUES))
+import { AppShell, Page, Columns, Panel } from 'sketch:ui'
 ```
 
-```vue
-<div class="flex flex-col items-center justify-center gap-3 py-16 text-center">
-  <div class="rounded-full bg-surface-gray-2 p-3 text-ink-gray-5">
-    <span class="lucide-inbox size-6" aria-hidden="true" />
-  </div>
-  <p class="text-base-medium text-ink-gray-8">No issues yet</p>
-  <Button variant="solid" theme="gray" icon-left="lucide-plus" label="New issue" class="mt-2" />
-</div>
-```
+Wherever a part takes `person` or `company`, pass the name: it draws the
+photo or logo. `icon` is a lucide class (`'lucide-truck'`). `tone` is `gray |
+blue | green | amber | red | violet | cyan | pink | teal | orange`.
+
+**The frame**
+
+| Part | Props | Slots |
+|---|---|---|
+| `AppShell` | `name` (a brand, not a page title), `sub`, `user: { name, sub }` when signed in, `nav`: items `{ label, to, icon, count?, company?, person? }` and groups `{ label, items }`; `bottom` (Settings, Help); `usage: { label, value }`; `search` (a palette over the pages; pass groups `[{ label, items }]` to find records too); `layout="top"` for a site customers use. It holds `<RouterView />` and the theme switch. On a phone it draws a tab bar of the first four pages and, with `user`, Profile (`bottom` is on it), and a page's title (in a top layout the brand, when the tabs do not hold every page) opens a sheet with every page: build none of these | `actions` (top layout) |
+| `Page` | `title`; `back: { label, to }` on a detail page; `width`: `full` (tables, boards) `wide` (home, dashboards, card grids) `default` (lists, records) `narrow` (settings, forms) `focus`; `fill` for a `Board`, `Split` or `Week`; `heading` and `sub` for a large title | default, `actions` (top bar), `lead` (beside the heading), `beside` (one gray card next to a list or a timer), `panel` (full-height side column) |
+| `Scene` | a page led by a picture: a map, plan or drawing to the edges at full height, and the work in a column beside it. `title`, `back`, `heading`, `sub`; `split`: `rail` (a list beside a map) or `half` (a form beside a picture); `side`: `start` or `end`, where the work stands | `picture`, default, `actions` |
+| `Panel` | `title`, `sub` (one line under it), `icon`, `count`, `to` (adds "View all"), `flush` when it holds `Rows`, `Tasks` or `SettingRow`; `bare`: a title over cards. No frame on a `narrow` page or a record: that is meant | default, `actions`, `footer` (a gray strip) |
+| `Lead` | what the page is about now, at its top: `title`, `label` + `tone`, `sub`, `person` or `company` or `icon`, up to 3 `facts: [{ label, value }]`, or, if it is about the whole list, `progress: { value: 25, label: '3 of 12 packed' }` | `actions`, `end` |
+| `Columns` | a wide column of panels, with a narrow one in `#side`: the home page and dashboard layout | default, `side` |
+
+**Many records**
+
+| Part | Props | Slots |
+|---|---|---|
+| `DataTable` | `rows` (each with `id`), `columns`, `to: (row) => path` or `@open`; `group-by` with `groups: [{ value, label, tone }]`; `loading`; `currency` | `cell-<key>` `{ row, value }`, `actions` `{ row }`, `selected` (buttons for ticked rows, with `selectable` and `v-model:selection`), `empty` |
+| a column | `{ key, label, type, sortable, format: (v, row) => string, phone: true }`. The first is the title: give it `mark: (row) => ({ person }` or `{ company }` or `{ icon, tone })` and maybe `sub: (row) => string`. `type`: `status` `stage` (a ring) `priority` (signal bars) `tag` `tags` (array) `person` `people` `company` `number` `money` `date` (ISO) `progress` (with `max: (row) => n` for 3/12) or none for text (`icon` allowed). A phone keeps one column by the title: the status, progress or money, unless `phone` names what they came for. `tone: (row) => 'red'` colours a late date | |
+| `Toolbar` | `v-model:tab` + `tabs: [{ label, value }]`, `v-model:query` + `placeholder`, `v-model:picked` + `filters: [{ key, label, icon, options, person?, multiple? }]` (`person` puts faces on the options, `multiple` makes `picked[key]` an array) | default: a control on the right (a sort, a view switch), never words |
+| `Card` | for things with no look of their own (a job, a branch): `title`, `text`, `icon` + `tone` or `person` or `company`, `status`, `value` with `note` ("92% of target"), `progress`, `people`, `meta: [{ icon, label }]` on one line or `facts: [{ icon, label, person? }]` one under another, `to`; `look="figure"` leads with the number, `look="side"` puts the mark beside the text. In `grid gap-4 sm:grid-cols-2 lg:grid-cols-3` | `end`, `action` (a full-width button), default |
+| `MediaCard` | for things people know by sight (plants, dishes, homes): a gray tile with an `icon`, or your drawing of that very thing in `cover`; never a stock photo. `v-model:image="plant.photo"` when the things are their own, so they can add a photo; its `RecordHeader` shows it too. `title`, `label`, `text`, `badge`, `people`, `meta: [{ icon, label }]`, `end` (price), `to`. A grid like `Card`'s, and `xl:grid-cols-4` | `cover`, `end` |
+| `Inset` | a gray block inside a card: the next step, a quote, a total. `label`, `title`, `text`, `icon` + `tone` or `person` or `company` | default, `end` |
+| `Rows` + `Row` | `Rows :items` `#default="{ item }"`; `group-by` with `groups: [{ value, label, tone?, note? }]` for quiet headings with counts; `Row`: `title`, `sub`, `person` or `company` or `icon` + `tone` or a time as `:lead="['7:00 AM', '45 min']"`, `v-model:done` for a checkbox in front, `to` or `:on-click` | `end`: one or two things |
+
+**One record, and figures**
+
+| Part | Props | Slots |
+|---|---|---|
+| `RecordHeader` | `title`, `sub`, `company` or `person` or `icon` or `image`, `facts: [{ icon, label }]` | `status`, `actions` |
+| `Fields` | `title`, `items: [{ label, icon, value, type }]`, `type`: `person` `people` `company` `status` `tags` `link` or none | |
+| `Timeline` | `items: [{ person or icon + tone, title, time, text?, subject? }]` | |
+| `Chart` | a frappe-ui chart in its own Panel: `title`, `sub`, `kind`, `data`, `x` (names), `y` (numbers; an array for several series), `format`: `money` `percent` or a function; `value`, `delta`, `caption` for the figure above it; `target`; `height="h-64"`. Pass `data` as `{ '3M': rows, '6M': rows, '1Y': rows }` and it draws the period tabs; `value` may then be `(rows) => string` | `actions` |
+| `Stats` | frappe-ui NumberCards in a row, 2 to 4: `items: [{ label, value, delta?, caption?, upIsGood?, target?, spark?: number[], sparkAs?: 'bar', progress? }]`. `spark` is a figure's own past and a row has one on every card or on none; `progress` is a share of a whole; a count of right now is no card: write it in the `Toolbar` or a legend. `look="strip"`: one plain card, a column each; `look="lead"`: the first is large with its chart, the rest listed beside it | |
+| `Bars` | `items: [{ label, value, display, person or company or icon }]`: a ranking | |
+| `SettingRow` | `title`, `text`, `icon`; the control goes inside | default |
+| `Status`, `Tag`, `Priority`, `Mark`, `People`, `EmptyState` | `label` + `tone` (`ring` for a stage); same; `label`; `person` or `company` or `icon`, `size` `sm` to `2xl`; `names`; `icon`, `title`, `text` and a button inside; when nothing has been added yet, `art` too, a picture of what the page will hold: `list`, `board`, `cards`, `calendar`, `chart`, `chat`, `document`, `map` | |
+
+**For one kind of job.** Read `design/references/more-parts.md` for the props
+before you use one of these, and never draw it by hand instead: `Board` with
+`BoardCard` (stages), `Split` with `SplitItem` (a queue with one open), `Week` and
+`Agenda` (time), `Canvas` with `CanvasItem` (seats, a floor, a diagram), `Writer`
+(a note, a doc), `Dial` (a ring that fills), `Steps` (a set order), `Tasks` (things
+to tick off), `Goal` (a target), `Choices` (pick one card).
+
+**An assistant**: `Chat` is the whole conversation, in `<Page fill>` or a side
+column. Read `design/references/assistant.md` first
+(`Composer`, `Attachment`, `Thinking`, `Answer`).
+
+Controls come from `frappe-ui`: `Button`, `Dialog`, `FormControl`, `Select`,
+`Combobox`, `Switch`, `DatePicker` and the rest. Hide one on a phone with
+`max-sm:hidden`, never `hidden sm:block`.
+
+**When no part fits**, build it from frappe-ui atoms (`Button`, `Badge`,
+`Avatar`) inside a `Page`, a `Panel` or a part's slot: `gap-2`, rows 44 or 56px high. An atom keeps its own look:
+pick its props, never restyle it.
+
+## Pick the layout by the job
+
+| They come to | Layout |
+|---|---|
+| find or compare records | `DataTable` |
+| get through a list | `Rows` in groups (Late, Today, Next), straight on the page; one card in `#beside`, or none |
+| follow a map, a plan or a picture | `Scene`; `Canvas` for one that is only blocks |
+| pick something | a grid of `MediaCard` if they know it by sight, or of `Card` |
+| move work through stages | `Board` |
+| go through a queue and decide on each | `Split` |
+| plan by time | `Week` |
+| do one thing (a timer, a drink to log) | `Page width="focus"`: that thing large, its button, then today's log |
+| work on one record | `RecordHeader`, then panels in one narrow column, with `Fields` in `#panel` |
+| fill a form | `Page width="narrow"`, or `Scene split="half"` when guests or customers see it |
+| ask, and have work done for them | `Chat`, with the records it talks about in `result` |
+| watch several things at once | an overview: `Page width="wide"` with `Columns`, the largest block being what they open it for |
+
+These are starting points. Merge two, or lay out your own grid in a `Page`, when
+the job has a better shape. `/` is the page they need most. Add an overview only
+for someone who would otherwise open page after page to know where things stand.
+
+## What makes it look right
+
+- Say each fact once. What the top of the page says, no row, tag or total repeats.
+- A block answers something this person asks on a normal day. The usual fillers
+  are a greeting, a progress ring, a chart of the week and a row of counts: each
+  needs a reason here. Let a page end where its content does.
+- What starts and ends the job has a button in view. One black button per view;
+  one repeated down a list is gray. Leave `size` out, on phones too, and off a
+  phone a button is as wide as its words: bigger only when the user asks.
+- Space separates first, then a gray fill, then a border: use one. No border
+  inside a border or around a fill. Cards on one page match: all outlined, or all
+  gray with `<Page cards="gray">`. No gradients, and no shadow at rest.
+- One picture leads a page. The same drawing or icon on every card or row says
+  nothing: use the face, the logo or the photo, or leave it out.
+- One 18px heading a page, 16px titles, the rest 14 and 13: amounts too. Larger
+  only when the user asks. Ready sizes (`max-w-2xl`, `rounded-5`), never `max-w-[42rem]`.
+- Colour comes from the content: faces, logos, status dots, a chart, a drawing.
+  The frame stays black, white and gray. What is late or unsafe tops its item, in
+  colour.
+- People and companies always show their face or logo.
+
+## Charts
+
+A chart is there because someone would ask its question. `kind` follows it:
+
+| Question | `kind` |
+|---|---|
+| How is it going? | `area`; `line` for two or three series (this year and last) |
+| How much each month, of what? | `bar`, with `stacked` for parts; `across` for long names |
+| What is it made of? | `share` in a narrow column, `donut` when it has room. |
+| Where do they drop off? | `funnel` |
+| When is it busy? | `heat` (`x` hour, `row` weekday, `y` count); `year` for days in a year (`x` an ISO date) |
+
+Charts sit in a `Chart` or a `Panel`. They keep frappe-ui's own colours: pass none. If the
+user asks for one, give `AppShell` an `accent` (a tone).
+
+## Data that looks real
+
+12 to 20 records for a table, 10 to 14 for a board, 8 for a grid, 4 a day for
+a week.
+
+- Real names for this trade: "Vinyasa Flow, 60 min", not "Class 1". People and
+  companies from `sketch:people`.
+- Uneven values: $12,480 and $860, one long name. Two or three records need
+  attention.
+- Numbers agree across the sidebar, the header and the rows, and say what they
+  count: 13 guests, 7 invitations.
+
+## The last look
+
+Screenshot every screen at 1440x900 and one at 390 wide. Fix faults.
+
+1. Is the one thing from your first line what the eye meets first? For each other
+   block, would they miss it? Take out what they would not.
+2. Do the edges and headers line up?
+3. Is anything cut off, badly wrapped or there twice?
 
 ## References
 
-Before you build a new screen, read the ones that match its decisions (a list
-page needs at least `lists.md` and `toolbars-and-filters.md`). Each says when to use
-the pattern, the decisions that make it look right, and a short excerpt from
-a frappe-ui app built that way. They transfer to any domain. Take a layout for
-its structure, not its content: fill its sections with what suits the request
-(a record page needs no activity timeline). Keep the reference's content when
-it fits better.
+When the parts do not cover it, as `design/references/<name>.md`:
 
-| File | Read when you decide |
-|---|---|
-| [references/app-shell.md](references/app-shell.md) | the navigation: sidebar, sections, counts, account menu, phone tab bar |
-| [references/toolbars-and-filters.md](references/toolbars-and-filters.md) | the page header, primary action, search, filters, sort, scope tabs |
-| [references/lists.md](references/lists.md) | rows and columns, density, meta lines, grouping, selection, keyboard |
-| [references/record-page.md](references/record-page.md) | a page for one record: header, tabs, field panel, activity, composer |
-| [references/cards-and-boards.md](references/cards-and-boards.md) | cards, a board of stages, a grid of previews, drag |
-| [references/status-and-colour.md](references/status-and-colour.md) | how status, priority, deadlines, categories and people are shown |
-| [references/empty-and-loading.md](references/empty-and-loading.md) | first use, no results, nothing left, loading |
-| [references/phone-layouts.md](references/phone-layouts.md) | how a desktop screen becomes a phone screen |
-| [references/motion-and-feel.md](references/motion-and-feel.md) | press and hover states, transitions, easing, reduced motion |
-| [references/phone-web.md](references/phone-web.md) | phone fixes: tap, scroll, viewport height, inputs that zoom |
-| [references/whole-files.md](references/whole-files.md) | a complete small app to start from: router, shell, list, detail |
+- `more-screens`: finished pages: a table, a record page, a board, a card grid, a split view, reports, plans
+- `more-parts`: the parts for one kind of job, with their props
+- `lists`, `record-page`, `cards-and-boards`, `toolbars-and-filters`, `app-shell`
+- `assistant`: `Chat`, with a whole page
+- `status-and-colour`, `empty-and-loading`, `motion-and-feel`, `phone-layouts`,
+  `phone-web`
 
-Sources and licences: [references/credits.md](references/credits.md).

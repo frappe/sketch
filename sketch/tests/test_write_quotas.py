@@ -414,7 +414,7 @@ class TestEveryRecipeStillFits(IntegrationTestCase):
 
 	A cap under the largest Recipe would make a starter Prototype impossible to
 	create, and the failure would only show at signup. This is the guard on
-	that, for a Recipe added later as much as for the nine vendored today.
+	that, for a Recipe added later as much as for those vendored today.
 	"""
 
 	def test_every_recipe_tree_is_inside_every_cap(self):

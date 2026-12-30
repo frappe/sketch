@@ -19,6 +19,7 @@ import json
 import os
 import re
 import time
+import traceback
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
@@ -26,19 +27,25 @@ import frappe
 from frappe.utils import strip_html
 from jsonschema import Draft202012Validator
 
-from sketch import annotations as page_annotations
 from sketch import (
+	access,
 	assets,
 	build_state,
 	checkd,
 	comments,
+	custom_sizes,
+	email_invites,
 	events,
+	outgoing,
+	pages,
+	pictures,
 	prototype,
 	prototype_files,
 	sharing,
 	thumbnails,
 	versions,
 )
+from sketch import annotations as page_annotations
 from sketch.ignored_settings import note as settings_note
 from sketch.mcp import skills
 
@@ -74,7 +81,10 @@ READ_ONLY = {
 	"list_versions",
 }
 
-DESTRUCTIVE = {"delete_file", "set_public", "restore_version"}
+DESTRUCTIVE = {"delete_file", "set_public", "set_access", "restore_version"}
+
+#: What a tool call that raises rolls back to.
+SAVEPOINT = "mcp_tool"
 
 
 def annotations(name: str) -> dict:
@@ -95,12 +105,12 @@ def call_tool(name: str, arguments: dict) -> dict:
 	"""
 	tool = TOOLS[name]
 	started = time.monotonic()
-	frappe.db.savepoint("mcp_tool")
+	frappe.db.savepoint(SAVEPOINT)
 	try:
 		validate_arguments(tool.parameters, arguments)
 		out = tool.handler(dict(arguments))
 	except Exception as e:
-		frappe.db.rollback(save_point="mcp_tool")
+		frappe.db.rollback(save_point=SAVEPOINT)
 		log_failure(name, e)
 		# The rollback above does not reach this: `events.record` only buffers,
 		# and the write happens after the request ends (`sketch/events.py`).
@@ -153,7 +163,10 @@ def log_failure(name: str, e: Exception) -> None:
 
 	The logger is fetched per call: it is bound to the site that asks for it.
 	"""
-	frappe.logger("sketch.mcp").error(f"mcp tool {name} raised: {e}", exc_info=True)
+	# The message can hold what the caller sent, so it is quoted and cut, or a line break in it
+	# would start a log line of the caller's own. The frames hold only Sketch's code.
+	frames = "".join(traceback.format_tb(e.__traceback__))
+	frappe.logger("sketch.mcp").error(f"mcp tool {name} raised: {str(e)[:500]!r}\n{frames}")
 	if not isinstance(e, frappe.ValidationError | frappe.PermissionError):
 		frappe.log_error(title=f"Sketch MCP tool {name} failed")
 
@@ -169,8 +182,7 @@ def failure_text(name: str, e: Exception) -> str:
 
 	The test is `filename` and not the class, because OSError is a much wider
 	family than the filesystem: `requests.exceptions.RequestException` is an
-	OSError too, and one escapes `sketch/checkd.py` when the network drops
-	mid-answer. Calling that a failed write would send the agent to debug the
+	OSError too. Calling that a failed write would send the agent to debug the
 	wrong thing. It names no path, so it answers with its own message.
 	"""
 	if isinstance(e, OSError) and (e.filename or e.filename2):
@@ -197,6 +209,8 @@ def reachable(args: dict):
 		frappe.throw(frappe._("prototype is required. It is the slug, not the title."))
 
 	doc = prototype.resolve_agent(slug)
+	# An agent at work is its person's first use of an invitation sent to their email.
+	email_invites.claim(doc.name, frappe.session.user)
 	# Every tool call that names a Prototype passes here, so this is where the Viewer learns the agent is at work.
 	build_state.touch(doc.name)
 	return doc, sharing.role_of(doc.name, frappe.session.user)
@@ -283,7 +297,10 @@ def record(doc, pins: list[str] | None = None) -> dict:
 		"slug": doc.slug,
 		"pin": doc.pin,
 		"upgrade_to": upgrade_to(doc.pin, pins),
-		"is_public": bool(doc.is_public),
+		"access": doc.access,
+		"access_domain": doc.access_domain or None,
+		# What clients read before there were four levels.
+		"is_public": doc.access == access.PUBLIC,
 		"url": prototype.public_url(doc),
 		"role": "owner",
 	}
@@ -328,8 +345,20 @@ RECORD_SCHEMA = {
 			"type": ["string", "null"],
 			"description": "The newest installed frappe-ui version when it is newer than pin, else null. Suggest the upgrade to the user. Do not switch without consent.",
 		},
-		"is_public": {"type": "boolean"},
-		"url": {"type": "string"},
+		"access": {
+			"type": "string",
+			"enum": list(access.LEVELS),
+			"description": "Who can open it. invited: the owner and invited people. domain: also anyone signed in with a confirmed email at access_domain. link: also anyone with the url. public: anyone, and it is listed.",
+		},
+		"access_domain": {
+			"type": ["string", "null"],
+			"description": "The organisation it is shared with. Only when access is domain.",
+		},
+		"is_public": {"type": "boolean", "description": "True when access is public."},
+		"url": {
+			"type": "string",
+			"description": "The address that works for the people in access. When access is link it holds a secret: give it to the user whole, and never put it in a prototype's files.",
+		},
 		"role": {
 			"type": "string",
 			"enum": ["owner", "editor"],
@@ -341,12 +370,18 @@ RECORD_SCHEMA = {
 			"properties": {"username": {"type": "string"}, "name": {"type": "string"}},
 		},
 	},
-	"required": ["id", "title", "slug", "pin", "upgrade_to", "is_public", "url", "role"],
+	"required": ["id", "title", "slug", "pin", "upgrade_to", "access", "is_public", "url", "role"],
 }
 
 PROTOTYPE_PARAM = {
 	"type": "string",
 	"description": "The Prototype slug, as returned by create_prototype or list_prototypes.",
+}
+
+PICTURE_ID = {
+	"type": "string",
+	"pattern": "^[0-9a-f]{32}$",
+	"description": "The id picture_links gave, once its picture is sent.",
 }
 
 
@@ -360,7 +395,7 @@ def do_list_prototypes(args: dict) -> ToolResult:
 	rows = frappe.get_list(
 		"Sketch Prototype",
 		filters={"owner": frappe.session.user},
-		fields=["name", "title", "slug", "pin", "is_public", "owner"],
+		fields=["name", "title", "slug", "pin", *access.FIELDS, "owner"],
 		order_by="modified desc",
 		limit_page_length=0,
 	)
@@ -370,7 +405,7 @@ def do_list_prototypes(args: dict) -> ToolResult:
 	# so `record` marks them as editor.
 	for name in sharing.shared_with(frappe.session.user):
 		shared = frappe.db.get_value(
-			"Sketch Prototype", name, ["name", "title", "slug", "pin", "is_public", "owner"], as_dict=True
+			"Sketch Prototype", name, ["name", "title", "slug", "pin", *access.FIELDS, "owner"], as_dict=True
 		)
 		if shared:
 			items.append(record(frappe._dict(shared), pins))
@@ -413,6 +448,70 @@ def do_create_prototype(args: dict) -> ToolResult:
 	return ToolResult(text=as_json(payload), structured=payload)
 
 
+def do_create_page(args: dict) -> ToolResult:
+	"""One call from a title and one .vue file to a committed Prototype, looked at, with a link.
+
+	A page with an error is kept and not committed, so its version is the
+	working one. A page nobody could look at, or not at every width, is
+	committed, and the answer says so.
+	"""
+	prompt = user_prompt(args)
+	doc = pages.create(args["name"], args["vue"], args.get("files") or [], args.get("pictures"))
+	# The check opens the page through a second request, which reads only what is committed. That ends the
+	# savepoint this call runs in, so it is opened again.
+	frappe.db.commit()
+	frappe.db.savepoint(SAVEPOINT)
+	pictures.drop([one["id"] for one in args.get("pictures") or []])
+
+	seen = pages.look(doc)
+	content = [block for report in seen.reports for block in picture_blocks(report)]
+	report = seen.report
+	if report:
+		events.record(events.CHECK, prototype=doc.name, ok=not seen.broken, detail=str(report.get("status")))
+
+	if seen.broken:
+		# The Viewer says the agent is still at it, not that the page is broken.
+		build_state.touch(doc.name)
+	else:
+		end_request(doc, prompt)
+
+	message = page_message(doc, seen)
+	payload = {
+		**record(doc),
+		"page": pages.PAGE,
+		"committed": not seen.broken,
+		"check": report,
+		"message": message,
+	}
+	text = f"{message}\n\n{check_text(report)}" if report else message
+	return ToolResult(text=text, structured=payload, content=content)
+
+
+def page_message(doc, seen: pages.Look) -> str:
+	"""What happened to the page and what to do next, for the agent."""
+	url = prototype.public_url(doc)
+	where = f"prototype {doc.slug}, path {pages.PAGE}"
+	if seen.broken:
+		return (
+			f"The page is saved but not committed: the check found an error. Fix it with edit_file ({where}), "
+			f"call check, then commit with the user's prompt. Do not call create_page again: it makes a second page. {url}"
+		)
+	if seen.missed:
+		sizes = " and at ".join(f"{v['width']}x{v['height']}" for v in seen.missed)
+		hangs = " The page itself may be what hangs." if checkd.timed_out(seen.reason) else ""
+		return (
+			f"The page is saved and committed: {url} Only the user can open it. Nobody has looked at it yet "
+			f"at {sizes}: {seen.reason.rstrip('.')}.{hangs} "
+			f"Call check with screenshot at {sizes} before you give the user the link. "
+			f"To fix something: edit_files ({where}), then commit."
+		)
+
+	return (
+		f"The page is saved, checked and committed: {url} Only the user can open it. Look at the pictures. "
+		f"If something is wrong, fix all of it in one edit_files call ({where}), then commit."
+	)
+
+
 def do_list_files(args: dict) -> ToolResult:
 	doc, _role = reachable(args)
 	payload = {"files": prototype_files.list_files(doc.name)}
@@ -425,7 +524,7 @@ def do_read_files(args: dict) -> ToolResult:
 	if not isinstance(paths, list) or not paths:
 		frappe.throw(frappe._("paths must be a list of one or more relative paths"))
 
-	payload = {"files": prototype_files.read_files(doc.name, paths)}
+	payload = {"files": outgoing.files(doc.name, paths)}
 	return ToolResult(text=as_json(payload), structured=payload, content=upgrade_note(doc))
 
 
@@ -449,7 +548,26 @@ def do_write_files(args: dict) -> ToolResult:
 	written = prototype_files.write_files(doc.name, files)
 	versions.note_write(doc.name, written, existed, by)
 	text = "Wrote {0} file(s): {1}".format(len(written), ", ".join(written))
+	if not doc.is_page and hand_built(doc.name, files):
+		text += "\n" + PARTS_NOTE
 	return ToolResult(text=text + settings_note(doc, written))
+
+
+# An agent that never read the skills builds every screen from bare divs. This is the moment it can still change course.
+PARTS_NOTE = (
+	"Note: these pages are built by hand. Sketch has finished parts in `sketch:ui` (app shell, tables, boards, cards, "
+	"charts, forms), and screens built from them look better. If this is an app screen, call get_skill with no "
+	"arguments and rebuild the pages from the parts before you go on."
+)
+
+
+def hand_built(name: str, files: list[dict]) -> bool:
+	"""True when a first draft gets pages and nothing in it uses `sketch:ui`. Once any version exists, a fork's first one too, the design is the user's own and is left alone."""
+	pages = [f for f in files if re.fullmatch(r"src/pages/.+\.vue", f.get("path") or "")]
+	if not pages or versions.history(name):
+		return False
+	sources = [row["path"] for row in prototype_files.list_files(name) if row["path"].endswith((".vue", ".ts"))]
+	return not any("sketch:ui" in row["content"] for row in prototype_files.read_files(name, sources))
 
 
 def do_edit_file(args: dict) -> ToolResult:
@@ -467,6 +585,20 @@ def do_edit_file(args: dict) -> ToolResult:
 	return ToolResult(text=f"Edited {path}." + settings_note(doc, [path]))
 
 
+def do_picture_links(args: dict) -> ToolResult:
+	"""Addresses the agent sends pictures to with curl, so it never types one out."""
+	held = [{"id": one, "url": pictures.address(one)} for one in pictures.offer(args["count"])]
+	lines = "\n".join(f"{one['id']}: curl -sS -T <file> '{one['url']}'" for one in held)
+	return ToolResult(
+		text=(
+			f"Run one command for each picture, with its path in place of <file>. Each answers the size it is kept at. "
+			f"Then pass the ids to create_page as `pictures`, or one to upload_asset. "
+			f"They are good for {pictures.HELD_SECONDS // 60} minutes.\n{lines}"
+		),
+		structured={"pictures": held},
+	)
+
+
 def do_upload_asset(args: dict) -> ToolResult:
 	"""Keep images inside the existing source tree and permission boundary."""
 	doc, role = reachable(args)
@@ -481,11 +613,18 @@ def do_upload_asset(args: dict) -> ToolResult:
 			)
 	elif not path.startswith("src/assets/") or not path.endswith(".js"):
 		frappe.throw("path must be a JavaScript module under src/assets/, such as src/assets/logo.js")
-	content = assets.image_module(args["data_base64"], args["mime_type"])
+	if args.get("id"):
+		content = pictures.take(args["id"])
+	elif args.get("data_base64") and args.get("mime_type"):
+		content = assets.image_module(args["data_base64"], args["mime_type"])
+	else:
+		frappe.throw("Pass the id picture_links gave you, or data_base64 with its mime_type")
 	guard_editor_write(doc, role, [{"path": path, "content": content}])
 	existed = {path} if os.path.isfile(prototype_files.safe_join(doc.name, path)) else set()
 	prototype_files.write_files(doc.name, [{"path": path, "content": content}])
 	versions.note_write(doc.name, [path], existed, by)
+	if args.get("id"):
+		pictures.drop([args["id"]])
 	return ToolResult(
 		text=f"Uploaded {path}. Import its default export and bind it to an image's src. The image works in checks without external requests."
 	)
@@ -517,6 +656,18 @@ def do_delete_file(args: dict) -> ToolResult:
 	return ToolResult(text=f"Deleted {path}.")
 
 
+def end_request(doc, prompt: str, summary: str | None = None, role: str = "owner"):
+	"""Record what the agent's request changed. Returns the version, or None when no file changed."""
+	version = versions.commit(doc, prompt, summary, by=editor_of(role))
+	# The owner's agent finished its request, recorded or not: the Viewer stops saying it is building
+	# (sketch/build_state.py). An editor's commit and the App's own commits leave it alone.
+	if role == "owner":
+		build_state.settle(doc.name)
+	if version:
+		thumbnails.request_refresh(doc.name)
+	return version
+
+
 def do_commit(args: dict) -> ToolResult:
 	"""File every change since the last version under the user's prompt.
 
@@ -527,18 +678,13 @@ def do_commit(args: dict) -> ToolResult:
 	summary = args.get("summary")
 	summary = summary.strip() if isinstance(summary, str) else None
 
-	version = versions.commit(doc, prompt, summary or None, by=editor_of(role))
-	# The owner's agent finished its request, recorded or not: the Viewer stops saying it is building
-	# (sketch/build_state.py). An editor's commit and the App's own commits leave it alone.
-	if role == "owner":
-		build_state.settle(doc.name)
+	version = end_request(doc, prompt, summary or None, role)
 	if version is None:
 		return ToolResult(
 			text="No file changed since the last version. Nothing recorded.",
 			structured={"recorded": False},
 		)
 
-	thumbnails.request_refresh(doc.name)
 	payload = {
 		"recorded": True,
 		"sequence": version.sequence,
@@ -809,7 +955,7 @@ def loose_hint(i: int, selector: str) -> str:
 
 
 def do_get_skill(args: dict) -> ToolResult:
-	"""The whole guide, or one skill file by `<skill>/<path>`."""
+	"""What to read before building, or one skill or file."""
 	if "file" not in args:
 		return ToolResult(text=skills.guide())
 	try:
@@ -824,8 +970,14 @@ def do_set_public(args: dict) -> ToolResult:
 	if not isinstance(is_public, bool):
 		frappe.throw(frappe._("is_public must be true or false"))
 
-	doc.is_public = 1 if is_public else 0
-	doc.save()
+	access.set_level(doc, access.PUBLIC if is_public else access.INVITED)
+	payload = record(doc)
+	return ToolResult(text=as_json(payload), structured=payload)
+
+
+def do_set_access(args: dict) -> ToolResult:
+	doc = owned(args)
+	access.set_level(doc, args["access"])
 	payload = record(doc)
 	return ToolResult(text=as_json(payload), structured=payload)
 
@@ -856,6 +1008,22 @@ def do_check(args: dict) -> ToolResult:
 	options = {key: args[key] for key in ("routes", "viewport", "full_page") if key in args}
 	report = checkd.run(doc, screenshot=screenshot, thumbnails=False, **options)
 
+	# A Page has the page skill's own sizes. The kit's scale is for app screens.
+	if not doc.is_page:
+		report["looks"] = [*(report.get("looks") or []), *custom_sizes.looks(prototype_files.read_tree(doc.name))]
+	content = picture_blocks(report)
+	uncommitted = versions.pending_count(doc.name, editor_of(role))
+	report["uncommitted"] = uncommitted
+	status = str(report.get("status") or "unknown")
+	# The quality signal for the whole product: how often an agent writes Vue
+	# that does not build. A check that never reached the browser raises out of
+	# `checkd.run` above and is a failed `tool_call` instead, with no row here.
+	events.record(events.CHECK, prototype=doc.name, ok=status == "ok", detail=status)
+	return ToolResult(text=check_text(report, uncommitted), structured=report, content=content)
+
+
+def picture_blocks(report: dict) -> list[dict]:
+	"""The report's screenshots as labeled content blocks, taken out of the report."""
 	shots = report.pop("screenshots", None) or []
 	report.pop("thumbnails", None)
 
@@ -871,14 +1039,8 @@ def do_check(args: dict) -> ToolResult:
 				{"type": "image", "data": shot["png_base64"], "mimeType": "image/png"},
 			]
 		)
-	uncommitted = versions.pending_count(doc.name, editor_of(role))
-	report["uncommitted"] = uncommitted
-	status = str(report.get("status") or "unknown")
-	# The quality signal for the whole product: how often an agent writes Vue
-	# that does not build. A check that never reached the browser raises out of
-	# `checkd.run` above and is a failed `tool_call` instead, with no row here.
-	events.record(events.CHECK, prototype=doc.name, ok=status == "ok", detail=status)
-	return ToolResult(text=check_text(report, uncommitted), structured=report, content=content)
+
+	return content
 
 
 def check_text(report: dict, uncommitted: int = 0) -> str:
@@ -894,6 +1056,9 @@ def check_text(report: dict, uncommitted: int = 0) -> str:
 		lines.append(f"warning {entry.get('kind')}: {entry.get('file')} {entry.get('message')}")
 	for entry in report.get("consoleErrors") or []:
 		lines.append(f"console: {entry}")
+	# Measured on the rendered page (checkd/looks.mjs) and read in the source (custom_sizes.py). Not an error, so the status stays as it is.
+	for entry in report.get("looks") or []:
+		lines.append(f"looks off {entry.get('route')}: {entry.get('message')}")
 	if "visited" in report:
 		lines.append("visited: " + (", ".join(report["visited"]) or "none"))
 	if report.get("viewport"):
@@ -932,6 +1097,7 @@ CHECK_SCHEMA = {
 		"errors": {"type": "array", "items": {"type": "object"}},
 		"warnings": {"type": "array", "items": {"type": "object"}},
 		"consoleErrors": {"type": "array"},
+		"looks": {"type": "array"},
 		"routes": {"type": "array", "items": {"type": "string"}},
 		"visited": {"type": "array", "items": {"type": "string"}},
 		"viewport": {"type": "object"},
@@ -1028,7 +1194,7 @@ def build_tools() -> dict[str, Tool]:
 		for tool in [
 			Tool(
 				name="list_prototypes",
-				description="List your Prototypes, and the ones other people invited you to edit. Returns id, title, slug, pin, upgrade_to, is_public, url and role for each one. The slug is what every other tool takes as `prototype`. Role \"editor\" means somebody else owns it: you can only add options under src/variants/@<your username>/. Read the contribute skill first.",
+				description="List your Prototypes, and the ones other people invited you to edit. Returns id, title, slug, pin, upgrade_to, access, url and role for each one. The slug is what every other tool takes as `prototype`. Role \"editor\" means somebody else owns it: you can only add options under src/variants/@<your username>/. Read the contribute skill first.",
 				parameters={"type": "object", "properties": {}},
 				handler=do_list_prototypes,
 				output_schema={
@@ -1079,6 +1245,75 @@ def build_tools() -> dict[str, Tool]:
 				},
 				handler=do_create_prototype,
 				output_schema=RECORD_SCHEMA,
+			),
+			Tool(
+				name="create_page",
+				description="Make one thing somebody reads (a report, a plan, a review, a comparison, a dashboard) in one call: the page is saved, checked in a browser and committed, and this returns its link and a picture of it. Read the page skill first (get_skill with file page/SKILL.md); it is the only one a page needs. Write no App.vue and no router. If the check finds an error, the page is kept and not committed: fix it with edit_file, then check and commit. Only the user can open the link until set_public. For an app or a screen people click through, use create_prototype.",
+				parameters={
+					"type": "object",
+					"properties": {
+						"name": {
+							"type": "string",
+							"minLength": 1,
+							"description": "A short title. The link comes from it and never changes.",
+						},
+						"prompt": {
+							"type": "string",
+							"minLength": 1,
+							"description": "The user's message for this request, word for word.",
+						},
+						"vue": {
+							"type": "string",
+							"minLength": 1,
+							"description": f"The page, one Vue single-file component. Saved as {pages.PAGE}.",
+						},
+						"files": {
+							"type": "array",
+							"description": "Only when the page needs them: a data file such as src/data.ts, or a component such as src/components/Timeline.vue.",
+							"items": {
+								"type": "object",
+								"properties": {
+									"path": {"type": "string"},
+									"content": {"type": "string"},
+								},
+								"required": ["path", "content"],
+							},
+						},
+						"pictures": {
+							"type": "array",
+							"maxItems": pictures.MAX_AT_ONCE,
+							"description": "Screenshots you sent with picture_links. Each is saved as src/assets/<name>.js: import it from '../assets/<name>.js' and give it to `Screen` as src.",
+							"items": {
+								"type": "object",
+								"properties": {
+									"name": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,40}$"},
+									"id": PICTURE_ID,
+								},
+								"required": ["name", "id"],
+							},
+						},
+					},
+					"required": ["name", "prompt", "vue"],
+				},
+				handler=do_create_page,
+				output_schema={
+					**RECORD_SCHEMA,
+					"properties": {
+						**RECORD_SCHEMA["properties"],
+						"page": {"type": "string", "description": "The path of the page's file."},
+						"committed": {
+							"type": "boolean",
+							"description": "False when the check found an error: fix it, then check and commit.",
+						},
+						"check": {
+							**CHECK_SCHEMA,
+							"type": ["object", "null"],
+							"description": "What the check found. Null when nobody has looked at the page yet.",
+						},
+						"message": {"type": "string", "description": "What happened and what to do next."},
+					},
+					"required": [*RECORD_SCHEMA["required"], "page", "committed", "check", "message"],
+				},
 			),
 			Tool(
 				name="list_files",
@@ -1204,8 +1439,34 @@ def build_tools() -> dict[str, Tool]:
 				handler=do_edit_files,
 			),
 			Tool(
+				name="picture_links",
+				description="Send pictures from your disk, such as screenshots, without typing them out. Returns an id and a one-time address for each; send a file with curl, then pass the id to create_page or upload_asset. PNG, JPEG or WebP, up to 10 MB; Sketch makes them smaller. Needs a shell: without one, use upload_asset with data_base64.",
+				parameters={
+					"type": "object",
+					"properties": {
+						"count": {"type": "integer", "minimum": 1, "maximum": pictures.MAX_AT_ONCE}
+					},
+					"required": ["count"],
+				},
+				handler=do_picture_links,
+				output_schema={
+					"type": "object",
+					"properties": {
+						"pictures": {
+							"type": "array",
+							"items": {
+								"type": "object",
+								"properties": {"id": {"type": "string"}, "url": {"type": "string"}},
+								"required": ["id", "url"],
+							},
+						}
+					},
+					"required": ["pictures"],
+				},
+			),
+			Tool(
 				name="upload_asset",
-				description="Upload an image as a JavaScript module exporting a data URL. Import that module and bind the export to an image's src. Images work in checks without external network access. At most 512000 decoded bytes. Replaces an existing module at the same path; normal file and tree quotas apply.",
+				description="Upload an image as a JavaScript module exporting a data URL. For a file on your disk, call picture_links first and pass its id here: that is far quicker than data_base64. Import that module and bind the export to an image's src. Images work in checks without external network access. At most 512000 decoded bytes. Replaces an existing module at the same path; normal file and tree quotas apply.",
 				parameters={
 					"type": "object",
 					"properties": {
@@ -1220,10 +1481,11 @@ def build_tools() -> dict[str, Tool]:
 							"type": "string",
 							"minLength": 4,
 							"maxLength": ((assets.MAX_ASSET_BYTES + 2) // 3) * 4,
-							"description": "Base64 image bytes, without a data URL prefix.",
+							"description": "Base64 image bytes, without a data URL prefix. With mime_type, in place of id.",
 						},
+						"id": PICTURE_ID,
 					},
-					"required": ["prototype", "path", "mime_type", "data_base64"],
+					"required": ["prototype", "path"],
 				},
 				handler=do_upload_asset,
 			),
@@ -1255,7 +1517,7 @@ def build_tools() -> dict[str, Tool]:
 								"maxLength": 2048,
 								"pattern": r"^/(?!/)[^\\\s]*$",
 							},
-							"description": "Concrete router paths to check instead of automatic discovery, such as /proposals/123 or /schedule?day=2.",
+							"description": "Concrete router paths to check instead of automatic discovery, such as /proposals/123 or /schedule?day=2. A page with variants is drawn once for each option; to see one alone, name it: /listings?v=listing-card.figure.",
 						},
 						"viewport": {
 							"type": "object",
@@ -1486,13 +1748,13 @@ def build_tools() -> dict[str, Tool]:
 			),
 			Tool(
 				name="get_skill",
-				description="Every Sketch skill in one text, for clients without MCP skills support: brief (check a thin request), prototype (files, imports, rules, verify), ui-basics and design (how it should look, with references), variants (Variants and demo states), review, and contribute. Read it first, before you write any file. Pass `file` to read one reference file it lists, such as design/references/lists.md.",
+				description="How to build with Sketch, for clients without MCP skills support. For something people read (a report, a plan, a review), pass `file` page/SKILL.md: it is all you need for create_page. For a prototype, call it first, with no arguments, before you write any file: it returns what to read before building (the brief, the files and imports, the ready-made parts and how a screen should look, design options). Pass `file` for another skill (review, contribute) or a reference file it names, such as design/references/lists.md.",
 				parameters={
 					"type": "object",
 					"properties": {
 						"file": {
 							"type": "string",
-							"description": "One skill file as <skill>/<path>, such as design/references/lists.md. Omit for the whole guide.",
+							"description": "A skill name, such as review, or one file as <skill>/<path>, such as design/references/lists.md. Omit to get what to read before building.",
 						}
 					},
 				},
@@ -1500,13 +1762,27 @@ def build_tools() -> dict[str, Tool]:
 			),
 			Tool(
 				name="set_public",
-				description="Turn the public link on or off. Public means anyone with the URL can open the Prototype.",
+				description="Make a Prototype public, or open to invited people only. Public means anyone can open it, and it is listed in public prototypes. set_access also offers the levels between.",
 				parameters={
 					"type": "object",
 					"properties": {"prototype": PROTOTYPE_PARAM, "is_public": {"type": "boolean"}},
 					"required": ["prototype", "is_public"],
 				},
 				handler=do_set_public,
+				output_schema=RECORD_SCHEMA,
+			),
+			Tool(
+				name="set_access",
+				description="Choose who can open a Prototype. invited: only the owner and invited people. domain: also anyone signed in with a confirmed email at the owner's organisation; the owner adds their work email in Sketch first. link: also anyone with the returned url, without signing in; it is not listed. public: anyone, and it is listed in public prototypes. Leaving link ends that url for good. Only change it when the user asks.",
+				parameters={
+					"type": "object",
+					"properties": {
+						"prototype": PROTOTYPE_PARAM,
+						"access": {"type": "string", "enum": list(access.LEVELS)},
+					},
+					"required": ["prototype", "access"],
+				},
+				handler=do_set_access,
 				output_schema=RECORD_SCHEMA,
 			),
 			Tool(

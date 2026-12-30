@@ -34,7 +34,7 @@ import {
 	type PropStep,
 } from './tweaks'
 import { onFrame } from './frame'
-import { screenClip } from './view'
+import { chrome, screenClip } from './view'
 
 const props = defineProps<{ live: boolean }>()
 const live = computed(() => props.live)
@@ -558,7 +558,8 @@ watch(live, (on) => {
 		>
 			<div
 				v-if="!sel"
-				class="pointer-events-none fixed right-4 top-4 z-[2147483000] rounded-5 border border-outline-gray-2 bg-surface-elevation-2 px-2.5 py-1.5 text-sm text-ink-gray-6 shadow-sm"
+				:class="chrome.share ? 'right-3 top-12' : 'right-4 top-4'"
+				class="pointer-events-none fixed z-[2147483000] rounded-5 border border-outline-gray-2 bg-surface-elevation-2 px-2.5 py-1.5 text-sm text-ink-gray-6 shadow-sm"
 			>
 				Click an element to tweak it. Shift-click adds more. Hold Space to peek.
 			</div>

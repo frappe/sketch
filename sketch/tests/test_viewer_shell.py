@@ -222,11 +222,11 @@ class TestFrame(ShellCase):
 
 
 class TestAccessIsUnchanged(ShellCase):
-	def test_a_private_prototype_is_404_to_the_uninvited_and_a_guest(self):
-		for user in (self.reader, "Guest"):
-			for params in ({}, {"frame": "1"}):
-				with self.subTest(user=user, **params):
-					self.assertIsNone(self.renderer(user, self.private, **params))
+	def test_a_private_prototype_is_404_to_the_uninvited_and_its_frame_to_a_guest(self):
+		"""The page itself sends a guest to /login (test_viewer_access)."""
+		for user, params in ((self.reader, {}), (self.reader, {"frame": "1"}), ("Guest", {"frame": "1"})):
+			with self.subTest(user=user, **params):
+				self.assertIsNone(self.renderer(user, self.private, **params))
 
 	def test_the_owner_opens_a_private_shell_and_frame(self):
 		self.assertEqual(self.renderer(self.owner, self.private).mode, "shell")

@@ -18,9 +18,15 @@ reason when the server is not up.
 import functools
 import json
 import os
+import re
 import shutil
+import socket
 import subprocess
+import tempfile
+import time
 import unittest
+from threading import Thread
+from unittest.mock import patch
 
 import frappe
 import requests
@@ -74,6 +80,35 @@ def request(method: str, path: str, **kwargs) -> requests.Response:
 	kwargs.setdefault("timeout", 60)
 	kwargs.setdefault("allow_redirects", False)
 	return requests.request(method, base_url() + path, headers=headers, **kwargs)
+
+
+def app_get(path: str, headers: dict | None = None):
+	"""One GET through Frappe's own web app in this process, in a thread as a web worker is. Needs no server,
+	and a patch the test holds reaches it. The answer is read whole, and nothing of the request outlives it."""
+	site, answers = frappe.local.site, []
+
+	def run():
+		with patch("frappe.app.get_site_name", return_value=site):
+			response = frappe.utils.get_test_client(use_cookies=False).get(path, headers=headers)
+			response.get_data()
+			response.close()
+			answers.append(response)
+
+	worker = Thread(target=run)
+	worker.start()
+	worker.join()
+	return answers[0]
+
+
+def left_for_github(redirect_to: str | None = None) -> tuple[str, dict]:
+	"""The `state` a browser that pressed "Continue with GitHub" left with, and its cookies."""
+	from frappe.utils.oauth import create_oauth_state
+
+	from sketch import github_link
+
+	state, secret = create_oauth_state(redirect_to), frappe.generate_hash(length=32)
+	frappe.cache.set_value(github_link._key("start", state), github_link._hash(secret), expires_in_sec=60)
+	return state, {github_link.BROWSER_COOKIE: secret}
 
 
 def webserver_reason() -> str | None:
@@ -185,13 +220,52 @@ def require_checkd_install() -> None:
 		raise unittest.SkipTest(reason)
 
 
+def start_checkd(case) -> str:
+	"""A check service from this checkout, on a free port, for one test class. Returns its URL."""
+	with socket.socket() as sock:
+		sock.bind(("127.0.0.1", 0))
+		port = sock.getsockname()[1]
+	url = f"http://127.0.0.1:{port}/check"
+	log = tempfile.TemporaryFile()
+	case.addClassCleanup(log.close)
+	server = subprocess.Popen(
+		["node", os.path.join(frappe.get_app_path("sketch"), "..", "checkd", "checkd.mjs")],
+		env={**os.environ, "SKETCH_CHECKD_PORT": str(port)},
+		stdout=log,
+		stderr=log,
+	)
+
+	def stop():
+		server.terminate()
+		try:
+			server.wait(timeout=10)
+		except subprocess.TimeoutExpired:
+			server.kill()
+			server.wait()
+
+	case.addClassCleanup(stop)
+	for _ in range(100):
+		try:
+			requests.get(url, timeout=1)
+			return url
+		except requests.ConnectionError:
+			if server.poll() is not None:
+				log.seek(0)
+				raise AssertionError(log.read().decode())
+			time.sleep(0.1)
+
+	raise AssertionError("test check service did not start")
+
+
 def playwright_entry(root: str) -> str:
 	"""The file a node case imports playwright from, under one node_modules folder."""
 	return os.path.join(root, "playwright", "index.mjs")
 
 
 def _has_playwright(root: str) -> bool:
-	return os.path.isfile(os.path.join(root, "playwright", "package.json")) and os.path.isfile(playwright_entry(root))
+	return os.path.isfile(os.path.join(root, "playwright", "package.json")) and os.path.isfile(
+		playwright_entry(root)
+	)
 
 
 def _playwright_reason(root: str | None, missing: str) -> str | None:
@@ -245,7 +319,9 @@ def browser_reason(root: str) -> str | None:
 		return None
 
 	# An error the probe cannot catch (a node too old to parse it) ends with a `Node.js v…` footer that says nothing.
-	lines = [line.strip() for line in run.stderr.splitlines() if line.strip() and not line.startswith("Node.js v")]
+	lines = [
+		line.strip() for line in run.stderr.splitlines() if line.strip() and not line.startswith("Node.js v")
+	]
 	last = lines[-1] if lines else f"exit code {run.returncode}"
 	if run.returncode == _NO_LAUNCH:
 		return f"playwright under {root} cannot launch Chromium ({last}): run `npx playwright install chromium` there"
@@ -308,9 +384,7 @@ def require_runtime() -> None:
 	without one. The Runtime is a build artifact and is not in git.
 	"""
 	if newest_runtime() is None:
-		raise unittest.SkipTest(
-			"no Runtime is built under sketch/public/runtimes; run runtime/build-all.sh"
-		)
+		raise unittest.SkipTest("no Runtime is built under sketch/public/runtimes; run runtime/build-all.sh")
 
 
 def newest_runtime() -> str | None:
@@ -367,7 +441,14 @@ def drop_user(email: str) -> None:
 	frappe.db.commit()
 
 
-def make_prototype(owner: str, slug: str, files: dict | None = None, is_public: bool = False, title: str | None = None):
+def make_prototype(
+	owner: str,
+	slug: str,
+	files: dict | None = None,
+	is_public: bool = False,
+	title: str | None = None,
+	access: str = "",
+):
 	"""Create one Prototype owned by `owner`, with an optional file tree.
 
 	Frappe writes the session user into `owner` on insert, so the session is
@@ -383,7 +464,7 @@ def make_prototype(owner: str, slug: str, files: dict | None = None, is_public: 
 		doc.title = title or slug
 		doc.slug = slug
 		doc.pin = prototype.newest_pin()
-		doc.is_public = 1 if is_public else 0
+		doc.access = access or ("public" if is_public else "invited")
 		doc.insert(ignore_permissions=True)
 
 	if doc.owner != owner:
@@ -420,10 +501,7 @@ def signed_viewer_url(doc, theme: str = "light", ttl_seconds: int = 600) -> str:
 
 	stamp = signature.mint(doc.name, ttl_seconds=ttl_seconds)
 	username = username_of(doc.owner)
-	return (
-		f"{base_url()}/u/{username}/{doc.slug}"
-		f"?theme={theme}&exp={stamp['exp']}&sig={stamp['sig']}"
-	)
+	return f"{base_url()}/u/{username}/{doc.slug}?theme={theme}&exp={stamp['exp']}&sig={stamp['sig']}"
 
 
 def data_slot(html: str) -> dict:
@@ -462,6 +540,15 @@ def shell_slot(html: str) -> dict:
 	return json.loads(html[start:end])
 
 
+def closed_slot(html: str) -> dict:
+	"""The boot JSON of the page for a prototype this person can't open (`sketch/viewer.py` render_closed)."""
+	found = re.search(r'<script id="sketch-closed" type="application/json">(.*?)</script', html, re.DOTALL)
+	if not found:
+		raise AssertionError("the served page has no sketch-closed slot")
+
+	return json.loads(found.group(1))
+
+
 def credential_keys(value, path: str = "") -> list[str]:
 	"""Every key, at any depth, that names a credential: a signature or its expiry, a ticket, a CSRF token.
 
@@ -471,7 +558,12 @@ def credential_keys(value, path: str = "") -> list[str]:
 	if isinstance(value, dict):
 		for key, item in value.items():
 			name = str(key).lower()
-			if name in ("exp", "sig") or name.endswith(("_sig", "_exp")) or "ticket" in name or "csrf" in name:
+			if (
+				name in ("exp", "sig")
+				or name.endswith(("_sig", "_exp"))
+				or "ticket" in name
+				or "csrf" in name
+			):
 				found.append(f"{path}{key}")
 			found += credential_keys(item, f"{path}{key}.")
 	elif isinstance(value, list):

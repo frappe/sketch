@@ -279,6 +279,10 @@ def _rows(notes) -> list[dict]:
 
 def _invite(name: str, editor: str) -> str:
 	"""The editor's invitation row. One that is not invited has none, and nothing of theirs is read or written."""
+	from sketch import email_invites
+
+	# Invited by email while they had the page open: this is their first use of the seat.
+	email_invites.claim(name, editor)
 	row = frappe.db.get_value(EDITOR, {"prototype": name, "user": editor}, "name")
 	if not row:
 		raise frappe.DoesNotExistError

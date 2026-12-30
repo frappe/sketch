@@ -21,7 +21,6 @@ credits.md).
   `inputmode="decimal"` for amounts, `type="email"`, `type="tel"`,
   `enterkeyhint="search"` or `"send"` so the return key says what it does.
 - Never disable zoom to stop the input zoom; fix the font size.
-- Big targets: rows and sheet items at least `h-11` (44px); icon buttons in a
-  phone header `size="lg"` (40px, the largest `Button`).
+- Big targets: rows and sheet items at least `h-11` (44px).
 - `check` with `viewport: {"width": 390, "height": 844}` shows layout, not
   touch feel. Say what you could not verify.

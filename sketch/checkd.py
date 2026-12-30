@@ -3,15 +3,18 @@
 
 """The client for sketch-checkd, the Node service that opens the Viewer.
 
-Two callers, one wire format. `sketch/mcp/tools.py` asks for a report the agent
-reads. `sketch/thumbnails.py` asks for the card images. Both need the same
-signed Viewer URL and the same error handling, so both come through here rather
-than each holding its own copy of Contract 5.
+Three callers, one wire format. `sketch/mcp/tools.py` asks for a report the
+agent reads. `sketch/pages.py` asks for one per width of a new page.
+`sketch/thumbnails.py` asks for the card images. All need the same signed Viewer
+URL and the same error handling, so all come through here rather than each
+holding its own copy of Contract 5.
 
-This module knows nothing about what the answer means. It posts, it validates
-that the answer is JSON, and it turns every transport failure into a readable
-`frappe.throw`. The report is the caller's to read.
+No answer from the service is `Unavailable`: a busy slot, and every transport
+failure. checkd's own failure comes back as a report, and `fault` tells it from
+one about the page. The rest of the report is the caller's to read.
 """
+
+import re
 
 import frappe
 
@@ -25,10 +28,14 @@ URL = "http://127.0.0.1:8010/check"
 #: cannot have.
 TIMEOUT = 35
 
-#: How long one user's claim on the inline browser path lives. A little under
-#: TIMEOUT: the key expires by itself, so a killed worker cannot lock an
-#: account out, and a caller who waits out the cooldown gets the slot back.
-COOLDOWN_SECONDS = 20
+#: How long one user's claim on the inline browser path lives. As long as a run
+#: can take, so a long check is never joined by a second one. The key expires by
+#: itself, so a killed worker cannot lock an account out.
+COOLDOWN_SECONDS = TIMEOUT
+
+
+class Unavailable(frappe.ValidationError):
+	"""The service gave no answer: the account has a check running, or the wire failed."""
 
 
 def viewer_url(doc, theme: str = "light") -> str:
@@ -57,11 +64,12 @@ def slot_key(user: str) -> bytes:
 
 
 def claim_slot() -> None:
-	"""One inline browser run per user at a time. Raises when a run is live.
+	"""One inline browser run per user at a time. Raises `Unavailable` when a run is live.
 
-	`run` blocks a web worker for up to TIMEOUT seconds, and two doors reach it
-	with a session: `mcp.tools.do_check` and `api.refresh_preview`. Without
-	this, one account holds every worker on the site.
+	`run` blocks a web worker for up to TIMEOUT seconds, and three doors reach it
+	with a session: `mcp.tools.do_check`, `pages.look` and
+	`api.refresh_preview`. Without this, one account holds every worker on the
+	site.
 
 	`cache().set_value` has no `if_not_exists` on this Frappe version, so this
 	uses the Redis SET NX EX under it. A cache that is down allows the run: the
@@ -79,7 +87,7 @@ def claim_slot() -> None:
 
 	if not claimed:
 		frappe.throw(
-			frappe._("A check is already running for your account. Try again in a few seconds.")
+			frappe._("A check is already running for your account. Try again in a few seconds."), Unavailable
 		)
 
 	# Only the request that took the claim may give it back. A background
@@ -103,6 +111,30 @@ def release_slot() -> None:
 		pass
 
 
+#: How a check that ran out of time reads: this client's own words, checkd's cap, a wait inside Playwright,
+#: and the walk giving up on a route. The cap's sentence is in checkd/checkd.mjs and the walk's in checkd/check-lib.mjs:
+#: change them together with this.
+TIMED_OUT = re.compile(r"did not answer in|did not finish in|Timeout \d+ms exceeded|the check ran out of time")
+
+
+def timed_out(reason: str) -> bool:
+	"""Whether a `fault` or an `Unavailable` was the clock. Then the page itself may be what hangs."""
+	return bool(TIMED_OUT.search(reason))
+
+
+def fault(report: dict) -> str:
+	"""Why the service gave no answer about the page, or "" when it looked at it.
+
+	checkd answers its own failure (busy, out of time, no browser) as a normal
+	report with one error of the kind `checkd`.
+	"""
+	for entry in report.get("errors") or []:
+		if entry.get("kind") == "checkd":
+			return entry.get("message") or "the check service failed"
+
+	return ""
+
+
 def run(
 	doc,
 	screenshot: bool = False,
@@ -112,12 +144,13 @@ def run(
 	viewport: dict | None = None,
 	full_page: bool = False,
 ) -> dict:
-	"""POST to sketch-checkd and return the report. Contract 5.
+	"""POST to sketch-checkd and return the report. Contract 5. Raises `Unavailable` when there is none.
 
 	`screenshot` returns light PNGs for visited routes. Optional routes and
 	viewport select the captures; full_page includes content below the fold.
-	`thumbnails` is the card images: the home route, once per theme. They are
-	independent, and a caller that wants neither pays for neither.
+	`thumbnails` is the card images: the page a visitor lands on, once per
+	theme. They are independent, and a caller that wants neither pays for
+	neither.
 
 	The claim `claim_slot` took is released here, on every way out. A run that
 	throws must free the slot too, or one crashed check locks the account out
@@ -146,21 +179,25 @@ def run(
 			frappe.throw(
 				frappe._("the check service is not running at {0}. Ask the site owner to start it.").format(
 					URL
-				)
+				),
+				Unavailable,
 			)
 		except requests.exceptions.Timeout:
-			frappe.throw(frappe._("the check service did not answer in {0}s").format(TIMEOUT))
+			frappe.throw(frappe._("the check service did not answer in {0}s").format(TIMEOUT), Unavailable)
+		except requests.exceptions.RequestException as e:
+			frappe.throw(str(e), Unavailable)
 
 		if response.status_code >= 400:
 			frappe.throw(
 				frappe._("the check service refused the request: HTTP {0} {1}").format(
 					response.status_code, response.text[:400]
-				)
+				),
+				Unavailable,
 			)
 
 		try:
 			return response.json()
 		except ValueError:
-			frappe.throw(frappe._("the check service answered with something that is not JSON"))
+			frappe.throw(frappe._("the check service answered with something that is not JSON"), Unavailable)
 	finally:
 		release_slot()

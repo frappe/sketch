@@ -1,0 +1,7 @@
+{{ heading }}
+
+{{ code }}
+
+{{ detail }}
+
+{{ foot }}

@@ -19,7 +19,7 @@ function titleIfCut(event: PointerEvent): void {
   <ul aria-label="Your answers">
     <li v-for="one in lines" :key="one.step">
       <button
-        class="group flex min-h-7 w-full items-start gap-3 rounded-4 px-2 py-1 text-left hover:bg-surface-gray-2 focus-visible:ring-0 focus-visible:focus-ring"
+        class="group flex min-h-7 w-full items-start gap-3 rounded-4 px-2 py-1 text-left max-sm:py-3 max-sm:after:content-none hover:bg-surface-gray-2 focus-visible:ring-0 focus-visible:focus-ring"
         type="button"
         @click="$emit('edit', one.step)"
       >

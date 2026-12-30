@@ -11,9 +11,11 @@ import { FrappeUIProvider, toast } from 'frappe-ui'
 import { fromFrame, read, type FromFrame, type Theme } from '../shared/protocol'
 import { host, type Role } from './host'
 import type { ShellBoot } from './boot'
+import { showAddress } from './address'
 import { applyTheme, chooseTheme, initTheme, preferenceNow, resolveTheme, urlTheme } from './theme'
 import { startLiveReload, type LiveReload } from './liveReload'
-import { initActions, placeToasts } from './actions'
+import { initActions } from './actions'
+import { placeToasts } from './toasts'
 import { initApi } from './api'
 import { reportAutomated } from '../shared/automated'
 import { freshOptions, initBadges } from './badges'
@@ -25,6 +27,7 @@ import DemoPill from './DemoPill.vue'
 import MovedNotice from './MovedNotice.vue'
 import TileMenu from './TileMenu.vue'
 import ZoomMenu from './ZoomMenu.vue'
+import ShareButton from './ShareButton.vue'
 import Toolbar from './Toolbar.vue'
 import PhoneStage from './PhoneStage.vue'
 import { phone, toShell, view } from './view'
@@ -49,6 +52,7 @@ watch(frame, (el) => setFrameWindow(el?.contentWindow ?? null), { flush: 'sync' 
 // Note is the owner's, and an invited editor's own; Comment is anyone signed in who can open the page
 // (`me`); a signed-out visitor to a public Prototype gets "Sign in to comment". Nobody else gets a toolbar.
 const boot = props.boot
+showAddress(boot.address)
 reportAutomated(boot.csrf_token)
 const noter = boot.role === 'owner' || (boot.role === 'editor' && !!boot.me)
 const role: Role = noter ? (boot.role as Role) : boot.me ? 'reader' : 'guest'
@@ -65,6 +69,8 @@ if (toolbar) {
 }
 // The toolbar comes once the Prototype has drawn, as it did in the frame, and stays through a live reload.
 const shown = ref(false)
+// Share is on the owner's own Page, never on a Prototype, whose corners belong to the design.
+const shares = boot.role === 'owner' && boot.is_page
 // The pill is there for everyone once the Prototype has drawn, and stays through a live reload; nothing on a status screen.
 const pillShown = ref(false)
 watch(
@@ -177,8 +183,7 @@ initActions({
 	reload: reloadFrame,
 	hold: async () => (live ? live.hold() : async () => {}),
 })
-// The owner's toasts stand clear of the pill and the toolbar's trigger from the start.
-if (boot.role === 'owner') placeToasts()
+placeToasts()
 // Where the frame's screen is on the shell, and how much it is scaled: what maps its rects onto ours (view.ts). It moves
 // with the device, the zoom, the window and the backdrop's scroll; the frame is asked to say where everything is again.
 const { width: vw, height: vh } = useWindowSize()
@@ -244,6 +249,7 @@ onBeforeUnmount(() => {
 			<ConfirmVariantDialog />
 			<ZoomMenu />
 			<Toolbar v-if="shown" :noter="noter" />
+			<ShareButton v-if="shown && shares" :slug="boot.slug" :csrf-token="boot.csrf_token" />
 		</div>
 	</FrappeUIProvider>
 </template>

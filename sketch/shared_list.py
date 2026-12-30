@@ -99,7 +99,7 @@ def _forget(name: str, user: str) -> None:
 
 def _brought_back(name: str, user: str, username: str, since) -> bool:
 	"""Has anything for this person happened on this Prototype after `since`?"""
-	invited = frappe.db.get_value(sharing.EDITOR, {"prototype": name, "user": user}, "creation")
+	invited = sharing.invited_at(name, user)
 	if invited and invited > since:
 		return True
 

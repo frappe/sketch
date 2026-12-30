@@ -68,12 +68,12 @@ async function tiles(page, n = 2) {
 	return frame
 }
 
-const captions = (frame) => frame.$$eval('[data-tile-id] [data-tile-row="1"] span.truncate', (els) => els.map((e) => e.textContent.trim()))
+const captions = (frame) => frame.$$eval('[data-tile-id] [data-tile-name]', (els) => els.map((e) => e.textContent.trim()))
 const liveCaption = (frame) =>
-	frame.evaluate(() => document.querySelector('[data-tile-id]:has([data-live]) [data-tile-row="1"] span.truncate')?.textContent.trim() ?? '')
+	frame.evaluate(() => document.querySelector('[data-tile-id]:has([data-live]) [data-tile-name]')?.textContent.trim() ?? '')
 
 async function makeLive(frame, caption) {
-	const tile = frame.locator('[data-tile-id]').filter({ has: frame.locator('[data-tile-row="1"] span.truncate', { hasText: new RegExp(`^${caption}$`) }) })
+	const tile = frame.locator('[data-tile-id]').filter({ has: frame.locator('[data-tile-name]', { hasText: new RegExp(`^${caption}$`) }) })
 	await tile.locator('[data-tile]').click()
 	await frame.locator('[data-live]').waitFor({ state: 'attached', timeout: BOOT_MS })
 	await frame.waitForFunction(() => getComputedStyle(document.querySelector('[data-live]')).opacity !== '0', null, { timeout: BOOT_MS })
@@ -101,13 +101,13 @@ async function dialogFacts(page) {
 	await d.waitFor({ timeout: 10000 })
 	await sleep(300)
 	return d.evaluate((el) => {
-		const h = el.querySelector('h3')
+		const h = el.querySelector('h3, h2') // a phone's sheet has the second
 		const buttons = [...el.querySelectorAll('button')].filter((b) => b.textContent.trim())
 		return {
 			title: h?.textContent.trim() ?? '',
 			titleOverflows: h ? h.scrollWidth > h.clientWidth + 1 : false,
 			// One line: the title is no taller than its line height. Only the name truncates; the closing ”? stays inside.
-			titleLines: h ? Math.round(h.getBoundingClientRect().height / parseFloat(getComputedStyle(h).lineHeight)) : 0,
+			titleLines: h ? Math.floor(h.getBoundingClientRect().height / parseFloat(getComputedStyle(h).lineHeight)) : 0,
 			nameTruncated: (() => {
 				const n = el.querySelector('[data-title-name]')
 				return n ? n.scrollWidth > n.clientWidth + 1 : null

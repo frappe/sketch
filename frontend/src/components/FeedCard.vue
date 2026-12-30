@@ -20,13 +20,14 @@
  * and comes back here. Every card has the menu, a Guest's too.
  */
 import { computed, ref } from 'vue'
-import { Avatar, Button, Dropdown, toast, useCall } from 'frappe-ui'
+import { Avatar, Button, Dropdown, toast } from 'frappe-ui'
 import PrototypeFilesDialog from './PrototypeFilesDialog.vue'
 import PrototypePreview from './PrototypePreview.vue'
 import LikeButton from '../../../runtime/shared/LikeButton.vue'
 import { sendLike } from '../feed'
-import { copyText, downloadPrototypeZip, goToLogin, method, prototypes, signedIn, errorText } from '../store'
-import type { Prototype, PublicPrototype } from '../types'
+import { copyText, downloadPrototypeZip, goToLogin, signedIn } from '../store'
+import { useFork } from '../useFork'
+import type { PublicPrototype } from '../types'
 
 const props = defineProps<{ prototype: PublicPrototype }>()
 
@@ -38,26 +39,9 @@ const like = (on: boolean) => sendLike(props.prototype.name, on)
 /** True while the zip is on the wire. It disables the menu, like a write. */
 const exporting = ref(false)
 
-/**
- * Copy this Prototype into the reader's own gallery.
- *
- * The gallery is reloaded on success, so the copy is already there when the
- * user follows the toast to it. The toast is the only report: the feed does
- * not move, because the fork is private and belongs on the other screen.
- */
-const fork = useCall<Prototype, { username: string; slug: string }>({
-  url: method('fork_prototype'),
-  method: 'POST',
-  immediate: false,
-  onSuccess: (row) => {
-    prototypes.reload()
-    toast.success(`Forked ${row.title}. It is private, in your prototypes.`)
-  },
-  onError: (error) => toast.error(errorText(error)),
-})
+const fork = useFork()
 
 const busy = computed(() => fork.loading || exporting.value)
-
 
 async function copyLink(): Promise<void> {
   try {
@@ -68,7 +52,7 @@ async function copyLink(): Promise<void> {
     // next to the red one.
     return
   }
-  toast.success('Link copied')
+  toast.success('Link copied', { id: 'link-copied' })
 }
 
 async function exportZip(): Promise<void> {

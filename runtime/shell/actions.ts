@@ -40,7 +40,6 @@ export const canDelete = (option: string, author: string) =>
 // The tile whose write is in flight: its button spins until the frame comes back. One write at a time.
 const saving = ref<string | null>(null)
 function busy(tileId: string | null) {
-	if (tileId) placeToasts()
 	saving.value = tileId
 	post('display', { busyTile: tileId ?? '' })
 }
@@ -66,19 +65,6 @@ async function landed(call: () => Promise<Answer>, land?: (a: Answer) => { set: 
 	landing = land?.(answer) ?? null
 	ctx.reload()
 	return answer
-}
-
-// Toasts sit above the pill stack and the toolbar's trigger in the corner, not over them, as the frame's do
-// (runtime/variants/toasts.ts): the stack's height is --sketch-variants-h, the canvas panel's room
-// --sketch-panel-w.
-let placed = false
-export function placeToasts() {
-	if (placed) return
-	placed = true
-	const style = document.createElement('style')
-	style.textContent =
-		'[data-sonner-toaster]{--offset-bottom:calc(var(--sketch-variants-h,0px) + 72px)!important;--mobile-offset-bottom:calc(var(--sketch-variants-h,0px) + 72px)!important;--offset-right:max(24px,calc(var(--sketch-panel-w,0px) + 16px))!important;}'
-	document.head.append(style)
 }
 
 // Keep only this and Delete variant are asked first (ConfirmVariantDialog.vue), so one confirmed while another write

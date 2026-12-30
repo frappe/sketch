@@ -1,12 +1,7 @@
 """Check selected routes and capture sizes through MCP and a real browser."""
 
 import base64
-import os
-import socket
 import struct
-import subprocess
-import tempfile
-import time
 from unittest.mock import patch
 
 import frappe
@@ -29,39 +24,7 @@ class TestCheckOptions(IntegrationTestCase):
 		utils.require_checkd_install()
 		cls.owner = utils.make_user("capture", "d2tcapture")
 		cls.addClassCleanup(utils.drop_user, cls.owner)
-		with socket.socket() as sock:
-			sock.bind(("127.0.0.1", 0))
-			port = sock.getsockname()[1]
-		cls.url = f"http://127.0.0.1:{port}/check"
-		log = tempfile.TemporaryFile()
-		cls.addClassCleanup(log.close)
-		server = subprocess.Popen(
-			["node", os.path.join(frappe.get_app_path("sketch"), "..", "checkd", "checkd.mjs")],
-			env={**os.environ, "SKETCH_CHECKD_PORT": str(port)},
-			stdout=log,
-			stderr=log,
-		)
-
-		def stop():
-			server.terminate()
-			try:
-				server.wait(timeout=10)
-			except subprocess.TimeoutExpired:
-				server.kill()
-				server.wait()
-
-		cls.addClassCleanup(stop)
-		for _ in range(100):
-			try:
-				requests.get(cls.url, timeout=1)
-				break
-			except requests.ConnectionError:
-				if server.poll() is not None:
-					log.seek(0)
-					raise AssertionError(log.read().decode())
-				time.sleep(0.1)
-		else:
-			raise AssertionError("test check service did not start")
+		cls.url = utils.start_checkd(cls)
 
 	def setUp(self):
 		super().setUp()
@@ -89,6 +52,41 @@ class TestCheckOptions(IntegrationTestCase):
 	def capture_preview(self):
 		with patch.object(checkd, "URL", self.url):
 			self.assertTrue(thumbnails.capture(self.doc.name))
+
+	def card_routes(self, router: str) -> list[tuple[str, str]]:
+		"""The route each card image was taken at, light then dark."""
+		from sketch import prototype_files
+
+		prototype_files.write_files(self.doc.name, [{"path": "src/router.ts", "content": router}])
+		frappe.db.commit()
+		with patch.object(checkd, "URL", self.url):
+			report = checkd.run(self.doc, thumbnails=True)
+		self.assertEqual(report["status"], "ok", report)
+		return [(shot["theme"], shot["route"]) for shot in report["thumbnails"]]
+
+	def test_the_card_shows_root_even_when_other_routes_come_first(self):
+		"""The card is the page the Viewer opens on, not the first route listed."""
+		routes = self.card_routes(
+			"import Page from './Page.vue'; export default ["
+			"{path: '/demo/interview-reviews', component: Page}, {path: '/', component: Page}]"
+		)
+		self.assertEqual(routes, [("light", "/"), ("dark", "/")])
+
+	def test_the_card_follows_a_redirect_from_root(self):
+		routes = self.card_routes(
+			"import Page from './Page.vue'; export default ["
+			"{path: '/demo', component: Page}, {path: '/', redirect: '/inbox'}, {path: '/inbox', component: Page}]"
+		)
+		self.assertEqual(routes, [("light", "/inbox"), ("dark", "/inbox")])
+
+	def test_a_router_without_root_falls_back_to_its_first_static_route(self):
+		"""Opening `/` would land on the catch-all, which is no picture of the app."""
+		routes = self.card_routes(
+			"import Page from './Page.vue'; export default ["
+			"{path: '/items/:id', component: Page}, {path: '/settings', component: Page},"
+			" {path: '/:pathMatch(.*)*', component: Page}]"
+		)
+		self.assertEqual(routes, [("light", "/settings"), ("dark", "/settings")])
 
 	def test_mobile_full_page_capture_visits_a_concrete_detail_route(self):
 		reply = self.check(
@@ -121,6 +119,17 @@ class TestCheckOptions(IntegrationTestCase):
 		self.assertEqual(report["skipped"][0]["route"], "/items/:id")
 		self.assertEqual(report["viewport"], {"width": 1280, "height": 800})
 		self.assertFalse(report["fullPage"])
+
+	def test_a_chart_is_photographed_once_it_has_grown(self):
+		"""The second look at the same page finds its charts already drawn, so the two pictures are one."""
+		script = "import { BarChart } from 'frappe-ui/charts'\nimport { Chart } from 'sketch:ui'\nconst week = [{ day: 'Mon', n: 4 }, { day: 'Tue', n: 9 }]"
+		charts = """<div style='height: 300px'><BarChart :data='week' x='day' y='n' /></div>
+			<Chart title='Orders' kind='bar' :data='week' x='day' y='n' /><Chart title='Share' kind='share' :data='week' x='day' y='n' />"""
+		page = {"path": "src/Page.vue", "content": f"<script setup>{script}</script><template><main>{charts}</main></template>"}
+		self.assertFalse(tools.call_tool("write_files", {"prototype": self.doc.slug, "files": [page]})["isError"])
+		reply = self.check(screenshot=True, routes=["/", "/?again=1"])
+		first, second = (block["data"] for block in reply["content"] if block["type"] == "image")
+		self.assertEqual(first, second)
 
 	def test_invalid_capture_options_are_refused_by_the_service(self):
 		for options in (

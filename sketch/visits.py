@@ -49,7 +49,7 @@ from urllib.parse import unquote, urlsplit
 
 import frappe
 
-from sketch import events, salts
+from sketch import events, salts, throttle
 
 #: The visitor's first source, `source|medium|campaign`. Set once, never moved.
 SOURCE_COOKIE = "sketch_src"
@@ -169,12 +169,19 @@ def track(page: str, prototype: str | None = None) -> None:
 SIGN_IN_PLACES = ("feed_hero", "top_bar", "signed_out", "private_page", "comment", "login")
 
 
+#: How many `sign_in_clicked` rows one address, and the whole site, may write per 10 minutes. An
+#: office shares an address. A loop past these is still sent on to sign in, and writes no row.
+CLICKS_PER_CLIENT = 30
+CLICKS_PER_SITE = 1000
+CLICK_WINDOW = 600
+
+
 def sign_in_clicked(place: str | None) -> None:
 	"""Record one press of a Sign in button, with this visitor's source.
 
-	Called on the server step every Sign in takes before the browser leaves for
-	GitHub, so a person who gives up on GitHub's page is still counted. A bot
-	following the /login link is not a person pressing a button.
+	Called before the browser leaves for /login or GitHub, so a person who gives
+	up there is still counted. A bot following the /login link is not a person
+	pressing a button.
 	"""
 	try:
 		request = getattr(frappe.local, "request", None)
@@ -183,6 +190,10 @@ def sign_in_clicked(place: str | None) -> None:
 		place = place if place in SIGN_IN_PLACES else "other"
 		found = context()
 		if not found["visitor"] or is_test(request, found) or is_automated():
+			return
+		if not throttle.allow_client(
+			"sign-in-click", client_id(request), CLICKS_PER_CLIENT, CLICKS_PER_SITE, CLICK_WINDOW
+		):
 			return
 		events.record(events.SIGN_IN_CLICKED, user="", detail=place, **found)
 	except Exception:
@@ -233,11 +244,17 @@ def daily_id(ip: str, user_agent: str) -> str | None:
 	return hmac.new(salt.encode(), message.encode(), hashlib.sha256).hexdigest()[:32]
 
 
+def client_id(request) -> str | None:
+	"""This request's client, for a limit that counts per client (`throttle.allow_client`): `daily_id` of
+	the IP alone, so one that changes its User-Agent is still one. None when there is no salt today."""
+	return daily_id(client_ip(request), "")
+
+
 def client_ip(request) -> str:
 	"""The client's address as Frappe reads it behind its proxy
 	(`frappe.auth.HTTPRequest.set_request_ip`: the first X-Forwarded-For entry,
 	else the socket's). Held in memory for the hash only."""
-	return getattr(frappe.local, "request_ip", None) or request.remote_addr or ""
+	return getattr(frappe.local, "request_ip", None) or getattr(request, "remote_addr", None) or ""
 
 
 #: Marks a visitor id whose browser said it is automated, for the rest of the day.

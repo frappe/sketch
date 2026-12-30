@@ -24,6 +24,7 @@ import re
 
 import frappe
 
+from sketch import signup_role
 from sketch.user_hooks import (
 	USERNAME_MAX_LENGTH,
 	USERNAME_MIN_LENGTH,
@@ -125,6 +126,13 @@ def social_login_row(doc):
 		if row.get("provider"):
 			return row
 	return None
+
+
+def give_role_to_social_signup(doc, method=None) -> None:
+	"""The `User.before_insert` hook. Core gives a social signup the site's role, and none when the site names none."""
+	if social_login_row(doc) and not doc.get("roles"):
+		for role in signup_role.roles():
+			doc.append("roles", {"role": role})
 
 
 def set_username_for_social_signup(doc, method=None) -> None:

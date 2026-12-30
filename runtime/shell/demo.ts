@@ -10,7 +10,7 @@ export const demo = reactive({
 	states: [] as ModelState[],
 	canOpen: false,
 	// ---- The shell's own
-	// The pill stack's height plus the bar it rides on, 0 with no pill: the toolbar's trigger and the toasts stand above it.
+	// The pill stack's height plus the bar it rides on, 0 with no pill: the notes list stands above it.
 	stackH: 0,
 	// The pill's own width: it sits at the right edge, 12px in, so the notes list can tell whether it would cover it.
 	pillW: 0,

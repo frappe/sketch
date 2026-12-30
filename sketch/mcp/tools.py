@@ -46,6 +46,7 @@ from sketch import (
 	versions,
 )
 from sketch import annotations as page_annotations
+from sketch.ignored_settings import note as settings_note
 from sketch.mcp import skills
 
 
@@ -549,7 +550,7 @@ def do_write_files(args: dict) -> ToolResult:
 	text = "Wrote {0} file(s): {1}".format(len(written), ", ".join(written))
 	if not doc.is_page and hand_built(doc.name, files):
 		text += "\n" + PARTS_NOTE
-	return ToolResult(text=text)
+	return ToolResult(text=text + settings_note(doc, written))
 
 
 # An agent that never read the skills builds every screen from bare divs. This is the moment it can still change course.
@@ -581,7 +582,7 @@ def do_edit_file(args: dict) -> ToolResult:
 	by = guard_editor_edit(doc, role, [{"path": path, "old_string": old_string, "new_string": new_string}])
 	prototype_files.edit_file(doc.name, path, old_string, new_string)
 	versions.note(doc.name, path, versions.MODIFIED, by)
-	return ToolResult(text=f"Edited {path}.")
+	return ToolResult(text=f"Edited {path}." + settings_note(doc, [path]))
 
 
 def do_picture_links(args: dict) -> ToolResult:
@@ -635,7 +636,8 @@ def do_edit_files(args: dict) -> ToolResult:
 	by = guard_editor_edit(doc, role, [e for e in args["edits"] if isinstance(e, dict)])
 	paths = prototype_files.edit_files(doc.name, args["edits"])
 	versions.note_write(doc.name, paths, set(paths), by)
-	return ToolResult(text=f"Edited {len(paths)} file(s): {', '.join(paths)}")
+	text = f"Edited {len(paths)} file(s): {', '.join(paths)}"
+	return ToolResult(text=text + settings_note(doc, paths))
 
 
 def do_delete_file(args: dict) -> ToolResult:

@@ -85,7 +85,8 @@ have not used.
 
 1. **Write.** `write_files` for new or rewritten files; `edit_file` and
    `edit_files` for replacements: each old string must match exactly once, and
-   one failed match leaves every file unchanged.
+   one failed match leaves every file unchanged. When the reply names settings
+   that frappe-ui ignores or needs, fix them before you go on.
 2. **Look.** Open the prototype in the user's browser if you can use it, reload
    after changes, and read the errors in `window.__sketch`. Otherwise call
    `check` with `"screenshot": true`, naming concrete routes (`/issues/42`),

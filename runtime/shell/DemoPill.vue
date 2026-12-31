@@ -207,6 +207,8 @@ function hover(s: ModelSet | null) {
 }
 watch([() => page.path, open], () => hover(null))
 
+// On a phone the pickers end at the screen's edge, so their menus line up with them there.
+const menuAlign = computed(() => (narrow.value ? 'end' : 'start'))
 const labelOf = (s: ModelSet) => s.options.find((o) => o.value === s.value)?.label ?? ''
 const menuOf = (s: ModelSet) =>
 	s.options.map((o) => ({
@@ -266,9 +268,9 @@ providePortalTarget(() => portalHost.value ?? undefined)
 				/>
 			</span>
 			<!-- Pickers fill their column, so every chevron sits on the same right edge. -->
-			<div v-if="isState(s)" class="min-w-0"><LensMenu :state="s" :show-name="false" fill /></div>
+			<div v-if="isState(s)" class="min-w-0"><LensMenu :state="s" :show-name="false" fill :align="menuAlign" /></div>
 			<div v-else class="min-w-0">
-				<Dropdown v-bind="menuBind(`pill:${s.id}`, () => lookAt((s as ModelSet).key))" :options="menuOf(s as ModelSet)">
+				<Dropdown v-bind="menuBind(`pill:${s.id}`, () => lookAt((s as ModelSet).key))" :options="menuOf(s as ModelSet)" :align="menuAlign">
 					<Button class="w-full [&>span]:w-full" variant="ghost" :aria-label="`${s.label}: ${labelOf(s as ModelSet)}`">
 						<span class="flex w-full min-w-0 items-center justify-between gap-1.5">
 							<span class="max-w-[16rem] truncate text-p-sm text-ink-gray-8 max-md:max-w-[9rem]" :title="labelOf(s as ModelSet)">{{ labelOf(s as ModelSet) }}</span>

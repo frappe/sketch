@@ -25,10 +25,13 @@
 import { computed, ref } from 'vue'
 import { Avatar, Button, Dropdown, toast } from 'frappe-ui'
 import { avatarTheme } from '../../../runtime/shared/avatarTheme'
+import { fromMenu } from '../../../runtime/shared/fromMenu'
+import { phone } from '../../../runtime/shared/phone'
 import AccessBadge from './AccessBadge.vue'
 import PrototypeFilesDialog from './PrototypeFilesDialog.vue'
 import PrototypeMarker from './PrototypeMarker.vue'
 import PrototypePreview from './PrototypePreview.vue'
+import { newsLead } from '../news'
 import { copyText, downloadPrototypeZip, removeFromShared, session } from '../store'
 import { useFork } from '../useFork'
 import type { SharedPrototype } from '../types'
@@ -68,7 +71,7 @@ const menuOptions = computed(() => [
   ...(props.organisation && !own.value
     ? [{ label: 'Fork this prototype', icon: 'lucide-git-fork', disabled: fork.loading, onClick: forkIt }]
     : []),
-  { label: 'Files', icon: 'lucide-file-code', onClick: () => (filesOpen.value = true) },
+  { label: 'Files', icon: 'lucide-file-code', onClick: () => fromMenu(() => (filesOpen.value = true)) },
   {
     label: 'Export as zip',
     icon: 'lucide-file-archive',
@@ -117,7 +120,8 @@ const menuOptions = computed(() => [
         size="xs"
       />
       <span class="min-w-0 truncate"
-        ><template v-if="organisation">{{ prototype.owner.full_name }} &middot; </template>Updated
+        ><template v-if="organisation">{{ prototype.owner.full_name }} &middot; </template
+        ><template v-if="phone && newsLead(prototype.new)"><span class="text-ink-gray-7">{{ newsLead(prototype.new) }}</span> &middot; </template>Updated
         {{ prototype.updated }}</span
       >
     </div>

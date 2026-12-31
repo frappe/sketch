@@ -310,10 +310,10 @@ function onKey(e: KeyboardEvent) {
 
 		<template v-if="thread">
 			<!-- Every icon button sits inside this box with room to spare: it scrolls, so anything past its edge would be cut. -->
-			<div class="-mr-[5px] mt-2 min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain pr-[5px]">
+			<div class="-mr-[5px] mt-2 min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain pr-[5px] max-sm:-mr-4 max-sm:mt-0 max-sm:pr-4 max-sm:pt-2">
 				<div v-for="c in comments" :key="c.id" class="group">
 					<!-- One row, one centre line: avatar, name, time and the menu. -->
-					<div class="flex h-6 items-center gap-2">
+					<div class="flex h-6 items-center gap-2 max-sm:h-8">
 						<AuthorAvatar :username="c.author" size="sm" />
 						<p class="flex min-w-0 flex-1 items-center gap-1 text-p-sm">
 							<span class="min-w-0 truncate font-medium text-ink-gray-8">{{ c.name || c.author }}</span>
@@ -324,8 +324,9 @@ function onKey(e: KeyboardEvent) {
 						</p>
 						<Dropdown v-if="commentMenu(c).length && editing?.id !== c.id" v-bind="menuModel(c.id)" :options="commentMenu(c)" align="end">
 							<Button
-								class="-mr-[5px] shrink-0 data-[state=open]:opacity-100 [@media(hover:hover)]:opacity-0 group-focus-within:opacity-100 group-hover:opacity-100"
+								class="-mr-[5px] shrink-0 max-sm:-mr-2 data-[state=open]:opacity-100 [@media(hover:hover)]:opacity-0 group-focus-within:opacity-100 group-hover:opacity-100"
 								variant="ghost"
+								data-tap="wide"
 								:size="docked ? 'md' : 'xs'"
 								icon="lucide-ellipsis"
 								aria-label="Comment actions"
@@ -334,7 +335,7 @@ function onKey(e: KeyboardEvent) {
 					</div>
 
 					<!-- The words start under the name, not under the avatar. -->
-					<div class="ml-7 mt-1">
+					<div class="ml-7 mt-1 max-sm:mt-0">
 						<template v-if="editing?.id === c.id">
 							<div data-editing>
 								<MentionField v-model="editing.text"><Textarea v-model="editing.text" :rows="3" class="w-full resize-none" /></MentionField>

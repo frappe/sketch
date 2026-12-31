@@ -8,7 +8,7 @@ import type { ModelState } from '../shared/protocol'
 import { choose } from './demo'
 import { menuBind } from '../shared/menus'
 
-const props = withDefaults(defineProps<{ state: ModelState; showName?: boolean; fill?: boolean }>(), { showName: true })
+const props = withDefaults(defineProps<{ state: ModelState; showName?: boolean; fill?: boolean; align?: 'start' | 'end' }>(), { showName: true, align: 'start' })
 const item = (o: string) => ({
 	label: o,
 	selected: o === props.state.value,
@@ -21,7 +21,7 @@ const options = computed(() =>
 </script>
 
 <template>
-	<Dropdown v-bind="menuBind(`lens:${state.id}`)" :options="options">
+	<Dropdown v-bind="menuBind(`lens:${state.id}`)" :options="options" :align="align">
 		<Button variant="ghost" :class="fill ? 'w-full [&>span]:w-full' : ''" :aria-label="`${state.label}: ${state.value}`">
 			<span class="flex items-center gap-1.5" :class="fill ? 'w-full min-w-0' : ''">
 				<span v-if="showName" class="text-p-sm text-ink-gray-5">{{ state.label }}</span>

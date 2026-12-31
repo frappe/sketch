@@ -24,6 +24,7 @@ import { Avatar, Button, Dropdown, toast } from 'frappe-ui'
 import PrototypeFilesDialog from './PrototypeFilesDialog.vue'
 import PrototypePreview from './PrototypePreview.vue'
 import LikeButton from '../../../runtime/shared/LikeButton.vue'
+import { fromMenu } from '../../../runtime/shared/fromMenu'
 import { sendLike } from '../feed'
 import { copyText, downloadPrototypeZip, goToLogin, signedIn } from '../store'
 import { useFork } from '../useFork'
@@ -90,7 +91,7 @@ const menuOptions = computed(() => [
         },
       ]
     : []),
-  { label: 'Files', icon: 'lucide-file-code', onClick: () => (filesOpen.value = true) },
+  { label: 'Files', icon: 'lucide-file-code', onClick: () => fromMenu(() => (filesOpen.value = true)) },
   // Disabled on an empty tree, the same rule the gallery menu carries. A zip
   // of nothing is a file the user has to open to learn it holds nothing.
   {
@@ -128,9 +129,9 @@ const menuOptions = computed(() => [
         preview and the name are the links in.
       -->
       <!-- The heart, just before the menu: the same `sm` ghost Button, the same 28px, on the title's row. -->
-      <LikeButton class="max-sm:mr-2" :state="prototype" :own="prototype.own" :guest="!signedIn" :send="like" @sign-in="goToLogin" />
+      <LikeButton :state="prototype" :own="prototype.own" :guest="!signedIn" :send="like" @sign-in="goToLogin" />
       <Dropdown align="end" :options="menuOptions">
-        <Button data-tap="wide" aria-label="Prototype actions" icon="lucide-more-horizontal" variant="ghost" />
+        <Button class="max-sm:ml-3.5" data-tap="wide" aria-label="Prototype actions" icon="lucide-more-horizontal" variant="ghost" />
       </Dropdown>
     </div>
 

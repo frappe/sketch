@@ -7,28 +7,20 @@
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Button } from 'frappe-ui'
+import { pressed } from './fromMenu'
+import { useOverKeyboard } from './overKeyboard'
 import type { Sheet } from './sheet'
 
 const props = defineProps<{ sheet: Sheet }>()
 
 const EASE = { duration: 260, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' }
 const SIDEWAYS = 20
-/** Less than this is a browser's bar coming or going, not a keyboard. */
-const KEYBOARD_FROM = 100
 
 const root = ref<HTMLElement | null>(null)
 const top = computed(() => props.sheet.pages.at(-1))
 const back = computed(() => top.value?.back())
 const surface = () => root.value?.closest<HTMLElement>('[data-slot="content"]') ?? null
 const scroller = () => root.value?.parentElement ?? null
-
-/** What was pressed to open the next page. An item of a menu goes with its menu, so for that one it is the menu's button. */
-function pressed(): HTMLElement | null {
-  const active = document.activeElement
-  const menu = active?.closest('[role="menu"]')?.getAttribute('aria-labelledby')
-  const element = menu ? document.getElementById(menu) : active
-  return element instanceof HTMLElement ? element : null
-}
 
 watch(top, async (now, was) => {
   const sheet = surface()
@@ -54,26 +46,16 @@ watch(top, async (now, was) => {
   )
 })
 
-/** A phone's keyboard covers the bottom of the page without making it shorter, so the sheet stands on top of it. */
-function clearKeyboard(): void {
-  const view = window.visualViewport
-  const sheet = surface()
+useOverKeyboard(surface, (up) => {
   const scroll = scroller()
-  if (!view || !sheet || !scroll) return
-  const covered = Math.round(window.innerHeight - view.height - view.offsetTop)
-  // Zoomed in, the numbers say how much of the page is on screen, not where a keyboard is.
-  const up = covered > KEYBOARD_FROM && view.scale < 1.05
-  sheet.toggleAttribute('data-keyboard', up)
-  sheet.style.bottom = up ? `${covered}px` : ''
-  sheet.style.minHeight = up ? '0' : ''
-  sheet.style.maxHeight = up ? `${Math.round(view.height * 0.96)}px` : ''
+  if (!scroll) return
   // The buttons stand at the bottom of the sheet, so a field has to clear them too.
   const buttons = top.value?.host?.querySelector<HTMLElement>('.sheet-actions')
   scroll.style.scrollPaddingBottom = up ? `${buttons?.offsetHeight ?? 0}px` : ''
   if (!up) return
   const field = document.activeElement
   if (scroll.contains(field)) field?.scrollIntoView({ block: 'nearest' })
-}
+})
 
 /**
  * BottomSheet takes a press anywhere on it for the start of a drag, until it hears the button let go. It never does when
@@ -89,13 +71,9 @@ function dropDrag({ pointerType, target }: PointerEvent): void {
 onMounted(() => {
   // The title is BottomSheet's own, and a long one must clear the Back button.
   surface()?.setAttribute('data-sheet-pages', '')
-  window.visualViewport?.addEventListener('resize', clearKeyboard)
-  window.visualViewport?.addEventListener('scroll', clearKeyboard)
   document.addEventListener('pointerup', dropDrag, true)
 })
 onBeforeUnmount(() => {
-  window.visualViewport?.removeEventListener('resize', clearKeyboard)
-  window.visualViewport?.removeEventListener('scroll', clearKeyboard)
   document.removeEventListener('pointerup', dropDrag, true)
 })
 </script>
@@ -175,16 +153,5 @@ onBeforeUnmount(() => {
   html[data-toasts-on-top] [data-sonner-toast][data-mounted='false'] {
     --y: translateY(-100%) !important;
   }
-}
-
-/* A button inside a page keeps its size and takes a thumb's press from just above and below it. No weight of its own,
-   so a button that is placed or drawn otherwise stays so. */
-:where([data-sheet-pages] button) {
-  position: relative;
-}
-:where([data-sheet-pages] button)::after {
-  content: '';
-  inset: -8px 0;
-  position: absolute;
 }
 </style>

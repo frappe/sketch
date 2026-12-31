@@ -560,7 +560,7 @@ watch(live, (on) => {
 			leave-to-class="opacity-0"
 		>
 			<div
-				v-if="!sel"
+				v-if="!sel && !chrome.sheet"
 				:class="chrome.share ? 'right-3 top-12' : 'right-4 top-4'"
 				class="pointer-events-none fixed z-[2147483000] rounded-5 border border-outline-gray-2 bg-surface-elevation-2 px-2.5 py-1.5 text-sm text-ink-gray-6 shadow-sm"
 			>

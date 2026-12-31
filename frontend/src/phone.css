@@ -24,6 +24,14 @@
     inset-inline: 0;
   }
 
+  /* A toast's ×, and the action beside it out of its way. */
+  :where([data-sonner-toast] [data-close-button])::after {
+    inset-inline: min(0px, (100% - 44px) / 2);
+  }
+  [data-sonner-toast] [data-action] {
+    margin-right: 16px;
+  }
+
   /* iOS zooms the page in on a field with smaller words, and leaves it zoomed. */
   input:not([type='checkbox'], [type='radio']),
   textarea {

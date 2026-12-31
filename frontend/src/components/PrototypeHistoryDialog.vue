@@ -531,6 +531,7 @@ function fileLabel(count: number): string {
               >
                 <Dropdown align="end" :options="menuOptions(version)">
                   <Button
+                    data-tap="wide"
                     aria-label="Version actions"
                     icon="lucide-ellipsis"
                     size="sm"

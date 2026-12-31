@@ -30,6 +30,7 @@ import {
 	resolve,
 	revealOf,
 	tagOf,
+	tapListeners,
 	targetOf,
 	topModal,
 	type Redline,
@@ -212,6 +213,7 @@ export function startPicking(post: Post, picksNow: () => DemoPick[]) {
 				['dblclick', swallow],
 				['contextmenu', swallow],
 				['auxclick', swallow],
+				...tapListeners(),
 			]
 			off = listen(handlers.map(([type, fn]) => [type, (e) => passthrough || fn(e)]))
 		} else setHover(null)

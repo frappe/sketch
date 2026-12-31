@@ -44,7 +44,7 @@ const actions = computed(() => [
 
 <template>
 	<Dropdown v-bind="menuBind('comments-panel')" :options="options" align="end">
-		<Button variant="ghost" icon="lucide-ellipsis" aria-label="Comment options" />
+		<Button data-tap="wide" variant="ghost" icon="lucide-ellipsis" aria-label="Comment options" />
 		<template #item-prefix="{ item }">
 			<span class="size-4 shrink-0" :class="item.key === 'show' && showResolved ? 'lucide-check' : ''" aria-hidden="true" />
 		</template>

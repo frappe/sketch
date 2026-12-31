@@ -94,7 +94,7 @@ function onKey(e: KeyboardEvent) {
             role="option"
             :aria-selected="i === index"
             :data-mention-active="i === index ? '' : undefined"
-            class="flex h-8 w-full items-center gap-2 rounded-[8px] px-2 text-left text-p-sm hover:bg-surface-gray-2"
+            class="flex h-8 w-full items-center gap-2 rounded-[8px] px-2 text-left text-p-sm hover:bg-surface-gray-2 max-sm:h-11 max-sm:text-p-base"
             :class="i === index && 'bg-surface-gray-2'"
             @mouseenter="index = i"
             @click="pick(p)"

@@ -63,7 +63,7 @@ const floating = [
 </script>
 
 <template>
-  <section class="relative px-3 py-12 text-center sm:px-5 sm:py-16">
+  <section class="relative px-4 py-12 text-center sm:px-5 sm:py-16">
     <span
       v-for="spot in floating"
       :key="spot.app.name"
@@ -84,9 +84,9 @@ const floating = [
       <br class="hidden sm:inline" />
       comparing, commenting and collaborating.
     </p>
-    <div class="mt-5 flex flex-col justify-center gap-2 sm:flex-row">
+    <div class="mt-5 flex flex-col justify-center gap-4 sm:flex-row sm:gap-2">
       <Button label="Sign in" theme="gray" variant="solid" @click="goToLogin('feed_hero')" />
-      <Button label="See features" theme="gray" variant="outline" route="/features" />
+      <Button data-tap label="See features" theme="gray" variant="outline" route="/features" />
     </div>
 
     <div class="mt-6 flex justify-center gap-4 md:hidden">

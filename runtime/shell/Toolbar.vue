@@ -14,7 +14,7 @@
 // them), a click on a tile comes from the frame as a `tile:pick`, and the panel's Comments and Notes tabs are drawn
 // from here.
 import { computed, defineComponent, h, markRaw, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
-import { useElementSize, useEventListener, useWindowSize } from '@vueuse/core'
+import { createReusableTemplate, useElementSize, useEventListener, useWindowSize } from '@vueuse/core'
 import { Badge, BottomSheet, Button, Divider, TabButtons, Tooltip, providePortalTarget, toast } from 'frappe-ui'
 import {
 	ANCHORS,
@@ -48,8 +48,8 @@ import { host, isGuest, pageNameOf } from './host'
 import { sheetHost } from '../shared/sheet'
 import CountButton from './CountButton.vue'
 import { CORNERS, localAnchor, useCorner, type Corner } from './corner'
-import { DIVIDER, TOOLBAR } from './floating'
-import { belowShare, chrome, phone, screenClip, toShellRect, toFrameRect, view } from './view'
+import { DIVIDER, THUMB, TOOLBAR } from './floating'
+import { belowShare, chrome, narrow, phone, screenClip, stepAside, toShellRect, toFrameRect, view } from './view'
 import CanvasComments from './CanvasComments.vue'
 import CanvasNotes from './CanvasNotes.vue'
 import CommentPopover from './CommentPopover.vue'
@@ -88,7 +88,7 @@ if (guest) setEnabled(true)
 const sheetOpen = ref(false)
 // The canvas is open over the page: its tiles take the pins, and its panel (or on a phone the sheet) takes the list.
 const canvasOpen = computed(() => canvas.open)
-const sheetMode = computed(() => (canvasOpen.value ? canvas.phone : vw.value < 640))
+const sheetMode = computed(() => (canvasOpen.value ? canvas.phone : narrow.value))
 // Our tooltips and sheet open in a plain host inside ours, so they keep their own z-index.
 const menuHost = ref<HTMLElement | null>(null)
 const portalHost = ref<HTMLElement | null>(null)
@@ -1100,7 +1100,6 @@ const widest = ref(0)
 const ghost = ref<HTMLElement | null>(null)
 const { width: gw } = useElementSize(ghost, { width: 0, height: 0 }, { box: 'border-box' })
 watch([bw, gw], ([w, g]) => (widest.value = Math.max(widest.value, w, g)))
-const narrow = computed(() => vw.value < 640)
 watch(narrow, () => (widest.value = bw.value))
 // On the canvas the bar is as wide as its own widest mode (the twin below, without Close and the count), never the live page's.
 const slotW = computed(() => (canvasOpen.value ? Math.max(bw.value, gw.value) : Math.max(bw.value, widest.value)))
@@ -1297,6 +1296,13 @@ watch([mode, enabled], () => (confirming.value = false))
 
 // ---- The notes list --------------------------------------------------------------------
 const listOpen = ref(false)
+// On a phone the list is a bottom sheet, as the comments are; else a card over the bar. One list, drawn in either.
+const [DefineList, NotesList] = createReusableTemplate()
+watch(
+	() => narrow.value && ((sheetOpen.value && showPanel.value) || listOpen.value),
+	(up) => (chrome.sheet = up),
+)
+onBeforeUnmount(() => (chrome.sheet = false))
 // The list is one flat list, in note order. A note from another page names its page in front, muted.
 // A review's finding whose element was not found: it stays in its place in the list, marked, and only reads.
 // A note whose element is not on the page is named by what it was on: its component, then the element's words, and
@@ -1401,6 +1407,8 @@ async function reveal(n: Note, smooth: boolean): Promise<Rect | null> {
 }
 
 async function jump(n: Note) {
+	// The sheet covers the page the row points at.
+	if (narrow.value) listOpen.value = false
 	if (n.tile) return openNoteFromList(n)
 	if (isReview(n)) return showReview(n)
 	if (!(await reveal(n, true))) return
@@ -1480,6 +1488,116 @@ const draftReviewBox = computed(() => (draftReview.value && noteSelected.value ?
 </script>
 
 <template>
+	<!-- The notes or the tweaks: the rows, then what clears them. -->
+	<DefineList>
+		<div class="min-h-0 flex-1 overflow-y-auto p-1.5">
+			<p v-if="!narrow" class="flex items-center gap-1.5 px-2 pt-2 pb-1 text-sm text-ink-gray-5">
+				{{ mode === 'tweak' ? 'Tweaks' : 'Notes' }}
+				<Badge theme="gray" variant="subtle" size="sm" :label="String(count)" />
+			</p>
+			<!-- Notes -->
+			<template v-if="mode === 'note'">
+				<!-- A row whose note has no pin now cannot jump to it: it only reads, and keeps its edit and delete. A review's
+				     finding reads its title, then its fix, and has nothing to edit. -->
+				<div
+					v-for="row in listRows"
+					:key="row.note.id"
+					:role="canJump(row) ? 'button' : undefined"
+					tabindex="0"
+					:data-review-row="isReview(row.note) || undefined"
+					class="group flex gap-2 rounded-4 px-2 py-1.5 max-sm:py-2.5"
+					:class="[canJump(row) ? 'cursor-pointer transition-colors duration-100 hover:bg-surface-gray-2' : 'outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3', row.note.sent && 'opacity-60']"
+					@click="canJump(row) && jump(row.note)"
+					@keydown.enter.self="canJump(row) && jump(row.note)"
+					@mouseenter="hoverRow(row.note)"
+					@mouseleave="leaveRow"
+					@focus="hoverRow(row.note)"
+					@blur="leaveRow"
+				>
+					<span
+						class="mt-px flex size-4 shrink-0 items-center justify-center rounded-full text-2xs font-semibold tabular-nums text-white"
+						:class="row.note.sent ? 'bg-surface-gray-6' : 'bg-annotate'"
+					>
+						{{ noteNumber(row.note) }}
+					</span>
+					<div class="min-w-0 flex-1">
+						<p class="flex items-baseline gap-2">
+							<span class="truncate text-sm font-medium text-ink-gray-8 max-sm:text-base"><span v-if="pageOf(row.note.route, !!row.note.tile)" class="text-ink-gray-5">{{ pageOf(row.note.route, !!row.note.tile) }} · </span>{{ rowTitle(row.note, row.gone) }}</span>
+							<span v-if="row.note.sent" class="shrink-0 text-xs text-ink-gray-5">Sent</span>
+						</p>
+						<p v-if="isReview(row.note)" class="text-p-xs text-ink-gray-6 max-sm:text-p-sm">Fix: {{ row.note.fix }}</p>
+						<p v-else class="line-clamp-2 text-p-xs text-ink-gray-6 max-sm:text-p-sm">{{ row.note.note }}</p>
+						<p v-if="isReview(row.note) && reviewWhere(row.note)" data-review-where class="mt-0.5 text-sm text-ink-gray-5">{{ reviewWhere(row.note) }}</p>
+					</div>
+					<span class="hidden shrink-0 items-start group-hover:flex group-focus-within:flex max-sm:flex max-sm:gap-2 [@media(hover:none)]:flex">
+						<Button v-if="!isReview(row.note)" variant="ghost" icon="lucide-pencil" aria-label="Edit note" @click.stop="edit(row.note)" />
+						<Button variant="ghost" icon="lucide-trash-2" aria-label="Delete note" @click.stop="removeNote(row.note.id)" />
+					</span>
+				</div>
+			</template>
+
+			<!-- Tweaks -->
+			<template v-else>
+				<div
+					v-for="t in tweakItems"
+					:key="t.id"
+					role="button"
+					tabindex="0"
+					class="group flex cursor-pointer gap-2 rounded-4 px-2 py-1.5 max-sm:py-2.5 transition-colors duration-100 hover:bg-surface-gray-2"
+					@mouseenter="highlight(t.id)"
+					@mouseleave="highlight(null)"
+					@click="revealTweak(t.id)"
+					@keydown.enter.self="revealTweak(t.id)"
+				>
+					<div class="min-w-0 flex-1">
+						<p class="flex items-center gap-2">
+							<span class="min-w-0 truncate text-sm font-medium text-ink-gray-8 max-sm:text-base"><span v-if="t.route !== key" class="text-ink-gray-5">{{ t.page }} · </span>{{ t.title }}</span>
+							<Badge v-if="t.badge" class="shrink-0" theme="gray" variant="subtle" size="sm" :label="t.badge" />
+						</p>
+						<p v-if="t.changes.length" class="mt-0.5 flex flex-wrap items-center gap-2 text-p-xs text-ink-gray-6 max-sm:text-p-sm">
+							<span v-for="(c, ci) in t.changes" :key="ci" class="inline-flex items-center gap-1">
+								<span v-if="c.icon" class="size-3.5 shrink-0 text-ink-gray-5" :class="c.icon" aria-hidden="true" />
+								<span v-else-if="c.swatch?.kind === 'ink'" class="size-2.5 shrink-0 rounded-full bg-current" :class="c.swatch.cls" aria-hidden="true" />
+								<span v-else-if="c.swatch?.kind === 'bg'" class="size-2.5 shrink-0 rounded-full border border-outline-gray-2" :class="c.swatch.cls" aria-hidden="true" />
+								<span v-else-if="c.swatch" class="size-2.5 shrink-0 rounded-full border-2 border-solid" :class="c.swatch.cls" aria-hidden="true" />
+								{{ c.text }}
+							</span>
+						</p>
+					</div>
+					<span class="hidden shrink-0 items-start group-hover:flex group-focus-within:flex max-sm:flex max-sm:gap-2 [@media(hover:none)]:flex">
+						<Tooltip text="Revert" :hover-delay="600">
+							<Button variant="ghost" icon="lucide-x" aria-label="Revert tweak" @click.stop="removeTweak(t.id)" />
+						</Tooltip>
+					</span>
+				</div>
+			</template>
+		</div>
+
+		<div class="flex items-center gap-1.5 border-t border-outline-gray-1 p-1.5">
+			<!-- Where this list stands on the server. A failed save is retried on the next change. -->
+			<span
+				class="flex items-center gap-1 px-1 text-p-sm"
+				:class="saveState === 'error' ? 'text-ink-red-7' : 'text-ink-gray-5'"
+				role="status"
+			>
+				<span
+					class="size-3.5 shrink-0"
+					:class="saveState === 'saved' ? 'lucide-check' : saveState === 'error' ? 'lucide-triangle-alert' : 'lucide-loader-circle animate-spin motion-reduce:animate-none'"
+					aria-hidden="true"
+				/>
+				{{ saveState === 'saved' ? 'Saved' : saveState === 'error' ? 'Not saved' : 'Saving…' }}
+			</span>
+			<Button v-if="mode === 'note' && hasSent" variant="ghost" label="Clear sent" @click="clearSent" />
+			<Button
+				class="ml-auto"
+				:variant="confirming ? 'subtle' : 'ghost'"
+				:theme="confirming ? 'red' : 'gray'"
+				:label="confirming ? (mode === 'tweak' ? `Reset ${plural(count, 'tweak')}` : `Clear ${plural(count, 'note')}`) : mode === 'tweak' ? 'Reset all' : 'Clear all'"
+				@click="clear"
+			/>
+		</div>
+	</DefineList>
+
 	<div ref="portalHost" />
 	<!-- Always mounted so a hovered list row still outlines its elements with the picker off. -->
 	<TweakLayer v-if="noter" :live="tweakLive" />
@@ -1487,8 +1605,8 @@ const draftReviewBox = computed(() => (draftReview.value && noteSelected.value ?
 	<template v-if="enabled">
 		<!-- Pins and outlines: in Phone view only on the phone's screen (view.ts). -->
 		<div class="pointer-events-none z-[2147482995]" :style="screenClip ?? undefined">
-			<NotePins v-if="mode === 'note' && !canvasOpen" :route="key" :selected="noteSelected" :refs="noteRefs" @open="onNotePin" @way="openWay" @peek="peekNote" @unpeek="unpeek" />
-			<ReviewBoxes v-if="mode === 'note' && !canvasOpen" :route="key" :selected="noteSelected" @open="openReview" @peek="peekNote" @unpeek="unpeek" />
+			<NotePins v-if="mode === 'note' && !canvasOpen && !(narrow && listOpen)" :route="key" :selected="noteSelected" :refs="noteRefs" @open="onNotePin" @way="openWay" @peek="peekNote" @unpeek="unpeek" />
+			<ReviewBoxes v-if="mode === 'note' && !canvasOpen && !(narrow && listOpen)" :route="key" :selected="noteSelected" @open="openReview" @peek="peekNote" @unpeek="unpeek" />
 			<CommentPins
 				v-if="active && mode === 'comment' && !guest && !canvasOpen && !(narrow && sheetOpen)"
 				:route="key"
@@ -1559,7 +1677,7 @@ const draftReviewBox = computed(() => (draftReview.value && noteSelected.value ?
 		</div>
 
 		<Transition
-			enter-from-class="opacity-0 scale-[0.96] motion-reduce:scale-100"
+			:enter-from-class="narrow ? 'translate-y-8 opacity-0 motion-reduce:translate-y-0' : 'opacity-0 scale-[0.96] motion-reduce:scale-100'"
 			enter-active-class="transition duration-[140ms] ease-out motion-reduce:transition-opacity"
 			leave-active-class="transition duration-100 ease-in"
 			leave-to-class="opacity-0"
@@ -1589,7 +1707,7 @@ const draftReviewBox = computed(() => (draftReview.value && noteSelected.value ?
 		</Transition>
 
 		<Transition
-			enter-from-class="opacity-0 scale-[0.96] motion-reduce:scale-100"
+			:enter-from-class="narrow ? 'translate-y-8 opacity-0 motion-reduce:translate-y-0' : 'opacity-0 scale-[0.96] motion-reduce:scale-100'"
 			enter-active-class="transition duration-[140ms] ease-out motion-reduce:transition-opacity"
 			leave-active-class="transition duration-100 ease-in"
 			leave-to-class="opacity-0"
@@ -1641,126 +1759,25 @@ const draftReviewBox = computed(() => (draftReview.value && noteSelected.value ?
 			leave-to-class="opacity-0"
 		>
 			<div
-				v-if="listOpen"
+				v-if="listOpen && !narrow"
 				data-notes-panel
 				class="pointer-events-auto fixed z-[2147482995] flex w-80 flex-col rounded-5 bg-surface-elevation-2 shadow-lg ring-1 ring-outline-gray-2"
 				:style="panelStyle"
 			>
-				<div class="min-h-0 flex-1 overflow-y-auto p-1.5">
-					<p class="flex items-center gap-1.5 px-2 pt-2 pb-1 text-sm text-ink-gray-5">
-						{{ mode === 'tweak' ? 'Tweaks' : 'Notes' }}
-						<Badge theme="gray" variant="subtle" size="sm" :label="String(count)" />
-					</p>
-					<!-- Notes -->
-					<template v-if="mode === 'note'">
-						<!-- A row whose note has no pin now cannot jump to it: it only reads, and keeps its edit and delete. A review's
-						     finding reads its title, then its fix, and has nothing to edit. -->
-						<div
-							v-for="row in listRows"
-							:key="row.note.id"
-							:role="canJump(row) ? 'button' : undefined"
-							tabindex="0"
-							:data-review-row="isReview(row.note) || undefined"
-							class="group flex gap-2 rounded-4 px-2 py-1.5"
-							:class="[canJump(row) ? 'cursor-pointer transition-colors duration-100 hover:bg-surface-gray-2' : 'outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3', row.note.sent && 'opacity-60']"
-							@click="canJump(row) && jump(row.note)"
-							@keydown.enter.self="canJump(row) && jump(row.note)"
-							@mouseenter="hoverRow(row.note)"
-							@mouseleave="leaveRow"
-							@focus="hoverRow(row.note)"
-							@blur="leaveRow"
-						>
-							<span
-								class="mt-px flex size-4 shrink-0 items-center justify-center rounded-full text-2xs font-semibold tabular-nums text-white"
-								:class="row.note.sent ? 'bg-surface-gray-6' : 'bg-annotate'"
-							>
-								{{ noteNumber(row.note) }}
-							</span>
-							<div class="min-w-0 flex-1">
-								<p class="flex items-baseline gap-2">
-									<span class="truncate text-sm font-medium text-ink-gray-8"><span v-if="pageOf(row.note.route, !!row.note.tile)" class="text-ink-gray-5">{{ pageOf(row.note.route, !!row.note.tile) }} · </span>{{ rowTitle(row.note, row.gone) }}</span>
-									<span v-if="row.note.sent" class="shrink-0 text-xs text-ink-gray-5">Sent</span>
-								</p>
-								<p v-if="isReview(row.note)" class="text-p-xs text-ink-gray-6">Fix: {{ row.note.fix }}</p>
-								<p v-else class="line-clamp-2 text-p-xs text-ink-gray-6">{{ row.note.note }}</p>
-								<p v-if="isReview(row.note) && reviewWhere(row.note)" data-review-where class="mt-0.5 text-sm text-ink-gray-5">{{ reviewWhere(row.note) }}</p>
-							</div>
-							<span class="hidden shrink-0 items-start group-hover:flex group-focus-within:flex">
-								<Button v-if="!isReview(row.note)" variant="ghost" icon="lucide-pencil" aria-label="Edit note" @click.stop="edit(row.note)" />
-								<Button variant="ghost" icon="lucide-trash-2" aria-label="Delete note" @click.stop="removeNote(row.note.id)" />
-							</span>
-						</div>
-					</template>
-
-					<!-- Tweaks -->
-					<template v-else>
-						<div
-							v-for="t in tweakItems"
-							:key="t.id"
-							role="button"
-							tabindex="0"
-							class="group flex cursor-pointer gap-2 rounded-4 px-2 py-1.5 transition-colors duration-100 hover:bg-surface-gray-2"
-							@mouseenter="highlight(t.id)"
-							@mouseleave="highlight(null)"
-							@click="revealTweak(t.id)"
-							@keydown.enter.self="revealTweak(t.id)"
-						>
-							<div class="min-w-0 flex-1">
-								<p class="flex items-center gap-2">
-									<span class="min-w-0 truncate text-sm font-medium text-ink-gray-8"><span v-if="t.route !== key" class="text-ink-gray-5">{{ t.page }} · </span>{{ t.title }}</span>
-									<Badge v-if="t.badge" class="shrink-0" theme="gray" variant="subtle" size="sm" :label="t.badge" />
-								</p>
-								<p v-if="t.changes.length" class="mt-0.5 flex flex-wrap items-center gap-2 text-p-xs text-ink-gray-6">
-									<span v-for="(c, ci) in t.changes" :key="ci" class="inline-flex items-center gap-1">
-										<span v-if="c.icon" class="size-3.5 shrink-0 text-ink-gray-5" :class="c.icon" aria-hidden="true" />
-										<span v-else-if="c.swatch?.kind === 'ink'" class="size-2.5 shrink-0 rounded-full bg-current" :class="c.swatch.cls" aria-hidden="true" />
-										<span v-else-if="c.swatch?.kind === 'bg'" class="size-2.5 shrink-0 rounded-full border border-outline-gray-2" :class="c.swatch.cls" aria-hidden="true" />
-										<span v-else-if="c.swatch" class="size-2.5 shrink-0 rounded-full border-2 border-solid" :class="c.swatch.cls" aria-hidden="true" />
-										{{ c.text }}
-									</span>
-								</p>
-							</div>
-							<span class="hidden shrink-0 items-start group-hover:flex group-focus-within:flex">
-								<Tooltip text="Revert" :hover-delay="600">
-									<Button variant="ghost" icon="lucide-x" aria-label="Revert tweak" @click.stop="removeTweak(t.id)" />
-								</Tooltip>
-							</span>
-						</div>
-					</template>
-				</div>
-
-				<div class="flex items-center gap-1.5 border-t border-outline-gray-1 p-1.5">
-					<!-- Where this list stands on the server. A failed save is retried on the next change. -->
-					<span
-						class="flex items-center gap-1 px-1 text-p-sm"
-						:class="saveState === 'error' ? 'text-ink-red-7' : 'text-ink-gray-5'"
-						role="status"
-					>
-						<span
-							class="size-3.5 shrink-0"
-							:class="saveState === 'saved' ? 'lucide-check' : saveState === 'error' ? 'lucide-triangle-alert' : 'lucide-loader-circle animate-spin motion-reduce:animate-none'"
-							aria-hidden="true"
-						/>
-						{{ saveState === 'saved' ? 'Saved' : saveState === 'error' ? 'Not saved' : 'Saving…' }}
-					</span>
-					<Button v-if="mode === 'note' && hasSent" variant="ghost" label="Clear sent" @click="clearSent" />
-					<Button
-						class="ml-auto"
-						:variant="confirming ? 'subtle' : 'ghost'"
-						:theme="confirming ? 'red' : 'gray'"
-						:label="confirming ? (mode === 'tweak' ? `Reset ${plural(count, 'tweak')}` : `Clear ${plural(count, 'note')}`) : mode === 'tweak' ? 'Reset all' : 'Clear all'"
-						@click="clear"
-					/>
-				</div>
+				<NotesList />
 			</div>
 		</Transition>
+
+		<BottomSheet v-if="narrow && noter && mode !== 'comment'" v-model:open="listOpen" :title="mode === 'tweak' ? 'Tweaks' : 'Notes'">
+			<div data-notes-panel class="px-2 pb-[max(1rem,env(safe-area-inset-bottom))]"><NotesList /></div>
+		</BottomSheet>
 
 		<!-- Above the comment box: the box's menus open here. -->
 		<div ref="menuHost" data-annotate-menus class="fixed left-0 top-0 z-[2147482999] size-0" />
 
 		<!-- Never seen: the owner's widest toolbar (Note, with a count), only to be measured.
 			The count is measured at two digits, so the tabs hold still when it passes 9. -->
-		<div v-if="noter" ref="ghost" aria-hidden="true" inert :class="TOOLBAR" class="pointer-events-none invisible fixed left-0 top-0 w-max">
+		<div v-if="noter" ref="ghost" aria-hidden="true" inert :class="[TOOLBAR, !canvasOpen && THUMB]" class="pointer-events-none invisible fixed left-0 top-0 w-max">
 			<TabButtons variant="ghost" class="[&_[data-slot=tab-buttons]]:!bg-transparent" :options="tabOptions" model-value="note">
 				<template #suffix="{ button }">
 					<template v-if="button.value === 'comment'">
@@ -1791,7 +1808,7 @@ const draftReviewBox = computed(() => (draftReview.value && noteSelected.value ?
 				aria-label="Annotate"
 				data-annotate-bar
 				class="pointer-events-auto fixed z-[2147482995]"
-				:class="[TOOLBAR, barDragging && '!cursor-grabbing', ready ? '' : 'opacity-0', snapping && 'transition-[left,top] duration-150 ease-out motion-reduce:transition-none']"
+				:class="[TOOLBAR, !canvasOpen && THUMB, barDragging && '!cursor-grabbing', ready ? '' : 'opacity-0', (stepAside || chrome.card) && 'invisible', snapping && 'transition-[left,top] duration-150 ease-out motion-reduce:transition-none']"
 				:style="{ left: `${pos.left}px`, top: `${pos.top}px` }"
 				@mousedown="keepFocus"
 				v-bind="barBind"

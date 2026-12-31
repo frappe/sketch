@@ -3,7 +3,7 @@
 // Enter step to the parent and child, Space held peeks, Escape lets go. What the shell needs to draw (the outlines and
 // their rects, the facts its panel shows) is sent up; what the shell's panel changes comes back as class, prop and copy
 // writes (tweakDom.ts). The frame draws nothing and saves nothing.
-import { childOf, isOurs, listen, parentOf, targetOf, typing } from './dom'
+import { childOf, isOurs, listen, parentOf, tapListeners, targetOf, typing } from './dom'
 import { elOf, refOf } from './refs'
 import {
 	alikeOf,
@@ -348,6 +348,7 @@ export function startTweak(post: Post, routeNow: () => string) {
 			['mouseup', swallow],
 			['click', onClick],
 			['dblclick', swallow],
+			...tapListeners(),
 			...LEAVE.map((t) => [t, keepOpen] as [string, (e: any) => void]),
 		])
 	}

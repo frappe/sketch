@@ -209,6 +209,14 @@
 		.auth { padding-top: calc(var(--spacing) * 16); }
 		.auth-code .auth-input { flex: 1; width: auto; min-width: 0; }
 	}
+
+	/* A phone, as in the app (frontend/src/phone.css): iOS zooms the page in on a field with words under 16px, and a
+	   button takes a thumb's press from just above and below it. */
+	@media (max-width: 639.98px), (pointer: coarse) and (max-height: 500px) {
+		.auth-input { padding-block: 0; font-size: 16px; }
+		.auth-btn { position: relative; }
+		.auth-btn::after { content: ""; position: absolute; inset: calc(var(--spacing) * -2) 0; }
+	}
 </style>
 {% endblock %}
 

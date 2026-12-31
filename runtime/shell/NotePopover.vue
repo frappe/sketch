@@ -3,6 +3,7 @@
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { Button, Textarea } from 'frappe-ui'
 import ComposerInput from './ComposerInput.vue'
+import { DOCK, useDock } from './dock'
 
 const props = defineProps<{
 	x: number
@@ -24,6 +25,8 @@ const emit = defineEmits<{ 'update:modelValue': [text: string]; save: []; cancel
 
 const root = ref<HTMLElement | null>(null)
 const height = ref(220)
+// On a phone it stands at the bottom of the screen, as the comment box does (dock.ts).
+const { docked, style: dock } = useDock(root, () => (props.beside ? Math.min(props.beside.y + props.beside.h, props.beside.y + 160) : props.y))
 // The comment box's shell: the same width, edge and corners, so switching modes never swaps one for another.
 const W = 300
 const GAP = 12
@@ -77,7 +80,7 @@ const pos = computed(() => {
 onMounted(async () => {
 	await nextTick()
 	if (root.value) height.value = root.value.offsetHeight
-	if (props.peek) return
+	if (props.peek || (docked.value && props.editing)) return
 	const ta = root.value?.querySelector('textarea')
 	ta?.focus()
 	ta?.setSelectionRange(ta.value.length, ta.value.length)
@@ -99,25 +102,27 @@ function onKey(e: KeyboardEvent) {
 		data-note-popover
 		role="dialog"
 		:aria-label="review ? 'Review note' : 'Note'"
-		class="pointer-events-auto fixed z-[2147482995] w-[min(18.75rem,calc(100vw-1.5rem))] rounded-[16px] bg-surface-elevation-2 p-3 shadow-lg ring-1 ring-outline-gray-2"
-		:style="pos"
+		class="pointer-events-auto fixed z-[2147482995]"
+		:data-docked="docked || undefined"
+		:class="docked ? [DOCK, 'overflow-y-auto'] : 'w-[18.75rem] rounded-[16px] bg-surface-elevation-2 p-3 shadow-lg ring-1 ring-outline-gray-2'"
+		:style="docked ? dock : pos"
 		@keydown="onKey"
 	>
-		<div class="flex h-6 items-center gap-0.5">
+		<div class="flex h-6 items-center gap-0.5 max-sm:h-8">
 			<p class="flex min-w-0 flex-1 items-baseline gap-2 text-p-sm font-normal text-ink-gray-6">
 				<span v-if="review" class="shrink-0 text-ink-gray-5">Review</span>
 				<span class="min-w-0 truncate">{{ component }}</span>
 				<span v-if="extra" class="shrink-0 tabular-nums text-ink-gray-5">+{{ extra }} more</span>
 			</p>
 			<!-- Escape cancels; on touch, a way out. -->
-			<Button v-if="!editing" class="-mr-[5px] hidden shrink-0 [@media(hover:none)]:inline-flex" size="xs" variant="ghost" icon="lucide-x" aria-label="Cancel" @click="emit('cancel')" />
+			<Button v-if="!editing" class="-mr-[5px] hidden shrink-0 [@media(hover:none)]:inline-flex max-sm:-mr-2 max-sm:inline-flex" :size="docked ? 'md' : 'xs'" variant="ghost" icon="lucide-x" aria-label="Cancel" @click="emit('cancel')" />
 		</div>
 		<template v-if="review">
 			<p class="mt-2 text-p-base text-ink-gray-8">{{ review.title }}</p>
 			<p class="mt-1 text-p-base text-ink-gray-6">Fix: {{ review.fix }}</p>
 			<div class="mt-3 flex items-center gap-2">
-				<Button variant="ghost" theme="red" icon="lucide-trash-2" aria-label="Delete note" @click="emit('delete')" />
-				<Button class="ml-auto" variant="ghost" label="Close" @click="emit('cancel')" />
+				<Button :size="docked ? 'lg' : 'sm'" variant="ghost" theme="red" icon="lucide-trash-2" aria-label="Delete note" @click="emit('delete')" />
+				<Button :size="docked ? 'lg' : 'sm'" class="ml-auto" variant="ghost" label="Close" @click="emit('cancel')" />
 			</div>
 		</template>
 		<ComposerInput
@@ -133,10 +138,10 @@ function onKey(e: KeyboardEvent) {
 		<template v-else>
 			<Textarea :model-value="modelValue" :rows="3" placeholder="What should change?" class="mt-2 w-full resize-none text-base" @update:model-value="emit('update:modelValue', $event)" />
 			<div class="mt-3 flex items-center gap-2">
-				<Button variant="ghost" theme="red" icon="lucide-trash-2" aria-label="Delete note" @click="emit('delete')" />
+				<Button :size="docked ? 'lg' : 'sm'" variant="ghost" theme="red" icon="lucide-trash-2" aria-label="Delete note" @click="emit('delete')" />
 				<span class="ml-auto flex items-center gap-2">
-					<Button variant="ghost" label="Cancel" @click="emit('cancel')" />
-					<Button variant="solid" theme="gray" label="Save" :disabled="!canSave" @click="emit('save')" />
+					<Button :size="docked ? 'lg' : 'sm'" variant="ghost" label="Cancel" @click="emit('cancel')" />
+					<Button :size="docked ? 'lg' : 'sm'" variant="solid" theme="gray" label="Save" :disabled="!canSave" @click="emit('save')" />
 				</span>
 			</div>
 		</template>

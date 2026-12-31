@@ -2,6 +2,7 @@
 /** "Created by": one person or everyone, each with a photo and how many they have. The feed's and the organisation's filter. */
 import { computed } from 'vue'
 import { Avatar, Combobox } from 'frappe-ui'
+import { phone } from '../../../runtime/shared/phone'
 import type { PublicOwner } from '../types'
 
 const props = defineProps<{ owners: PublicOwner[]; disabled?: boolean }>()
@@ -40,6 +41,7 @@ const options = computed(() => [
     :class="picked ? '' : '!text-ink-gray-4'"
     :options="options"
     placeholder="Search people"
+    :size="phone ? 'lg' : 'sm'"
     trigger="button"
   >
     <template #item-prefix="{ item }">

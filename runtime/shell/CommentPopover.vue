@@ -31,6 +31,7 @@ import {
 import AuthorAvatar from './AuthorAvatar.vue'
 import ComposerInput from './ComposerInput.vue'
 import MentionField from './MentionField.vue'
+import { DOCK, useDock } from './dock'
 import { decode, encode, forget } from './mentions'
 
 const props = defineProps<{
@@ -71,19 +72,21 @@ const EDGE = 12
 // Right and below its pin; above or left of it when it would run off the screen, onto the toolbar or onto the open
 // panel. The side is chosen when the box opens (and again when it grows), then kept, so the box rides with its pin as
 // the page scrolls or the canvas pans. Nothing holds it on screen: a pin that leaves the view takes the box with it.
-// Under 640px it spans the screen, less an edge on each side, and only follows up and down.
+// On a phone it does none of that: it stands at the bottom of the screen (dock.ts).
+const { docked, style: dock } = useDock(root, () => props.y)
 type Side = { left: boolean; above: boolean }
 const side = ref<Side | null>(null)
 function choose(): Side {
 	const vw = window.innerWidth
 	const vh = window.innerHeight
-	const W = vw < 640 ? vw - 2 * EDGE : WIDTH
+	const W = WIDTH
 	const h = height.value || 220
 	const overlaps = (r: { left: number; right: number; top: number; bottom: number } | null, left: number, top: number) =>
 		!!r && left < r.right && left + W > r.left && top < r.bottom && top + h > r.top
 	let left = props.x + GAP + W > vw - EDGE
 	let x = left ? props.x - GAP - W : props.x + GAP
-	if (vw >= 640 && overlaps(props.panel, x, props.y + GAP)) {
+	// On a phone on its side there is no room left of it: over the panel, then, and not off the screen.
+	if (overlaps(props.panel, x, props.y + GAP) && props.x - GAP - W >= EDGE) {
 		left = true
 		x = props.x - GAP - W
 	}
@@ -93,11 +96,10 @@ function choose(): Side {
 }
 watch(height, () => (side.value = choose()))
 const pos = computed(() => {
-	const vw = window.innerWidth
-	const W = vw < 640 ? vw - 2 * EDGE : WIDTH
+	const W = WIDTH
 	const h = height.value || 220
 	const s = side.value ?? choose()
-	const left = vw < 640 ? EDGE : s.left ? props.x - GAP - W : props.x + GAP
+	const left = s.left ? props.x - GAP - W : props.x + GAP
 	const top = s.above ? props.y - GAP - h : props.y + GAP
 	return { left: `${left}px`, top: `${top}px`, width: `${W}px`, transformOrigin: `${props.x - left}px ${props.y - top}px` }
 })
@@ -105,7 +107,8 @@ const pos = computed(() => {
 onMounted(async () => {
 	side.value = choose()
 	await nextTick()
-	if (props.peek) return
+	// On a phone a thread is there to be read first: the keyboard would cover half of it.
+	if (props.peek || (docked.value && props.thread)) return
 	const ta = root.value?.querySelector('textarea')
 	ta?.focus()
 	ta?.setSelectionRange(ta.value.length, ta.value.length)
@@ -188,7 +191,7 @@ function start() {
 watch(
 	() => props.thread?.id,
 	(id, was) => {
-		if (id && !was) nextTick(() => root.value?.querySelector<HTMLTextAreaElement>('[data-reply] textarea')?.focus())
+		if (id && !was && !docked.value) nextTick(() => root.value?.querySelector<HTMLTextAreaElement>('[data-reply] textarea')?.focus())
 	},
 )
 
@@ -268,14 +271,16 @@ function onKey(e: KeyboardEvent) {
 		data-comment-popover
 		role="dialog"
 		aria-label="Comment"
-		class="pointer-events-auto fixed z-[2147482998] flex max-h-[calc(100dvh-1.5rem)] flex-col rounded-[16px] bg-surface-elevation-2 p-3 shadow-lg ring-1 ring-outline-gray-2"
-		:style="pos"
+		class="pointer-events-auto fixed z-[2147482998] flex flex-col"
+		:data-docked="docked || undefined"
+		:class="docked ? DOCK : 'max-h-[calc(100dvh-1.5rem)] rounded-[16px] bg-surface-elevation-2 p-3 shadow-lg ring-1 ring-outline-gray-2'"
+		:style="docked ? dock : pos"
 		@keydown="onKey"
 	>
 		<!-- A thread: its title on the left, the few things you can do to it as quiet icons on the right. The row is as tall as
 			its icon buttons and sits 5px into the padding, as the last one does on the right, so the icons keep the same 12px
 			from the top and right edges that the words keep from the left. -->
-		<div v-if="thread" class="-mt-[5px] flex h-6 items-center gap-0.5">
+		<div v-if="thread" class="-mt-[5px] flex h-6 items-center gap-0.5 max-sm:mt-0 max-sm:h-8 max-sm:gap-2">
 			<div class="flex min-w-0 flex-1 items-center gap-2">
 				<p class="shrink-0 text-p-sm font-normal text-ink-gray-6">{{ thread.resolved ? 'Comment · Resolved' : 'Comment' }}</p>
 				<!-- Made on other options than the defaults: the words, and when the page is not showing them, the way back to them. -->
@@ -287,23 +292,25 @@ function onKey(e: KeyboardEvent) {
 				<Badge v-else-if="picksWhere" theme="gray" size="sm" class="min-w-0"><span class="truncate" :title="`On ${picksWhere}`">On {{ picksWhere }}</span></Badge>
 			</div>
 			<Tooltip v-if="canResolve" :text="thread.resolved ? 'Reopen' : 'Resolve'" :hover-delay="600">
-				<Button size="xs" :variant="thread.resolved ? 'subtle' : 'ghost'" icon="lucide-check" :aria-label="thread.resolved ? 'Reopen' : 'Resolve'" :disabled="busy" @click="toggleResolved" />
+				<Button :size="docked ? 'md' : 'xs'" :variant="thread.resolved ? 'subtle' : 'ghost'" icon="lucide-check" :aria-label="thread.resolved ? 'Reopen' : 'Resolve'" :disabled="busy" @click="toggleResolved" />
 			</Tooltip>
 			<Dropdown v-if="threadMenu.length" v-bind="menuModel('thread')" :options="threadMenu" align="end">
-				<Button size="xs" variant="ghost" icon="lucide-ellipsis" aria-label="Thread menu" />
+				<Button :size="docked ? 'md' : 'xs'" variant="ghost" icon="lucide-ellipsis" aria-label="Thread menu" />
 			</Dropdown>
 			<Tooltip text="Close" :hover-delay="600">
-				<Button class="-mr-[5px]" size="xs" variant="ghost" icon="lucide-x" aria-label="Close" @click="emit('close')" />
+				<Button class="-mr-[5px] max-sm:-mr-2" :size="docked ? 'md' : 'xs'" variant="ghost" icon="lucide-x" aria-label="Close" @click="emit('close')" />
 			</Tooltip>
 		</div>
 		<!-- A new comment has no header; on touch, with no Escape, it keeps a way out. -->
-		<div v-else class="-mt-[5px] mb-1 hidden h-6 items-center justify-end [@media(hover:none)]:flex">
-			<Button class="-mr-[5px]" size="xs" variant="ghost" icon="lucide-x" aria-label="Close" @click="emit('close')" />
+		<div v-else class="-mt-[5px] mb-1 hidden h-6 items-center justify-end [@media(hover:none)]:flex max-sm:mb-2 max-sm:mt-0 max-sm:flex max-sm:h-8">
+			<!-- Away from its spot, the box says what it is. -->
+			<p v-if="docked" class="mr-auto text-p-sm text-ink-gray-6">Comment</p>
+			<Button class="-mr-[5px] max-sm:-mr-2" :size="docked ? 'md' : 'xs'" variant="ghost" icon="lucide-x" aria-label="Close" @click="emit('close')" />
 		</div>
 
 		<template v-if="thread">
 			<!-- Every icon button sits inside this box with room to spare: it scrolls, so anything past its edge would be cut. -->
-			<div class="-mr-[5px] mt-2 min-h-0 flex-1 space-y-3 overflow-y-auto pr-[5px]">
+			<div class="-mr-[5px] mt-2 min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain pr-[5px]">
 				<div v-for="c in comments" :key="c.id" class="group">
 					<!-- One row, one centre line: avatar, name, time and the menu. -->
 					<div class="flex h-6 items-center gap-2">
@@ -319,7 +326,7 @@ function onKey(e: KeyboardEvent) {
 							<Button
 								class="-mr-[5px] shrink-0 data-[state=open]:opacity-100 [@media(hover:hover)]:opacity-0 group-focus-within:opacity-100 group-hover:opacity-100"
 								variant="ghost"
-								size="xs"
+								:size="docked ? 'md' : 'xs'"
 								icon="lucide-ellipsis"
 								aria-label="Comment actions"
 							/>
@@ -339,7 +346,7 @@ function onKey(e: KeyboardEvent) {
 							</div>
 						</template>
 						<template v-else>
-							<p class="whitespace-pre-wrap break-words text-p-sm text-ink-gray-7"><template v-for="(piece, i) in pieces(c.text)" :key="i"><span v-if="piece.mention" class="text-ink-blue-6">{{ piece.text }}</span><template v-else>{{ piece.text }}</template></template></p>
+							<p class="whitespace-pre-wrap break-words text-p-sm text-ink-gray-7 max-sm:text-p-base"><template v-for="(piece, i) in pieces(c.text)" :key="i"><span v-if="piece.mention" class="text-ink-blue-6">{{ piece.text }}</span><template v-else>{{ piece.text }}</template></template></p>
 						</template>
 					</div>
 				</div>

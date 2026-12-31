@@ -46,8 +46,8 @@ const touch = typeof matchMedia === 'function' && matchMedia('(hover: none)').ma
 <template>
 	<ScrollArea ref="area" class="mt-1 flex min-h-0 shrink flex-col" :style="{ maxHeight: max }">
 		<!-- A fixed width: the scroll area sizes its content to the widest row, which would push long names out of the card.
-			In the sheet the toolbar floats over the bottom, so the last row scrolls clear of it. -->
-		<div :style="{ width }" class="min-w-0" :class="embedded && 'pb-20'">
+			In the sheet the last row scrolls clear of the bottom edge. -->
+		<div :style="{ width }" class="min-w-0" :class="embedded && 'pb-6'">
 			<!-- Loading: one quiet row. -->
 			<div v-if="status === 'loading' || status === 'idle'" class="flex items-start gap-2 px-2 py-1.5" role="status" aria-label="Loading comments">
 				<Skeleton class="size-5 shrink-0 rounded-full" />

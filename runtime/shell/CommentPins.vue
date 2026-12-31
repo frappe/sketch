@@ -106,6 +106,7 @@ const label = (t: Thread) => `Comment from ${t.name}${t.replies.length ? `, ${t.
 			v-for="t in shown"
 			:key="t.id"
 			data-annotate-pin
+			data-tap="wide"
 			data-comment-pin
 			type="button"
 			:aria-label="label(t)"
@@ -132,6 +133,7 @@ const label = (t: Thread) => `Comment from ${t.name}${t.replies.length ? `, ${t.
 			v-for="h in drafts.filter((d) => heldPos[d.id])"
 			:key="h.id"
 			data-annotate-pin
+			data-tap="wide"
 			data-held-draft
 			type="button"
 			:aria-label="`Draft comment: ${h.text.slice(0, 80)}`"

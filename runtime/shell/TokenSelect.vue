@@ -2,6 +2,7 @@
 // A token dropdown that previews on hover: the element changes as the pointer or arrow keys move
 // over a row, Enter or a click keeps it, Esc or a click elsewhere puts it back.
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
+import { phone } from '../shared/phone'
 
 type Swatch = { type: 'ink' | 'bg' | 'border'; cls: string }
 type Opt = { value: string | null; label: string; right?: string; swatch?: Swatch }
@@ -82,7 +83,7 @@ function openList() {
 	const t = trigger.value
 	if (open.value || !t) return
 	const r = t.getBoundingClientRect()
-	const est = Math.min(256, props.options.length * 28 + 8)
+	const est = Math.min(256, props.options.length * (phone.value ? 44 : 28) + 8)
 	const below = window.innerHeight - r.bottom - 8
 	const up = below < est && r.top > below
 	const w = Math.max(r.width, 148)
@@ -105,7 +106,8 @@ function openList() {
 	open.value = true
 	addListeners()
 	nextTick(() => {
-		inp.value?.focus({ preventScroll: true })
+		// On a phone it would bring the keyboard up over the list.
+		if (!phone.value) inp.value?.focus({ preventScroll: true })
 		scrollTo(active.value, true)
 	})
 }
@@ -215,7 +217,7 @@ onBeforeUnmount(() => {
 			:title="label"
 			aria-haspopup="listbox"
 			:aria-expanded="open"
-			class="flex h-7 w-full items-center gap-1.5 rounded-4 bg-surface-gray-2 px-2 text-base text-ink-gray-8 hover:bg-surface-gray-3"
+			class="flex h-7 w-full items-center gap-1.5 rounded-4 bg-surface-gray-2 px-2 text-base max-sm:h-9 text-ink-gray-8 hover:bg-surface-gray-3"
 			@click="toggle"
 			@keydown="onTriggerKey"
 		>
@@ -227,14 +229,14 @@ onBeforeUnmount(() => {
 			</template>
 			<span class="min-w-0 flex-1 truncate text-left" :class="mixed ? 'text-ink-gray-5' : muted && 'text-ink-gray-4'">{{ text }}</span>
 		</button>
-		<!-- Changed: an indigo dot, which turns into a reset button on hover. -->
-		<span v-if="changed" class="pointer-events-none absolute right-1 top-1 size-1.5 rounded-full bg-annotate group-hover:hidden" aria-hidden="true" />
+		<!-- Changed: an indigo dot, which turns into a reset button on hover. Under a finger it is that button from the start. -->
+		<span v-if="changed" class="pointer-events-none absolute right-1 top-1 size-1.5 rounded-full bg-annotate group-hover:hidden [@media(hover:none)]:hidden" aria-hidden="true" />
 		<button
 			v-if="changed"
 			type="button"
 			aria-label="Reset"
 			title="Reset"
-			class="absolute right-0.5 top-1/2 hidden size-6 -translate-y-1/2 items-center justify-center rounded-4 bg-surface-gray-3 text-ink-gray-6 hover:text-ink-gray-9 group-hover:flex"
+			class="absolute right-0.5 top-1/2 hidden size-6 -translate-y-1/2 items-center justify-center rounded-4 bg-surface-gray-3 text-ink-gray-6 hover:text-ink-gray-9 group-hover:flex [@media(hover:none)]:flex"
 			@click.stop="emit('reset')"
 		>
 			<span class="lucide-rotate-ccw size-3" aria-hidden="true" />
@@ -267,7 +269,7 @@ onBeforeUnmount(() => {
 							:data-i="i"
 							role="option"
 							:aria-selected="o.value === modelValue"
-							class="flex h-7 cursor-default items-center gap-1.5 rounded-4 px-2 text-base text-ink-gray-8"
+							class="flex h-7 cursor-default items-center gap-1.5 rounded-4 px-2 text-base text-ink-gray-8 max-sm:h-11"
 							:class="i === active && 'bg-surface-gray-3'"
 							@pointermove="onRowMove(i, $event)"
 							@click="close(i)"

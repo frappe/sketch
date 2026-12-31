@@ -98,6 +98,16 @@ function layers(): Rect[] {
 	})
 }
 
+// On a phone's screen, a page that was only drawn for a bigger one: it stands in frappe-ui's desktop frame, or runs well off
+// the side. A few pixels over is a slip, not a desktop page.
+const SMALL = '(max-width: 639.98px)'
+const OVER = 40
+function wide(): boolean {
+	if (!window.matchMedia(SMALL).matches) return false
+	const frame = document.querySelector('[data-slot="desktop-shell"]')
+	return !!frame?.checkVisibility() || document.documentElement.scrollWidth > window.innerWidth + OVER
+}
+
 function layout(): FromFrame['layout'] {
 	const nav = window.matchMedia(PHONE).matches ? document.querySelector<HTMLElement>(NAV) : null
 	const tint = backdrop()
@@ -105,6 +115,7 @@ function layout(): FromFrame['layout'] {
 		vw: window.innerWidth,
 		vh: window.innerHeight,
 		navBottom: nav?.offsetHeight ?? 0,
+		wide: wide(),
 		pageLayerOpen: pageLayerOpen(),
 		dialogOpen: dialogOpen(),
 		backdrop: tint,

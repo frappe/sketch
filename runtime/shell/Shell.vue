@@ -29,8 +29,9 @@ import TileMenu from './TileMenu.vue'
 import ZoomMenu from './ZoomMenu.vue'
 import ShareButton from './ShareButton.vue'
 import Toolbar from './Toolbar.vue'
+import ViewerNote from './ViewerNote.vue'
 import PhoneStage from './PhoneStage.vue'
-import { phone, toShell, view } from './view'
+import { lift, phone, toShell, view } from './view'
 
 const props = defineProps<{ boot: ShellBoot }>()
 
@@ -239,6 +240,7 @@ onBeforeUnmount(() => {
 				sandbox="allow-scripts allow-forms allow-popups"
 				allow="clipboard-write"
 				class="absolute inset-0 block size-full border-0"
+				:style="lift ?? undefined"
 			/>
 		</PhoneStage>
 		<!-- Sketch's chrome over the frame. It takes no pointer events itself; each widget opts back in. -->
@@ -249,6 +251,7 @@ onBeforeUnmount(() => {
 			<ConfirmVariantDialog />
 			<ZoomMenu />
 			<Toolbar v-if="shown" :noter="noter" />
+			<ViewerNote v-if="pillShown" />
 			<ShareButton v-if="shown && shares" :slug="boot.slug" :csrf-token="boot.csrf_token" />
 		</div>
 	</FrappeUIProvider>

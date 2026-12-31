@@ -27,6 +27,31 @@ export function listen(handlers: [string, (e: any) => void][]): () => void {
   }
 }
 
+// A finger's tap, for a tool that takes clicks from anywhere on the page. Safari on a phone sends no click for a tap on
+// an element that nothing in the page listens to, so the tap is told from the touch itself and sent as the click. The
+// browser's own click is held back: it would land on whatever the tool has put under the finger by then.
+const TAP_MS = 500
+const TAP_PX = 10
+export function tapListeners(): [string, (e: TouchEvent) => void][] {
+  let from: { x: number; y: number; at: number } | null = null
+  const start = (e: TouchEvent) => {
+    const t = e.touches[0]
+    from = e.touches.length === 1 && targetOf(e) ? { x: t.clientX, y: t.clientY, at: e.timeStamp } : null
+  }
+  const end = (e: TouchEvent) => {
+    const t = e.changedTouches[0]
+    const was = from
+    from = null
+    if (!was || e.timeStamp - was.at > TAP_MS || Math.hypot(t.clientX - was.x, t.clientY - was.y) > TAP_PX) return
+    if (e.cancelable) e.preventDefault()
+    e.target!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, composed: true, detail: 1, clientX: t.clientX, clientY: t.clientY }))
+  }
+  return [
+    ['touchstart', start],
+    ['touchend', end],
+    ['touchcancel', () => (from = null)],
+  ]
+}
 
 // ---- Our own UI is never a target ------------------------------------------------------
 export const UI_ATTR = 'data-annotate-ui'

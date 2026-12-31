@@ -109,15 +109,15 @@ watch(filter, () => nextTick(measure))
 
 <template>
   <!-- The reading column: the date, the timeline and the picture need about 880px, and no more. -->
-  <div class="mx-auto max-w-[880px] px-3 pt-8 sm:px-5">
+  <div class="mx-auto max-w-[880px] px-4 pt-8 sm:px-5">
     <h1 class="text-[28px] font-semibold leading-tight tracking-[-0.01em] text-ink-gray-9">Changelog</h1>
     <p class="mt-1 text-p-base text-ink-gray-6">What's new in Sketch, newest first.</p>
 
-    <TabButtons v-model="filter" class="mt-5" :options="options" size="sm">
+    <div class="tabs-row"><TabButtons v-model="filter" class="mt-5" :options="options" size="sm">
       <template #suffix="{ button }">
         <span class="ml-1 tabular-nums text-ink-gray-5">{{ counts[button.value as 'all' | ChangeKind] }}</span>
       </template>
-    </TabButtons>
+    </TabButtons></div>
 
     <p v-if="!shown.length" class="py-16 text-p-base text-ink-gray-5">{{ none }}</p>
 

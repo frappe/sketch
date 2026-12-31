@@ -21,8 +21,8 @@ import { tweakCount } from './tweaks'
 import { KEYS, createKeyTips } from './keyTips'
 import Keycap from './Keycap.vue'
 import { CORNERS, INSET, localAnchor, useCorner, type Corner } from './corner'
-import { DIVIDER, TOOLBAR, float } from './floating'
-import { WIDE, belowShare, chrome, phone, screenClip, setView, view } from './view'
+import { DIVIDER, THUMB, TOOLBAR, float } from './floating'
+import { WIDE, belowShare, chrome, narrow, phone, screenClip, setView, stepAside, view } from './view'
 import { pickTheme, shown as themeShown } from './theme'
 
 // `annotate`: the pill carries the annotate button (a signed-in person on a Prototype with a toolbar). `noter`: it is
@@ -138,6 +138,11 @@ onBeforeUnmount(() => (chrome.pill = null))
 const vertical = computed(() => anchor.value.split('-')[0])
 const horizontal = computed(() => anchor.value.split('-')[1])
 watch(dragging, (d) => d && (open.value = false))
+watch(
+	() => open.value && narrow.value,
+	(up) => (chrome.card = up),
+)
+onBeforeUnmount(() => (chrome.card = false))
 
 // The notes list stands above the pill in the bottom-right corner: its height plus what holds it up.
 const shown = computed(() => !canvas.open)
@@ -180,7 +185,6 @@ const keepFocus = (e: MouseEvent) => e.preventDefault()
 // ---- Desktop / Phone ---------------------------------------------------------------------
 // A window under 640px is a phone already, so there is nothing to switch.
 const showSwitch = computed(() => vw.value >= WIDE)
-const narrow = computed(() => vw.value < WIDE)
 // One button: its icon is the mode now, a click switches, and the tooltip names the click.
 const inPhone = computed(() => view.device !== 'desktop')
 const switchDevice = () => setView(inPhone.value ? 'desktop' : view.lastPhone)
@@ -289,7 +293,7 @@ providePortalTarget(() => portalHost.value ?? undefined)
 			<div
 				v-if="open"
 				id="sketch-demo-card"
-				class="pointer-events-auto absolute max-h-[60vh] w-max max-w-[calc(100vw-24px)] overflow-y-auto rounded-[16px] border border-outline-gray-1 p-2 shadow-lg"
+				class="pointer-events-auto absolute max-h-[60vh] w-max max-sm:[&_button]:min-h-10 max-w-[calc(100vw-24px)] overflow-y-auto rounded-[16px] border border-outline-gray-1 p-2 shadow-lg"
 				:class="[float, vertical === 'top' ? 'top-full mt-1' : 'bottom-full mb-1', horizontal === 'left' ? 'left-0' : 'right-0']"
 			>
 				<div class="grid grid-cols-[auto_minmax(0,max-content)] items-center gap-x-2">
@@ -305,7 +309,7 @@ providePortalTarget(() => portalHost.value ?? undefined)
 				role="toolbar"
 				aria-label="View"
 				class="pointer-events-auto relative !gap-0.5 opacity-60 transition-opacity duration-150 ease-out focus-within:opacity-100 hover:opacity-100"
-				:class="[TOOLBAR, full ? '!opacity-100' : '', pillUnder ? 'invisible' : '', dragging ? '!cursor-grabbing' : '']"
+				:class="[TOOLBAR, THUMB, full ? '!opacity-100' : '', pillUnder || stepAside ? 'invisible' : '', dragging ? '!cursor-grabbing' : '']"
 				v-bind="bind"
 			>
 				<Tooltip v-if="annotate" :text="annotateTip" :hover-delay="600">

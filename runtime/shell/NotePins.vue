@@ -111,6 +111,7 @@ function click(n: Note, e: MouseEvent) {
 			v-for="n in shown"
 			:key="n.id"
 			data-annotate-pin
+			data-tap="wide"
 			type="button"
 			:aria-label="`Note ${numberOf(n)}: ${n.note}`"
 			class="pointer-events-auto fixed flex size-6 -translate-x-1/2 -translate-y-[29px] items-center justify-center text-xs font-semibold tabular-nums text-white transition-transform duration-150 ease-out origin-[50%_29px] motion-reduce:transition-none"
@@ -139,6 +140,7 @@ function click(n: Note, e: MouseEvent) {
 			:key="pileKey(p)"
 			:ref="measure(pileKey(p))"
 			data-annotate-pin
+			data-tap="wide"
 			data-annotate-pile
 			type="button"
 			:class="p.notes.every((n) => n.sent) ? 'bg-surface-gray-6' : 'bg-annotate'"

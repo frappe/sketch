@@ -56,9 +56,10 @@ async function stopAdding(): Promise<void> {
   <ToastProvider />
   <div class="flex min-h-dvh flex-col bg-surface-base text-ink-gray-8">
     <header v-if="boot.me" class="flex h-12 shrink-0 items-center border-b border-outline-gray-1">
-      <div class="mx-auto flex w-full max-w-[1240px] items-center justify-between px-3 sm:px-5">
+      <div class="mx-auto flex w-full max-w-[1240px] items-center justify-between px-4 sm:px-5">
         <a
           aria-label="My prototypes"
+          data-tap="wide"
           class="-mx-1 rounded-4 p-1 focus-visible:ring-0 focus-visible:focus-ring"
           href="/"
         >
@@ -89,7 +90,7 @@ async function stopAdding(): Promise<void> {
         <Button v-if="!boot.me" label="Sign in" variant="solid" @click="signIn" />
         <template v-else>
           <!-- `href` opens a new tab unless told otherwise. -->
-          <Button href="/" label="Go to my prototypes" target="_self" variant="solid" />
+          <Button data-tap href="/" label="Go to my prototypes" target="_self" variant="solid" />
           <Button label="Switch account" :loading="leaving" variant="subtle" @click="switchAccount" />
         </template>
       </div>
@@ -118,6 +119,7 @@ async function stopAdding(): Promise<void> {
     <!-- Signed out there is no top bar, so this tells a stranger with a link whose page they are on. -->
     <footer v-if="!boot.me" class="mb-8 mt-auto flex justify-center">
       <a
+        data-tap
         class="flex items-center gap-2 rounded-4 p-1 text-base-semibold text-ink-gray-8 focus-visible:ring-0 focus-visible:focus-ring"
         href="/feed"
       >

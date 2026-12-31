@@ -15,6 +15,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Button, Checkbox, SettingsRow, toast, useCall } from 'frappe-ui'
 import AgentLogo from './AgentLogo.vue'
+import LaptopNote from './LaptopNote.vue'
 import { agents as agentLogos } from '../agents'
 import { usePoll } from '../poll'
 import { PAGES_LABEL, SETUP_SENTENCE, pagesInSketch, setupPrompt } from '../setupPrompt'
@@ -180,6 +181,7 @@ function askToRegenerate(): void {
       <p class="text-p-base text-ink-gray-6" :class="{ 'mt-1': !rows.length }">
         {{ SETUP_SENTENCE }}
       </p>
+      <LaptopNote class="mt-3" place="agent" text="Easier on a laptop, next to your agent." />
       <div class="mt-4 flex flex-wrap items-center gap-2">
         <!-- Disabled until the token lands. A copy sent early carries the literal `<token>` placeholder, and the agent
              then writes a config that fails with a 401 the person cannot explain. -->

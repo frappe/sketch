@@ -15,6 +15,7 @@ import { computed, onBeforeUnmount, ref } from 'vue'
 import { Button, Checkbox } from 'frappe-ui'
 import { PAGES_LABEL, SETUP_SENTENCE, pagesInSketch, setupPrompt } from '../setupPrompt'
 import { agentToken, copyText } from '../store'
+import { phone } from '../../../runtime/shared/phone'
 
 const emit = defineEmits<{ copy: [] }>()
 
@@ -26,9 +27,11 @@ let timer: number | undefined
 const token = computed(() => agentToken.data?.token ?? '')
 const endpoint = computed(() => agentToken.data?.endpoint ?? '')
 
-const areas = computed(() =>
-  open.value ? '"sentence sentence" "link copy" "block block"' : '"sentence sentence" "link copy"',
-)
+/** On a phone Copy is a line of its own: beside it the link was cut. */
+const areas = computed(() => {
+  const row = phone.value ? '"copy copy" "link link"' : '"link copy"'
+  return `"sentence sentence" ${row}${open.value ? ' "block block"' : ''}`
+})
 
 /** The mask is the token's own length, so revealing it cannot rewrap the block. */
 const shown = computed(() =>
@@ -61,7 +64,7 @@ onBeforeUnmount(() => window.clearTimeout(timer))
 
       <Button
         :aria-expanded="open"
-        class="-ml-2 mt-4 min-w-0 justify-self-start"
+        class="-ml-2 mt-4 min-w-0 justify-self-start max-sm:mt-2"
         style="grid-area: link"
         theme="gray"
         variant="ghost"
@@ -77,10 +80,11 @@ onBeforeUnmount(() => window.clearTimeout(timer))
         </template>
       </Button>
       <Button
-        class="mt-4 shrink-0 justify-self-end"
+        class="mt-4 shrink-0 justify-self-end max-sm:justify-self-stretch"
         :disabled="!token"
         :icon-left="copied ? 'lucide-check' : 'lucide-copy'"
         :label="copied ? 'Copied' : 'Copy prompt'"
+        :size="phone ? 'lg' : 'sm'"
         style="grid-area: copy"
         theme="gray"
         variant="solid"

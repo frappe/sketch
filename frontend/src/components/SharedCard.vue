@@ -90,7 +90,7 @@ const menuOptions = computed(() => [
     </div>
 
     <div class="mt-2 flex h-7 items-center gap-2">
-      <h2 class="min-w-0 flex-1 truncate text-base-medium text-ink-gray-8">
+      <h2 class="min-w-0 flex-1 truncate text-base-medium text-ink-gray-8 max-sm:text-md-medium">
         <a
           class="hover:underline"
           :href="prototype.viewer_path"
@@ -102,7 +102,7 @@ const menuOptions = computed(() => [
       </h2>
       <AccessBadge v-if="!organisation" :prototype="prototype" />
       <Dropdown align="end" :options="menuOptions">
-        <Button aria-label="Prototype actions" icon="lucide-more-horizontal" variant="ghost" />
+        <Button data-tap="wide" aria-label="Prototype actions" icon="lucide-more-horizontal" variant="ghost" />
       </Dropdown>
     </div>
 

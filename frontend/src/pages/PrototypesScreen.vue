@@ -24,6 +24,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Button, Skeleton, TabButtons, TextInput, useCall } from 'frappe-ui'
+import { phone } from '../../../runtime/shared/phone'
 import FirstUseConnect from '../components/FirstUseConnect.vue'
 import { useFirstUse } from '../firstUse'
 import { tabFrom, type Tab } from '../galleryTabs'
@@ -353,7 +354,7 @@ onMounted(() => {
   <!-- No visible title: the top bar's "My prototypes" already names the page. Screen readers still get one. -->
   <h1 class="sr-only">Prototypes</h1>
 
-  <div class="px-3 pb-10 pt-6 sm:px-5">
+  <div class="px-4 pb-10 pt-6 sm:px-5">
     <!--
       One toolbar: the tabs on the left; the search (once the tab holds more than ten) and "New prototype" on the right
       edge. All 28px, so the row is one height whatever is in it. With no prototype at all there are no tabs.
@@ -364,7 +365,7 @@ onMounted(() => {
       and first use has no toolbar: its column is the whole page.
     -->
     <div v-if="!firstLoad && !setup && !firstUse" class="mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-      <TabButtons v-if="showTabs" v-model="tabModel" :options="tabs" size="sm">
+      <div v-if="showTabs" class="tabs-row"><TabButtons v-model="tabModel" :options="tabs" size="sm">
         <!-- Four icons do not fit beside the names on a phone, and `iconLeft` shows at every width. -->
         <template #prefix="{ button }">
           <span aria-hidden="true" class="size-4 max-sm:hidden" :class="TAB_ICONS[button.value as Tab]" />
@@ -372,21 +373,25 @@ onMounted(() => {
         <template #suffix="{ button }">
           <span class="ml-1 tabular-nums text-ink-gray-5">{{ byTab[button.value as Tab].length }}</span>
         </template>
-      </TabButtons>
-      <div class="ml-auto flex min-w-0 items-center gap-2">
+      </TabButtons></div>
+      <!-- On a phone a line of its own, as tall as a thumb wants. -->
+      <div class="ml-auto flex min-w-0 items-center gap-2 max-sm:w-full">
         <TextInput
           v-if="showSearch"
           v-model="query"
-          class="w-40 sm:w-64"
+          class="min-w-0 max-sm:flex-1 sm:w-64"
           aria-label="Search prototypes"
-          placeholder="Search prototypes"
+          :placeholder="phone ? 'Search' : 'Search prototypes'"
+          :size="phone ? 'lg' : 'sm'"
         >
           <template #prefix><span class="lucide-search size-4 text-ink-gray-5" aria-hidden="true" /></template>
         </TextInput>
         <Button
           v-if="!emptyHere"
+          :class="{ 'max-sm:flex-1': !showSearch }"
           icon-left="lucide-plus"
           label="New prototype"
+          :size="phone ? 'lg' : 'sm'"
           theme="gray"
           variant="subtle"
           @click="showPicker = true"

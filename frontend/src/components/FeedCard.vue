@@ -114,7 +114,7 @@ const menuOptions = computed(() => [
         Python at /u/<user>/<slug> and is outside the SPA router
         (`router.ts`), so this is an href and not a RouterLink.
       -->
-      <h2 class="min-w-0 flex-1 truncate text-base-medium text-ink-gray-8">
+      <h2 class="min-w-0 flex-1 truncate text-base-medium text-ink-gray-8 max-sm:text-md-medium">
         <a
           class="hover:underline"
           :href="prototype.viewer_path"
@@ -128,9 +128,9 @@ const menuOptions = computed(() => [
         preview and the name are the links in.
       -->
       <!-- The heart, just before the menu: the same `sm` ghost Button, the same 28px, on the title's row. -->
-      <LikeButton :state="prototype" :own="prototype.own" :guest="!signedIn" :send="like" @sign-in="goToLogin" />
+      <LikeButton class="max-sm:mr-2" :state="prototype" :own="prototype.own" :guest="!signedIn" :send="like" @sign-in="goToLogin" />
       <Dropdown align="end" :options="menuOptions">
-        <Button aria-label="Prototype actions" icon="lucide-more-horizontal" variant="ghost" />
+        <Button data-tap="wide" aria-label="Prototype actions" icon="lucide-more-horizontal" variant="ghost" />
       </Dropdown>
     </div>
 

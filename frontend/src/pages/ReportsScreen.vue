@@ -173,7 +173,7 @@ const PEOPLE_SERIES = {
 </script>
 
 <template>
-  <div class="px-3 pb-16 pt-8 sm:px-5">
+  <div class="px-4 pb-16 pt-8 sm:px-5">
     <div class="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
       <div class="min-w-0">
         <h1 class="text-[28px] font-semibold leading-tight tracking-[-0.01em] text-ink-gray-9">Reports</h1>

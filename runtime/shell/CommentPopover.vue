@@ -33,6 +33,7 @@ import ComposerInput from './ComposerInput.vue'
 import MentionField from './MentionField.vue'
 import { DOCK, useDock } from './dock'
 import { decode, encode, forget } from './mentions'
+import { narrow } from './view'
 
 const props = defineProps<{
 	x: number
@@ -73,22 +74,21 @@ const EDGE = 12
 // panel. The side is chosen when the box opens (and again when it grows), then kept, so the box rides with its pin as
 // the page scrolls or the canvas pans. Nothing holds it on screen: a pin that leaves the view takes the box with it.
 // On a phone it does none of that: it stands at the bottom of the screen (dock.ts).
-const { docked, style: dock } = useDock(root, () => props.y)
+const dock = useDock(root, () => ({ x: props.x, y: props.y, w: 0, h: 0 }))
 type Side = { left: boolean; above: boolean }
 const side = ref<Side | null>(null)
 function choose(): Side {
 	const vw = window.innerWidth
 	const vh = window.innerHeight
-	const W = WIDTH
 	const h = height.value || 220
 	const overlaps = (r: { left: number; right: number; top: number; bottom: number } | null, left: number, top: number) =>
-		!!r && left < r.right && left + W > r.left && top < r.bottom && top + h > r.top
-	let left = props.x + GAP + W > vw - EDGE
-	let x = left ? props.x - GAP - W : props.x + GAP
+		!!r && left < r.right && left + WIDTH > r.left && top < r.bottom && top + h > r.top
+	let left = props.x + GAP + WIDTH > vw - EDGE
+	let x = left ? props.x - GAP - WIDTH : props.x + GAP
 	// On a phone on its side there is no room left of it: over the panel, then, and not off the screen.
-	if (overlaps(props.panel, x, props.y + GAP) && props.x - GAP - W >= EDGE) {
+	if (overlaps(props.panel, x, props.y + GAP) && props.x - GAP - WIDTH >= EDGE) {
 		left = true
-		x = props.x - GAP - W
+		x = props.x - GAP - WIDTH
 	}
 	const fitsBelow = props.y + GAP + h <= vh - EDGE && !overlaps(props.avoid, x, props.y + GAP)
 	const fitsAbove = props.y - GAP - h >= EDGE && !overlaps(props.avoid, x, props.y - GAP - h)
@@ -96,19 +96,18 @@ function choose(): Side {
 }
 watch(height, () => (side.value = choose()))
 const pos = computed(() => {
-	const W = WIDTH
 	const h = height.value || 220
 	const s = side.value ?? choose()
-	const left = s.left ? props.x - GAP - W : props.x + GAP
+	const left = s.left ? props.x - GAP - WIDTH : props.x + GAP
 	const top = s.above ? props.y - GAP - h : props.y + GAP
-	return { left: `${left}px`, top: `${top}px`, width: `${W}px`, transformOrigin: `${props.x - left}px ${props.y - top}px` }
+	return { left: `${left}px`, top: `${top}px`, width: `${WIDTH}px`, transformOrigin: `${props.x - left}px ${props.y - top}px` }
 })
 
 onMounted(async () => {
 	side.value = choose()
 	await nextTick()
 	// On a phone a thread is there to be read first: the keyboard would cover half of it.
-	if (props.peek || (docked.value && props.thread)) return
+	if (props.peek || (narrow.value && props.thread)) return
 	const ta = root.value?.querySelector('textarea')
 	ta?.focus()
 	ta?.setSelectionRange(ta.value.length, ta.value.length)
@@ -191,7 +190,7 @@ function start() {
 watch(
 	() => props.thread?.id,
 	(id, was) => {
-		if (id && !was && !docked.value) nextTick(() => root.value?.querySelector<HTMLTextAreaElement>('[data-reply] textarea')?.focus())
+		if (id && !was && !narrow.value) nextTick(() => root.value?.querySelector<HTMLTextAreaElement>('[data-reply] textarea')?.focus())
 	},
 )
 
@@ -272,9 +271,9 @@ function onKey(e: KeyboardEvent) {
 		role="dialog"
 		aria-label="Comment"
 		class="pointer-events-auto fixed z-[2147482998] flex flex-col"
-		:data-docked="docked || undefined"
-		:class="docked ? DOCK : 'max-h-[calc(100dvh-1.5rem)] rounded-[16px] bg-surface-elevation-2 p-3 shadow-lg ring-1 ring-outline-gray-2'"
-		:style="docked ? dock : pos"
+		:data-docked="narrow || undefined"
+		:class="narrow ? DOCK : 'max-h-[calc(100dvh-1.5rem)] rounded-[16px] bg-surface-elevation-2 p-3 shadow-lg ring-1 ring-outline-gray-2'"
+		:style="narrow ? dock : pos"
 		@keydown="onKey"
 	>
 		<!-- A thread: its title on the left, the few things you can do to it as quiet icons on the right. The row is as tall as
@@ -292,20 +291,20 @@ function onKey(e: KeyboardEvent) {
 				<Badge v-else-if="picksWhere" theme="gray" size="sm" class="min-w-0"><span class="truncate" :title="`On ${picksWhere}`">On {{ picksWhere }}</span></Badge>
 			</div>
 			<Tooltip v-if="canResolve" :text="thread.resolved ? 'Reopen' : 'Resolve'" :hover-delay="600">
-				<Button :size="docked ? 'md' : 'xs'" :variant="thread.resolved ? 'subtle' : 'ghost'" icon="lucide-check" :aria-label="thread.resolved ? 'Reopen' : 'Resolve'" :disabled="busy" @click="toggleResolved" />
+				<Button :size="narrow ? 'md' : 'xs'" :variant="thread.resolved ? 'subtle' : 'ghost'" icon="lucide-check" :aria-label="thread.resolved ? 'Reopen' : 'Resolve'" :disabled="busy" @click="toggleResolved" />
 			</Tooltip>
 			<Dropdown v-if="threadMenu.length" v-bind="menuModel('thread')" :options="threadMenu" align="end">
-				<Button :size="docked ? 'md' : 'xs'" variant="ghost" icon="lucide-ellipsis" aria-label="Thread menu" />
+				<Button :size="narrow ? 'md' : 'xs'" variant="ghost" icon="lucide-ellipsis" aria-label="Thread menu" />
 			</Dropdown>
 			<Tooltip text="Close" :hover-delay="600">
-				<Button class="-mr-[5px] max-sm:-mr-2" :size="docked ? 'md' : 'xs'" variant="ghost" icon="lucide-x" aria-label="Close" @click="emit('close')" />
+				<Button class="-mr-[5px] max-sm:-mr-2" :size="narrow ? 'md' : 'xs'" variant="ghost" icon="lucide-x" aria-label="Close" @click="emit('close')" />
 			</Tooltip>
 		</div>
 		<!-- A new comment has no header; on touch, with no Escape, it keeps a way out. -->
 		<div v-else class="-mt-[5px] mb-1 hidden h-6 items-center justify-end [@media(hover:none)]:flex max-sm:mb-2 max-sm:mt-0 max-sm:flex max-sm:h-8">
 			<!-- Away from its spot, the box says what it is. -->
-			<p v-if="docked" class="mr-auto text-p-sm text-ink-gray-6">Comment</p>
-			<Button class="-mr-[5px] max-sm:-mr-2" :size="docked ? 'md' : 'xs'" variant="ghost" icon="lucide-x" aria-label="Close" @click="emit('close')" />
+			<p v-if="narrow" class="mr-auto text-p-sm text-ink-gray-6">Comment</p>
+			<Button class="-mr-[5px] max-sm:-mr-2" :size="narrow ? 'md' : 'xs'" variant="ghost" icon="lucide-x" aria-label="Close" @click="emit('close')" />
 		</div>
 
 		<template v-if="thread">
@@ -327,7 +326,7 @@ function onKey(e: KeyboardEvent) {
 								class="-mr-[5px] shrink-0 max-sm:-mr-2 data-[state=open]:opacity-100 [@media(hover:hover)]:opacity-0 group-focus-within:opacity-100 group-hover:opacity-100"
 								variant="ghost"
 								data-tap="wide"
-								:size="docked ? 'md' : 'xs'"
+								:size="narrow ? 'md' : 'xs'"
 								icon="lucide-ellipsis"
 								aria-label="Comment actions"
 							/>

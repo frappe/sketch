@@ -10,6 +10,10 @@ import { DEFAULT_PHONE, deviceOf } from './devices'
 import { replaceAddress } from '../shared/backCloses'
 import type { FromFrame, Rect } from '../shared/protocol'
 import { INSET, type Corner } from './corner'
+import { phone as narrow } from '../shared/phone'
+
+// The window itself is a phone's. The shell calls it `narrow`: its own `phone` is the Phone view.
+export { narrow }
 
 // Between Share and what rests under it or ends before it.
 export const GAP = 8
@@ -68,8 +72,6 @@ const { width: vw } = useWindowSize()
 // canvas is drawn across the whole window, so it leaves the phone while it is open.
 export const WIDE = 640
 export const phone = computed(() => view.device !== 'desktop' && vw.value >= WIDE && !canvas.open)
-// The window itself is a phone's.
-export const narrow = computed(() => vw.value < WIDE)
 // The page and what is drawn over it move up together, so every rect the frame reports still holds.
 const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
 export const lift = computed(() =>

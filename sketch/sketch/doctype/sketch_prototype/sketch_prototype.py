@@ -27,12 +27,12 @@ class SketchPrototype(SilentSave, Document):
 
 		access: DF.Literal["invited", "domain", "link", "public"]
 		access_domain: DF.Data | None
-		annotations: DF.LongText | None
+		annotations: DF.Code | None
 		annotations_epoch: DF.Int
 		is_page: DF.Check
 		like_count: DF.Int
 		link_key: DF.Data | None
-		pending_changes: DF.LongText | None
+		pending_changes: DF.Code | None
 		moved_from_pin: DF.Data | None
 		pin: DF.Data
 		slug: DF.Data

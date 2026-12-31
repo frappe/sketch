@@ -24,8 +24,7 @@ URLS = (
 	f"/api/method/{METHOD}",
 	f"/api/v1/method/{METHOD}",
 	f"/api/v2/method/{METHOD}",
-	f"/?cmd={METHOD}",
-	f"/login?cmd={METHOD}",
+	*([f"/?cmd={METHOD}", f"/login?cmd={METHOD}"] if utils.RUNS_CMD else []),
 )
 
 

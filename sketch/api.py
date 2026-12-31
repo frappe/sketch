@@ -49,6 +49,7 @@ from sketch import (
 	variant_default,
 	versions,
 )
+from sketch.guest import guest_method
 from sketch.sketch.doctype.sketch_token import sketch_token
 
 #: Seven recipes from ui.frappe.io/recipes, plus Blank (spec 10). The trees
@@ -333,7 +334,7 @@ def _social_logins() -> list[str]:
 	]
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@guest_method("POST")
 def automated_visit() -> None:
 	"""A page whose browser reports `navigator.webdriver` calls this once it loads:
 	it is a script, not a person, so its visits today are dropped
@@ -343,7 +344,7 @@ def automated_visit() -> None:
 	visits.forget_automated()
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+@guest_method("POST")
 def sign_in_pressed(place: str = "") -> None:
 	"""A Sign in button that leads to /login was pressed: count it before the browser leaves.
 
@@ -354,7 +355,7 @@ def sign_in_pressed(place: str = "") -> None:
 	visits.sign_in_clicked(place)
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@guest_method("GET")
 def continue_sign_in(provider: str = "") -> None:
 	"""The "Continue with GitHub" button on /login: count the press, then go to the provider.
 
@@ -536,7 +537,7 @@ def _with_progress(item: dict, row, committed: bool) -> dict:
 	}
 
 
-@frappe.whitelist(allow_guest=True)
+@guest_method("GET", "POST")
 def public_prototypes(
 	limit: int = feed.DEFAULT_LIMIT,
 	cursor: str = "",
@@ -594,7 +595,7 @@ def unlike(prototype: str) -> dict:
 	return likes.unlike(prototype)
 
 
-@frappe.whitelist(allow_guest=True)
+@guest_method("GET", "POST")
 def public_owners() -> list[dict]:
 	"""Everyone with a public Prototype, most first, with how many: the feed's owner picker."""
 	return feed.owners()
@@ -821,7 +822,7 @@ def prototype_revision(slug: str) -> dict:
 	return {"rev": prototype_files.revision(doc.name), "building": build_state.building(doc.name)}
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET"])
+@guest_method("GET")
 def sign_in_to_comment(back: str = "/") -> None:
 	"""Send a signed-out visitor to sign in and bring them back to `back`.
 
@@ -848,7 +849,7 @@ def sign_in_to_comment(back: str = "/") -> None:
 	frappe.local.response["location"] = sketch_page.LOGIN_PATH
 
 
-@frappe.whitelist(allow_guest=True)
+@guest_method("GET", "POST")
 def list_prototype_files(slug: str, username: str = "") -> list[dict]:
 	"""Every file in one Prototype's tree, as {"path", "size"}, sorted by path.
 
@@ -866,7 +867,7 @@ def list_prototype_files(slug: str, username: str = "") -> list[dict]:
 	return prototype_files.list_files(doc.name)
 
 
-@frappe.whitelist(allow_guest=True)
+@guest_method("GET", "POST")
 def read_prototype_file(slug: str, path: str, username: str = "") -> dict:
 	"""One file of a Prototype, as source the browser prints.
 
@@ -882,7 +883,7 @@ def read_prototype_file(slug: str, path: str, username: str = "") -> dict:
 	return outgoing.file(doc.name, path)
 
 
-@frappe.whitelist(allow_guest=True)
+@guest_method("GET", "POST")
 def export_prototype(slug: str, username: str = "") -> None:
 	"""Send the whole tree as one zip, named after the Prototype.
 
@@ -1190,23 +1191,29 @@ def conversations() -> list[dict]:
 
 
 @frappe.whitelist()
-def organisation_prototypes(limit: int = feed.DEFAULT_LIMIT, cursor: str = "", search: str = "") -> dict:
+def organisation_prototypes(
+	limit: int = feed.DEFAULT_LIMIT, cursor: str = "", search: str = "", owner: str = "", kind: str = ""
+) -> dict:
 	"""One batch of what anyone shared with the caller's organisation, their own included, newest first.
 
-	`{"items", "next", "total"}`: the rows of "Shared with me", the cursor for the next batch
-	(`sketch/feed.py`) and how many there are before the search. The domain is the one the
-	caller confirmed and is never an argument, so nobody can list another organisation's.
+	`{"items", "next", "total", "owners"}`: the rows of "Shared with me", the cursor for the next
+	batch (`sketch/feed.py`), and, before any filter, how many there are and whose. `owner` is a
+	username and `kind` is "prototypes" or "pages". The domain is the one the caller confirmed and
+	is never an argument, so nobody can list another organisation's.
 	"""
+	if kind not in ("", feed.PROTOTYPES, feed.PAGES):
+		frappe.throw(frappe._("Unknown kind"), frappe.ValidationError)
 	mine = organisation.of(frappe.session.user)
 	if not mine:
-		return {"items": [], "next": None, "total": 0}
+		return {"items": [], "next": None, "total": 0, "owners": []}
 
-	rows, after = feed.organisation_batch(mine["domain"], limit, cursor, search)
+	rows, after = feed.organisation_batch(mine["domain"], limit, cursor, search, owner, kind)
 	cards = (_shared_row(row.name, "") for row in rows)
 	return {
 		"items": [card for card in cards if card],
 		"next": after,
 		"total": feed.organisation_count(mine["domain"]),
+		"owners": feed.organisation_owners(mine["domain"]),
 	}
 
 

@@ -127,7 +127,10 @@ class TestShareOnPage(IntegrationTestCase):
 		self.assertAlmostEqual((row["title"]["top"] + row["help"]["bottom"]) / 2, row["select"]["middle"], delta=2)
 		self.assertAlmostEqual(row["select"]["right"], row["invite"]["right"], delta=0.5)
 		self.assertGreater(row["select"]["left"], row["title"]["right"] + 8)
-		self.assertEqual(row["described"], "Anyone can view it, and it's listed in public prototypes.")
+		self.assertEqual(
+			row["described"],
+			"Anyone can view it, read the files and fork it. It's listed in public prototypes.",
+		)
 		self.assertEqual(row["typing"], "email", "the work email's field keeps the focus")
 
 	def test_a_long_organisation_is_cut_off_in_the_select_and_whole_in_its_list(self):

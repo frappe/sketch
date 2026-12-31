@@ -2,8 +2,9 @@
 # Adds a Runtime version: yarn runtime:add [version]
 #
 # Copies the newest version's inputs, sets frappe-ui to <version>, installs,
-# and builds. The other build tools keep the versions the newest lockfile
-# pins. Without a version, it takes the npm `latest` tag.
+# builds, and lists the settings its components take. The other build tools keep
+# the versions the newest lockfile pins. Without a version, it takes the npm
+# `latest` tag.
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
 VERSION=${1:-$(npm view frappe-ui dist-tags.latest)}
@@ -25,4 +26,5 @@ fs.writeFileSync(to, JSON.stringify(pkg, null, 2) + "\n")
 (cd "$DIR" && yarn install --non-interactive) || { rm -rf "$DIR"; exit 1; }
 
 sh "$HERE/build.sh" "$VERSION"
-echo "added $VERSION. Commit runtime/versions/$VERSION/."
+node "$HERE/settings-list/make.mjs" "$VERSION"
+echo "added $VERSION. Commit runtime/versions/$VERSION/ and sketch/frappe_ui_settings/$VERSION.json."

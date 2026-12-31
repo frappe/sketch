@@ -113,6 +113,11 @@ class TestFeedFirstLoadError(IntegrationTestCase):
 		self.assertTrue(self.seen["member"]["searchEnabled"], self.say())
 		self.assertTrue(self.seen["memberPickerDisabled"], self.say())
 
+	def test_a_batch_that_beats_the_session_waits_for_it(self):
+		"""Shown at once, it would turn back into placeholders when the reader turns out to be signed in."""
+		self.assertEqual(self.seen["shownBeforeSession"], 0, self.say())
+		self.assertTrue(self.seen["shownAfterSession"], self.say())
+
 	def test_try_again_brings_the_people_list_back(self):
 		self.assert_retry_loads(self.seen["memberRetry"])
 		self.assertFalse(self.seen["memberPickerAfter"], self.say())

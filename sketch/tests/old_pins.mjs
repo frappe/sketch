@@ -48,8 +48,9 @@ try {
 	} else {
 		const bar = page.getByRole('toolbar', { name: 'Annotate' })
 		await page.getByRole('button', { name: 'Annotate' }).first().click()
+		// By value: once a thread is open the Comment tab shows a count in place of its name.
 		async function pins(mode) {
-			await bar.getByText(mode, { exact: true }).first().click()
+			await bar.locator(`[data-value="${mode}"]`).click()
 			await sleep(1200)
 			const all = await page.locator('button[data-annotate-pin]').evaluateAll((bs) =>
 				bs.map((b) => ({ label: b.getAttribute('aria-label') ?? b.textContent.trim(), x: parseFloat(b.style.left), y: parseFloat(b.style.top), faded: b.classList.contains('opacity-50') })),
@@ -60,8 +61,8 @@ try {
 			)
 			return all.map((p, i) => ({ label: p.label, faded: p.faded, on: under[i] }))
 		}
-		answer.comments = await pins('Comment')
-		answer.notes = await pins('Note')
+		answer.comments = await pins('comment')
+		answer.notes = await pins('note')
 		if (evidence) await page.screenshot({ path: `${evidence}/old-pins.png` })
 	}
 } finally {

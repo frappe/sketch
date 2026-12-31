@@ -1,7 +1,7 @@
 # Copyright (c) 2026, Faris Ansari and contributors
 # For license information, please see license.txt
 
-"""The check browser gives up its sandbox only on a server that cannot run one (`checkd/launch.mjs`).
+"""The check browser opens no page without its sandbox, unless the server is set to allow it (`checkd/launch.mjs`).
 
 `checkd_sandbox.mjs` starts a stand-in browser three times per case and prints how it was started each
 time: "sandbox" or "open". Needs node alone. Skips without it, and a skip is not a pass.
@@ -33,9 +33,19 @@ class TestCheckdSandbox(UnitTestCase):
 	def test_every_browser_starts_in_the_sandbox(self):
 		self.assertEqual(self.answers["works"], {"starts": ["sandbox"] * 3, "answers": ["--x"] * 3})
 
-	def test_a_server_that_cannot_run_it_still_answers(self):
-		"""It is tried once. The browsers after that start without it at once."""
+	def test_a_server_that_cannot_run_it_opens_no_page(self):
+		"""It is tried each time, so a server that is fixed needs no restart."""
 		for words in ("playwright", "chromium"):
+			with self.subTest(words=words):
+				answer = self.answers[words]
+				self.assertEqual(answer["starts"], ["sandbox"] * 3)
+				self.assertEqual(
+					answer["answers"], ["the check browser cannot start safely on this server"] * 3
+				)
+
+	def test_a_server_set_to_allow_it_still_answers(self):
+		"""The sandbox is tried once. The browsers after that start without it at once."""
+		for words in ("playwrightAllowed", "chromiumAllowed"):
 			with self.subTest(words=words):
 				self.assertEqual(
 					self.answers[words],

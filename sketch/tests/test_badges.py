@@ -596,6 +596,17 @@ class TestTheSeenDoor(BadgeCase):
 		self.assertEqual(done["marked"], 1)
 		self.assertEqual(self.page(self.owner)["threads"], [])
 
+	def test_only_a_variant_that_is_there_is_marked(self):
+		self.invite(self.ed)
+		real = self.add_variant(self.ed)
+		made_up = [f"@nobody/v{i}" for i in range(20)] + ["adopted/none"]
+		done = self.mark(self.owner, variants=json.dumps([*made_up, real]))
+		self.assertEqual(done["marked"], 1)
+		rows = frappe.get_all(
+			"Sketch Seen", filters={"prototype": self.name, "kind": "Variant"}, pluck="item"
+		)
+		self.assertEqual(rows, [real])
+
 	def test_a_mark_speaks_for_the_session_and_nobody_else(self):
 		"""The page names no person, so a reader's mark clears only the reader's own badges."""
 		self.say(self.reader, "first")  # a reader has badges once they have commented

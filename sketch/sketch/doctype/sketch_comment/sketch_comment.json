@@ -47,8 +47,9 @@
   },
   {
    "fieldname": "text",
-   "fieldtype": "Long Text",
+   "fieldtype": "Code",
    "label": "Text",
+   "print_hide": 1,
    "read_only": 1,
    "ignore_xss_filter": 1,
    "description": "Stored as sent: it is shown only as escaped text, never as HTML."
@@ -56,8 +57,9 @@
   {
    "description": "JSON. Where on the page the thread sits. Only on the first comment of a thread. Stored as sent: it is shown only as escaped text, never as HTML.",
    "fieldname": "anchor",
-   "fieldtype": "Long Text",
+   "fieldtype": "Code",
    "label": "Anchor",
+   "print_hide": 1,
    "read_only": 1,
    "ignore_xss_filter": 1
   },
@@ -87,7 +89,7 @@
  "in_create": 1,
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-10-28 00:00:00.000000",
+ "modified": "2026-12-30 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Sketch",
  "name": "Sketch Comment",

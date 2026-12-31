@@ -47,9 +47,10 @@ try {
 
 	// ---- The toolbar ----------------------------------------------------------------------------
 	const bar = page.getByRole('toolbar', { name: 'Annotate' })
+	// By value: once a thread is open the Comment tab shows a count in place of its name.
 	async function tool(kind) {
 		if (!(await bar.isVisible().catch(() => false))) await page.getByRole('button', { name: 'Annotate' }).first().click()
-		await bar.getByText(kind === 'note' ? 'Note' : 'Comment', { exact: true }).first().click()
+		await bar.locator(`[data-value="${kind}"]`).click()
 		await sleep(300)
 	}
 	async function toolOff() {

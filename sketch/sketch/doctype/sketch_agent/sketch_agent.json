@@ -36,8 +36,9 @@
   {
    "description": "clientInfo.version, as sent. Kept for support; Settings never shows it.",
    "fieldname": "version",
-   "fieldtype": "Data",
+   "fieldtype": "Code",
    "label": "Version",
+   "print_hide": 1,
    "read_only": 1
   },
   {
@@ -60,7 +61,7 @@
  "in_create": 1,
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-14 00:00:00.000000",
+ "modified": "2026-12-30 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Sketch",
  "name": "Sketch Agent",

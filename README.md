@@ -311,6 +311,8 @@ For GitHub, install creates a disabled GitHub Social Login Key: put your GitHub 
 
 The check step needs a browser. `checkd` is a small Node service that drives it; `checkd/sketch-checkd.service` is the systemd unit.
 
+It opens pages in Chromium's own sandbox, and opens none on a server that can't start one. Ubuntu 23.10 and later block it: give that browser's path an AppArmor profile with `userns`, as [Chromium describes](https://chromium.googlesource.com/chromium/src/+/main/docs/security/apparmor-userns-restrictions.md). `SKETCH_CHECKD_ALLOW_NO_SANDBOX=1` opens them without it. Use that only on a machine that holds nothing else.
+
 ## The tool surface
 
 Twenty-two tools. Except for `get_skill`, `list_prototypes`, `list_runtimes`, `create_prototype` and `create_page`, each tool takes the `prototype` slug.

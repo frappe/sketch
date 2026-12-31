@@ -52,6 +52,7 @@ class TestOrganisationScreen(IntegrationTestCase):
 			("orgquiet", cls.quiet),
 			("orgbusy", cls.busy),
 			("orgowner", cls.busy),
+			("orgpages", cls.busy),
 			("orgnone", ""),
 		):
 			people[who] = utils.make_user(who, f"d2t{who}")
@@ -60,9 +61,13 @@ class TestOrganisationScreen(IntegrationTestCase):
 				organisation.confirm(people[who], f"{who}@{domain}", organisation.CODE)
 				cls.addClassCleanup(organisation.forget, people[who])
 		for number in range(SHARED):
+			# The first two are somebody else's: a prototype and a Page.
+			who = people["orgpages" if number < 2 else "orgowner"]
 			doc = utils.make_prototype(
-				people["orgowner"], f"d2t-org-{number}", access=access.DOMAIN, title=f"Shared {number:02}"
+				who, f"d2t-org-{number}", access=access.DOMAIN, title=f"Shared {number:02}"
 			)
+			if number == 1:
+				frappe.db.set_value("Sketch Prototype", doc.name, "is_page", 1)
 			cls.addClassCleanup(utils.drop_prototype, doc.name)
 		frappe.db.commit()
 
@@ -119,6 +124,22 @@ class TestOrganisationScreen(IntegrationTestCase):
 		self.assertEqual(self.answer["busyScrolled"], SHARED, self.say())
 		self.assertEqual(self.answer["busyFound"], ["Shared 07"], self.say())
 		self.assertIn('No prototypes match "nothing like it"', self.answer["busyNotFound"], self.say())
+
+	def test_the_tabs_and_the_person_combine_and_stay_in_the_address(self):
+		seen = self.answer["busyFilters"]
+		self.assertEqual(seen["all"]["tabs"], ["All 26", "Prototypes 25", "Pages 1"], self.say())
+		self.assertEqual(seen["pages"]["titles"], ["Shared 01"], self.say())
+		self.assertEqual(seen["pages"]["address"], "?tab=pages", self.say())
+		self.assertEqual(seen["person"]["tabs"], ["All 2", "Prototypes 1", "Pages 1"], self.say())
+		self.assertEqual(sorted(seen["person"]["titles"]), ["Shared 00", "Shared 01"], self.say())
+		self.assertEqual(seen["person"]["address"], "?owner=d2torgpages", self.say())
+		self.assertEqual(seen["both"]["titles"], ["Shared 01"], self.say())
+		self.assertRegex(seen["none"]["text"], 'No pages by .+ match "nothing like it"', self.say())
+		self.assertEqual((seen["cleared"]["titles"], seen["cleared"]["address"]), (["Shared 01"], "?tab=pages"), self.say())
+
+	def test_a_person_with_nothing_here_is_dropped_from_the_address(self):
+		seen = self.answer["busyFilters"]["unknown"]
+		self.assertEqual((seen["address"], len(seen["titles"])), ("", 24), self.say())
 
 	def test_with_no_organisation_the_address_leads_to_my_prototypes(self):
 		page = self.answer["noneScreen"]

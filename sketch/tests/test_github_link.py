@@ -13,7 +13,6 @@ from urllib.parse import parse_qs, quote, unquote, urlencode, urlparse
 
 import frappe
 from frappe.tests import IntegrationTestCase
-from frappe.utils.oauth import create_oauth_state
 
 from sketch import github_link, github_sign_in, organisation, sign_in
 from sketch.tests import utils
@@ -214,7 +213,7 @@ class TestGithubLink(IntegrationTestCase):
 	def test_a_state_no_button_made_signs_nobody_in(self):
 		"""Forged, or one that core made for its own login page, or from before this was released."""
 		self.live()
-		for state in ("forged", "", create_oauth_state("/")):
+		for state in ("forged", "", utils.oauth_state("/")[0]):
 			with self.subTest(state=state):
 				browser = Browser()
 				browser.leave_for_github()

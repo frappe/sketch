@@ -25,7 +25,6 @@
 import { computed, ref } from 'vue'
 import { Avatar, Button, Dropdown, toast } from 'frappe-ui'
 import { avatarTheme } from '../../../runtime/shared/avatarTheme'
-import { fromMenu } from '../../../runtime/shared/fromMenu'
 import { phone } from '../../../runtime/shared/phone'
 import AccessBadge from './AccessBadge.vue'
 import PrototypeFilesDialog from './PrototypeFilesDialog.vue'
@@ -71,7 +70,7 @@ const menuOptions = computed(() => [
   ...(props.organisation && !own.value
     ? [{ label: 'Fork this prototype', icon: 'lucide-git-fork', disabled: fork.loading, onClick: forkIt }]
     : []),
-  { label: 'Files', icon: 'lucide-file-code', onClick: () => fromMenu(() => (filesOpen.value = true)) },
+  { label: 'Files', icon: 'lucide-file-code', onClick: () => (filesOpen.value = true) },
   {
     label: 'Export as zip',
     icon: 'lucide-file-archive',

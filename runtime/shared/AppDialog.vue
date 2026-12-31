@@ -19,6 +19,8 @@
  *   does the same on a phone alone, where a stray swipe is easy.
  * - The browser's Back does what the Back button does, and closes the sheet where there is none (`backCloses.ts`).
  *
+ * Opened from a row of a menu, it hands the focus back to the menu's button (`fromMenu.ts`). No caller asks for that.
+ *
  * A question asked from code (`dialog.confirm`) goes through `ask.ts`.
  */
 import { computed, nextTick, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
@@ -26,6 +28,7 @@ import { BottomSheet, Button, Dialog, providePortalTarget, usePortalTarget } fro
 import type { DialogAction } from 'frappe-ui'
 import SheetPages from './SheetPages.vue'
 import { useBackCloses } from './backCloses'
+import { openFromMenu } from './fromMenu'
 import { phone } from './phone'
 import { abandonSheet, closeSheet, dropPage, openPage, pressedToast, sheetHost } from './sheet'
 import type { Sheet, SheetPage } from './sheet'
@@ -47,6 +50,14 @@ const props = withDefaults(
 const emit = defineEmits<{ 'update:open': [value: boolean]; 'after-leave': [] }>()
 
 const close = () => emit('update:open', false)
+
+/** Whether it is drawn: `open`, and from a row of a menu a moment later, so that the focus can come back to the menu's button. */
+const shown = ref(false)
+watch(
+  () => props.open,
+  (open) => (open ? openFromMenu(() => (shown.value = props.open)) : (shown.value = false)),
+  { immediate: true, flush: 'sync' },
+)
 
 const inherited = usePortalTarget()
 providePortalTarget(() => (phone.value && sheetHost.value) || inherited.value)
@@ -84,8 +95,8 @@ function leave(): void {
 }
 
 watch(
-  () => props.open && phone.value,
-  (shown) => (shown ? enter() : leave()),
+  () => shown.value && phone.value,
+  (up) => (up ? enter() : leave()),
   { immediate: true },
 )
 // The sheet is gone, and every page with it.
@@ -96,7 +107,7 @@ watch(
     place.value = null
     emit('after-leave')
     // Its owner never lets it close, and the sheet it was a page of went with another dialog.
-    void nextTick(() => props.open && phone.value && !place.value && enter())
+    void nextTick(() => shown.value && phone.value && !place.value && enter())
   },
 )
 onBeforeUnmount(() => {
@@ -109,8 +120,8 @@ onBeforeUnmount(() => {
 /** One that cannot be dismissed when it opens has no part in Back, which leaves the page as ever. */
 const backCloses = ref(false)
 watch(
-  () => [props.open && phone.value, props.dismissible],
-  ([shown, can]) => (backCloses.value = shown && (backCloses.value || can)),
+  () => [shown.value && phone.value, props.dismissible],
+  ([up, can]) => (backCloses.value = up && (backCloses.value || can)),
   { immediate: true },
 )
 useBackCloses(
@@ -156,7 +167,7 @@ const buttons = computed(() =>
     :actions="actions"
     :dismissible="dismissible"
     :message="message"
-    :open="open"
+    :open="shown"
     :show-close-button="showCloseButton"
     :title="title"
     @after-leave="emit('after-leave')"

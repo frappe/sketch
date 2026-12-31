@@ -127,6 +127,8 @@ class TestPhoneDetails(IntegrationTestCase):
 		me = comments.commenter(cls.tracker.name, "d2tphonedet", cls.owner)
 		for n in range(1, THREADS + 1):
 			comments.add_thread(cls.tracker.name, me, ANCHOR, f"This is thread number {n}")
+		done = comments.add_thread(cls.tracker.name, me, ANCHOR, "Already done")
+		comments.set_resolved(cls.tracker.name, me, done, True)
 		with set_user(cls.owner):
 			api.invite_editor(cls.tracker.slug, utils.username_of(reader))
 
@@ -151,6 +153,9 @@ class TestPhoneDetails(IntegrationTestCase):
 		for width in (390, 1440):
 			for seen in self.each(f"focus {width}"):
 				self.assertEqual(set(seen.values()), {"Prototype actions"}, seen)
+		for width, inside in ((390, "Back"), (1440, "Close")):
+			for seen in self.each(f"focus inside {width}"):
+				self.assertEqual(seen, [inside, "Version actions", "Comment options"])
 
 	def test_files_and_history_offline_can_be_tried_again(self):
 		for seen in self.each("offline"):

@@ -107,6 +107,37 @@ async function look(name, browser) {
 			}
 			return out
 		}, width)
+		// The same for one that opens over another, from a menu in there.
+		await part(`focus inside ${width}`, owner, async () => {
+			const closeTop = async () => {
+				await (width === PHONE ? button('Back', sheet()).click() : page.keyboard.press('Escape'))
+				await still()
+			}
+			await go('/', page.locator('article'))
+			await menuRow('History', page.locator('article').filter({ hasText: 'Leave tracker' }))
+			await button('Version actions', sheet()).last().click()
+			await page.getByRole('menuitem', { name: 'Restore this version' }).click()
+			await page.getByText('Restore this version?').waitFor()
+			await still()
+			const out = [await focused()]
+			await closeTop()
+			out.push(await focused())
+
+			await go(paths.comments, button('Annotate'))
+			await button('Annotate').click()
+			await still()
+			await tool('Comment').click()
+			await still()
+			if (await button('Show comments').count()) await button('Show comments').click()
+			await still()
+			await button('Comment options').click()
+			await page.getByRole('menuitem', { name: 'Delete resolved…' }).click()
+			await page.getByText('Delete 1 resolved thread?').waitFor()
+			await still()
+			await page.keyboard.press('Escape')
+			await still()
+			return [...out, await focused()]
+		}, width)
 	}
 
 	// Files and History that cannot be read say what happened and how to go on.

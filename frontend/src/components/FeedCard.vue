@@ -24,7 +24,6 @@ import { Avatar, Button, Dropdown, toast } from 'frappe-ui'
 import PrototypeFilesDialog from './PrototypeFilesDialog.vue'
 import PrototypePreview from './PrototypePreview.vue'
 import LikeButton from '../../../runtime/shared/LikeButton.vue'
-import { fromMenu } from '../../../runtime/shared/fromMenu'
 import { sendLike } from '../feed'
 import { copyText, downloadPrototypeZip, goToLogin, signedIn } from '../store'
 import { useFork } from '../useFork'
@@ -91,7 +90,7 @@ const menuOptions = computed(() => [
         },
       ]
     : []),
-  { label: 'Files', icon: 'lucide-file-code', onClick: () => fromMenu(() => (filesOpen.value = true)) },
+  { label: 'Files', icon: 'lucide-file-code', onClick: () => (filesOpen.value = true) },
   // Disabled on an empty tree, the same rule the gallery menu carries. A zip
   // of nothing is a file the user has to open to learn it holds nothing.
   {

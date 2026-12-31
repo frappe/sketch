@@ -24,7 +24,6 @@
 import { computed, ref } from 'vue'
 import { Avatar, Button, Dropdown, Tooltip, toast, useCall } from 'frappe-ui'
 import { ask } from '../../../runtime/shared/ask'
-import { fromMenu } from '../../../runtime/shared/fromMenu'
 import { phone } from '../../../runtime/shared/phone'
 import { avatarTheme } from '../../../runtime/shared/avatarTheme'
 import LikeButton from '../../../runtime/shared/LikeButton.vue'
@@ -172,7 +171,7 @@ const menuOptions = computed(() => [
   //
   // Share opens the dialog that holds who is invited and whether it is
   // open to more. Copy link follows it while the link opens for anyone not invited.
-  { label: 'Share…', icon: 'lucide-users', onClick: () => fromMenu(() => (shareOpen.value = true)) },
+  { label: 'Share…', icon: 'lucide-users', onClick: () => (shareOpen.value = true) },
   ...(props.prototype.access !== 'invited' ? [{ label: 'Copy link', icon: 'lucide-link', onClick: copyPublicUrl }] : []),
   // Above Rename, because it is about the picture the row sits under, and the
   // rows below it are about the Prototype's name and history. It is one row
@@ -185,8 +184,8 @@ const menuOptions = computed(() => [
     disabled: busy.value,
     onClick: () => refresh.submit({ slug: props.prototype.slug }).catch(() => {}),
   },
-  { label: 'Rename', icon: 'lucide-pencil', onClick: () => fromMenu(askRename) },
-  { label: 'Files', icon: 'lucide-file-code', onClick: () => fromMenu(() => (filesOpen.value = true)) },
+  { label: 'Rename', icon: 'lucide-pencil', onClick: askRename },
+  { label: 'Files', icon: 'lucide-file-code', onClick: () => (filesOpen.value = true) },
   // Disabled on an empty tree. A zip of nothing is a file the user has to open to
   // learn it holds nothing.
   {
@@ -195,11 +194,11 @@ const menuOptions = computed(() => [
     disabled: busy.value || !props.prototype.file_count,
     onClick: exportZip,
   },
-  { label: 'History', icon: 'lucide-history', onClick: () => fromMenu(() => (historyOpen.value = true)) },
+  { label: 'History', icon: 'lucide-history', onClick: () => (historyOpen.value = true) },
   // `theme: 'red'` colours the whole row, not the icon alone: frappe-ui
   // `Menu/utils.ts:164` returns `text-ink-red-7` for the label too, so this
   // row needs no class override (review 5.9).
-  { label: 'Delete', icon: 'lucide-trash-2', theme: 'red' as const, onClick: () => fromMenu(askDelete) },
+  { label: 'Delete', icon: 'lucide-trash-2', theme: 'red' as const, onClick: askDelete },
 ])
 </script>
 

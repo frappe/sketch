@@ -5,6 +5,7 @@ import { h, nextTick, render } from 'vue'
 import { dialog } from 'frappe-ui'
 import type { ConfirmArgs, DangerArgs, DialogHandle, PromptArgs } from 'frappe-ui'
 import AppQuestion from './AppQuestion.vue'
+import { openFromMenu } from './fromMenu'
 import { phone } from './phone'
 
 function draw(args: ConfirmArgs | PromptArgs): DialogHandle {
@@ -15,9 +16,24 @@ function draw(args: ConfirmArgs | PromptArgs): DialogHandle {
   return { close: () => question.component?.exposed?.close() }
 }
 
+/** frappe-ui's own, which has no AppDialog to hand the focus back to the menu it came from. */
+function box(open: () => DialogHandle): DialogHandle {
+  let handle: DialogHandle | undefined
+  let closed = false
+  openFromMenu(() => {
+    if (!closed) handle = open()
+  })
+  return {
+    close: () => {
+      closed = true
+      handle?.close()
+    },
+  }
+}
+
 export const ask = {
-  confirm: (args: ConfirmArgs): DialogHandle => (phone.value ? draw(args) : dialog.confirm(args)),
-  prompt: (args: PromptArgs): DialogHandle => (phone.value ? draw(args) : dialog.prompt(args)),
+  confirm: (args: ConfirmArgs): DialogHandle => (phone.value ? draw(args) : box(() => dialog.confirm(args))),
+  prompt: (args: PromptArgs): DialogHandle => (phone.value ? draw(args) : box(() => dialog.prompt(args))),
   danger: (args: DangerArgs): DialogHandle =>
-    phone.value ? draw({ confirmLabel: 'Delete', ...args, theme: 'red' }) : dialog.danger(args),
+    phone.value ? draw({ confirmLabel: 'Delete', ...args, theme: 'red' }) : box(() => dialog.danger(args)),
 }

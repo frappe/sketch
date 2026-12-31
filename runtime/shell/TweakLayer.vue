@@ -34,7 +34,9 @@ import {
 	type PropStep,
 } from './tweaks'
 import { onFrame } from './frame'
-import { chrome, screenClip } from './view'
+import { controlSize } from '../shared/phone'
+import { DOCK, useDock } from './dock'
+import { chrome, narrow, screenClip } from './view'
 
 const props = defineProps<{ live: boolean }>()
 const live = computed(() => props.live)
@@ -140,6 +142,8 @@ function place() {
 	const p = pos.value
 	if (p.left !== next.left || p.top !== next.top || p.maxH !== next.maxH || p.up !== next.up) pos.value = next
 }
+// On a phone it stands at the bottom of the screen, as the comment box does, and the element stays in sight above it.
+const dock = useDock(panel, () => selRect.value)
 const panelStyle = computed(() => ({
 	left: `${pos.value.left}px`,
 	top: `${pos.value.top}px`,
@@ -557,11 +561,11 @@ watch(live, (on) => {
 			leave-to-class="opacity-0"
 		>
 			<div
-				v-if="!sel"
+				v-if="!sel && !chrome.sheet"
 				:class="chrome.share ? 'right-3 top-12' : 'right-4 top-4'"
 				class="pointer-events-none fixed z-[2147483000] rounded-5 border border-outline-gray-2 bg-surface-elevation-2 px-2.5 py-1.5 text-sm text-ink-gray-6 shadow-sm"
 			>
-				Click an element to tweak it. Shift-click adds more. Hold Space to peek.
+				{{ narrow ? 'Tap an element to tweak it.' : 'Click an element to tweak it. Shift-click adds more. Hold Space to peek.' }}
 			</div>
 		</Transition>
 
@@ -576,15 +580,18 @@ watch(live, (on) => {
 				ref="panel"
 				role="region"
 				aria-label="Tweak"
-				class="pointer-events-auto fixed z-[2147483000] w-[304px] overflow-y-auto rounded-5 border border-outline-gray-2 bg-surface-elevation-2 p-2 shadow-xl"
-				:style="panelStyle"
+				class="pointer-events-auto fixed z-[2147483000] overflow-y-auto"
+				:data-docked="narrow || undefined"
+				:class="narrow ? DOCK : 'w-[304px] rounded-5 border border-outline-gray-2 bg-surface-elevation-2 p-2 shadow-xl'"
+				:style="narrow ? dock : panelStyle"
 				@pointerdown.stop
 				@focusin.stop
 			>
-				<div class="flex items-center gap-2 px-1 pb-2">
+				<div class="flex items-center gap-2 px-1 pb-2 max-sm:px-0">
 					<p class="min-w-0 truncate text-base font-medium text-ink-gray-9">{{ model.name }}</p>
 					<span v-if="alike.total > 1" class="shrink-0 text-sm text-ink-gray-5">{{ sels.length }} of {{ alike.total }}</span>
 					<Button v-if="alike.joinable" class="ml-auto shrink-0" size="sm" variant="ghost" label="Select all" @click="inspect('all')" />
+					<Button v-if="narrow" class="-mr-2 shrink-0" :class="alike.joinable ? '' : 'ml-auto'" size="md" variant="ghost" icon="lucide-x" aria-label="Close" @click="inspect('clear')" />
 				</div>
 
 				<div v-if="copyFields.length" data-tweak-copy class="mb-2 border-t border-outline-gray-1 pt-2">
@@ -592,10 +599,10 @@ watch(live, (on) => {
 					<div class="space-y-1.5">
 						<div v-for="c in copyFields" :key="c.i" class="flex items-start gap-1.5">
 							<div class="min-w-0 flex-1">
-								<Textarea v-if="c.from.length > 60" size="sm" :rows="2" :model-value="c.to" @update:model-value="(v: string) => onCopy(c.i, v)" />
-								<TextInput v-else size="sm" :model-value="c.to" @update:model-value="(v: string) => onCopy(c.i, v)" />
+								<Textarea v-if="c.from.length > 60" :size="controlSize" :rows="2" :model-value="c.to" @update:model-value="(v: string) => onCopy(c.i, v)" />
+								<TextInput v-else :size="controlSize" :model-value="c.to" @update:model-value="(v: string) => onCopy(c.i, v)" />
 							</div>
-							<Button v-if="c.to !== c.from" size="sm" variant="ghost" icon="lucide-rotate-ccw" aria-label="Reset copy" title="Reset copy" @click="onCopy(c.i, c.from)" />
+							<Button v-if="c.to !== c.from" :size="controlSize" variant="ghost" icon="lucide-rotate-ccw" aria-label="Reset copy" title="Reset copy" @click="onCopy(c.i, c.from)" />
 						</div>
 					</div>
 				</div>
@@ -626,7 +633,7 @@ watch(live, (on) => {
 					<div class="mb-2 border-t border-outline-gray-1 pt-2">
 						<div class="mb-1.5 flex items-center justify-between">
 							<p class="text-sm text-ink-gray-5">Padding and gap</p>
-							<Button size="sm" :variant="padSides ? 'subtle' : 'ghost'" icon="lucide-square-dashed" title="Per side" aria-label="Per side" @click="padSides = !padSides" />
+							<Button :size="narrow ? 'md' : 'sm'" :variant="padSides ? 'subtle' : 'ghost'" icon="lucide-square-dashed" title="Per side" aria-label="Per side" @click="padSides = !padSides" />
 						</div>
 						<div v-if="!padSides" class="grid gap-1" :class="model.gap ? 'grid-cols-3' : 'grid-cols-2'">
 							<TokenSelect v-for="f in model.pad.axes" :key="f.key" v-bind="b(f)" />

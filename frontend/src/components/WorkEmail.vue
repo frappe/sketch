@@ -9,6 +9,7 @@
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Button, TextInput, useCall } from 'frappe-ui'
+import { controlSize } from '../../../runtime/shared/phone'
 import { errorText, method, session } from '../store'
 import type { Organisation } from '../types'
 
@@ -117,6 +118,7 @@ function changeEmail(): void {
       <TextInput
         v-model="email"
         type="email"
+        :size="controlSize"
         label="Work email"
         :placeholder="`you@${domain || 'company.com'}`"
         autocomplete="email"
@@ -127,14 +129,15 @@ function changeEmail(): void {
       />
       <div class="flex gap-2">
         <!-- On a join link's page it is the page's one button, as wide as the one on the sign-in page. -->
-        <Button :class="domain && 'mt-1 w-full'" type="submit" label="Send code" variant="solid" :loading="send.loading" :disabled="!email.trim()" />
-        <Button v-if="!always" label="Cancel" variant="ghost" @click="emit('cancel')" />
+        <Button :size="controlSize" :class="domain && 'mt-1 w-full'" type="submit" label="Send code" variant="solid" :loading="send.loading" :disabled="!email.trim()" />
+        <Button :size="controlSize" v-if="!always" label="Cancel" variant="ghost" @click="emit('cancel')" />
       </div>
     </template>
     <template v-else>
       <TextInput
         v-model="code"
         label="6-digit code"
+        :size="controlSize"
         inputmode="numeric"
         autocomplete="one-time-code"
         :description="check.loading ? 'Verifying…' : `We sent it to ${email.trim()}.`"
@@ -144,14 +147,15 @@ function changeEmail(): void {
       <div class="flex flex-wrap gap-2">
         <Button
           class="tabular-nums"
+          :size="controlSize"
           :label="wait > 0 ? `Resend in ${wait}s` : 'Resend code'"
           variant="subtle"
           :disabled="wait > 0 || check.loading"
           :loading="send.loading"
           @click="sendCode"
         />
-        <Button label="Change email" variant="ghost" :disabled="check.loading" @click="changeEmail" />
-        <Button v-if="!always" label="Cancel" variant="ghost" @click="emit('cancel')" />
+        <Button :size="controlSize" label="Change email" variant="ghost" :disabled="check.loading" @click="changeEmail" />
+        <Button :size="controlSize" v-if="!always" label="Cancel" variant="ghost" @click="emit('cancel')" />
       </div>
     </template>
   </form>

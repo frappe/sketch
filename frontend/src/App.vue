@@ -114,7 +114,7 @@ function goBackToWhereTheyWere(): void {
         A page of prose caps itself at its own measure.
 
         No horizontal padding here: PageHeader and every page body already
-        apply the `px-3 sm:px-5` gutter, so a second one would double it.
+        apply the `px-4 sm:px-5` gutter, so a second one would double it.
       -->
       <div class="mx-auto w-full max-w-[1240px]">
         <router-view />

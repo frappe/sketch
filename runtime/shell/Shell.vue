@@ -8,6 +8,7 @@ import { computed, markRaw, nextTick, onBeforeUnmount, onMounted, ref, shallowRe
 import { useElementBounding, useWindowSize } from '@vueuse/core'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { FrappeUIProvider, toast } from 'frappe-ui'
+import { replaceAddress } from '../shared/backCloses'
 import { fromFrame, read, type FromFrame, type Theme } from '../shared/protocol'
 import { host, type Role } from './host'
 import type { ShellBoot } from './boot'
@@ -29,8 +30,9 @@ import TileMenu from './TileMenu.vue'
 import ZoomMenu from './ZoomMenu.vue'
 import ShareButton from './ShareButton.vue'
 import Toolbar from './Toolbar.vue'
+import ViewerNote from './ViewerNote.vue'
 import PhoneStage from './PhoneStage.vue'
-import { phone, toShell, view } from './view'
+import { lift, phone, toShell, view } from './view'
 
 const props = defineProps<{ boot: ShellBoot }>()
 
@@ -124,7 +126,7 @@ const handlers: { [K in keyof FromFrame]?: (d: FromFrame[K]) => void } = {
 		if (!fullPath.startsWith('/')) return
 		const hash = `#${fullPath}`
 		// replaceState fires no hashchange, so this never echoes back to the frame as a nav.
-		if (location.hash !== hash) history.replaceState(history.state, '', location.pathname + location.search + hash)
+		if (location.hash !== hash) replaceAddress(location.pathname + location.search + hash)
 	},
 	theme: ({ theme: next }) => {
 		theme.value = next
@@ -239,6 +241,7 @@ onBeforeUnmount(() => {
 				sandbox="allow-scripts allow-forms allow-popups"
 				allow="clipboard-write"
 				class="absolute inset-0 block size-full border-0"
+				:style="lift ?? undefined"
 			/>
 		</PhoneStage>
 		<!-- Sketch's chrome over the frame. It takes no pointer events itself; each widget opts back in. -->
@@ -249,6 +252,7 @@ onBeforeUnmount(() => {
 			<ConfirmVariantDialog />
 			<ZoomMenu />
 			<Toolbar v-if="shown" :noter="noter" />
+			<ViewerNote v-if="pillShown" />
 			<ShareButton v-if="shown && shares" :slug="boot.slug" :csrf-token="boot.csrf_token" />
 		</div>
 	</FrappeUIProvider>

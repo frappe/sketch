@@ -35,6 +35,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Avatar, Button, TabButtons, TextInput } from 'frappe-ui'
+import { controlSize } from '../../../runtime/shared/phone'
 import FeedCard from '../components/FeedCard.vue'
 import FeedCardSkeleton from '../components/FeedCardSkeleton.vue'
 import FeedHero from '../components/FeedHero.vue'
@@ -248,7 +249,7 @@ watch(signedIn, (yes) => {
   -->
   <FeedHero v-if="showIntro" />
 
-  <div class="px-3 pb-10 sm:px-5" :class="showIntro ? '' : 'pt-6'">
+  <div class="px-4 pb-10 sm:px-5" :class="showIntro ? '' : 'pt-6'">
     <!--
       The toolbar. The tabs lead it for everyone, as the gallery's do (`PrototypesScreen.vue`). Signed in (or arrived
       with an owner picked) and whenever anything is public, the filters sit at its other end: a search by title, then an
@@ -257,7 +258,7 @@ watch(signedIn, (yes) => {
     <div class="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center">
       <TabButtons v-model="sortModel" class="self-start" :options="sortTabs" size="sm" />
       <div v-if="showFilters" class="flex flex-col gap-2 sm:ml-auto sm:flex-row">
-        <TextInput v-model="query" class="w-full sm:w-64" aria-label="Search prototypes" placeholder="Search prototypes">
+        <TextInput v-model="query" class="w-full sm:w-64" aria-label="Search prototypes" placeholder="Search prototypes" :size="controlSize">
           <template #prefix><span class="lucide-search size-4 text-ink-gray-5" aria-hidden="true" /></template>
         </TextInput>
         <OwnerPicker v-model="pickerValue" :owners="feedOwners" :disabled="feedOwnersFailed" />

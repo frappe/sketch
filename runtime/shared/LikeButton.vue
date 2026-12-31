@@ -56,6 +56,7 @@ onBeforeUnmount(() => window.clearTimeout(popTimer))
     <span class="inline-flex" :tabindex="own ? 0 : undefined">
       <button
         type="button"
+        data-tap="wide"
         :disabled="own"
         :aria-label="label"
         :aria-pressed="own ? undefined : state.liked"

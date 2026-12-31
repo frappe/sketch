@@ -1,0 +1,72 @@
+/* Sketch under a finger: what every screen of the app and of the Viewer shell gets on a phone. A desktop gets none of it. */
+
+/* A phone, held upright or on its side. On its side it is wider than 640px and lays out as a small desktop, but the
+   finger and the keyboard are the same. */
+@media (max-width: 639.98px), (pointer: coarse) and (max-height: 500px) {
+  /* A thumb needs 44px. A control keeps the size it is drawn at and takes the press from around it: 44px tall, and at
+     most 4px on each side, so two that stand side by side never take each other's. `data-tap="wide"` is for one with
+     room beside it: 44px both ways. In a floating toolbar the buttons touch, so there it is only the height. No weight
+     of its own, so a button that is placed or drawn otherwise stays so. */
+  :where(button, a:is([data-tap], [data-slot='tab-button']), [data-slot='control'][type='checkbox'] ~ label) {
+    position: relative;
+  }
+  :where(button, a:is([data-tap], [data-slot='tab-button']), [data-slot='control'][type='checkbox'] ~ label)::after {
+    content: '';
+    inset-block: min(0px, (100% - 44px) / 2);
+    inset-inline: min(0px, max(-4px, (100% - 44px) / 2));
+    position: absolute;
+  }
+  :where([data-tap='wide'])::after {
+    inset-inline: min(0px, (100% - 44px) / 2);
+  }
+
+  :where([role='toolbar'] button)::after {
+    inset-inline: 0;
+  }
+
+  /* A toast's ×, and the action beside it out of its way. */
+  :where([data-sonner-toast] [data-close-button])::after {
+    inset-inline: min(0px, (100% - 44px) / 2);
+  }
+  [data-sonner-toast] [data-action] {
+    margin-right: 16px;
+  }
+
+  /* iOS zooms the page in on a field with smaller words, and leaves it zoomed. */
+  input:not([type='checkbox'], [type='radio']),
+  textarea {
+    font-size: 16px !important;
+  }
+
+  /* The rows of a menu, and of a list to pick from. A menu too tall for the room it has scrolls. */
+  :is([role='menu'], [role='listbox']) [data-slot='item-list-row'] {
+    font-size: 16px;
+    min-height: 44px;
+  }
+  [role='menu'] {
+    max-height: var(--reka-dropdown-menu-content-available-height, 100dvh);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
+
+@media (max-width: 639.98px) {
+  /* A row of tabs wider than the phone scrolls sideways, to the edges of the screen: the tab that is cut there says so.
+     The space above and below it is for the thumb (above). */
+  .tabs-row {
+    margin: -8px -16px;
+    max-width: 100vw;
+    overflow-x: auto;
+    padding: 8px 16px;
+    scrollbar-width: none;
+  }
+  .tabs-row > * {
+    display: flex;
+    width: max-content;
+  }
+}
+@media (min-width: 640px) {
+  .tabs-row {
+    display: contents;
+  }
+}

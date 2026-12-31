@@ -9,6 +9,7 @@
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Alert, Avatar, Button, Spinner, TextInput, call, frappeRequest } from 'frappe-ui'
+import { controlSize } from '../../../runtime/shared/phone'
 import AuthPage from '../components/AuthPage.vue'
 import { errorText } from '../store'
 import { NAME_MAX_LENGTH, useProfilePhoto } from '../useProfilePhoto'
@@ -156,7 +157,7 @@ async function proceed(): Promise<void> {
   <AuthPage title="Pick your username" subtitle="It is used in all your links and can't be changed.">
     <div v-if="loadError" class="space-y-3">
       <Alert theme="red" :title="loadError" />
-      <Button class="w-full" label="Try again" theme="gray" variant="subtle" @click="load" />
+      <Button class="w-full" label="Try again" :size="controlSize" theme="gray" variant="subtle" @click="load" />
     </div>
 
     <div v-else-if="!loaded" class="flex h-40 items-center justify-center text-ink-gray-5">
@@ -191,13 +192,13 @@ async function proceed(): Promise<void> {
         <p v-if="photoError" class="mt-2 text-p-sm text-ink-red-7" role="alert">{{ photoError }}</p>
       </div>
 
-      <TextInput v-model="name" class="w-full" label="Name" autocomplete="name" :maxlength="NAME_MAX_LENGTH" />
+      <TextInput v-model="name" class="w-full" label="Name" :size="controlSize" autocomplete="name" :maxlength="NAME_MAX_LENGTH" />
 
       <div>
         <!-- The prefix slot is sized for an icon, so the field is a wrapper that looks like the input: the fixed text and the typed value share one type style and join with no gap. -->
         <label for="username" class="mb-1.5 block text-sm leading-[1.15] text-ink-gray-6">Username</label>
         <div
-          class="flex h-7 w-full items-center rounded-4 border border-[--surface-gray-2] bg-surface-gray-2 px-2 text-base text-ink-gray-8 transition-colors hover:border-outline-elevation-2 hover:bg-surface-gray-3 focus-within:border-outline-gray-4 focus-within:bg-surface-base hover:focus-within:bg-surface-base"
+          class="flex h-7 w-full items-center rounded-4 border border-[--surface-gray-2] bg-surface-gray-2 px-2 text-base text-ink-gray-8 transition-colors hover:border-outline-elevation-2 hover:bg-surface-gray-3 focus-within:border-outline-gray-4 focus-within:bg-surface-base hover:focus-within:bg-surface-base max-sm:h-10 max-sm:rounded-5 max-sm:px-3 max-sm:text-lg"
         >
           <span class="shrink-0 select-none text-ink-gray-5">sketch.frappe.io/u/</span>
           <input
@@ -207,7 +208,7 @@ async function proceed(): Promise<void> {
             aria-describedby="username-status"
             autocapitalize="off"
             autocomplete="off"
-            class="min-w-0 flex-1 border-0 bg-transparent p-0 text-base text-ink-gray-8 outline-none focus:ring-0"
+            class="min-w-0 flex-1 border-0 bg-transparent p-0 text-base text-ink-gray-8 outline-none focus:ring-0 max-sm:text-lg"
             :maxlength="USERNAME_MAX"
             spellcheck="false"
             type="text"
@@ -248,6 +249,7 @@ async function proceed(): Promise<void> {
         <Button
           class="w-full"
           label="Continue"
+          :size="controlSize"
           :disabled="status !== 'available'"
           :loading="saving"
           theme="gray"

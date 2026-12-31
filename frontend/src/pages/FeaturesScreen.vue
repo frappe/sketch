@@ -12,7 +12,7 @@ import { features, imageUrl } from '../features'
 
 <template>
   <!-- The same reading column as the Changelog. -->
-  <div class="mx-auto max-w-[880px] px-3 pb-24 pt-8 sm:px-5">
+  <div class="mx-auto max-w-[880px] px-4 pb-24 pt-8 sm:px-5">
     <h1 class="text-[28px] font-semibold leading-tight tracking-[-0.01em] text-ink-gray-9">Features</h1>
     <p class="mt-1 text-p-base text-ink-gray-6">What you and your agent can do in Sketch.</p>
 

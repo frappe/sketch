@@ -1,15 +1,18 @@
 <script setup lang="ts">
 // The ⋯ beside the comments search: "Show resolved" (a check when on, the count after it), and for the owner "Delete
 // resolved…", which asks first because it cannot be undone. A thread whose canvas tile has gone counts as resolved.
-// Its menu and dialog open in the toolbar's own layer: above the canvas, and outside the page the picking swallows.
+// Its menu and dialog open in the toolbar's own layer: above the canvas, and outside the page the picking swallows. In
+// the phone's sheet (`embedded`) they open beside the sheet, which hides every other layer from a screen reader.
 import { computed, ref } from 'vue'
-import { Button, Dropdown, providePortalTarget, toast } from 'frappe-ui'
+import { Button, Dropdown, providePortalTarget, toast, usePortalTarget } from 'frappe-ui'
 import AppDialog from '../shared/AppDialog.vue'
 import { menuBind } from '../shared/menus'
 import { deleteResolved, resolvedCount, showResolved } from './comments'
 import { isOwner } from './host'
 
-providePortalTarget(() => document.querySelector<HTMLElement>('[data-annotate-menus]') ?? undefined)
+const props = defineProps<{ embedded?: boolean }>()
+const inherited = usePortalTarget()
+providePortalTarget(() => (props.embedded ? inherited.value : document.querySelector<HTMLElement>('[data-annotate-menus]')) ?? undefined)
 
 const owner = isOwner()
 const threads = (n: number) => `${n} ${n === 1 ? 'thread' : 'threads'}`
@@ -44,7 +47,7 @@ const actions = computed(() => [
 
 <template>
 	<Dropdown v-bind="menuBind('comments-panel')" :options="options" align="end">
-		<Button variant="ghost" icon="lucide-ellipsis" aria-label="Comment options" />
+		<Button data-tap="wide" variant="ghost" icon="lucide-ellipsis" aria-label="Comment options" />
 		<template #item-prefix="{ item }">
 			<span class="size-4 shrink-0" :class="item.key === 'show' && showResolved ? 'lucide-check' : ''" aria-hidden="true" />
 		</template>

@@ -13,6 +13,7 @@
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Button, TabButtons, TextInput } from 'frappe-ui'
+import { controlSize } from '../../../runtime/shared/phone'
 import FeedCardSkeleton from '../components/FeedCardSkeleton.vue'
 import OwnerPicker from '../components/OwnerPicker.vue'
 import SharedCard from '../components/SharedCard.vue'
@@ -138,19 +139,19 @@ async function tryAgain(): Promise<void> {
   <!-- No visible title: the top bar already names the page. Screen readers still get one. -->
   <h1 class="sr-only">Prototypes shared with {{ domain }}</h1>
 
-  <div class="px-3 pb-10 pt-6 sm:px-5">
+  <div class="px-4 pb-10 pt-6 sm:px-5">
     <!-- The gallery's tabs, then the feed's search and people picker at the other end. On a phone each takes its own line. -->
     <div v-if="organisationTotal && !firstLoad" class="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center">
-      <TabButtons v-model="kindModel" class="self-start" :options="tabs" size="sm">
+      <div class="tabs-row"><TabButtons v-model="kindModel" class="self-start" :options="tabs" size="sm">
         <template #prefix="{ button }">
           <span aria-hidden="true" class="size-4 max-sm:hidden" :class="button.sign" />
         </template>
         <template #suffix="{ button }">
           <span class="ml-1 tabular-nums text-ink-gray-5">{{ button.count }}</span>
         </template>
-      </TabButtons>
+      </TabButtons></div>
       <div class="flex flex-col gap-2 sm:ml-auto sm:flex-row">
-        <TextInput v-model="query" class="w-full sm:w-64" aria-label="Search prototypes" placeholder="Search prototypes">
+        <TextInput v-model="query" class="w-full sm:w-64" aria-label="Search prototypes" placeholder="Search prototypes" :size="controlSize">
           <template #prefix><span class="lucide-search size-4 text-ink-gray-5" aria-hidden="true" /></template>
         </TextInput>
         <OwnerPicker v-model="ownerModel" :owners="people" />

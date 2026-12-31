@@ -21,7 +21,7 @@ export function placeToasts() {
 		// The canvas's panel is 12px off the edge, and what is left of it starts 12px from it.
 		const right = canvas.open && canvas.reserve ? PANEL_W : INSET
 		const zoom = canvas.open ? canvas.pills.map((p) => ({ left: p.x, top: p.y, right: p.x + p.w })) : []
-		const tops = [chrome.pill, chrome.bar, ...zoom]
+		const tops = [chrome.pill, chrome.bar, chrome.dock, ...zoom]
 			.filter((b) => !!b && b.top > vh.value / 2 && b.right > vw.value - right - TOAST_W && b.left < vw.value - right)
 			.map((b) => b!.top)
 		const bottom = vh.value - Math.min(vh.value, ...tops) + INSET

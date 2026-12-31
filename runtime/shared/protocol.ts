@@ -337,7 +337,8 @@ export type FromFrame = {
 	// `backdrop` is the colour a page dialog's backdrop lays over the page ('' with none open), and `layers` the rects of
 	// what the page draws above it (the dialog's panel, a menu from it): the shell's Demo pill sits under both, as it
 	// did in the page.
-	layout: { vw: number; vh: number; navBottom: number; pageLayerOpen: boolean; dialogOpen: boolean; backdrop: string; layers: Rect[] }
+	// `wide`: on a phone's screen, the page is one drawn for a bigger screen.
+	layout: { vw: number; vh: number; navBottom: number; wide: boolean; pageLayerOpen: boolean; dialogOpen: boolean; backdrop: string; layers: Rect[] }
 	// The Demo pill's rows on this page, in page order, and whether the card's foot offers "Open canvas".
 	model: { sets: ModelSet[]; states: ModelState[]; canOpen: boolean }
 	// The element under the pointer while a tool picks, its label, and with Alt held the distances to the selection.
@@ -674,6 +675,8 @@ export const fromFrame: { [K in keyof FromFrame]: (d: Obj) => FromFrame[K] | nul
 			vw: num(d.vw),
 			vh: num(d.vh),
 			navBottom: num(d.navBottom),
+			// An older Runtime's frame does not say.
+			wide: bool(d.wide ?? false),
 			pageLayerOpen: bool(d.pageLayerOpen),
 			dialogOpen: bool(d.dialogOpen ?? false),
 			// Only a tint: one that does not read is no tint, and the rest of the layout still holds.

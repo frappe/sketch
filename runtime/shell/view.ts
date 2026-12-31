@@ -7,8 +7,13 @@ import { computed, reactive } from 'vue'
 import { useWindowSize } from '@vueuse/core'
 import { canvas } from './canvas'
 import { DEFAULT_PHONE, deviceOf } from './devices'
+import { replaceAddress } from '../shared/backCloses'
 import type { FromFrame, Rect } from '../shared/protocol'
 import { INSET, type Corner } from './corner'
+import { phone as narrow } from '../shared/phone'
+
+// The window itself is a phone's. The shell calls it `narrow`: its own `phone` is the Phone view.
+export { narrow }
 
 // Between Share and what rests under it or ends before it.
 export const GAP = 8
@@ -32,7 +37,15 @@ export const chrome = reactive({
 	bar: null as null | { left: number; top: number; right: number; bottom: number },
 	// The size of Share, while it holds the window's top right corner (ShareButton.vue). It never moves.
 	share: null as null | { width: number; height: number },
+	// The box at the bottom of a phone's screen, and how far the page moved up for it (dock.ts).
+	dock: null as null | { left: number; top: number; right: number; bottom: number; lift: number },
+	// A sheet of the annotate bar's own is up on a phone: the comments, the notes or the tweaks.
+	sheet: false,
+	// The Demo card is open over a phone's page: it stands where the bar does.
+	card: false,
 })
+// The pill and the bar step aside for either, or they would lie over it.
+export const stepAside = computed(() => !!chrome.dock || chrome.sheet)
 
 // Where something `width` wide rests when it was dragged to the top: under Share, if they would meet.
 export function belowShare(at: { left: number; top: number }, width: number) {
@@ -59,12 +72,19 @@ const { width: vw } = useWindowSize()
 // canvas is drawn across the whole window, so it leaves the phone while it is open.
 export const WIDE = 640
 export const phone = computed(() => view.device !== 'desktop' && vw.value >= WIDE && !canvas.open)
+// The page and what is drawn over it move up together, so every rect the frame reports still holds.
+const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+export const lift = computed(() =>
+	narrow.value
+		? { transform: `translateY(${-(chrome.dock?.lift ?? 0)}px)`, transition: calm ? 'none' : 'transform 260ms cubic-bezier(0.32, 0.72, 0, 1)' }
+		: null,
+)
 // In Phone view what is drawn over the frame is cut to its screen: an element scrolled out of it has no pin or outline on
 // the bezel. clip-path, not overflow, since the layers inside are position: fixed.
 export const screenClip = computed(() =>
 	phone.value
 		? { position: 'fixed', left: `${view.ox}px`, top: `${view.oy}px`, width: `${view.w}px`, height: `${view.h}px`, clipPath: 'inset(0)' }
-		: null,
+		: lift.value && { position: 'fixed', inset: '0', ...lift.value },
 )
 
 // The URL carries only what is not the default, and only the parts that matter to the device.
@@ -79,7 +99,7 @@ export function setView(device: string, frame = view.frame, zoom = view.zoom) {
 	if (device !== 'desktop' && !frame) q.set('bezel', '0')
 	if (device !== 'desktop' && zoom !== 'fit') q.set('zoom', zoom)
 	const search = q.toString()
-	history.replaceState(history.state, '', location.pathname + (search ? `?${search}` : '') + location.hash)
+	replaceAddress(location.pathname + (search ? `?${search}` : '') + location.hash)
 }
 
 // ---- Frame coordinates <-> shell coordinates --------------------------------------------------

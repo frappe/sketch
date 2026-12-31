@@ -25,10 +25,12 @@
 import { computed, ref } from 'vue'
 import { Avatar, Button, Dropdown, toast } from 'frappe-ui'
 import { avatarTheme } from '../../../runtime/shared/avatarTheme'
+import { phone } from '../../../runtime/shared/phone'
 import AccessBadge from './AccessBadge.vue'
 import PrototypeFilesDialog from './PrototypeFilesDialog.vue'
 import PrototypeMarker from './PrototypeMarker.vue'
 import PrototypePreview from './PrototypePreview.vue'
+import { newsLead } from '../news'
 import { copyText, downloadPrototypeZip, removeFromShared, session } from '../store'
 import { useFork } from '../useFork'
 import type { SharedPrototype } from '../types'
@@ -90,7 +92,7 @@ const menuOptions = computed(() => [
     </div>
 
     <div class="mt-2 flex h-7 items-center gap-2">
-      <h2 class="min-w-0 flex-1 truncate text-base-medium text-ink-gray-8">
+      <h2 class="min-w-0 flex-1 truncate text-base-medium text-ink-gray-8 max-sm:text-md-medium">
         <a
           class="hover:underline"
           :href="prototype.viewer_path"
@@ -102,7 +104,7 @@ const menuOptions = computed(() => [
       </h2>
       <AccessBadge v-if="!organisation" :prototype="prototype" />
       <Dropdown align="end" :options="menuOptions">
-        <Button aria-label="Prototype actions" icon="lucide-more-horizontal" variant="ghost" />
+        <Button data-tap="wide" aria-label="Prototype actions" icon="lucide-more-horizontal" variant="ghost" />
       </Dropdown>
     </div>
 
@@ -117,7 +119,8 @@ const menuOptions = computed(() => [
         size="xs"
       />
       <span class="min-w-0 truncate"
-        ><template v-if="organisation">{{ prototype.owner.full_name }} &middot; </template>Updated
+        ><template v-if="organisation">{{ prototype.owner.full_name }} &middot; </template
+        ><template v-if="phone && newsLead(prototype.new)"><span class="text-ink-gray-7">{{ newsLead(prototype.new) }}</span> &middot; </template>Updated
         {{ prototype.updated }}</span
       >
     </div>

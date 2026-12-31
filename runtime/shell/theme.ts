@@ -4,6 +4,7 @@
 // The shell hands the parameter and the preference to the frame in its URL; the frame paints the Prototype and reports
 // the theme it shows, and the shell's chrome follows it, as it did inside the page.
 import { ref } from 'vue'
+import { replaceAddress } from '../shared/backCloses'
 import { CHOICES, THEMES, type Choice, type Theme } from '../shared/protocol'
 import { call } from './api'
 import { post } from './frame'
@@ -66,7 +67,7 @@ function saveChoice(next: Choice) {
 	const url = new URL(location.href)
 	if (url.searchParams.has('theme')) {
 		url.searchParams.delete('theme')
-		history.replaceState(history.state, '', url)
+		replaceAddress(url)
 	}
 	if (next === preference) return
 	preference = next

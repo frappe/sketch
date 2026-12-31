@@ -5,6 +5,7 @@
 import { nextTick, onMounted, ref, watch } from 'vue'
 import { Button, Textarea, Tooltip } from 'frappe-ui'
 import MentionField from './MentionField.vue'
+import { controlSize, phone } from '../shared/phone'
 
 const props = defineProps<{ modelValue: string; placeholder: string; sendLabel: string; canSend: boolean }>()
 const emit = defineEmits<{ 'update:modelValue': [text: string]; send: [] }>()
@@ -15,8 +16,9 @@ const root = ref<HTMLElement | null>(null)
 // The box is 28px at rest, a default Button's height: a 20px line, 3px of padding and a 1px border, top and bottom
 // (frappe-ui's smallest Textarea is 36px). The sizes are set here rather than read from classes: the page's Tailwind
 // draws classes after mount, so a box measured from them came out 34px.
-const LINE = 20
-const PAD = 3
+// On a phone it is 40px, a thumb's field, with the words 16px tall or iOS zooms the page in on them.
+const LINE = phone.value ? 24 : 20
+const PAD = phone.value ? 7 : 3
 const BORDER = 1
 function fit() {
 	const ta = root.value?.querySelector('textarea')
@@ -45,11 +47,11 @@ defineExpose({ focus: () => root.value?.querySelector('textarea')?.focus() })
 	<div ref="root" class="flex items-end gap-2">
 		<div class="min-w-0 flex-1">
 			<MentionField :model-value="modelValue" @update:model-value="emit('update:modelValue', $event)">
-				<Textarea :model-value="modelValue" :rows="1" :placeholder="placeholder" class="w-full resize-none" @update:model-value="emit('update:modelValue', $event)" @keydown="onKey" />
+				<Textarea :model-value="modelValue" :rows="1" enterkeyhint="send" :placeholder="placeholder" class="w-full resize-none" @update:model-value="emit('update:modelValue', $event)" @keydown="onKey" />
 			</MentionField>
 		</div>
 		<Tooltip :text="sendLabel" :hover-delay="600">
-			<Button class="shrink-0" variant="solid" theme="gray" icon="lucide-arrow-up" :aria-label="sendLabel" :disabled="!canSend" @click="emit('send')" />
+			<Button class="shrink-0" :size="controlSize" variant="solid" theme="gray" icon="lucide-arrow-up" :aria-label="sendLabel" :disabled="!canSend" @click="emit('send')" />
 		</Tooltip>
 	</div>
 </template>

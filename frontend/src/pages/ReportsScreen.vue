@@ -18,6 +18,7 @@ import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Button, Select, Skeleton, TabButtons, useCall } from 'frappe-ui'
 import { BarChart, ChartCard, DonutChart, FunnelChart, NumberCard, useChartTokens } from 'frappe-ui/charts'
+import { controlSize, phone } from '../../../runtime/shared/phone'
 import { errorText, method, session, sessionSettled } from '../store'
 import {
   change,
@@ -173,7 +174,7 @@ const PEOPLE_SERIES = {
 </script>
 
 <template>
-  <div class="px-3 pb-16 pt-8 sm:px-5">
+  <div class="px-4 pb-16 pt-8 sm:px-5">
     <div class="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
       <div class="min-w-0">
         <h1 class="text-[28px] font-semibold leading-tight tracking-[-0.01em] text-ink-gray-9">Reports</h1>
@@ -182,9 +183,9 @@ const PEOPLE_SERIES = {
           Not known, and on the chart under Other.
         </p>
       </div>
-      <div class="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+      <div class="flex w-full flex-wrap items-center gap-2 max-sm:gap-4 sm:w-auto">
         <TabButtons v-model="days" :options="PERIODS" size="sm" />
-        <Select v-model="source" :options="sources" class="w-full sm:w-44" size="sm">
+        <Select v-model="source" :options="sources" class="w-full sm:w-44" :size="controlSize">
           <template #item-suffix="{ item: option }">
             <span v-if="option.count !== undefined" class="ml-auto pl-3 tabular-nums text-ink-gray-5">
               {{ option.count }}

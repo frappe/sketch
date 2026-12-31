@@ -29,6 +29,7 @@ export const page = reactive({
 	vw: 0,
 	vh: 0,
 	navBottom: 0,
+	wide: false,
 	pageLayerOpen: false,
 	dialogOpen: false,
 	backdrop: '',

@@ -24,6 +24,7 @@
 import { computed, ref } from 'vue'
 import { Avatar, Button, Dropdown, Tooltip, toast, useCall } from 'frappe-ui'
 import { ask } from '../../../runtime/shared/ask'
+import { phone } from '../../../runtime/shared/phone'
 import { avatarTheme } from '../../../runtime/shared/avatarTheme'
 import LikeButton from '../../../runtime/shared/LikeButton.vue'
 import type { LikeState } from '../../../runtime/shared/likes'
@@ -33,6 +34,7 @@ import PrototypeHistoryDialog from './PrototypeHistoryDialog.vue'
 import PrototypeMarker from './PrototypeMarker.vue'
 import PrototypePreview from './PrototypePreview.vue'
 import ShareDialog from './ShareDialog.vue'
+import { newsLead } from '../news'
 import { copyText, downloadPrototypeZip, method, errorText } from '../store'
 import { usePrototypeDelete } from '../usePrototypeDelete'
 import type { Prototype } from '../types'
@@ -219,7 +221,7 @@ const menuOptions = computed(() => [
         is deliberately outside the SPA router (`router.ts:11`), so this is
         an href and not a RouterLink.
       -->
-      <h2 class="min-w-0 flex-1 truncate text-base-medium text-ink-gray-8">
+      <h2 class="min-w-0 flex-1 truncate text-base-medium text-ink-gray-8 max-sm:text-md-medium">
         <a
           class="hover:underline"
           :href="prototype.viewer_path"
@@ -257,12 +259,14 @@ const menuOptions = computed(() => [
         </button>
       </Tooltip>
       <Dropdown align="end" :options="menuOptions">
-        <Button aria-label="Prototype actions" icon="lucide-more-horizontal" variant="ghost" />
+        <Button data-tap="wide" aria-label="Prototype actions" icon="lucide-more-horizontal" variant="ghost" />
       </Dropdown>
     </div>
 
     <div class="flex h-5 items-center text-xs text-ink-gray-5">
-      <span class="min-w-0 truncate">Updated {{ prototype.updated }}</span>
+      <span class="min-w-0 truncate"
+        ><template v-if="phone && newsLead(prototype.new)"><span class="text-ink-gray-7">{{ newsLead(prototype.new) }}</span> &middot; </template>Updated {{ prototype.updated }}</span
+      >
       <!--
         The owner's own heart: the count only, private or public, and only once somebody likes it. The feed card's
         heart, pressed by nobody here (`LikeButton.vue`).

@@ -94,6 +94,7 @@ async function removePhoto(): Promise<void> {
             <span class="truncate">@{{ username }}</span>
             <Tooltip text="View your page">
               <a
+                data-tap="wide"
                 aria-label="View your page"
                 class="flex shrink-0 text-ink-gray-5 transition-colors hover:text-ink-gray-8"
                 :href="`/u/${username}`"

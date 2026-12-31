@@ -86,6 +86,7 @@ watch(
 		<button
 			type="button"
 			data-review-chip
+			data-tap="wide"
 			:aria-label="`Review finding ${noteNumber(s.n)}: ${s.n.note}`"
 			class="pointer-events-auto fixed flex size-6 -translate-x-1/2 -translate-y-[29px] items-center justify-center text-xs font-semibold tabular-nums text-white transition-transform duration-150 ease-out origin-[50%_29px] motion-reduce:transition-none"
 			:class="[selected === s.n.id ? 'z-[2147482997] scale-[1.15] motion-reduce:scale-100' : 'z-[2147482996] hover:scale-110 motion-reduce:hover:scale-100', !s.exact && 'opacity-70']"

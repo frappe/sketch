@@ -12,6 +12,7 @@ import { Button } from 'frappe-ui'
 import { createReusableTemplate, useResizeObserver } from '@vueuse/core'
 import AppDialog from '../../../runtime/shared/AppDialog.vue'
 import { phone } from '../../../runtime/shared/phone'
+import LaptopNote from './LaptopNote.vue'
 import AnswerLines from './newPrototype/AnswerLines.vue'
 import FlowHeading from './newPrototype/FlowHeading.vue'
 import FlowQuestion from './newPrototype/FlowQuestion.vue'
@@ -151,6 +152,7 @@ const CHOICES = [
           <template v-else-if="view === 'quick'">
             <div class="-mx-3 -my-1 min-h-0 flex-auto px-3 py-1 sm:overflow-y-auto">
               <FlowHeading title="What do you want to prototype?" />
+              <LaptopNote class="mb-3" place="agent" text="Easier on a laptop, next to your agent." />
               <IdeaField v-model="brief.idea" aria-label="What do you want to prototype?" />
             </div>
           </template>
@@ -161,6 +163,7 @@ const CHOICES = [
               <FlowQuestion v-if="question" :key="question" :brief="brief" :step="question" @next="next" />
               <div v-else>
                 <FlowHeading focusable help="Copy it and paste it into your agent." title="Your brief is ready." />
+                <LaptopNote class="mb-3" place="agent" text="Easier on a laptop, next to your agent." />
                 <AnswerLines class="-mx-2" :brief="brief" @edit="(one) => go(STEPS.indexOf(one))" />
               </div>
             </div>

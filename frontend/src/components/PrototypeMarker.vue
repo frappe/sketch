@@ -8,6 +8,7 @@
  * variants. The count is new comments plus new variants, "99+" past 99. The tooltip spells it out, "Arohi mentioned
  * you · 2 new variants · 3 new comments · 2 hours ago". An invited editor's line leads with "Sadiq made your Compact the
  * default", or "Sadiq invited you" until they open it: one lead, a mention first, then the default, then the invitation.
+ * On a phone, with no tooltip, the lead is on the card's second line (`news.ts`).
  * A mention opens the prototype on that thread. Opening the prototype does not clear it: what has been looked at does,
  * on the server (`sketch/badges.py`).
  *
@@ -17,14 +18,14 @@
  */
 import { computed } from 'vue'
 import { Badge, Tooltip } from 'frappe-ui'
-import type { NewPerson, PrototypeNew } from '../types'
+import { newsLead } from '../news'
+import type { PrototypeNew } from '../types'
 
 const props = defineProps<{ news?: PrototypeNew | null; href: string }>()
 
 const MAX = 99
 const capped = (n: number) => (n > MAX ? `${MAX}+` : String(n))
 const count = (n: number, word: string) => `${capped(n)} new ${word}${n === 1 ? '' : 's'}`
-const first = (p: NewPerson) => p.name.split(/\s+/)[0] || p.username
 
 const total = computed(() => (props.news?.comments ?? 0) + (props.news?.variants ?? 0))
 
@@ -38,20 +39,11 @@ const icon = computed(() => {
   return null
 })
 
-const lead = computed(() => {
-  const n = props.news
-  if (!n) return ''
-  if (n.mention) return `${first(n.mention.by)} mentioned you`
-  if (n.adopted) return `${first(n.adopted.by)} made your ${n.adopted.label} the default`
-  if (n.invited) return `${first(n.invited.by)} invited you`
-  return ''
-})
-
 const text = computed(() => {
   const n = props.news
   if (!n) return ''
   const counts = [n.variants && count(n.variants, 'variant'), n.comments && count(n.comments, 'comment')]
-  return [lead.value, ...counts, n.ago].filter(Boolean).join(' · ')
+  return [newsLead(n), ...counts, n.ago].filter(Boolean).join(' · ')
 })
 
 const link = computed(() =>
@@ -62,7 +54,7 @@ const link = computed(() =>
 <template>
   <div v-if="news && text" class="absolute right-2 top-2 z-10">
     <Tooltip :text="text">
-      <a :href="link" target="_blank" rel="noopener" :aria-label="text" class="flex rounded-full shadow-sm">
+      <a data-tap="wide" :href="link" target="_blank" rel="noopener" :aria-label="text" class="flex rounded-full shadow-sm">
         <Badge theme="blue" variant="subtle" size="sm" class="tabular-nums">
           <template v-if="icon && total" #prefix><span :class="icon" class="size-2.5" aria-hidden="true" /></template>
           {{ icon && total ? capped(total) : 'New' }}

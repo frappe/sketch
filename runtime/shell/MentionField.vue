@@ -82,8 +82,9 @@ function onKey(e: KeyboardEvent) {
         <slot />
       </div>
     </template>
+    <!-- Drawn in the shell, which lets presses through to the page: the list takes its own. -->
     <div
-      class="max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-[12px] bg-surface-elevation-2 p-1 shadow-lg ring-1 ring-outline-gray-2"
+      class="pointer-events-auto max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-[12px] bg-surface-elevation-2 p-1 shadow-lg ring-1 ring-outline-gray-2"
       :style="{ width: `${width}px` }"
       @mousedown.prevent
     >
@@ -94,7 +95,7 @@ function onKey(e: KeyboardEvent) {
             role="option"
             :aria-selected="i === index"
             :data-mention-active="i === index ? '' : undefined"
-            class="flex h-8 w-full items-center gap-2 rounded-[8px] px-2 text-left text-p-sm hover:bg-surface-gray-2"
+            class="flex h-8 w-full items-center gap-2 rounded-[8px] px-2 text-left text-p-sm hover:bg-surface-gray-2 max-sm:h-11 max-sm:text-p-base"
             :class="i === index && 'bg-surface-gray-2'"
             @mouseenter="index = i"
             @click="pick(p)"

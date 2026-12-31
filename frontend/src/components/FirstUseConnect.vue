@@ -8,6 +8,7 @@
 import { computed } from 'vue'
 import AgentsRow from './AgentsRow.vue'
 import ConnectStatus from './ConnectStatus.vue'
+import LaptopNote from './LaptopNote.vue'
 import PromptCard from './PromptCard.vue'
 import type { FirstUseStep } from '../firstUse'
 import type { Prototype } from '../types'
@@ -24,7 +25,9 @@ const showSetup = computed(() => props.step === 'Not connected' || props.step ==
       <h2 class="text-xl-semibold text-ink-gray-8">Connect your agent</h2>
       <p class="mt-1 text-p-base text-ink-gray-6">Takes under a minute. Your agent does the setup.</p>
 
-      <PromptCard class="mt-6" @copy="emit('copy')" />
+      <LaptopNote class="mt-4" place="agent" text="Easier on a laptop, next to your agent." />
+
+      <PromptCard class="mt-6 max-sm:mt-4" @copy="emit('copy')" />
 
       <AgentsRow class="mt-5" />
     </template>

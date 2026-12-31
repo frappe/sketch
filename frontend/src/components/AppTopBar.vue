@@ -205,7 +205,7 @@ const menu = computed<DropdownOptions>(() => [
     <!-- Same centred column and same gutters as the router view below, so the
          mark lines up with the page title. -->
     <div
-      class="mx-auto flex w-full max-w-[1240px] items-center gap-2 px-3 sm:px-5"
+      class="mx-auto flex w-full max-w-[1240px] items-center gap-2 px-4 sm:px-5"
     >
       <!--
         Three parts, and from 640px the outer two are `flex-1 basis-0`. They
@@ -227,6 +227,7 @@ const menu = computed<DropdownOptions>(() => [
       >
         <router-link
           class="-mx-1 flex items-center gap-2 rounded-4 px-1 py-1 focus-visible:ring-0 focus-visible:focus-ring"
+          data-tap="wide"
           :to="home"
         >
           <SketchLogo class="size-6 shrink-0" />
@@ -263,14 +264,14 @@ const menu = computed<DropdownOptions>(() => [
         <template #prefix="{ button }">
           <span
             v-if="button.value === ORGANISATION"
-            class="max-w-[calc(100vw-16.5rem)] truncate sm:max-w-40 lg:max-w-60"
+            class="max-w-[calc(100vw-17rem)] truncate max-[359px]:max-w-[calc(100vw-16.75rem)] sm:max-w-40 lg:max-w-60"
             :title="domain"
             >{{ organisationName(domain) }}</span
           >
         </template>
       </TabButtons>
 
-      <div class="flex flex-1 basis-0 items-center justify-end gap-2">
+      <div class="flex flex-1 basis-0 items-center justify-end gap-2 max-[359px]:gap-1">
         <!--
           Signed out, on /feed. What's new, the source, and the way in. None
           is solid, which is the standing rule, and the row is the same 32px
@@ -280,6 +281,7 @@ const menu = computed<DropdownOptions>(() => [
         -->
         <template v-if="!account">
           <Button
+            data-tap
             label="What's new"
             theme="gray"
             variant="ghost"

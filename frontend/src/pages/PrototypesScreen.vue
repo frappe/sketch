@@ -24,6 +24,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Button, Skeleton, TabButtons, TextInput, useCall } from 'frappe-ui'
+import { controlSize, phone } from '../../../runtime/shared/phone'
 import FirstUseConnect from '../components/FirstUseConnect.vue'
 import { useFirstUse } from '../firstUse'
 import { tabFrom, type Tab } from '../galleryTabs'
@@ -31,7 +32,18 @@ import NewPrototypeDialog from '../components/NewPrototypeDialog.vue'
 import PrototypeCard from '../components/PrototypeCard.vue'
 import SharedCard from '../components/SharedCard.vue'
 import { usePoll } from '../poll'
-import { agentToken, conversationPrototypes, method, prototypes, removingShared, session, sharedPrototypes } from '../store'
+import {
+  agentToken,
+  conversationPrototypes,
+  method,
+  prototypes,
+  prototypesFailed,
+  removingShared,
+  retryLists,
+  session,
+  sharedFailed,
+  sharedPrototypes,
+} from '../store'
 import type { Prototype, SharedPrototype } from '../types'
 
 const showPicker = ref(false)
@@ -113,6 +125,27 @@ const visible = computed(() =>
     : tabItems.value,
 )
 
+// ------------------------------------------------------------------ a list that did not load
+/** "Try again" is running: placeholders where the error was, so the press is seen to do something. */
+const retrying = ref(false)
+
+async function tryAgain(): Promise<void> {
+  retrying.value = true
+  await retryLists()
+  retrying.value = false
+}
+
+const SHARED_FAILED = "Couldn't load the prototypes shared with you"
+
+/** What did not load, when that leaves nothing to show, or ''. */
+const failure = computed(() => {
+  if (prototypesFailed.value || (sharedFailed.value && setup.value)) return "Couldn't load your prototypes"
+  if (sharedFailed.value && tab.value === 'shared' && !tabItems.value.length) return SHARED_FAILED
+  return ''
+})
+
+/** The person's own are here and what is shared with them is not: one line after the cards of the tabs it is missing in. */
+const sharedMissing = computed(() => sharedFailed.value && (tab.value === 'all' || tab.value === 'shared') && !needle.value)
 
 /** A change to one of their own can be the first, or the last, shared with their organisation, which the top bar shows. */
 function changed(): void {
@@ -204,7 +237,8 @@ const {
   items,
   sharedCount: computed(() => shared.value.length),
   connected,
-  firstLoad,
+  // A list that did not load is no more an answer than one on its way: no step, and no mark, on a guess.
+  firstLoad: computed(() => firstLoad.value || prototypesFailed.value || sharedFailed.value),
   waiting,
   user: computed(() => session.data?.user ?? ''),
 })
@@ -277,7 +311,10 @@ const POLL_MS = 4000
  * request (@vueuse/core `useFetch.execute`, called with `throwOnFailed`
  * unset), so the error ref is the only signal that the answer is not real.
  */
-function useChangeProbe<T>(list: { data: T[] | undefined | null; reload: () => Promise<unknown> }, name: string) {
+function useChangeProbe<T>(
+  list: { data: T[] | undefined | null; error: unknown; reload: () => Promise<unknown> },
+  name: string,
+) {
   const probe = useCall<T[]>({ url: method(name), immediate: false })
   let signature = ''
   watch(
@@ -294,8 +331,9 @@ function useChangeProbe<T>(list: { data: T[] | undefined | null; reload: () => P
     if (!alive()) return null
     if (probe.error || !rows) return false
     // The second request costs one extra list only when something actually
-    // moved, and it keeps the store the single writer of the list.
-    if (JSON.stringify(rows) !== signature) await list.reload()
+    // moved, and it keeps the store the single writer of the list. A list whose own read failed is read again
+    // whatever this one says: an empty answer looks like the list that never came.
+    if (list.error || JSON.stringify(rows) !== signature) await list.reload()
     return true
   }
 }
@@ -353,7 +391,7 @@ onMounted(() => {
   <!-- No visible title: the top bar's "My prototypes" already names the page. Screen readers still get one. -->
   <h1 class="sr-only">Prototypes</h1>
 
-  <div class="px-3 pb-10 pt-6 sm:px-5">
+  <div class="px-4 pb-10 pt-6 sm:px-5">
     <!--
       One toolbar: the tabs on the left; the search (once the tab holds more than ten) and "New prototype" on the right
       edge. All 28px, so the row is one height whatever is in it. With no prototype at all there are no tabs.
@@ -363,30 +401,35 @@ onMounted(() => {
       has no toolbar at all. It waits for the first list only so the row does not offer an action over skeleton cards,
       and first use has no toolbar: its column is the whole page.
     -->
-    <div v-if="!firstLoad && !setup && !firstUse" class="mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-      <TabButtons v-if="showTabs" v-model="tabModel" :options="tabs" size="sm">
+    <div v-if="!firstLoad && !prototypesFailed && !setup && !firstUse" class="mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+      <div v-if="showTabs" class="tabs-row"><TabButtons v-model="tabModel" :options="tabs" size="sm">
         <!-- Four icons do not fit beside the names on a phone, and `iconLeft` shows at every width. -->
         <template #prefix="{ button }">
           <span aria-hidden="true" class="size-4 max-sm:hidden" :class="TAB_ICONS[button.value as Tab]" />
         </template>
         <template #suffix="{ button }">
-          <span class="ml-1 tabular-nums text-ink-gray-5">{{ byTab[button.value as Tab].length }}</span>
+          <!-- No count beats one without the shared cards. -->
+          <span v-if="!sharedFailed || button.value === 'prototypes' || button.value === 'pages'" class="ml-1 tabular-nums text-ink-gray-5">{{ byTab[button.value as Tab].length }}</span>
         </template>
-      </TabButtons>
-      <div class="ml-auto flex min-w-0 items-center gap-2">
+      </TabButtons></div>
+      <!-- On a phone a line of its own, as tall as a thumb wants. -->
+      <div class="ml-auto flex min-w-0 items-center gap-2 max-sm:w-full">
         <TextInput
           v-if="showSearch"
           v-model="query"
-          class="w-40 sm:w-64"
+          class="min-w-0 max-sm:flex-1 sm:w-64"
           aria-label="Search prototypes"
-          placeholder="Search prototypes"
+          :placeholder="phone ? 'Search' : 'Search prototypes'"
+          :size="controlSize"
         >
           <template #prefix><span class="lucide-search size-4 text-ink-gray-5" aria-hidden="true" /></template>
         </TextInput>
         <Button
           v-if="!emptyHere"
+          :class="{ 'max-sm:flex-1': !showSearch }"
           icon-left="lucide-plus"
           label="New prototype"
+          :size="controlSize"
           theme="gray"
           variant="subtle"
           @click="showPicker = true"
@@ -406,12 +449,28 @@ onMounted(() => {
       the whole grid rose 56px a row when the list landed. Change a row here
       only with the matching rows in `PrototypeCard.vue` and `SharedCard.vue`.
     -->
-    <div v-if="firstLoad" class="grid gap-6 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+    <div v-if="firstLoad || (retrying && failure)" class="grid gap-6 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
       <div v-for="n in 3" :key="n">
         <Skeleton class="aspect-[16/10] w-full rounded-6" />
         <div class="mt-3 flex h-7 items-center"><Skeleton class="h-4 w-40" /></div>
         <div class="flex h-5 items-center"><Skeleton class="h-3.5 w-28" /></div>
       </div>
+    </div>
+
+    <!-- The same box as Public's (`FeedScreen.vue`). -->
+    <div
+      v-else-if="failure"
+      class="flex flex-col items-center justify-center gap-3 rounded-6 border border-dashed border-outline-gray-2 px-4 py-12 text-center sm:py-16"
+      role="alert"
+    >
+      <span class="grid size-12 place-items-center rounded-full bg-surface-gray-2 text-ink-gray-5">
+        <span class="lucide-cloud-off size-6" aria-hidden="true" />
+      </span>
+      <div class="flex flex-col items-center gap-1">
+        <p class="text-base-medium text-ink-gray-8">{{ failure }}</p>
+        <p class="max-w-sm text-p-sm text-ink-gray-5">Check your connection and try again.</p>
+      </div>
+      <Button class="mt-1" label="Try again" variant="subtle" @click="tryAgain" />
     </div>
 
     <FirstUseConnect
@@ -472,6 +531,16 @@ onMounted(() => {
           @removed="changed"
         />
       </template>
+    </div>
+
+    <!-- Where the shared cards would have been. -->
+    <div
+      v-if="sharedMissing && !firstLoad && !failure && visible.length"
+      class="flex flex-wrap items-center justify-center gap-3 py-8"
+      role="status"
+    >
+      <p class="text-p-sm text-ink-gray-5">{{ SHARED_FAILED }}</p>
+      <Button label="Try again" :loading="retrying" theme="gray" variant="subtle" @click="tryAgain" />
     </div>
   </div>
 

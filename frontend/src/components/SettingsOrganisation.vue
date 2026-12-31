@@ -399,7 +399,7 @@ watch(
       >
         <Badge v-if="row.is_admin" label="Admin" theme="gray" variant="subtle" />
         <Dropdown v-if="isAdmin" :options="actionsFor(row)" align="end">
-          <Button :disabled="busy" icon="lucide-ellipsis" :label="`Actions for ${row.full_name}`" variant="ghost" />
+          <Button data-tap="wide" :disabled="busy" icon="lucide-ellipsis" :label="`Actions for ${row.full_name}`" variant="ghost" />
         </Dropdown>
       </OrganisationRow>
       <template #empty>
@@ -431,7 +431,7 @@ watch(
         :title="row.email"
       >
         <Dropdown :options="invitedActions(row)" align="end">
-          <Button :disabled="busy" icon="lucide-ellipsis" :label="`Actions for ${row.email}`" variant="ghost" />
+          <Button data-tap="wide" :disabled="busy" icon="lucide-ellipsis" :label="`Actions for ${row.email}`" variant="ghost" />
         </Dropdown>
       </OrganisationRow>
     </OrganisationList>

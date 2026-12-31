@@ -29,9 +29,10 @@
  * stands under its title, and Restore and Delete are pages inside it.
  */
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import { Button, Dropdown, ErrorMessage, LoadingText, TextInput, toast, useCall } from 'frappe-ui'
+import { Button, Dropdown, LoadingText, TextInput, toast, useCall } from 'frappe-ui'
 import AppDialog from '../../../runtime/shared/AppDialog.vue'
 import { phone } from '../../../runtime/shared/phone'
+import LoadFailure from './LoadFailure.vue'
 import PrototypeChangeList from './PrototypeChangeList.vue'
 import PrototypeDeleteVersionsDialog from './PrototypeDeleteVersionsDialog.vue'
 import PrototypeRestoreDialog from './PrototypeRestoreDialog.vue'
@@ -107,9 +108,13 @@ watch(open, (value) => {
   openRows.value = new Set()
   query.value = ''
   activeName.value = null
+  load()
+})
+
+function load(): void {
   history.reload()
   usage.reload()
-})
+}
 
 onBeforeUnmount(clearFlash)
 
@@ -453,7 +458,7 @@ function fileLabel(count: number): string {
       <div class="-mx-3 px-3 sm:h-96 sm:overflow-y-auto" :class="{ 'sm:!h-80': showSearch }">
         <LoadingText v-if="history.loading && !history.data?.length" />
 
-        <ErrorMessage v-else-if="history.error" :message="errorText(history.error)" />
+        <LoadFailure v-else-if="history.error" :error="history.error" @retry="load" />
 
         <!--
           The one empty-state recipe the app uses: 48px circle, 24px glyph,
@@ -531,6 +536,7 @@ function fileLabel(count: number): string {
               >
                 <Dropdown align="end" :options="menuOptions(version)">
                   <Button
+                    data-tap="wide"
                     aria-label="Version actions"
                     icon="lucide-ellipsis"
                     size="sm"

@@ -331,6 +331,15 @@ export function errorText(error: unknown): string {
   return ((error as Error)?.message ?? '').replace(/^\w*(Error|Exception):\s*/, '') || 'Something went wrong. Try again.'
 }
 
+const NETWORK = "Couldn't reach Sketch. Check your connection and try again."
+
+/** `errorText`, for a request that may never have reached the server: a refused fetch has the browser's own words. */
+export function failureText(error: unknown): string {
+  const message = errorText(error)
+  if (!signedOut.value && /failed to fetch|network|load failed|timed out/i.test(message)) return NETWORK
+  return message
+}
+
 /**
  * Which button was pressed. The server counts the press with it (`sign_in_clicked`, `sketch.visits.SIGN_IN_PLACES`)
  * before the browser leaves, so a person who gives up on the way in still shows in Reports. No place: not a press,

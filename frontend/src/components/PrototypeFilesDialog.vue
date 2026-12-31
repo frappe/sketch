@@ -28,10 +28,11 @@
  */
 import { computed, ref, shallowRef, watch } from 'vue'
 import { createReusableTemplate } from '@vueuse/core'
-import { ErrorMessage, LoadingText, useCall } from 'frappe-ui'
+import { LoadingText, useCall } from 'frappe-ui'
 import AppDialog from '../../../runtime/shared/AppDialog.vue'
 import { phone } from '../../../runtime/shared/phone'
-import { method, errorText } from '../store'
+import LoadFailure from './LoadFailure.vue'
+import { method } from '../store'
 import type { PrototypeFile, PrototypeFileSource } from '../types'
 
 /**
@@ -97,8 +98,8 @@ const reading = ref(false)
 const [DefineSource, SourcePane] = createReusableTemplate()
 /** Source by path. One read per file per open. */
 const sources = ref<Record<string, PrototypeFileSource>>({})
-/** Why a read failed, by path. A failed file is not read again on a re-click. */
-const failures = ref<Record<string, string>>({})
+/** Why a read failed, by path. A failed file is not read again on a re-click, only on Try again. */
+const failures = ref<Record<string, unknown>>({})
 
 /**
  * The highlighter, once its chunk has landed. Null until then.
@@ -162,9 +163,13 @@ watch(open, async (value) => {
   reading.value = false
   sources.value = {}
   failures.value = {}
+  await load()
+})
+async function load(): Promise<void> {
   await files.reload()
   selectFirst()
-})
+}
+
 // The phone was turned on its side, where the tree has a file beside it.
 watch(phone, selectFirst)
 
@@ -205,7 +210,12 @@ async function select(path: string): Promise<void> {
   // A newer click aborted this read. The file it selected reports its own
   // result, and this one stays unread until the user asks for it again.
   if (selected.value !== path) return
-  failures.value[path] = source.error?.message ?? 'Could not read this file.'
+  failures.value[path] = source.error ?? new Error('Could not read this file.')
+}
+
+function readAgain(): void {
+  delete failures.value[selected.value]
+  void select(selected.value)
 }
 
 /** The tree, one group per directory, root first. */
@@ -229,7 +239,7 @@ const groups = computed(() => {
 })
 
 const current = computed<PrototypeFileSource | undefined>(() => sources.value[selected.value])
-const failure = computed<string | undefined>(() => failures.value[selected.value])
+const failure = computed(() => failures.value[selected.value])
 
 /**
  * The file on screen, marked up. Empty until the highlighter lands, and for
@@ -304,7 +314,7 @@ function formatSize(bytes: number): string {
       <div
         class="mt-2 min-h-0 flex-1 overflow-auto rounded-4 bg-surface-gray-1 p-3"
       >
-        <ErrorMessage v-if="failure" :message="failure" />
+        <LoadFailure v-if="failure" :error="failure" @retry="readAgain" />
         <LoadingText v-else-if="!current" />
         <!--
           `whitespace-pre` and no wrapping: a wrapped line of source
@@ -340,7 +350,7 @@ function formatSize(bytes: number): string {
       <div class="sm:h-[70vh] sm:min-h-96">
         <LoadingText v-if="files.loading && !files.data?.length" />
 
-        <ErrorMessage v-else-if="files.error" :message="errorText(files.error)" />
+        <LoadFailure v-else-if="files.error" :error="files.error" @retry="load" />
 
         <!--
           The app's one empty-state recipe: 48px circle, 24px glyph, `gap-3`.

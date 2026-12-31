@@ -47,12 +47,13 @@ import {
   toast,
   useCall,
 } from 'frappe-ui'
+import LoadFailure from './LoadFailure.vue'
 import ShareAccess from './ShareAccess.vue'
 import AppDialog from '../../../runtime/shared/AppDialog.vue'
 import { avatarTheme } from '../../../runtime/shared/avatarTheme'
 import { phone } from '../../../runtime/shared/phone'
 import { matchesQuery } from '../peopleMatch'
-import { UNDO_TOAST_MS, copyText, errorText, method, signedOut } from '../store'
+import { UNDO_TOAST_MS, copyText, failureText, method } from '../store'
 import type { Prototype, SharePerson, ShareState } from '../types'
 
 const props = defineProps<{ prototype: Pick<Prototype, 'slug'> }>()
@@ -69,7 +70,7 @@ const typed = ref('')
 /** What went wrong with the last invite, under the field. The typed name stays. */
 const problem = ref('')
 /** What went wrong reading the list. It replaces the dialog body. */
-const loadFailure = ref('')
+const loadFailure = ref<unknown>(null)
 
 const read = useCall<ShareState, { slug: string }>({
   url: method('share_info'),
@@ -89,15 +90,6 @@ const withdraw = useCall<ShareState, { slug: string; username: string }>({
   method: 'POST',
   immediate: false,
 })
-const NETWORK = "Couldn't reach Sketch. Check your connection and try again."
-
-/** A refused fetch has the browser's own words. Say what happened instead; a signed-out session says so (store.ts). */
-function words(error: unknown): string {
-  const message = errorText(error)
-  if (!signedOut.value && /failed to fetch|network|load failed|timed out/i.test(message)) return NETWORK
-  return message
-}
-
 /**
  * A press on a toast is outside the dialog, and the dialog closes on that.
  * Removing someone shows a toast with Undo, and inviting an address one with
@@ -122,12 +114,12 @@ watch(open, (value) => {
 })
 
 async function load(): Promise<void> {
-  loadFailure.value = ''
+  loadFailure.value = null
   state.value = null
   try {
     state.value = await read.submit({ slug: props.prototype.slug })
   } catch (error) {
-    loadFailure.value = words(error)
+    loadFailure.value = error
     return
   }
   // On a phone that would bring up the keyboard, for somebody who may only want the link.
@@ -217,7 +209,7 @@ async function add(name = typed.value): Promise<void> {
     await show(username)
   } catch (error) {
     // The name stays where it is, so a typo is one key away from fixed.
-    problem.value = words(error)
+    problem.value = failureText(error)
   }
 }
 
@@ -253,7 +245,7 @@ async function takeOff(person: SharePerson): Promise<void> {
     problem.value = ''
     emit('changed')
   } catch (error) {
-    toast.error(words(error))
+    toast.error(failureText(error))
     return
   }
   if (person.email) toast.dismiss(SEND_LINK)
@@ -269,7 +261,7 @@ async function bringBack(person: SharePerson): Promise<void> {
     emit('changed')
     await show(nameOf(person))
   } catch (error) {
-    toast.error(`Couldn't undo. ${words(error)}`)
+    toast.error(`Couldn't undo. ${failureText(error)}`)
   }
 }
 
@@ -294,10 +286,7 @@ async function copyLink(): Promise<void> {
   <!-- A fifth of the way down, or higher in a short window: with a full list it is 577px tall and stays 64px clear of the bottom. -->
   <AppDialog v-model:open="open" size="md" title="Share" padding-top="min(20vh, 100dvh - 673px)">
     <template #default>
-      <div v-if="loadFailure" class="flex flex-col items-start gap-2">
-        <ErrorMessage :message="loadFailure" />
-        <Button label="Try again" variant="subtle" @click="load" />
-      </div>
+      <LoadFailure v-if="loadFailure" :error="loadFailure" @retry="load" />
 
       <div v-else-if="!state || !owner" class="min-h-24"><LoadingText /></div>
 
@@ -425,7 +414,7 @@ async function copyLink(): Promise<void> {
           </ul>
         </div>
 
-        <ShareAccess :slug="prototype.slug" :state="state" :words="words" @saved="accessSaved" />
+        <ShareAccess :slug="prototype.slug" :state="state" :words="failureText" @saved="accessSaved" />
 
         <div v-if="!phone">
           <Button label="Copy link" icon-left="lucide-link" variant="subtle" @click="copyLink" />

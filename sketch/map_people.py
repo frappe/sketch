@@ -12,6 +12,7 @@ somebody deleted is by "Deleted user".
 """
 
 import datetime
+import json
 import re
 import time
 
@@ -22,6 +23,12 @@ from sketch import sharing
 #: Somebody's folder in an option's value, an address, a file or a sentence.
 FOLDER = re.compile(r"@([a-z0-9-]+)/")
 
+#: An option of somebody's in an address (`?v=<set>.@<username>/<option>`).
+PICK = re.compile(r"[\w-]+\.@([a-z0-9-]+)/[\w-]*")
+
+#: What names somebody in the other texts of a map. Not every `@…/` there does: a package is written so too.
+SURE = re.compile(PICK.pattern + r"|variants/@([a-z0-9-]+)/")
+
 #: What a map has per option or state, by the key they name.
 LOOKS = ("pics", "parts", "copies", "photos")
 
@@ -29,9 +36,9 @@ LOOKS = ("pics", "parts", "copies", "photos")
 def names(recording: dict) -> set[str]:
 	"""Every username the map can name."""
 	authors = {option["author"] for one in recording["sets"] for option in one["options"]}
-	return {who for who in authors if who} | _folders(
-		[recording["sets"], recording["states"], recording["problems"]]
-	)
+	said = json.dumps([recording["screens"], recording["flows"], recording["problems"]])
+	sure = {who for pair in SURE.findall(said) for who in pair}
+	return ({*authors, *sure} - {""}) | _folders([recording["sets"], recording["states"]])
 
 
 def current(recording: dict, stamp: str) -> dict:
@@ -60,6 +67,9 @@ def current(recording: dict, stamp: str) -> dict:
 		if not _folders(state) & gone and ("set" not in state or (state["set"], state["of"]) in there)
 	]
 	shown = {**recording, "sets": sets, "states": states}
+	for part in ("screens", "flows"):
+		# A screen and a step stay: they are the owner's, and open without that option.
+		shown[part] = _unnamed(recording[part], gone)
 	shown["problems"] = [said for said in recording["problems"] if not _folders(said) & gone]
 	left_out = _pics(recording) - _pics(shown)
 	for part in LOOKS:
@@ -75,6 +85,15 @@ def _option(option: dict, gone: set[str], deleted: set[str]) -> dict | None:
 	if option["author"] in gone or _folders([option["value"], option["path"]]) & gone:
 		return None
 	return {**option, "from": ""} if _folders(option["from"]) & gone else option
+
+
+def _unnamed(value, gone: set[str]):
+	"""`value` without the options of those people in any address in it."""
+	if isinstance(value, str):
+		return PICK.sub(lambda found: "" if found[1] in gone else found[0], value)
+	if isinstance(value, dict):
+		return {key: _unnamed(one, gone) for key, one in value.items()}
+	return [_unnamed(one, gone) for one in value] if isinstance(value, list) else value
 
 
 def _pics(recording: dict) -> set[str]:

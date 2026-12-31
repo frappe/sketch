@@ -1371,7 +1371,17 @@ class TestMapAccess(IntegrationTestCase):
 		answer = recorded(
 			sets=[variants(options=[mine, theirs, adopted])],
 			states=[look("empty"), theirs_state],
-			problems=["src/variants/@d2tmapgone/slim.vue: broken", "src/Row.vue: broken"],
+			problems=["src/variants/@d2tmapgone/slim.vue: broken", "src/Row.vue: no @vueuse/core"],
+			screens=[screen("home", path="/home?v=row.@d2tmapgone/slim,kpi.card&s=data.empty")],
+			flows=[
+				{
+					"id": "f",
+					"name": "F",
+					"source": "written",
+					"main": 2,
+					"steps": [step("Go", path="/home?v=row.@d2tmapgone/slim"), step("End")],
+				}
+			],
 			pics={"home": [0, 1], theirs["pic"]: [0, 1], mine["pic"]: [0, 1]},
 		)
 		stamp = maps.store(doc.name, answer, maps.revision(doc.name))
@@ -1394,9 +1404,11 @@ class TestMapAccess(IntegrationTestCase):
 		frappe.db.set_value("User", editor, "enabled", 0)
 		now = shown()
 		self.assertEqual(options(now), [("card", "", "")])
-		self.assertEqual((len(now["states"]), now["problems"]), (1, ["src/Row.vue: broken"]))
+		self.assertEqual((len(now["states"]), now["problems"]), (1, ["src/Row.vue: no @vueuse/core"]))
 		self.assertEqual(now["pics"].keys(), {"home", mine["pic"]})
 		self.assertNotIn("d2tmapgone", json.dumps(now))
+		self.assertEqual(now["screens"][0]["path"], "/home?v=,kpi.card&s=data.empty")
+		self.assertEqual(len(now["flows"][0]["steps"]), 2)
 		frappe.db.set_value("User", editor, "enabled", 1)
 		self.assertEqual(shown(), everything)
 

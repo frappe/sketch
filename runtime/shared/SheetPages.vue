@@ -9,6 +9,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Button } from 'frappe-ui'
 import { pressed } from './fromMenu'
 import { useOverKeyboard } from './overKeyboard'
+import { isShown } from './shown'
 import type { Sheet } from './sheet'
 
 const props = defineProps<{ sheet: Sheet }>()
@@ -36,7 +37,7 @@ watch(top, async (now, was) => {
   // Unless the page put it somewhere itself: a field to type in.
   if (!now.host?.contains(document.activeElement)) {
     const target = inward ? root.value.querySelector<HTMLElement>('[data-sheet-back]') : now.pressed
-    ;(target?.checkVisibility?.() ? target : sheet).focus({ preventScroll: true })
+    ;(target && isShown(target) ? target : sheet).focus({ preventScroll: true })
   }
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
   sheet.animate([{ transform: `translateY(${sheet.offsetHeight - height}px)` }, { transform: 'none' }], EASE)

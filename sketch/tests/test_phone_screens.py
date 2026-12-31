@@ -39,7 +39,10 @@ WIDE = """<template>
   <main class="w-[1200px] p-4"><h1 class="text-xl">Leave, on a big screen</h1></main>
 </template>
 """
+FRAMED = '<template><main data-slot="desktop-shell" class="p-4">Leave</main></template>\n'
+HIDDEN = '<template><main class="p-4">Leave<div data-slot="desktop-shell" class="hidden">Leave</div></main></template>\n'
 WELL = {"sideways": False, "short": [], "taken": [], "zooms": []}
+BIGGER = "Made for a bigger screen. Best on a laptop."
 ON_A_LAPTOP = "Easier on a laptop, next to your agent."
 MANY = 12
 SCREEN = 844
@@ -64,7 +67,7 @@ class TestPhoneScreens(IntegrationTestCase):
 			doc = utils.make_prototype(owner, f"d2t-phone-many-{n}", title=f"Leave tracker {n}")
 			cls.addClassCleanup(utils.drop_prototype, doc.name)
 		slugs = {}
-		for name, app in (("low", LOW), ("wide", WIDE)):
+		for name, app in (("low", LOW), ("wide", WIDE), ("framed", FRAMED), ("hidden", HIDDEN)):
 			doc = utils.make_prototype(
 				owner,
 				f"d2t-phone-{name}",
@@ -85,6 +88,8 @@ class TestPhoneScreens(IntegrationTestCase):
 			"sid": sid,
 			"path": slugs["low"],
 			"wide": slugs["wide"],
+			"framed": slugs["framed"],
+			"hidden": slugs["hidden"],
 			"shots": shots,
 		}
 		run = utils.run_node(SCRIPT, utils.playwright_entry(utils.playwright_root()), json.dumps(setup))
@@ -144,9 +149,15 @@ class TestPhoneScreens(IntegrationTestCase):
 			(seen["agent"], seen["closed"], seen["later"], seen["desk"]), (ON_A_LAPTOP, "", "", "")
 		)
 
+	def test_a_design_in_a_desktop_frame_suggests_a_laptop_on_every_iphone(self):
+		seen = self.answer["notes"]
+		for when in ("now", "older"):
+			with self.subTest(browser=when):
+				self.assertEqual((seen[f"framed-{when}"], seen[f"hidden-{when}"]), (BIGGER, ""), self.say())
+
 	def test_a_wide_design_and_tweak_suggest_a_laptop(self):
 		seen = self.answer["notes"]
-		self.assertEqual(seen["wide"], "Made for a bigger screen. Best on a laptop.")
+		self.assertEqual(seen["wide"], BIGGER)
 		self.assertEqual((seen["wideOnADesk"], seen["fits"]), ("", ""))
 		self.assertEqual(seen["tweak"], "Tweaking is easier on a laptop.")
 

@@ -4,6 +4,7 @@
 // Messages go to the parent alone; one from anywhere else, or of a type it does not know, is dropped.
 import { watch } from 'vue'
 import { envelope, read, toFrame, type FromFrame, type Rect, type Theme, type TileSpot, type TileTracked, type ToFrame } from '../shared/protocol'
+import { isShown } from '../shared/shown'
 import { clamp, findIn, isOurs, pageLayerOpen, routeKey, selectorIn, setSourceFiles, targetAt, traitsOf, typing } from './dom'
 import { startPicking } from './pick'
 import { startReview } from './review'
@@ -105,7 +106,7 @@ const OVER = 40
 function wide(): boolean {
 	if (!window.matchMedia(SMALL).matches) return false
 	const frame = document.querySelector('[data-slot="desktop-shell"]')
-	return !!frame?.checkVisibility() || document.documentElement.scrollWidth > window.innerWidth + OVER
+	return (!!frame && isShown(frame)) || document.documentElement.scrollWidth > window.innerWidth + OVER
 }
 
 function layout(): FromFrame['layout'] {

@@ -146,6 +146,16 @@ try {
 	await shot(page, 'note-wide')
 	await go(desk, setup.wide, annotate(desk))
 	answer.notes.wideOnADesk = await noted(desk)
+	// A page in a desktop frame that is no wider than the phone, and one whose desktop frame is hidden there. On a Safari
+	// before 17.4 as well, which has no `checkVisibility`.
+	const older = await person(setup.sid)
+	await older.addInitScript(() => delete Element.prototype.checkVisibility)
+	for (const [when, on] of [['now', page], ['older', older]])
+		for (const kind of ['framed', 'hidden']) {
+			await go(on, setup[kind], annotate(on))
+			answer.notes[`${kind}-${when}`] = await noted(on)
+		}
+	await older.context().close()
 	await go(page, setup.path, annotate(page))
 	answer.notes.fits = await noted(page)
 

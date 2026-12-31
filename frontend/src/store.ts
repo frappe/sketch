@@ -66,6 +66,45 @@ export const conversationPrototypes = useCall<SharedPrototype[]>({
 })
 
 /**
+ * True once a list has failed and never loaded. The screen then has nothing to say about it, least of all that it is
+ * empty: a person with sixty prototypes and no connection would be asked to connect an agent. A read that fails later
+ * leaves the last good answer on screen, so it does not count.
+ */
+function neverLoaded(list: { data: unknown; error: unknown }) {
+  const failed = ref(false)
+  let loaded = false
+  // `data` only changes on a read that succeeded.
+  watch(
+    () => list.data,
+    () => {
+      loaded = true
+      failed.value = false
+    },
+  )
+  watch(
+    () => list.error,
+    (error) => {
+      if (error && !loaded) failed.value = true
+    },
+  )
+  return failed
+}
+
+export const prototypesFailed = neverLoaded(prototypes)
+const invitedFailed = neverLoaded(sharedPrototypes)
+const talkedFailed = neverLoaded(conversationPrototypes)
+export const sharedFailed = computed(() => invitedFailed.value || talkedFailed.value)
+
+/** "Try again": read the lists that never loaded once more. */
+export async function retryLists(): Promise<void> {
+  await Promise.all([
+    prototypesFailed.value && prototypes.reload(),
+    invitedFailed.value && sharedPrototypes.reload(),
+    talkedFailed.value && conversationPrototypes.reload(),
+  ])
+}
+
+/**
  * Shared cards this person just removed, by prototype id, so the card and the tab counts drop at once instead of
  * after the server's answer. The server keeps the removal (`sketch/shared_list.py`). A name stays here until a read of
  * both lists no longer has it, so a failed or late read never flashes the card back; once it has left, a card that

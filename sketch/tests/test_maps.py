@@ -32,6 +32,7 @@ from sketch import (
 	maps,
 	organisation,
 	prototype_files,
+	sharing,
 	versions,
 	viewer_api,
 )
@@ -931,6 +932,23 @@ class TestMapState(MapCase):
 		self.assertEqual((now["state"], now["recording"]), ("missing", True))
 
 
+class TestMapAfterAnAction(MapCase):
+	suffix = "mapaction"
+
+	def test_what_somebody_changes_on_the_page_is_recorded_too(self):
+		for prompt in ("Before", ""):
+			self.touch()
+			versions.note(self.doc.name, "src/App.vue", versions.MODIFIED)
+			if prompt:
+				versions.commit(self.doc, prompt)
+		with patch.object(maps, "changed") as changed:
+			version = versions.commit(self.doc, "Kept one", source="App", action=versions.KEPT_ONLY)
+			changed.assert_called_once_with(self.doc.name)
+			changed.reset_mock()
+			versions.undo(self.doc, version.sequence, "Undid it")
+			changed.assert_called_once_with(self.doc.name)
+
+
 class TestMapSecondPart(MapCase):
 	"""The options and states of a map, which follow its screens and flows."""
 
@@ -1335,6 +1353,60 @@ class TestMapAccess(IntegrationTestCase):
 			)
 			self.assertEqual(mine.status_code, 200)
 			self.assertNotIn("public", mine.headers["cache-control"])
+
+	def test_somebody_who_has_gone_is_not_on_a_map_that_named_them(self):
+		editor = utils.make_user("mapgone", "d2tmapgone")
+		self.addCleanup(utils.drop_user, editor)
+		doc = utils.make_prototype(self.user, "d2t-map-people", files=TREE, is_public=True)
+		self.addCleanup(utils.drop_prototype, doc.name)
+		theirs = option("@d2tmapgone/slim", author="d2tmapgone", pic="var:row-a1b2:d2tmapgone-slim")
+		adopted = option(
+			"adopted/wide",
+			author="d2tmapgone",
+			pic="var:row-a1b2:adopted-wide",
+			**{"from": "@d2tmapgone/slim"},
+		)
+		mine = option("card", **{"from": "@d2tmapgone/slim"})
+		theirs_state = look("open", set="var:row-a1b2", of="@d2tmapgone/slim")
+		answer = recorded(
+			sets=[variants(options=[mine, theirs, adopted])],
+			states=[look("empty"), theirs_state],
+			problems=["src/variants/@d2tmapgone/slim.vue: broken", "src/Row.vue: broken"],
+			pics={"home": [0, 1], theirs["pic"]: [0, 1], mine["pic"]: [0, 1]},
+		)
+		stamp = maps.store(doc.name, answer, maps.revision(doc.name))
+
+		def shown() -> dict:
+			frappe.db.commit()
+			answer = self.get(f"/m/d2tmapdoor/d2t-map-people/{stamp}/map.json")
+			self.assertEqual(answer.headers["cache-control"], "no-store")
+			return answer.json()
+
+		def options(recording: dict) -> list[tuple]:
+			return [(o["value"], o["author"], o["from"]) for o in recording["sets"][0]["options"]]
+
+		everything = shown()
+		self.assertEqual(
+			[value for value, *_ in options(everything)], ["card", "@d2tmapgone/slim", "adopted/wide"]
+		)
+
+		# Disabled: nothing of theirs, as on the page itself, until the account is enabled again.
+		frappe.db.set_value("User", editor, "enabled", 0)
+		now = shown()
+		self.assertEqual(options(now), [("card", "", "")])
+		self.assertEqual((len(now["states"]), now["problems"]), (1, ["src/Row.vue: broken"]))
+		self.assertEqual(now["pics"].keys(), {"home", mine["pic"]})
+		self.assertNotIn("d2tmapgone", json.dumps(now))
+		frappe.db.set_value("User", editor, "enabled", 1)
+		self.assertEqual(shown(), everything)
+
+		# Deleted: what the owner adopted is the owner's to keep. A later account with the name is somebody else.
+		utils.drop_user(editor)
+		for _ in range(2):
+			now = shown()
+			self.assertEqual(options(now), [("card", "", ""), ("adopted/wide", sharing.DELETED_AUTHOR, "")])
+			self.assertNotIn("d2tmapgone", json.dumps(now))
+			utils.make_user("mapgone", "d2tmapgone")
 
 	def recorded_twice(self, slug: str):
 		"""A private Prototype with a map of before and one of now, and what each answers a person."""

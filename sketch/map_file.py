@@ -12,7 +12,13 @@
 The one door to `sketch/maps.py`'s private files, with the thumbnail's access
 rule (`sketch/thumbnail.py`): the map of a Prototype is for whoever may open
 the Prototype. A URL carries the recording's stamp, so its bytes never change,
-and the cache rules are the thumbnail's for the thumbnail's reasons.
+and the cache rules are the thumbnail's for the thumbnail's reasons. Only a
+`map.json` that names somebody is held against the accounts there are now, each
+time (`sketch/map_people.py`), so nobody may keep it.
+
+What a flow says of itself (its goal, its role, a step's note) is drawn on the
+Canvas, so somebody in through a link reads it there, though they are not sent
+the file it is written in (`sketch/drawn_files.py`).
 """
 
 import json
@@ -21,7 +27,7 @@ import os
 import frappe
 from frappe.website.page_renderers.base_renderer import BaseRenderer
 
-from sketch import access, maps, prototype, sharing
+from sketch import access, map_people, maps, prototype, sharing
 from sketch.thumbnail import IMMUTABLE, PUBLIC_MAX_AGE
 
 STATE = "state.json"
@@ -77,6 +83,13 @@ class SketchMapRenderer(BaseRenderer):
 				data = handle.read()
 		except OSError:
 			return self.build_response(b"", 404, {"Cache-Control": "no-store"})
+
+		if os.path.basename(self.file) == maps.MAP:
+			recording = json.loads(data)
+			if map_people.names(recording):
+				stamp = os.path.basename(os.path.dirname(self.file))
+				body = json.dumps(map_people.current(recording, stamp), ensure_ascii=False)
+				return self.build_response(body, 200, self.headers_for(KINDS[".json"], "no-store"))
 
 		cache = f"public, {PUBLIC_MAX_AGE}" if self.doc.access == access.PUBLIC else f"private, {IMMUTABLE}"
 		headers = self.headers_for(KINDS[os.path.splitext(self.file)[1]], cache)

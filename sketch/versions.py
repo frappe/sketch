@@ -261,6 +261,9 @@ def commit(
 	)
 	_set_pending(doc.name, [r for r in pending(doc.name, everyone=True) if r.get("by") != by])
 	events.record(events.VERSION_COMMITTED, prototype=doc.name, detail=source or "Agent")
+	if action:
+		# An agent's request asks for itself, when it ends (`mcp.tools.end_request`).
+		maps.changed(doc.name)
 	return version
 
 
@@ -491,6 +494,7 @@ def undo(doc, sequence: int, prompt: str, by: str | None = None, only: list[str]
 	undone = {path: sha for path, sha in current.items() if path not in paths}
 	undone.update({path: before[path] for path in paths if path in before})
 	editor_variants.follow(doc.name, current, undone)
+	maps.changed(doc.name)
 	return {"sequence": version.sequence if version else None}
 
 

@@ -38,6 +38,7 @@ import type { SettingsTab } from '../settings'
 import { membersShown } from '../organisationPeople'
 import { connectedAgents, session } from '../store'
 import AppDialog from '../../../runtime/shared/AppDialog.vue'
+import { backSettled } from '../../../runtime/shared/backCloses'
 import { phone } from '../../../runtime/shared/phone'
 
 const route = useRoute()
@@ -83,8 +84,10 @@ watch(
   { immediate: true },
 )
 
-watch(settingsOpen, (open) => {
-  if (!open && route.path === '/settings') void router.replace('/')
+watch(settingsOpen, async (open) => {
+  if (open || route.path !== '/settings') return
+  await backSettled()
+  if (!settingsOpen.value && route.path === '/settings') void router.replace('/')
 })
 
 /**

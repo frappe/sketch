@@ -38,6 +38,7 @@ import {
 	type Anchor,
 	type Note,
 } from './annotate'
+import { backSettled, useBackCloses } from '../shared/backCloses'
 import { clamp, typing } from '../shared/dom'
 import { KEYS, createKeyTips } from './keyTips'
 import Keycap from './Keycap.vue'
@@ -651,6 +652,7 @@ async function openOnCanvas(spot: TileSpot, at: TileAt, show: (x: number, y: num
 // Reaching a thread from the list: its page first, then the pin, then the thread. On a tile: the canvas, then the tile.
 async function openFromList(t: Thread, row?: HTMLElement) {
 	sheetOpen.value = false
+	await backSettled()
 	const a = t.anchor
 	const spot = spotOfThread(t)
 	if (spot) return openOnCanvas(spot, { fx: a.offset.x, fy: a.offset.y, target: a.target }, (x, y) => openThreadAt(t, x, y), row)
@@ -1303,6 +1305,14 @@ watch(
 	(up) => (chrome.sheet = up),
 )
 onBeforeUnmount(() => (chrome.sheet = false))
+useBackCloses(
+	() => sheetMode.value && sheetOpen.value && showPanel.value,
+	() => (sheetOpen.value = false),
+)
+useBackCloses(
+	() => narrow.value && listOpen.value,
+	() => (listOpen.value = false),
+)
 // The list is one flat list, in note order. A note from another page names its page in front, muted.
 // A review's finding whose element was not found: it stays in its place in the list, marked, and only reads.
 // A note whose element is not on the page is named by what it was on: its component, then the element's words, and
@@ -1409,6 +1419,7 @@ async function reveal(n: Note, smooth: boolean): Promise<Rect | null> {
 async function jump(n: Note) {
 	// The sheet covers the page the row points at.
 	if (narrow.value) listOpen.value = false
+	await backSettled()
 	if (n.tile) return openNoteFromList(n)
 	if (isReview(n)) return showReview(n)
 	if (!(await reveal(n, true))) return
@@ -1446,6 +1457,7 @@ function openReview(n: Note, x: number, y: number) {
 
 async function edit(n: Note) {
 	listOpen.value = false
+	await backSettled()
 	if (n.tile) return openNoteFromList(n)
 	const r = await reveal(n, false)
 	const p = r ? { x: r.x + n.offset.x * r.w, y: r.y + n.offset.y * r.h } : pinSpot(`note:${n.id}`, n)
@@ -1466,6 +1478,7 @@ function signIn() {
 // A tweak row: its page, its elements (opening the popover they live in), then Tweak on with them selected.
 async function revealTweak(id: string) {
 	listOpen.value = false
+	await backSettled()
 	const route = routeOfRow(id)
 	if (!route) return
 	await goTo(route)

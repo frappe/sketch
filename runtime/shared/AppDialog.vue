@@ -17,13 +17,15 @@
  * - It is at least half the screen high (`SheetPages.vue`), with space under what comes last.
  * - `dismissible` false holds the whole sheet: no Back, no swipe, no tap outside. `busy` (it is sending, or deleting)
  *   does the same on a phone alone, where a stray swipe is easy.
+ * - The browser's Back does what the Back button does, and closes the sheet where there is none (`backCloses.ts`).
  *
  * A question asked from code (`dialog.confirm`) goes through `ask.ts`.
  */
-import { computed, nextTick, onBeforeUnmount, reactive, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
 import { BottomSheet, Button, Dialog, providePortalTarget, usePortalTarget } from 'frappe-ui'
 import type { DialogAction } from 'frappe-ui'
 import SheetPages from './SheetPages.vue'
+import { useBackCloses } from './backCloses'
 import { phone } from './phone'
 import { abandonSheet, closeSheet, dropPage, openPage, pressedToast, sheetHost } from './sheet'
 import type { Sheet, SheetPage } from './sheet'
@@ -103,6 +105,24 @@ onBeforeUnmount(() => {
   leave()
   drawn?.pages.splice(0)
 })
+
+/** One that cannot be dismissed when it opens has no part in Back, which leaves the page as ever. */
+const backCloses = ref(false)
+watch(
+  () => [props.open && phone.value, props.dismissible],
+  ([shown, can]) => (backCloses.value = shown && (backCloses.value || can)),
+  { immediate: true },
+)
+useBackCloses(
+  () => backCloses.value,
+  () => {
+    const from = place.value
+    if (!from?.page.dismissible()) return
+    const back = from.page.back()
+    if (back) back()
+    else closeSheet(from.sheet)
+  },
+)
 
 function dismissed(opened: boolean): void {
   if (!opened && place.value && !pressedToast()) closeSheet(place.value.sheet)

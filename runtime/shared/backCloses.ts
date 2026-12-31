@@ -138,7 +138,8 @@ export async function backSettled(): Promise<void> {
 /**
  * `history.replaceState`, for a page that writes something new in its address while a sheet may be open. The browser is at
  * the sheet's entry then, and the one under it still has the old address: it gets the new one as soon as the browser is
- * back on it, so nobody sees or copies the old one.
+ * back on it, so nobody sees or copies the old one. Everything in the Viewer that writes its address goes through here: a
+ * plain `replaceState` under a sheet would leave an older address to come back.
  */
 export function replaceAddress(url: string | URL): void {
   const onSheet = ids().length > 0 && history.state.sheetsOn === location.href

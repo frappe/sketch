@@ -10,7 +10,7 @@
  * marks, not links: the prompt works in every one of them.
  */
 import { Button } from 'frappe-ui'
-import { phone } from '../../../runtime/shared/phone'
+import { controlSize } from '../../../runtime/shared/phone'
 import AgentLogo from './AgentLogo.vue'
 import SketchLogo from './SketchLogo.vue'
 import { agentApps, agents } from '../agents'
@@ -86,8 +86,8 @@ const floating = [
       comparing, commenting and collaborating.
     </p>
     <div class="mt-5 flex flex-col justify-center gap-4 sm:flex-row sm:gap-2">
-      <Button label="Sign in" :size="phone ? 'lg' : 'sm'" theme="gray" variant="solid" @click="goToLogin('feed_hero')" />
-      <Button data-tap label="See features" :size="phone ? 'lg' : 'sm'" theme="gray" variant="outline" route="/features" />
+      <Button label="Sign in" :size="controlSize" theme="gray" variant="solid" @click="goToLogin('feed_hero')" />
+      <Button data-tap label="See features" :size="controlSize" theme="gray" variant="outline" route="/features" />
     </div>
 
     <div class="mt-6 flex justify-center gap-4 md:hidden">

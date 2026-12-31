@@ -24,7 +24,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Button, Skeleton, TabButtons, TextInput, useCall } from 'frappe-ui'
-import { phone } from '../../../runtime/shared/phone'
+import { controlSize, phone } from '../../../runtime/shared/phone'
 import FirstUseConnect from '../components/FirstUseConnect.vue'
 import { useFirstUse } from '../firstUse'
 import { tabFrom, type Tab } from '../galleryTabs'
@@ -420,7 +420,7 @@ onMounted(() => {
           class="min-w-0 max-sm:flex-1 sm:w-64"
           aria-label="Search prototypes"
           :placeholder="phone ? 'Search' : 'Search prototypes'"
-          :size="phone ? 'lg' : 'sm'"
+          :size="controlSize"
         >
           <template #prefix><span class="lucide-search size-4 text-ink-gray-5" aria-hidden="true" /></template>
         </TextInput>
@@ -429,7 +429,7 @@ onMounted(() => {
           :class="{ 'max-sm:flex-1': !showSearch }"
           icon-left="lucide-plus"
           label="New prototype"
-          :size="phone ? 'lg' : 'sm'"
+          :size="controlSize"
           theme="gray"
           variant="subtle"
           @click="showPicker = true"

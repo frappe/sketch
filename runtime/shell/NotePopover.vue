@@ -3,6 +3,7 @@
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { Button, Textarea } from 'frappe-ui'
 import ComposerInput from './ComposerInput.vue'
+import { controlSize, iconSize } from '../shared/phone'
 import { DOCK, useDock } from './dock'
 import { narrow } from './view'
 
@@ -116,14 +117,14 @@ function onKey(e: KeyboardEvent) {
 				<span v-if="extra" class="shrink-0 tabular-nums text-ink-gray-5">+{{ extra }} more</span>
 			</p>
 			<!-- Escape cancels; on touch, a way out. -->
-			<Button v-if="!editing" class="-mr-[5px] hidden shrink-0 [@media(hover:none)]:inline-flex max-sm:-mr-2 max-sm:inline-flex" :size="narrow ? 'md' : 'xs'" variant="ghost" icon="lucide-x" aria-label="Cancel" @click="emit('cancel')" />
+			<Button v-if="!editing" class="-mr-[5px] hidden shrink-0 [@media(hover:none)]:inline-flex max-sm:-mr-2 max-sm:inline-flex" :size="iconSize" variant="ghost" icon="lucide-x" aria-label="Cancel" @click="emit('cancel')" />
 		</div>
 		<template v-if="review">
 			<p class="mt-2 text-p-base text-ink-gray-8">{{ review.title }}</p>
 			<p class="mt-1 text-p-base text-ink-gray-6">Fix: {{ review.fix }}</p>
 			<div class="mt-3 flex items-center gap-2">
-				<Button :size="narrow ? 'lg' : 'sm'" variant="ghost" theme="red" icon="lucide-trash-2" aria-label="Delete note" @click="emit('delete')" />
-				<Button :size="narrow ? 'lg' : 'sm'" class="ml-auto" variant="ghost" label="Close" @click="emit('cancel')" />
+				<Button :size="controlSize" variant="ghost" theme="red" icon="lucide-trash-2" aria-label="Delete note" @click="emit('delete')" />
+				<Button :size="controlSize" class="ml-auto" variant="ghost" label="Close" @click="emit('cancel')" />
 			</div>
 		</template>
 		<ComposerInput
@@ -139,10 +140,10 @@ function onKey(e: KeyboardEvent) {
 		<template v-else>
 			<Textarea :model-value="modelValue" :rows="3" placeholder="What should change?" class="mt-2 w-full resize-none text-base" @update:model-value="emit('update:modelValue', $event)" />
 			<div class="mt-3 flex items-center gap-2">
-				<Button :size="narrow ? 'lg' : 'sm'" variant="ghost" theme="red" icon="lucide-trash-2" aria-label="Delete note" @click="emit('delete')" />
+				<Button :size="controlSize" variant="ghost" theme="red" icon="lucide-trash-2" aria-label="Delete note" @click="emit('delete')" />
 				<span class="ml-auto flex items-center gap-2">
-					<Button :size="narrow ? 'lg' : 'sm'" variant="ghost" label="Cancel" @click="emit('cancel')" />
-					<Button :size="narrow ? 'lg' : 'sm'" variant="solid" theme="gray" label="Save" :disabled="!canSave" @click="emit('save')" />
+					<Button :size="controlSize" variant="ghost" label="Cancel" @click="emit('cancel')" />
+					<Button :size="controlSize" variant="solid" theme="gray" label="Save" :disabled="!canSave" @click="emit('save')" />
 				</span>
 			</div>
 		</template>

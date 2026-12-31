@@ -34,6 +34,7 @@ import {
 	type PropStep,
 } from './tweaks'
 import { onFrame } from './frame'
+import { controlSize } from '../shared/phone'
 import { DOCK, useDock } from './dock'
 import { chrome, narrow, screenClip } from './view'
 
@@ -598,10 +599,10 @@ watch(live, (on) => {
 					<div class="space-y-1.5">
 						<div v-for="c in copyFields" :key="c.i" class="flex items-start gap-1.5">
 							<div class="min-w-0 flex-1">
-								<Textarea v-if="c.from.length > 60" :size="narrow ? 'lg' : 'sm'" :rows="2" :model-value="c.to" @update:model-value="(v: string) => onCopy(c.i, v)" />
-								<TextInput v-else :size="narrow ? 'lg' : 'sm'" :model-value="c.to" @update:model-value="(v: string) => onCopy(c.i, v)" />
+								<Textarea v-if="c.from.length > 60" :size="controlSize" :rows="2" :model-value="c.to" @update:model-value="(v: string) => onCopy(c.i, v)" />
+								<TextInput v-else :size="controlSize" :model-value="c.to" @update:model-value="(v: string) => onCopy(c.i, v)" />
 							</div>
-							<Button v-if="c.to !== c.from" :size="narrow ? 'lg' : 'sm'" variant="ghost" icon="lucide-rotate-ccw" aria-label="Reset copy" title="Reset copy" @click="onCopy(c.i, c.from)" />
+							<Button v-if="c.to !== c.from" :size="controlSize" variant="ghost" icon="lucide-rotate-ccw" aria-label="Reset copy" title="Reset copy" @click="onCopy(c.i, c.from)" />
 						</div>
 					</div>
 				</div>

@@ -15,7 +15,7 @@ import { computed, onBeforeUnmount, ref } from 'vue'
 import { Button, Checkbox } from 'frappe-ui'
 import { PAGES_LABEL, SETUP_SENTENCE, pagesInSketch, setupPrompt } from '../setupPrompt'
 import { agentToken, copyText } from '../store'
-import { phone } from '../../../runtime/shared/phone'
+import { controlSize, phone } from '../../../runtime/shared/phone'
 
 const emit = defineEmits<{ copy: [] }>()
 
@@ -84,7 +84,7 @@ onBeforeUnmount(() => window.clearTimeout(timer))
         :disabled="!token"
         :icon-left="copied ? 'lucide-check' : 'lucide-copy'"
         :label="copied ? 'Copied' : 'Copy prompt'"
-        :size="phone ? 'lg' : 'sm'"
+        :size="controlSize"
         style="grid-area: copy"
         theme="gray"
         variant="solid"

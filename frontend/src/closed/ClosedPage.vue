@@ -8,7 +8,7 @@
  */
 import { nextTick, ref } from 'vue'
 import { Avatar, Button, call, ToastProvider, toast } from 'frappe-ui'
-import { phone } from '../../../runtime/shared/phone'
+import { controlSize } from '../../../runtime/shared/phone'
 import SketchLogo from '../components/SketchLogo.vue'
 import WorkEmail from '../components/WorkEmail.vue'
 import LockedPrototype from './LockedPrototype.vue'
@@ -88,11 +88,11 @@ async function stopAdding(): Promise<void> {
       </p>
 
       <div class="mt-5 flex flex-wrap justify-center gap-2">
-        <Button v-if="!boot.me" label="Sign in" :size="phone ? 'lg' : 'sm'" variant="solid" @click="signIn" />
+        <Button v-if="!boot.me" label="Sign in" :size="controlSize" variant="solid" @click="signIn" />
         <template v-else>
           <!-- `href` opens a new tab unless told otherwise. -->
-          <Button data-tap href="/" label="Go to my prototypes" :size="phone ? 'lg' : 'sm'" target="_self" variant="solid" />
-          <Button label="Switch account" :loading="leaving" :size="phone ? 'lg' : 'sm'" variant="subtle" @click="switchAccount" />
+          <Button data-tap href="/" label="Go to my prototypes" :size="controlSize" target="_self" variant="solid" />
+          <Button label="Switch account" :loading="leaving" :size="controlSize" variant="subtle" @click="switchAccount" />
         </template>
       </div>
 

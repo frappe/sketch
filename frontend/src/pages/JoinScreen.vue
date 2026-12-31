@@ -9,7 +9,7 @@
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Alert, Button, Spinner } from 'frappe-ui'
-import { phone } from '../../../runtime/shared/phone'
+import { controlSize } from '../../../runtime/shared/phone'
 import AuthPage from '../components/AuthPage.vue'
 import WorkEmail from '../components/WorkEmail.vue'
 import { readJoinStatus } from '../organisationPeople'
@@ -75,7 +75,7 @@ async function switchAccount(): Promise<void> {
   <AuthPage :subtitle="subtitle" :title="title">
     <div v-if="failure" class="space-y-3">
       <Alert theme="red" :title="failure" />
-      <Button class="w-full" label="Try again" :size="phone ? 'lg' : 'sm'" theme="gray" variant="subtle" @click="load" />
+      <Button class="w-full" label="Try again" :size="controlSize" theme="gray" variant="subtle" @click="load" />
     </div>
     <div v-else-if="!status" class="flex h-40 items-center justify-center text-ink-gray-5">
       <Spinner class="size-5" />
@@ -84,13 +84,13 @@ async function switchAccount(): Promise<void> {
       v-else-if="status.state === 'removed'"
       class="w-full"
       label="Go to my prototypes"
-      :size="phone ? 'lg' : 'sm'"
+      :size="controlSize"
       variant="solid"
       @click="router.replace('/')"
     />
     <div v-else-if="ownAccount" class="space-y-2">
-      <Button class="w-full" label="Sign in with it" :loading="leaving" :size="phone ? 'lg' : 'sm'" variant="solid" @click="switchAccount" />
-      <Button class="w-full" :disabled="leaving" label="Use another email" :size="phone ? 'lg' : 'sm'" variant="ghost" @click="ownAccount = ''" />
+      <Button class="w-full" label="Sign in with it" :loading="leaving" :size="controlSize" variant="solid" @click="switchAccount" />
+      <Button class="w-full" :disabled="leaving" label="Use another email" :size="controlSize" variant="ghost" @click="ownAccount = ''" />
     </div>
     <WorkEmail v-else always :domain="status.domain" @confirmed="load" @refused="refused" />
   </AuthPage>

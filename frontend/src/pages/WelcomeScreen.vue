@@ -9,7 +9,7 @@
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Alert, Avatar, Button, Spinner, TextInput, call, frappeRequest } from 'frappe-ui'
-import { phone } from '../../../runtime/shared/phone'
+import { controlSize } from '../../../runtime/shared/phone'
 import AuthPage from '../components/AuthPage.vue'
 import { errorText } from '../store'
 import { NAME_MAX_LENGTH, useProfilePhoto } from '../useProfilePhoto'
@@ -157,7 +157,7 @@ async function proceed(): Promise<void> {
   <AuthPage title="Pick your username" subtitle="It is used in all your links and can't be changed.">
     <div v-if="loadError" class="space-y-3">
       <Alert theme="red" :title="loadError" />
-      <Button class="w-full" label="Try again" :size="phone ? 'lg' : 'sm'" theme="gray" variant="subtle" @click="load" />
+      <Button class="w-full" label="Try again" :size="controlSize" theme="gray" variant="subtle" @click="load" />
     </div>
 
     <div v-else-if="!loaded" class="flex h-40 items-center justify-center text-ink-gray-5">
@@ -192,7 +192,7 @@ async function proceed(): Promise<void> {
         <p v-if="photoError" class="mt-2 text-p-sm text-ink-red-7" role="alert">{{ photoError }}</p>
       </div>
 
-      <TextInput v-model="name" class="w-full" label="Name" :size="phone ? 'lg' : 'sm'" autocomplete="name" :maxlength="NAME_MAX_LENGTH" />
+      <TextInput v-model="name" class="w-full" label="Name" :size="controlSize" autocomplete="name" :maxlength="NAME_MAX_LENGTH" />
 
       <div>
         <!-- The prefix slot is sized for an icon, so the field is a wrapper that looks like the input: the fixed text and the typed value share one type style and join with no gap. -->
@@ -249,7 +249,7 @@ async function proceed(): Promise<void> {
         <Button
           class="w-full"
           label="Continue"
-          :size="phone ? 'lg' : 'sm'"
+          :size="controlSize"
           :disabled="status !== 'available'"
           :loading="saving"
           theme="gray"

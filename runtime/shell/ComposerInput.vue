@@ -5,7 +5,7 @@
 import { nextTick, onMounted, ref, watch } from 'vue'
 import { Button, Textarea, Tooltip } from 'frappe-ui'
 import MentionField from './MentionField.vue'
-import { phone } from '../shared/phone'
+import { controlSize, phone } from '../shared/phone'
 
 const props = defineProps<{ modelValue: string; placeholder: string; sendLabel: string; canSend: boolean }>()
 const emit = defineEmits<{ 'update:modelValue': [text: string]; send: [] }>()
@@ -51,7 +51,7 @@ defineExpose({ focus: () => root.value?.querySelector('textarea')?.focus() })
 			</MentionField>
 		</div>
 		<Tooltip :text="sendLabel" :hover-delay="600">
-			<Button class="shrink-0" :size="phone ? 'lg' : 'sm'" variant="solid" theme="gray" icon="lucide-arrow-up" :aria-label="sendLabel" :disabled="!canSend" @click="emit('send')" />
+			<Button class="shrink-0" :size="controlSize" variant="solid" theme="gray" icon="lucide-arrow-up" :aria-label="sendLabel" :disabled="!canSend" @click="emit('send')" />
 		</Tooltip>
 	</div>
 </template>

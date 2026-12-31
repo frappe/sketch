@@ -31,6 +31,7 @@ import {
 import AuthorAvatar from './AuthorAvatar.vue'
 import ComposerInput from './ComposerInput.vue'
 import MentionField from './MentionField.vue'
+import { iconSize } from '../shared/phone'
 import { DOCK, useDock } from './dock'
 import { decode, encode, forget } from './mentions'
 import { narrow } from './view'
@@ -291,20 +292,20 @@ function onKey(e: KeyboardEvent) {
 				<Badge v-else-if="picksWhere" theme="gray" size="sm" class="min-w-0"><span class="truncate" :title="`On ${picksWhere}`">On {{ picksWhere }}</span></Badge>
 			</div>
 			<Tooltip v-if="canResolve" :text="thread.resolved ? 'Reopen' : 'Resolve'" :hover-delay="600">
-				<Button :size="narrow ? 'md' : 'xs'" :variant="thread.resolved ? 'subtle' : 'ghost'" icon="lucide-check" :aria-label="thread.resolved ? 'Reopen' : 'Resolve'" :disabled="busy" @click="toggleResolved" />
+				<Button :size="iconSize" :variant="thread.resolved ? 'subtle' : 'ghost'" icon="lucide-check" :aria-label="thread.resolved ? 'Reopen' : 'Resolve'" :disabled="busy" @click="toggleResolved" />
 			</Tooltip>
 			<Dropdown v-if="threadMenu.length" v-bind="menuModel('thread')" :options="threadMenu" align="end">
-				<Button :size="narrow ? 'md' : 'xs'" variant="ghost" icon="lucide-ellipsis" aria-label="Thread menu" />
+				<Button :size="iconSize" variant="ghost" icon="lucide-ellipsis" aria-label="Thread menu" />
 			</Dropdown>
 			<Tooltip text="Close" :hover-delay="600">
-				<Button class="-mr-[5px] max-sm:-mr-2" :size="narrow ? 'md' : 'xs'" variant="ghost" icon="lucide-x" aria-label="Close" @click="emit('close')" />
+				<Button class="-mr-[5px] max-sm:-mr-2" :size="iconSize" variant="ghost" icon="lucide-x" aria-label="Close" @click="emit('close')" />
 			</Tooltip>
 		</div>
 		<!-- A new comment has no header; on touch, with no Escape, it keeps a way out. -->
 		<div v-else class="-mt-[5px] mb-1 hidden h-6 items-center justify-end [@media(hover:none)]:flex max-sm:mb-2 max-sm:mt-0 max-sm:flex max-sm:h-8">
 			<!-- Away from its spot, the box says what it is. -->
 			<p v-if="narrow" class="mr-auto text-p-sm text-ink-gray-6">Comment</p>
-			<Button class="-mr-[5px] max-sm:-mr-2" :size="narrow ? 'md' : 'xs'" variant="ghost" icon="lucide-x" aria-label="Close" @click="emit('close')" />
+			<Button class="-mr-[5px] max-sm:-mr-2" :size="iconSize" variant="ghost" icon="lucide-x" aria-label="Close" @click="emit('close')" />
 		</div>
 
 		<template v-if="thread">
@@ -326,7 +327,7 @@ function onKey(e: KeyboardEvent) {
 								class="-mr-[5px] shrink-0 max-sm:-mr-2 data-[state=open]:opacity-100 [@media(hover:hover)]:opacity-0 group-focus-within:opacity-100 group-hover:opacity-100"
 								variant="ghost"
 								data-tap="wide"
-								:size="narrow ? 'md' : 'xs'"
+								:size="iconSize"
 								icon="lucide-ellipsis"
 								aria-label="Comment actions"
 							/>

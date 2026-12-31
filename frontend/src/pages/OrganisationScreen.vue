@@ -13,7 +13,7 @@
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Button, TabButtons, TextInput } from 'frappe-ui'
-import { phone } from '../../../runtime/shared/phone'
+import { controlSize } from '../../../runtime/shared/phone'
 import FeedCardSkeleton from '../components/FeedCardSkeleton.vue'
 import OwnerPicker from '../components/OwnerPicker.vue'
 import SharedCard from '../components/SharedCard.vue'
@@ -151,7 +151,7 @@ async function tryAgain(): Promise<void> {
         </template>
       </TabButtons></div>
       <div class="flex flex-col gap-2 sm:ml-auto sm:flex-row">
-        <TextInput v-model="query" class="w-full sm:w-64" aria-label="Search prototypes" placeholder="Search prototypes" :size="phone ? 'lg' : 'sm'">
+        <TextInput v-model="query" class="w-full sm:w-64" aria-label="Search prototypes" placeholder="Search prototypes" :size="controlSize">
           <template #prefix><span class="lucide-search size-4 text-ink-gray-5" aria-hidden="true" /></template>
         </TextInput>
         <OwnerPicker v-model="ownerModel" :owners="people" />

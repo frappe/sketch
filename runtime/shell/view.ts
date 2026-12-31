@@ -7,6 +7,7 @@ import { computed, reactive } from 'vue'
 import { useWindowSize } from '@vueuse/core'
 import { canvas } from './canvas'
 import { DEFAULT_PHONE, deviceOf } from './devices'
+import { replaceAddress } from '../shared/backCloses'
 import type { FromFrame, Rect } from '../shared/protocol'
 import { INSET, type Corner } from './corner'
 
@@ -96,7 +97,7 @@ export function setView(device: string, frame = view.frame, zoom = view.zoom) {
 	if (device !== 'desktop' && !frame) q.set('bezel', '0')
 	if (device !== 'desktop' && zoom !== 'fit') q.set('zoom', zoom)
 	const search = q.toString()
-	history.replaceState(history.state, '', location.pathname + (search ? `?${search}` : '') + location.hash)
+	replaceAddress(location.pathname + (search ? `?${search}` : '') + location.hash)
 }
 
 // ---- Frame coordinates <-> shell coordinates --------------------------------------------------

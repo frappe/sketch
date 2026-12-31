@@ -8,6 +8,7 @@ import { computed, markRaw, nextTick, onBeforeUnmount, onMounted, ref, shallowRe
 import { useElementBounding, useWindowSize } from '@vueuse/core'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { FrappeUIProvider, toast } from 'frappe-ui'
+import { replaceAddress } from '../shared/backCloses'
 import { fromFrame, read, type FromFrame, type Theme } from '../shared/protocol'
 import { host, type Role } from './host'
 import type { ShellBoot } from './boot'
@@ -125,7 +126,7 @@ const handlers: { [K in keyof FromFrame]?: (d: FromFrame[K]) => void } = {
 		if (!fullPath.startsWith('/')) return
 		const hash = `#${fullPath}`
 		// replaceState fires no hashchange, so this never echoes back to the frame as a nav.
-		if (location.hash !== hash) history.replaceState(history.state, '', location.pathname + location.search + hash)
+		if (location.hash !== hash) replaceAddress(location.pathname + location.search + hash)
 	},
 	theme: ({ theme: next }) => {
 		theme.value = next

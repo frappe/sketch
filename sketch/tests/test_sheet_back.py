@@ -82,7 +82,7 @@ class TestSheetBack(IntegrationTestCase):
 			raise AssertionError(f"{SCRIPT} failed:\n{run.stdout[-4000:]}\n{run.stderr[-4000:]}")
 		cls.answer = json.loads(run.stdout)
 
-	def assert_walk(self, walk: str, steps: list) -> None:
+	def assert_walk(self, walk: str, steps: list | dict) -> None:
 		self.assertIn("chromium", self.answer)
 		for browser in ("chromium", "webkit"):
 			if browser in self.answer:
@@ -134,6 +134,22 @@ class TestSheetBack(IntegrationTestCase):
 		)
 		self.assert_walk("notes in the viewer", [f"{here} > Notes", here, "/feed"])
 		self.assert_walk("share in the viewer", [f"{self.page_path} > Share", self.page_path, "/feed"])
+
+	def test_the_address_of_a_page_says_who_can_open_it(self):
+		"""The sheet has an entry of its own, so what it writes in the address is still to reach the page's."""
+		link, public = "#/ with its key", "#/ without its key"
+		self.assert_walk(
+			"the address of a page",
+			{
+				"back": [link, link, 0],
+				"Escape": [public, public, 0],
+				"a press outside": [link, link, 0],
+				"a wide window": [public, public, 0],
+				"a reload": [link, link, 0],
+				"another page": ["#/team with its key", "#/team with its key", "Team"],
+				"last": "/feed",
+			},
+		)
 
 	def test_a_comment_on_another_page_is_still_gone_to(self):
 		"""The frame goes there after the sheet's entry is gone, or taking that away would bring the frame back."""

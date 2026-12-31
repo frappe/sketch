@@ -31,6 +31,8 @@ let navigating = 0
 /** The browser is on its way to another page: a `history.go` now would call it off. */
 let leaving = false
 let waiting: (() => void)[] = []
+/** Where the page is now, when its address changed with a sheet open (`replaceAddress`). A reload finds it in the state. */
+let moved: string | null = history.state?.sheetsMoved ? location.href : null
 
 /** The ids on the entry the browser is at, first opened first. One entry was added for each. */
 const ids = (): string[] => history.state?.sheets ?? []
@@ -92,6 +94,7 @@ function returned(): void {
 }
 
 window.addEventListener('popstate', () => {
+  if (moved) replaceAddress(moved)
   if (returning) return returned()
   const on = ids()
   const left = layers.filter((layer) => !on.includes(layer.id))
@@ -130,6 +133,18 @@ export async function backSettled(): Promise<void> {
   // What closes has said so by then.
   await new Promise((resolve) => setTimeout(resolve))
   if (tidying || returning || navigating) await new Promise<void>((resolve) => waiting.push(resolve))
+}
+
+/**
+ * `history.replaceState`, for a page that writes something new in its address while a sheet may be open. The browser is at
+ * the sheet's entry then, and the one under it still has the old address: it gets the new one as soon as the browser is
+ * back on it, so nobody sees or copies the old one.
+ */
+export function replaceAddress(url: string | URL): void {
+  const onSheet = ids().length > 0 && history.state.sheetsOn === location.href
+  const sheetsOn = new URL(url, location.href).href
+  history.replaceState(onSheet ? { ...history.state, sheetsOn, sheetsMoved: true } : history.state, '', url)
+  moved = onSheet ? sheetsOn : null
 }
 
 interface Router {

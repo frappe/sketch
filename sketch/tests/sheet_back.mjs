@@ -194,6 +194,56 @@ async function walks(name, browser) {
 		await button('Share').click()
 		return [await at(), await move('back'), await leave()]
 	})
+	// Who can open the page, chosen in its Share sheet. The address says it: at the link level it has the link's key.
+	await walk('the address of a page', async () => {
+		const says = async () => {
+			await still()
+			const { hash, searchParams } = new URL(page.url())
+			return `${hash} ${searchParams.has('key') ? 'with' : 'without'} its key`
+		}
+		const choose = async (level) => {
+			await button('Share').click()
+			await page.locator('.share-access [data-slot=trigger]').click()
+			await page.getByRole('option', { name: level }).click()
+			return says()
+		}
+		const back = async () => {
+			await page.evaluate(() => void setTimeout(() => history.back()))
+			return says()
+		}
+		await viewer(pagePath)
+		const out = {}
+		const ways = {
+			back,
+			Escape: () => page.keyboard.press('Escape'),
+			'a press outside': () => page.mouse.click(195, 60),
+			'a wide window': async () => {
+				await page.setViewportSize({ width: 1000, height: 844 })
+				await says()
+				await page.keyboard.press('Escape')
+				await sheet().waitFor({ state: 'detached' })
+				await page.setViewportSize({ width: 390, height: 844 })
+			},
+			'a reload': async () => {
+				await page.reload({ waitUntil: 'load' })
+				await button('Share').waitFor()
+			},
+		}
+		let level = 'Anyone with the link'
+		for (const [way, close] of Object.entries(ways)) {
+			out[way] = [await choose(level)]
+			await close()
+			out[way].push(await says(), await sheet().count())
+			level = level === 'Public' ? 'Anyone with the link' : 'Public'
+		}
+		// The page itself goes somewhere under the sheet, by a redirect.
+		await button('Share').click()
+		await still()
+		await page.frames().find((one) => one.url().includes('frame=1')).evaluate(() => location.replace('#/team'))
+		out['another page'] = [await says(), await back(), await shown()]
+		out.last = await leave().catch(at)
+		return out
+	})
 	await walk('a comment on another page', async () => {
 		await viewer()
 		await comments()

@@ -38,7 +38,7 @@ import {
 	type Anchor,
 	type Note,
 } from './annotate'
-import { backSettled, useBackCloses } from '../shared/backCloses'
+import { backSettled, replaceAddress, useBackCloses } from '../shared/backCloses'
 import { clamp, typing } from '../shared/dom'
 import { KEYS, createKeyTips } from './keyTips'
 import Keycap from './Keycap.vue'
@@ -680,7 +680,7 @@ async function openLinked() {
 	const id = url.searchParams.get('comment')
 	if (!id || guest) return
 	url.searchParams.delete('comment')
-	history.replaceState(history.state, '', url.pathname + url.search + url.hash)
+	replaceAddress(url)
 	if (!enabled.value) setEnabled(true)
 	use('comment')
 	if ((await until(() => page.ready, 8000)) && (await until(() => !!threadById(id), 8000))) await openFromList(threadById(id)!)
@@ -692,7 +692,7 @@ function openCommenting() {
 	const url = new URL(location.href)
 	if (url.searchParams.get('commenting') !== '1') return
 	url.searchParams.delete('commenting')
-	history.replaceState(history.state, '', url.pathname + url.search + url.hash)
+	replaceAddress(url)
 	if (guest) return
 	setEnabled(true)
 	use('comment')

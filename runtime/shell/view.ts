@@ -5,7 +5,6 @@
 // outlines and boxes drawn over the frame sit where they did in Desktop view.
 import { computed, reactive } from 'vue'
 import { useWindowSize } from '@vueuse/core'
-import { canvas } from './canvas'
 import { DEFAULT_PHONE, deviceOf } from './devices'
 import type { FromFrame, Rect } from '../shared/protocol'
 import { INSET, type Corner } from './corner'
@@ -55,10 +54,9 @@ export const view = reactive({
 if (view.device !== 'desktop') view.lastPhone = view.device
 
 const { width: vw } = useWindowSize()
-// A window under 640px is a phone already: the page fills it, as it always did, and there is nothing to switch. The
-// canvas is drawn across the whole window, so it leaves the phone while it is open.
+// A window under 640px is a phone already: the page fills it, as it always did, and there is nothing to switch.
 export const WIDE = 640
-export const phone = computed(() => view.device !== 'desktop' && vw.value >= WIDE && !canvas.open)
+export const phone = computed(() => view.device !== 'desktop' && vw.value >= WIDE)
 // In Phone view what is drawn over the frame is cut to its screen: an element scrolled out of it has no pin or outline on
 // the bezel. clip-path, not overflow, since the layers inside are position: fixed.
 export const screenClip = computed(() =>

@@ -9,7 +9,7 @@ import { applyPicks, picksShown } from './canvas'
 import { menuBind } from '../shared/menus'
 import { picksWords } from '../shared/picks'
 import { host } from './host'
-import { UNDO_MS } from './actions'
+import { UNDO_MS } from './toasts'
 import {
 	MAX_BYTES,
 	ago,

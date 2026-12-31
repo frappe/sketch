@@ -63,6 +63,7 @@ class TestMcpWorkflows(IntegrationTestCase):
 				name=self.doc.name,
 				job_id=f"sketch-thumbnail-{self.doc.name}",
 				deduplicate=True,
+				at_front=True,
 				enqueue_after_commit=True,
 			)
 			enqueue.reset_mock()

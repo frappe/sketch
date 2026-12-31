@@ -50,6 +50,17 @@ def settle(doc) -> None:
 		doc.link_key = before.link_key if stays else share_link.new_key()
 
 
+def opened_up(doc) -> bool:
+	"""Whether this save of `doc` lets in anyone who could not open it before.
+
+	A level is not a wider circle around the one before it: a colleague has no link, and somebody
+	with a link may be no colleague. So every change does, except from `public` and to `invited`.
+	"""
+	before = doc.get_doc_before_save()
+	was = before.access if before else None
+	return doc.access not in (was, INVITED) and was != PUBLIC
+
+
 def set_level(doc, level: str) -> None:
 	"""Move `doc` to `level`. The caller has checked that the session user owns it."""
 	doc.access = level

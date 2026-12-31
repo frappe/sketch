@@ -5,9 +5,9 @@
 // writes is the shell's (runtime/shell), on Sketch's own origin.
 import { createApp, h } from 'vue'
 import { createRouter, createWebHashHistory } from 'vue-router'
-import { FrappeUI, FrappeUIProvider } from 'frappe-ui'
+import { FrappeUI, FrappeUIProvider, toast, useColorScheme } from 'frappe-ui'
 import { compileSFC, compileTS, toCJS } from 'sketch:compiler'
-import { start as startTailwind, stats as twStats } from 'sketch:tailwind'
+import * as tailwind from 'sketch:tailwind'
 
 const t = { boot: performance.now() }
 const errors = []
@@ -633,7 +633,7 @@ function paintStatus(status, data) {
   if (!shape) return
 
   const root = document.getElementById('app')
-  // startTailwind runs after the mount and can still throw, and that reports
+  // tailwind.start runs after the mount and can still throw, and that reports
   // boot-failed. The Prototype is on the screen by then, and a working page is
   // worth more than the message.
   if (!root || root.firstElementChild) return
@@ -703,9 +703,8 @@ function namedImports(code) {
 // Each module runs once, into its own exports object, and that object is
 // registered before the body runs. An import cycle therefore sees the partly
 // filled exports, the way Node and a bundler resolve one.
-function makeRegistry(files, factories, bare, wrap) {
+function makeRegistry(files, factories, bare, wrap, styles = new Map()) {
   const modules = new Map()
-  const styles = new Map()
 
   function inject(path) {
     if (!styles.has(path)) {
@@ -739,8 +738,6 @@ function makeRegistry(files, factories, bare, wrap) {
     return wrap ? wrap(hit, load(hit)) : load(hit)
   }
 
-  // An import from a module the registry does not hold (a tag drawn on its own, catalogOf).
-  load.request = request
   return load
 }
 
@@ -795,38 +792,23 @@ function variantsOf(data, compiled, blocks, skip, loader) {
   return out
 }
 
-// Every `<Variants>` tag the owner wrote, as the compiler read it (runtime-entry/compiler.js variantsIn), which files
-// each file imports, and every path the source writes as text. The canvas lists each tag once, whether or not a page
-// draws it, and fills a route's params from a path it links to (runtime/variants/hosts.ts).
-const PATH_TEXT = /(['"`])(\/[^'"`\s$]*)\1/g
+// The files of the prototype one of them imports.
+const importsOf = (view, file, code) => [...code.matchAll(SPEC)].flatMap((m) => (m[3].startsWith('.') ? [resolve(view, file, m[3])].filter(Boolean) : []))
+
+// Every `<Variants>` tag the owner wrote, as the compiler read it (runtime-entry/compiler.js variantsIn), and which files
+// each file imports. The recorder lists each tag once, whether or not a page draws it (runtime/variants/hosts.ts).
 function catalogOf(view, owned, variants) {
   const tags = []
   const imports = {}
-  const paths = new Set()
   for (const [file, code] of Object.entries(owned)) {
     for (const v of variants[file] ?? []) tags.push({ file, ...v })
-    imports[file] = [...code.matchAll(SPEC)].flatMap((m) => (m[3].startsWith('.') ? [resolve(view, file, m[3])].filter(Boolean) : []))
-    for (const m of view[file].matchAll(PATH_TEXT)) paths.add(m[2])
+    imports[file] = importsOf(view, file, code)
   }
-  return { tags, imports, paths: [...paths] }
+  return { tags, imports }
 }
 
-// One tag drawn on its own: its file with the template cut down to the tag, so nothing around it (a closed dialog or
-// popover, a v-if, a tab nobody opened, another set's option) keeps it from drawing. The script, imports and styles are
-// the file's own. A v-if, v-else or v-show on the tag itself goes too.
-async function isolate(view, load, tag) {
-  const src = view[tag.file]
-  const [from, to] = tag.at
-  let el = src.slice(from, to)
-  for (const [a, b] of [...tag.shownIf].sort((x, y) => y[0] - x[0])) el = el.slice(0, a - from) + el.slice(b - from)
-  const r = await compileSFC(tag.file, src.slice(0, tag.template[0]) + el + src.slice(tag.template[1]))
-  if (r.errors.length) throw new Error(r.errors[0].message)
-  const cjs = toCJS(tag.file, r.code)
-  if (cjs.errors.length) throw new Error(cjs.errors[0].message)
-  const module = { exports: {} }
-  new Function('exports', 'require', 'module', cjs.code)(module.exports, (spec) => load.request(tag.file, spec), module)
-  return module.exports.default
-}
+// Sketch's own browser, recording the map (runtime/record). Only a `check` run can: it opens the page with a signature.
+const recording = (data) => chromeOff(data) && new URLSearchParams(location.search).get('record') === '1'
 
 // ------------------------------------------------------------------- run it
 async function run() {
@@ -998,12 +980,13 @@ async function run() {
       )
     return wrapped.get(path)
   }
-  const load = makeRegistry(view, factories, bare, wrap)
+  const pageStyles = new Map()
+  let load = makeRegistry(view, factories, bare, wrap, pageStyles)
   // When each option first appeared, so every set shows its options oldest first (sketch/variant_order.py).
   bare.get('sketch:variants')?.registerSeen?.(data.variant_seen)
-  bare.get('sketch:variants')?.registerCatalog?.(catalogOf(view, owned, variants), (tag) => isolate(view, load, tag))
+  bare.get('sketch:variants')?.registerCatalog?.(catalogOf(view, owned, variants))
   if (extras.length)
-    bare.get('sketch:variants').registerExtras(extras, data.authors || {}, (extra, err) =>
+    bare.get('sketch:variants').registerExtras(extras, (extra, err) =>
       warnings.push({
         kind: 'variant-failed',
         file: `src/variants/${extra.value}.vue`,
@@ -1021,21 +1004,69 @@ async function run() {
 
   // 4. mount. The Runtime owns the mount and the router; a Prototype ships
   //    src/App.vue and src/router.ts and no entry file.
+  const freshApp = () => {
+    const App = load('src/App.vue').default
+    const routes = load(files['src/router.ts'] !== undefined ? 'src/router.ts' : 'src/router.js').default
+    const router = createRouter({ history: createWebHashHistory(), routes })
+    // FrappeUIProvider mounts the imperative dialog and toast surfaces. Without
+    // it `dialog.confirm()` and `toast.success()` do nothing and report no
+    // error, so the Runtime mounts it rather than trusting every Prototype to.
+    // It renders no wrapper element of its own.
+    // A Prototype that imports `sketch:variants` gets, beside its App, what finds the sets in its closed dialogs for the
+    // Demo pill (runtime/variants/Chrome.vue). It draws that App once more, so it is handed the component.
+    const Chrome = bare.get('sketch:variants')?.Chrome
+    const app = createApp(() => h(FrappeUIProvider, null, { default: () => [h(App), Chrome && h(Chrome, { shell: App })] }))
+    app.config.errorHandler = (err, _i, info) =>
+      errors.push({ kind: 'vue', message: String(err?.message || err), info })
+    app.use(router).use(FrappeUI)
+    return { app, router }
+  }
+
+  if (recording(data)) {
+    const { record, views } = await import('sketch:record')
+    const imports = Object.fromEntries(Object.entries(owned).map(([file, code]) => [file, importsOf(view, file, code)]))
+    tailwind.seed(Object.values(owned))
+    await tailwind.start()
+    const env = {
+      files,
+      imports,
+      // Every module new, so nothing a page did before is left. The styles are in the page already.
+      fresh: () => {
+        wrapped.clear()
+        load = makeRegistry(view, factories, bare, wrap, pageStyles)
+        return { ...freshApp(), error: () => (errors.length ? errors[errors.length - 1].message : '') }
+      },
+      // By file name, which is how the agent orders them. One that throws says so, and the others still play.
+      flows: () =>
+        Object.keys(owned)
+          .filter((p) => /^src\/flows\/[^/]+\.(ts|js)$/.test(p))
+          .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))
+          .map((p) => {
+            try {
+              return [p, load(p)]
+            } catch (e) {
+              return [p, null, String(e?.message ?? e)]
+            }
+          }),
+      forget: () => {
+        bare.get('sketch:variants')?.forget?.()
+        toast.dismiss()
+      },
+      quiet: () => toast.dismiss(),
+      variants: bare.get('sketch:variants')?.recorder ?? null,
+      styles: tailwind.idle,
+      scheme: () => useColorScheme().colorScheme.value,
+      paint: (theme) => useColorScheme().setColorScheme(theme),
+    }
+    window.__sketchRecord = (options) => record(env, options)
+    window.__sketchViews = (options) => views(env, options)
+    return report('ok')
+  }
+
   t.mountStart = performance.now()
-  const App = load('src/App.vue').default
-  const routes = load(files['src/router.ts'] !== undefined ? 'src/router.ts' : 'src/router.js').default
-  router = createRouter({ history: createWebHashHistory(), routes })
-  // FrappeUIProvider mounts the imperative dialog and toast surfaces. Without
-  // it `dialog.confirm()` and `toast.success()` do nothing and report no
-  // error, so the Runtime mounts it rather than trusting every Prototype to.
-  // It renders no wrapper element of its own.
-  // A Prototype that imports `sketch:variants` gets the Demo pill and the canvas beside its App. The canvas draws
-  // that App in frames, so it is handed the component. It is inside the provider, so its toasts and dialogs work.
-  const Chrome = bare.get('sketch:variants')?.Chrome
-  const app = createApp(() => h(FrappeUIProvider, null, { default: () => [h(App), Chrome && h(Chrome, { shell: App })] }))
-  app.config.errorHandler = (err, _i, info) =>
-    errors.push({ kind: 'vue', message: String(err?.message || err), info })
-  app.use(router).use(FrappeUI)
+  const made = freshApp()
+  const app = made.app
+  router = made.router
 
   // Production Vue drops "Failed to resolve component". Rebuild it: every
   // globally registered name is on the app context once the plugins are in.
@@ -1071,7 +1102,7 @@ async function run() {
 
   // 5. Tailwind layer 2 for the Prototype's own utilities
   t.twStart = performance.now()
-  await startTailwind()
+  await tailwind.start()
   await nextPaint()
   t.twDone = performance.now()
 
@@ -1136,7 +1167,7 @@ function report(status) {
       tailwindMs: round(t.twDone - t.twStart),
       totalMs: round((t.twDone || performance.now()) - t.boot),
     },
-    tailwind: twStats,
+    tailwind: tailwind.stats,
   }
   window.__sketch = result
   // Every caller passes through here, including the run().catch below, so one

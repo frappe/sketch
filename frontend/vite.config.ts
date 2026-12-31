@@ -3,16 +3,16 @@ import vue from '@vitejs/plugin-vue'
 import path from 'path'
 import frappeui from 'frappe-ui/vite'
 
-// The Viewer shell's page (viewer.html) and the page for a prototype someone can't open (closed.html) are read by
-// sketch/viewer.py, which fills one slot of its own. frappe-ui's jinjaBootData adds a Jinja loop to every page it
-// builds, and these are never rendered through Jinja, so it comes out again here.
+// The Viewer shell's page (viewer.html), the map's (map.html) and the one for a prototype someone can't open (closed.html)
+// are read by sketch/viewer.py, which fills one slot of its own. frappe-ui's jinjaBootData adds a Jinja loop to every page
+// it builds, and these are never rendered through Jinja, so it comes out again here.
 function viewerPages(): Plugin {
   return {
     name: 'sketch-viewer-pages',
     transformIndexHtml: {
       order: 'post',
       handler(html, ctx) {
-        if (!/(viewer|closed)\.html$/.test(ctx.filename)) return html
+        if (!/(viewer|map|closed)\.html$/.test(ctx.filename)) return html
         return html.replace(/\s*<script>\s*\{% for key in boot %\}[\s\S]*?<\/script>/, '')
       },
     },
@@ -55,10 +55,12 @@ export default defineConfig({
   },
   build: {
     rollupOptions: {
-      // The SPA, the Viewer shell (sketch/public/frontend/viewer.html), and the page for a prototype someone can't open.
+      // The SPA, the Viewer shell and the map (sketch/public/frontend/viewer.html, map.html), and the page for a prototype
+      // someone can't open.
       input: {
         index: path.resolve(__dirname, 'index.html'),
         viewer: path.resolve(__dirname, 'viewer.html'),
+        map: path.resolve(__dirname, 'map.html'),
         closed: path.resolve(__dirname, 'closed.html'),
       },
     },

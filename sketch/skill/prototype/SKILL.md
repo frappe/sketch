@@ -14,6 +14,7 @@ src/
   data.ts          the records, shared by every page
   pages/           one file per route
   components/      what is reused across pages
+  flows/           the user flows on its Canvas: the `flows` skill
 ```
 
 - Tool paths are full relative paths: `src/pages/Issues.vue`. Imports between
@@ -94,7 +95,9 @@ have not used.
    each `looks off` line unless you meant it that way.
 3. **Try it.** Every button on the screen does something: a dialog, a route, a
    toast. `check` renders pages and cannot click, so say what you did not test.
-4. **Commit** once per request. `prompt` is the user's message word for word;
+4. **Flows.** Once a new prototype works, write its main user flows as the
+   `flows` skill says and play them with `check` and `flows: true`.
+5. **Commit** once per request. `prompt` is the user's message word for word;
    `summary` at most 140 characters.
 
 Notes left on the page, undo, uploaded images and changing the frappe-ui

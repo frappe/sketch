@@ -1,13 +1,12 @@
-// State shared by Variants, useDemoState, the Demo pill and the canvas. It lives in its own module so none of
+// State shared by Variants, useDemoState and the Demo pill. It lives in its own module so none of
 // them has to import another. A state called outside any RouterView (App.vue) is app-wide; inside one it
 // belongs to that page.
 import { inject, reactive, shallowReactive, shallowRef } from 'vue'
-import type { Component, InjectionKey } from 'vue'
+import type { InjectionKey } from 'vue'
 import { matchedRouteKey } from 'vue-router'
 
 // `author` is the username of the teammate who made the option, and absent for the owner's own.
-// `isDefault` marks the set's default, wherever it sits. `from` is the option this one is a take on, as written: the
-// canvas draws it as that option's branch when the set has it (tree.ts).
+// `isDefault` marks the set's default, wherever it sits. `from` is the option this one is a take on, as written.
 export type Opt = { value: string; label: string; author?: string; isDefault?: boolean; from?: string }
 // The option a set shows when nothing is picked.
 export const defaultOf = (o: readonly Opt[]) => (o.find((x) => x.isDefault) ?? o[0])?.value
@@ -25,14 +24,14 @@ export type VSet = {
   elements: () => Element[]
   // Each copy's own `elements`, while it is mounted.
   copies: (() => Element[])[]
-  // True when the set is the page: the root of the routed page component. Its tile shows the whole window.
+  // True when the set is the page: the root of the routed page component.
   page: () => boolean
 }
 // A heading over some of a state's options, when the caller grouped them.
 export type DGroup = { title: string; options: string[] }
 // `path` is the matched route record's path for a page state, and '' for an app-wide state. `options` is always the
 // flat list, first one the default; `groups` is there only when the caller wrote them in groups. `of` is set on a
-// component state ("Supplier card/Compact"): it is drawn on the canvas and never listed in the live registry.
+// component state ("Supplier card/Compact"): it is shown on the canvas and never listed in the live registry.
 // `kind` says what the Demo pill's row stands for: a person the page is seen as (`role`), or any other condition (`state`).
 export type DKind = 'role' | 'state'
 export type DState = { key: string; label: string; path: string; options: string[]; count: number; groups?: DGroup[]; of?: string; kind?: DKind }
@@ -41,18 +40,13 @@ export type DState = { key: string; label: string; path: string; options: string
 const PERSON = /^(roles?|personas?|users?|(view(ing)?|signed in|logged in|acting|seen) as|as|viewer|audience|perspective|who)$/i
 export const kindOf = (name: string, kind?: unknown): DKind => (kind === 'role' || kind === 'state' ? kind : PERSON.test(name.trim()) ? 'role' : 'state')
 
-// What a frame (an offscreen or live render of a page) is told, and where it reports.
-// `inDialogs`, only where a frame asks for it (Discover.vue): the sets with a copy inside a frappe-ui Dialog.
-export type Reg = { states: DState[]; sets: VSet[]; inDialogs?: VSet[] }
+// What the look behind a page's closed dialogs (Discover.vue) is told, and where it reports.
+// `inDialogs`: the sets with a copy inside a frappe-ui Dialog.
+export type Reg = { states: DState[]; sets: VSet[]; inDialogs: VSet[] }
 export type Sandbox = {
   states: Record<string, string>
   variants: Record<string, string>
   reg: Reg
-  live: boolean
-  // Every Dialog around the target set drawn open, and a component drawn in place of the app: what a set its page hides
-  // takes to show (hosts.ts).
-  around?: boolean
-  only?: Component
 }
 export const sandboxKey: InjectionKey<Sandbox> = Symbol('sketch-sandbox')
 
@@ -67,14 +61,8 @@ export const slugOf = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-')
 export const idOf = (path: string, key: string) => `${path}::${key}`
 export const setId = (s: { path: string; key: string }) => idOf(s.path, s.key)
 
-// A component state's `of`: a set's label and an option's label, "Supplier card/Compact".
-export const ofOption = (setLabel: string, optLabel: string) => `${setLabel}/${optLabel}`
 // A state's key. One declared with `of` ends in it: "state@supplier-card-compact".
 export const stateKeyOf = (name: string, of?: string) => (of ? `${slugOf(name)}@${slugOf(of)}` : slugOf(name))
-// True when `of` (as written, or as the slug in a key) names this option of this set.
-export const belongsTo = (of: string, set: { label: string }, opt: { label: string }) =>
-  !!of && slugOf(of) === slugOf(ofOption(set.label, opt.label))
-
 // `scan-first` and `scanFirst` both read "Scan first"; a few acronyms keep their capitals.
 export const humanise = (s: string) => {
   const t = s.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[-_]+/g, ' ').toLowerCase()
@@ -104,9 +92,20 @@ export const currentOf = (s: VSet) => {
 // Demo states, listed while a caller is mounted. Values are kept per page for the session.
 export const states = reactive<Record<string, DState>>({})
 export const stateValues = reactive<Record<string, string>>({})
+// The states of an option (`of`) on the page now: no list of the live page has them, only the recorder's (recorder.ts).
+export const ofStates: Record<string, DState> = {}
+// The option the recorder wants of a set, by its row, before the page that has it is drawn. It stays out of the address: a
+// page may close what is open when that changes.
+export const forced: Record<string, string> = {}
 export const stateOf = (s: DState) => {
   const v = stateValues[idOf(s.path, s.key)]
   return s.options.includes(v) ? v : s.options[0]
+}
+
+// Every pick and value put back to its default, for a new run of the prototype in the same page (runtime/record).
+export function forget() {
+  sets.splice(0)
+  for (const all of [choices, states, stateValues, ofStates, forced]) for (const k of Object.keys(all)) delete all[k]
 }
 
 const fromQueryRaw = (route: any, param: string) => String([route.query[param]].flat()[0] ?? '')
@@ -145,7 +144,7 @@ export function mirrorSets(router: any) {
   // A set behind a closed dialog is mirrored too, so a link opens the dialog on the option picked for it.
   const mine = setsOn(router.currentRoute.value)
   mine.forEach((s) => knownV.add(s.key))
-  const chosen = mine.filter((s) => currentOf(s) !== defaultOf(s.options())).map((s) => `${s.key}.${currentOf(s)}`)
+  const chosen = mine.filter((s) => currentOf(s) !== defaultOf(s.options()) && !(rowOf(s) in forced)).map((s) => `${s.key}.${currentOf(s)}`)
   // One set mounted twice (on the page and in a dialog over it) is one pick: once in the link.
   mirrorParam(router, 'v', knownV, [...new Set(chosen)])
 }
@@ -160,7 +159,7 @@ export const found = shallowRef<VSet[]>([])
 export const rowOf = (s: { path: string; key: string; file?: string; name?: string | null }) =>
   s.file && s.name != null ? `${s.file}::${slugOf(s.name)}` : setId(s)
 // Pick an option of a set on the page `route` shows. Every copy of its row follows, on screen or behind a closed dialog.
-// `set` needs its `file` only while it is not on the page yet (Open page, from a canvas tile).
+// `set` needs its `file` only while it is not on the page yet (a comment's picks).
 export function pickSet(route: any, set: { path: string; key: string; file?: string; name?: string }, value: string) {
   const all = setsOn(route)
   const row = rowOf(all.find((s) => setId(s) === setId(set)) ?? set)
@@ -199,33 +198,15 @@ export function applyStateLink(route: any, id: string, key: string, options: rea
   if (opt) stateValues[id] = opt
 }
 
-// Opening and closing the canvas. Opening pushes `?canvas=` so Back closes it.
-export const nav = { opener: null as HTMLElement | null, pushed: false }
-export function openCanvas(router: any, id: string) {
-  nav.opener = document.activeElement as HTMLElement | null
-  nav.pushed = true
-  router.push({ query: { ...router.currentRoute.value.query, canvas: id } })
-}
-export function closeCanvas(router: any) {
-  if (nav.pushed) {
-    nav.pushed = false
-    router.back()
-    return
-  }
-  const query = { ...router.currentRoute.value.query }
-  delete query.canvas
-  router.replace({ query })
-}
-
 // The page name: route meta.title, else the humanised component name.
 export const titleOfRoute = (r: any): string =>
   r.meta?.title ?? humanise(r.component?.__name ?? r.components?.default?.__name ?? r.name?.toString() ?? (r.path.slice(1) || 'Home'))
 export const slugOfRoute = (r: any) => slugOf(titleOfRoute(r))
 
-let hooked = false
+let hooked: unknown = null
 export function hookRouter(router: any) {
-  if (hooked) return
-  hooked = true
+  if (hooked === router) return
+  hooked = router
   // A navigation without the query puts it back, and drops the page we left.
   router.afterEach(() => setTimeout(() => { mirrorStates(router); mirrorSets(router) }, 0))
 }

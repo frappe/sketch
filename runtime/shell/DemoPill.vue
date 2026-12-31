@@ -1,9 +1,10 @@
 <script setup lang="ts">
-// The Viewer's one floating pill, drawn by the shell over the frame: [annotate button | device toggle | theme toggle | Demo]. The
-// annotate button opens the Note, Tweak and Comment bar (Toolbar.vue), which stays its own bar. The device and
-// theme toggles are one icon button each, there for everyone. Demo, only when the page has demo states, opens a card with the app-wide states (Role),
-// this page's states and this page's Variants sets, one row each, as the frame reports them (demo.ts): a name and its
-// picker. Make default and Keep only this live on the canvas tile's ⋯ only (TileMenu.vue).
+// The Viewer's one floating pill, drawn by the shell over the frame: [annotate button | device toggle | theme toggle |
+// Canvas | Demo]. The annotate button opens the Note, Tweak and Comment bar (Toolbar.vue), which stays its own bar. The
+// device and theme toggles are one icon button each, there for everyone. So is Canvas, a link to the page with every
+// screen, flow, option and state (runtime/map), which opens on the screen shown here. Demo, only when the page has demo
+// states, opens a card with the app-wide states (Role), this page's states and this page's Variants sets, one row each, as the frame reports them (demo.ts): a name and its
+// picker. Make default and Keep only this are on the canvas only (runtime/map/menu.ts).
 // The pill rests at 60% opacity until it is hovered, focused, dragged or a menu is open. It drags by its background
 // and snaps to a corner, as the annotate bar does.
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
@@ -14,7 +15,7 @@ import { badges, freshIn, hasUnreadThreads, lookAt, pageHasNew } from './badges'
 import { choose, demo, measure } from './demo'
 import { onFrame, page, post } from './frame'
 import LensMenu from './LensMenu.vue'
-import { canvas, showView } from './canvas'
+import { canvasUrl, leaveFor } from './canvasPage'
 import { menuBind } from '../shared/menus'
 import { active, enabled, mode, setEnabled } from './annotate'
 import { tweakCount } from './tweaks'
@@ -26,8 +27,8 @@ import { WIDE, belowShare, chrome, phone, screenClip, setView, view } from './vi
 import { pickTheme, shown as themeShown } from './theme'
 
 // `annotate`: the pill carries the annotate button (a signed-in person on a Prototype with a toolbar). `noter`: it is
-// the owner's, or an invited editor's own, Note; a reader's button is Comment.
-const props = defineProps<{ annotate: boolean; noter: boolean }>()
+// the owner's, or an invited editor's own, Note; a reader's button is Comment. `canvas`: it has a Canvas (a Page has none).
+const props = defineProps<{ annotate: boolean; noter: boolean; canvas: boolean }>()
 
 type Row = ModelSet | ModelState
 
@@ -140,11 +141,10 @@ const horizontal = computed(() => anchor.value.split('-')[1])
 watch(dragging, (d) => d && (open.value = false))
 
 // The notes list stands above the pill in the bottom-right corner: its height plus what holds it up.
-const shown = computed(() => !canvas.open)
 watch(
-	[pos, pillH, pillW, anchor, shown],
+	[pos, pillH, pillW, anchor],
 	() => {
-		const on = shown.value && anchor.value === 'bottom-right' && pillH.value > 0
+		const on = anchor.value === 'bottom-right' && pillH.value > 0
 		demo.stackH = on ? Math.max(0, window.innerHeight - pos.value.top - INSET) : 0
 		demo.pillW = on ? pillW.value : 0
 	},
@@ -164,8 +164,7 @@ const toggleAnnotate = () => {
 const keyTips = createKeyTips()
 const labelled = ref(!keyTips.opened())
 watch(enabled, (on) => {
-	// Only a bar the person opens counts: the canvas opens it on its own.
-	if (on && props.annotate && !canvas.open) keyTips.markOpened()
+	if (on && props.annotate) keyTips.markOpened()
 	else if (!on && keyTips.opened()) labelled.value = false
 })
 const annotateIcon = computed(() => (props.noter ? 'lucide-mouse-pointer-click' : 'lucide-message-circle'))
@@ -211,26 +210,19 @@ const menuOf = (s: ModelSet) =>
 		onClick: () => choose(s.id, o.value),
 	}))
 
-// Leaving for the canvas: Esc there, and Back, land on the Demo button again.
-let opener: HTMLElement | null = null
-watch(
-	() => canvas.open,
-	(on) => {
-		if (on || !opener) return
-		const target = opener
-		opener = null
-		nextTick(() => target.isConnected && target.focus())
-	},
-)
-function go(view: string) {
-	close()
-	opener = demoButton.value?.querySelector('button') ?? null
-	showView(view)
+// ---- The canvas --------------------------------------------------------------------------
+// The button opens it on this page. A new tab or a copied address is the link's own; a plain click saves the notes first.
+const canvasHref = computed(() => canvasUrl(page.fullPath))
+function toCanvas(e: MouseEvent) {
+	if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+	e.preventDefault()
+	void leaveFor(canvasUrl(page.fullPath))
 }
 // The foot of the card: this page's first set, else its states, else the first thing the canvas has.
 function openHere() {
 	const first = setRows.value.find((s) => s.path !== '')
-	go(first ? first.view : pageStateRows.value.length ? `page:${pageStateRows.value[0].path}` : 'auto')
+	const pick = first ? first.view : pageStateRows.value.length ? `page:${pageStateRows.value[0].path}` : 'auto'
+	void leaveFor(canvasUrl(page.fullPath, { pick }))
 }
 
 // Our tooltips open in a plain host inside ours, so they keep their own z-index.
@@ -284,7 +276,7 @@ providePortalTarget(() => portalHost.value ?? undefined)
 		</div>
 	</DefineRow>
 
-	<div v-if="shown" ref="el" data-sketch-ui="variants" class="pointer-events-none fixed z-50" :style="style">
+	<div ref="el" data-sketch-ui="variants" class="pointer-events-none fixed z-50" :style="style">
 		<div ref="stack" class="relative">
 			<div
 				v-if="open"
@@ -297,7 +289,7 @@ providePortalTarget(() => portalHost.value ?? undefined)
 					<RowOf v-for="s in pageStateRows" :key="s.id" :s="s" />
 					<RowOf v-for="s in setRows" :key="s.id" :s="s" />
 				</div>
-				<Button v-if="demo.canOpen" class="mt-0.5 w-full !justify-start" variant="ghost" icon-left="lucide-layout-grid" label="Open canvas" @click="openHere" />
+				<Button v-if="canvas" class="mt-0.5 w-full !justify-start" variant="ghost" icon-left="lucide-layout-grid" label="Open canvas" @click="openHere" />
 			</div>
 			<div
 				ref="pill"
@@ -340,6 +332,13 @@ providePortalTarget(() => portalHost.value ?? undefined)
 					<Button variant="ghost" :icon="dark ? 'lucide-moon' : 'lucide-sun'" :aria-label="dark ? 'Light mode' : 'Dark mode'" @click="switchTheme" />
 				</Tooltip>
 
+				<template v-if="canvas">
+					<Divider orientation="vertical" flex-item :class="DIVIDER" />
+					<Tooltip text="Canvas" :hover-delay="600">
+						<Button variant="ghost" icon="lucide-layout-grid" aria-label="Canvas" :href="canvasHref" target="_self" draggable="false" @click="toCanvas" />
+					</Tooltip>
+				</template>
+
 				<template v-if="hasDemo">
 					<Divider orientation="vertical" flex-item :class="DIVIDER" />
 					<div ref="demoButton" class="inline-flex">
@@ -368,7 +367,7 @@ providePortalTarget(() => portalHost.value ?? undefined)
 	<!-- The outline over the hovered set's rect: in Phone view only on the phone's screen (view.ts). -->
 	<div class="pointer-events-none z-50" :style="screenClip ?? undefined">
 		<div
-			v-if="box && hovered && shown"
+			v-if="box && hovered"
 			data-sketch-ui="variants"
 			class="pointer-events-none fixed z-50 rounded-4 border-2 border-outline-blue-6"
 			:style="{ left: `${box.x - 4}px`, top: `${box.y - 4}px`, width: `${box.w + 8}px`, height: `${box.h + 8}px` }"

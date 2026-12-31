@@ -56,7 +56,16 @@ class TestMcpSkills(IntegrationTestCase):
 		self.assertIn(skills.EXTENSION, capabilities["extensions"])
 
 	def test_the_instructions_point_at_the_skills(self):
-		for name in ("brief", "prototype", "design", "variants", "review", "contribute", *skills.ALONE):
+		for name in (
+			"brief",
+			"prototype",
+			"design",
+			"variants",
+			"flows",
+			"review",
+			"contribute",
+			*skills.ALONE,
+		):
 			with self.subTest(skill=name):
 				self.assertIn(name, rpc.INSTRUCTIONS)
 

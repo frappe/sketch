@@ -3,8 +3,6 @@
 // in page order (top to bottom, then left to right). The order is worked out when the shell asks (`measureDemo`, as the
 // card opens) and when the page or its sets change, never as a person picks, so rows hold still under the pointer.
 import { shallowRef } from 'vue'
-import { hasItems, setView } from './picker'
-import { pagesModel } from './snapshot'
 import {
   currentOf,
   idOf,
@@ -66,12 +64,9 @@ export function measureDemo(route: any) {
 // The rows' make-up: a set that came or went, or a dialog that opened over the page, sorts them again.
 const sortKey = (route: any, list: Row[]) => `${route.path}|${list.map((r) => r.copies.map((s) => `${setId(s)}${sets.includes(s) ? '' : '?'}`).join('+')).join(',')}`
 
-// The canvas view that shows this set, as the Demo card's foot opens it: `set:<page slug>/<key>`. Once the canvas has
-// named its pages, by their slugs. Before, by the route's title slug, which the canvas resolves through the old slugs its
-// pages kept; unless two page components share that title, when only the canvas knows which keeps it, so 'auto'.
+// What the Canvas's address calls this set (runtime/map/store.ts `placeOf`): `set:<page slug>/<key>`. 'auto', the first set
+// there is on the page, when the page cannot be told by its title: a set outside every page, or two pages of one title.
 function viewOf(router: any, s: VSet) {
-  // A set outside every page (App.vue) is named by the route it is on.
-  if (pagesModel.value) return setView(pagesModel.value, s.path || router.currentRoute.value.path, s.path, s.key) || 'auto'
   const routes = (router.options.routes as any[]).filter((r) => r.component)
   const record = routes.find((r) => r.path === s.path)
   if (!record) return 'auto'
@@ -88,7 +83,6 @@ export function demoModel(router: any) {
   const o = order.value
   const rows = [...list].sort((a, b) => (o.indexOf(rowId(a)) + 1 || 999) - (o.indexOf(rowId(b)) + 1 || 999))
   const pageStates = Object.values(states).filter((s) => onPage(route, s.path))
-  const canOpen = rows.some((r) => r.lead.path !== '') || pageStates.some((s) => s.path !== '') || !pagesModel.value || pagesModel.value.some(hasItems)
   return {
     sets: rows.map(({ lead: s }) => ({
       id: `set:${setId(s)}`,
@@ -111,7 +105,6 @@ export function demoModel(router: any) {
       options: [...s.options],
       ...(s.groups ? { groups: s.groups.map((g) => ({ title: g.title, options: [...g.options] })) } : {}),
     })),
-    canOpen,
   }
 }
 

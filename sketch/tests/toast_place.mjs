@@ -1,10 +1,10 @@
 // Where the Viewer's toasts stand, in a real browser. `test_toast_place.py` makes the pages, reads the JSON this prints on
 // stdout and makes the assertions.
 //
-//   node toast_place.mjs <playwright entry> <host> <port> <owner sid> <page path> <prototype path> <shots dir>
+//   node toast_place.mjs <playwright entry> <host> <port> <owner sid> <page path> <prototype path> <canvas path> <shots dir>
 import { pathToFileURL } from 'node:url'
 
-const [, , playwrightEntry, host, port, sid, pagePath, designPath, shots] = process.argv
+const [, , playwrightEntry, host, port, sid, pagePath, designPath, canvasPath, shots] = process.argv
 const { chromium } = await import(pathToFileURL(playwrightEntry).href)
 
 const ORIGIN = `http://${host}:${port}`
@@ -32,22 +32,6 @@ const boxOf = (where, selector) =>
 		return box ? { left: box.left, top: box.top, right: box.right, bottom: box.bottom } : null
 	}, selector)
 const toastBox = (where) => boxOf(where, '[data-sonner-toast][data-front="true"]')
-// What a toaster would be given here: a phone never shows the canvas's own toasts long enough to read.
-const placeIn = (where, width) =>
-	where.evaluate((phone) => {
-		const probe = document.createElement('div')
-		probe.setAttribute('data-sonner-toaster', '')
-		document.body.append(probe)
-		const style = getComputedStyle(probe)
-		const names = phone ? ['--mobile-offset-bottom', '--mobile-offset-right'] : ['--offset-bottom', '--offset-right']
-		// calc() is resolved by giving it to a real length.
-		const px = names.map((name) => {
-			probe.style.width = style.getPropertyValue(name)
-			return Math.round(parseFloat(getComputedStyle(probe).width))
-		})
-		probe.remove()
-		return px
-	}, width < 600)
 const measure = async (page) => ({ toast: await toastBox(page), corner: await boxOf(page, '[data-pill]'), bar: await boxOf(page, '[data-annotate-bar]') })
 // The third mouse click on Comment says its key once, in a toast (never on a tool whose key was pressed).
 async function tip(page) {
@@ -137,28 +121,23 @@ try {
 		await context.close()
 	}
 
-	// ---- The canvas, with its panel, without it, and on a phone
-	const canvas = `${designPath}#/?canvas=set:home/cards`
-	for (const [name, width] of [['canvas1280', 1280], ['canvas1280NoPanel', 1280], ['canvas390', 390]]) {
-		const { context, page, frame } = await open(canvas, width)
-		await frame.locator('[data-canvas-zoom]').waitFor({ state: 'attached', timeout: BOOT_MS })
-		await sleep(1500)
-		if (name === 'canvas1280NoPanel') {
-			await page.getByRole('button', { name: /hide panel/i }).click()
-			await sleep(600)
-		}
-		const seen = { shell: await placeIn(page, width) }
-		if (width === 1280) {
-			await tip(page)
-			seen.toast = await toastBox(page)
-			seen.corner = await boxOf(frame, '[data-canvas-zoom]')
-			await page.screenshot({ path: `${shots}/toast-${name}.png` })
-		}
-		await frame.evaluate(() => window.sayHi())
+	// ---- The canvas, which is a page of its own, and on a phone with the bar of a selected option
+	for (const [name, width] of [['canvas1280', 1280], ['canvas390', 390]]) {
+		const context = await browser.newContext({ viewport: { width, height: HEIGHT[width] }, permissions: ['clipboard-read', 'clipboard-write'] })
+		await context.addCookies([{ name: 'sid', value: sid, url: ORIGIN }])
+		const page = await context.newPage()
+		page.on('pageerror', (e) => answer.errors.push(String(e).slice(0, 300)))
+		await page.goto(`${ORIGIN}${canvasPath}`, { waitUntil: 'load', timeout: BOOT_MS })
+		const tile = page.locator('[data-tile-id]').first()
+		await tile.locator('[data-page]').click({ timeout: BOOT_MS })
+		await tile.click({ button: 'right' })
+		await sleep(400) // an item acts only on a press 300 ms after the menu opened
+		await page.getByRole('menuitem', { name: 'Copy link' }).click()
+		await page.locator('[data-sonner-toast]').waitFor()
 		await sleep(700)
-		await page.screenshot({ path: `${shots}/toast-${name}-frame.png` })
-		seen.frame = await placeIn(frame, width)
-		answer[name] = seen
+		const bar = `[role="toolbar"][aria-label="${width < 600 ? 'Totals' : 'View'}"]`
+		answer[name] = { toast: await toastBox(page), corner: await boxOf(page, bar) }
+		await page.screenshot({ path: `${shots}/toast-${name}.png` })
 		await context.close()
 	}
 } finally {

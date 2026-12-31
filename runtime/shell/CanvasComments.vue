@@ -1,14 +1,12 @@
 <script setup lang="ts">
-// The canvas panel's Comments tab: search and the ⋯ menu, then the same list the live page shows. Registered with the canvas
-// by the toolbar (Annotate.vue), so the panel draws it without importing comments.
-import { Button, TextInput, Tooltip } from 'frappe-ui'
+// The Canvas's comments: search and the ⋯ menu, then the same list the live page shows.
+import { Button, TextInput } from 'frappe-ui'
 import { query, type Thread } from './comments'
 import CommentsList from './CommentsList.vue'
 import ResolvedMenu from './ResolvedMenu.vue'
 
-// The canvas panel shows its own hide button by the tabs; the phone's list has only this one.
-withDefaults(defineProps<{ hideButton?: boolean }>(), { hideButton: true })
-const emit = defineEmits<{ choose: [thread: Thread, el: HTMLElement]; hide: [] }>()
+defineProps<{ width: string }>()
+const emit = defineEmits<{ choose: [thread: Thread, el: HTMLElement] }>()
 </script>
 
 <template>
@@ -21,10 +19,7 @@ const emit = defineEmits<{ choose: [thread: Thread, el: HTMLElement]; hide: [] }
 				</template>
 			</TextInput>
 			<ResolvedMenu />
-			<Tooltip v-if="hideButton" text="Hide panel">
-				<Button variant="ghost" icon="lucide-panel-right" aria-label="Hide panel" @click="emit('hide')" />
-			</Tooltip>
 		</div>
-		<CommentsList width="16.5rem" max="100%" @choose="(t, el) => emit('choose', t, el)" />
+		<CommentsList class="!mt-2.5" :width="width" max="100%" @choose="(t, el) => emit('choose', t, el)" />
 	</div>
 </template>

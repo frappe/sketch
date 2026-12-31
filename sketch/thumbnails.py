@@ -251,6 +251,8 @@ def request_refresh(name: str) -> None:
 			# Not for the check above: it deletes the finished or failed job under
 			# this id first, which RQ needs before it reuses the id.
 			deduplicate=True,
+			# A picture takes seconds and a map (`sketch/maps.py`) minutes, on the same queue.
+			at_front=True,
 			enqueue_after_commit=True,
 		)
 	except Exception:

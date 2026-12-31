@@ -23,6 +23,15 @@ from sketch import signature
 #: sketch-checkd, the Node service that opens the Viewer in one Chromium.
 URL = "http://127.0.0.1:8010/check"
 
+#: checkd gives a recording four minutes, and it may wait for the one before it. Only a background job waits this long.
+RECORD_TIMEOUT = 540
+
+#: The longest the second part of a recording takes in checkd, and a little.
+VIEWS_TIMEOUT = 400
+
+#: How often, in seconds, the job that waits for it looks whether somebody else needs the worker.
+VIEWS_LOOK = 3
+
 #: checkd hard-timeouts a check at 30 s. Wait just past that, then give up. The
 #: caller is a web worker, so every extra second is a worker another request
 #: cannot have.
@@ -38,7 +47,7 @@ class Unavailable(frappe.ValidationError):
 	"""The service gave no answer: the account has a check running, or the wire failed."""
 
 
-def viewer_url(doc, theme: str = "light") -> str:
+def viewer_url(doc, theme: str = "light", ttl: int = signature.DEFAULT_TTL) -> str:
 	"""The signed, loopback Viewer URL for one Prototype.
 
 	Loopback and not the public hostname: the public name routes every request
@@ -49,7 +58,7 @@ def viewer_url(doc, theme: str = "light") -> str:
 	`theme` sits outside it, because it picks a stylesheet and not a permission
 	(spec 7.3).
 	"""
-	signed = signature.mint(doc.name)
+	signed = signature.mint(doc.name, ttl)
 	username = frappe.db.get_value("User", doc.owner, "username")
 	port = frappe.conf.webserver_port or 8000
 	return (
@@ -201,3 +210,71 @@ def run(
 			frappe.throw(frappe._("the check service answered with something that is not JSON"), Unavailable)
 	finally:
 		release_slot()
+
+
+def record(doc, only: str = "all") -> dict:
+	"""POST /record: checkd walks the Prototype's screens and plays its flows (`checkd/record-lib.mjs`).
+
+	Never raises. The answer has a `status`: "ok" with `map` and `files`,
+	"busy" when checkd is down, broken or its line is full, or why the Prototype did
+	not open, with `errors`. `only="flows"` plays the flows written in
+	`src/flows` and takes no pictures: that is a check, with a check's time.
+	"""
+	import requests
+
+	timeout = TIMEOUT if only == "flows" else RECORD_TIMEOUT
+
+	body = {
+		"url": viewer_url(doc, ttl=timeout + signature.DEFAULT_TTL),
+		"host": frappe.local.site,
+		"only": only,
+	}
+	try:
+		response = requests.post(URL.rsplit("/", 1)[0] + "/record", json=body, timeout=timeout)
+		answer = response.json()
+	except (requests.exceptions.RequestException, ValueError):
+		return {"status": "busy", "errors": []}
+
+	if response.status_code == 404:
+		# A checkd from before recordings. It is updated by hand, after the app (sketch-checkd.service).
+		return {"status": "busy", "errors": []}
+	return answer if isinstance(answer, dict) else {"status": "busy", "errors": []}
+
+
+def record_views(doc, plan: dict, wanted) -> dict:
+	"""The second part of a recording: a picture of every option and demo state, from the `plan` the first one left.
+
+	Like `record`, it never raises. It takes minutes on a worker others need,
+	so `wanted` is asked every few seconds, and once it says no the connection
+	is closed, which stops checkd, and the status is "stopped".
+	"""
+	import http.client
+	import json
+	import select
+	from urllib.parse import urlsplit
+
+	body = {
+		"url": viewer_url(doc, ttl=VIEWS_TIMEOUT + signature.DEFAULT_TTL),
+		"host": frappe.local.site,
+		"only": "views",
+		"plan": plan,
+	}
+	connection = http.client.HTTPConnection(urlsplit(URL).netloc, timeout=VIEWS_TIMEOUT)
+	try:
+		connection.request("POST", "/record", json.dumps(body), {"Content-Type": "application/json"})
+		for _ in range(VIEWS_TIMEOUT // VIEWS_LOOK):
+			if select.select([connection.sock], [], [], VIEWS_LOOK)[0]:
+				response = connection.getresponse()
+				answer = json.loads(response.read())
+				return (
+					answer
+					if response.status == 200 and isinstance(answer, dict)
+					else {"status": "busy", "errors": []}
+				)
+			if not wanted():
+				return {"status": "stopped", "errors": []}
+		return {"status": "late", "errors": []}
+	except (OSError, http.client.HTTPException, ValueError):
+		return {"status": "busy", "errors": []}
+	finally:
+		connection.close()

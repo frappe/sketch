@@ -22,7 +22,7 @@ from dataclasses import dataclass
 
 import frappe
 
-from sketch import annotations, badges, comments, editor_variants, prototype_theme, sharing, welcome
+from sketch import annotations, badges, comments, editor_variants, maps, prototype_theme, sharing, welcome
 
 
 @dataclass(frozen=True)
@@ -123,6 +123,18 @@ def load_annotations(name: str) -> dict:
 
 	editor = who.user if who.role == "editor" else None
 	return {"annotations": annotations.read(name, editor=editor), "epoch": annotations.epoch(name, editor)}
+
+
+# ------------------------------------------------------------------------ map
+
+
+@frappe.whitelist(methods=["POST"])
+def record_map(name: str) -> dict:
+	"""Try again after a recording of the map failed: the owner or an invited editor, else 403. Returns `maps.state`."""
+	if _actor(name).role not in ("owner", "editor"):
+		raise frappe.PermissionError
+
+	return maps.retry(name)
 
 
 # ------------------------------------------------------------------- comments

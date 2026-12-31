@@ -1,8 +1,8 @@
 <script setup lang="ts">
 // A pin's body: the map-pin shape (a square rounded on three corners, turned so the sharp one points at the spot),
 // a ring when its box is open, and what sits in it: a person's avatar for a comment, a number for a note.
-// Comment pins are the reader's blue-on-avatar pin; note pins are the annotation indigo (--annotate), the owner's colour, like Tweak. A comment typed
-// and not sent is a Draft: a dashed outline on the page's own surface, the avatar dimmed. The selected pin is lifted, not
+// Comment pins are the reader's blue-on-avatar pin; note pins are the annotation indigo (--annotate), the owner's colour, like Tweak. A comment
+// or a note typed and not sent is a Draft: a dashed outline on the page's own surface, the avatar or the number dimmed. The selected pin is lifted, not
 // ringed: the pin's wrapper scales it from the tip, and the body's shadow deepens here.
 import AuthorAvatar from './AuthorAvatar.vue'
 
@@ -12,7 +12,8 @@ defineProps<{ kind: 'comment' | 'note'; username?: string; number?: number; mute
 <template>
 	<span
 		v-if="draft"
-		class="absolute inset-0 rotate-45 rounded-full rounded-br-none border-2 border-dashed border-outline-blue-6 bg-surface-base shadow"
+		class="absolute inset-0 rotate-45 rounded-full rounded-br-none border-2 border-dashed bg-surface-base shadow"
+		:class="kind === 'note' ? 'border-annotate' : 'border-outline-blue-6'"
 		aria-hidden="true"
 	/>
 	<span
@@ -22,5 +23,5 @@ defineProps<{ kind: 'comment' | 'note'; username?: string; number?: number; mute
 		aria-hidden="true"
 	/>
 	<span v-if="kind === 'comment'" class="relative flex" :class="draft && 'opacity-50'"><AuthorAvatar :username="username ?? ''" size="sm" /></span>
-	<span v-else class="relative text-xs font-semibold tabular-nums text-white">{{ number }}</span>
+	<span v-else class="relative text-xs font-semibold tabular-nums" :class="draft ? 'text-annotate opacity-50' : 'text-white'">{{ number }}</span>
 </template>

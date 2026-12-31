@@ -165,25 +165,23 @@ const newPrototype = async (page, sheet) => {
 }
 const idea = (sheet) => sheet.locator('textarea:visible').first()
 
-// ---- In the Viewer shell
-async function canvas(page, at) {
-	await page.goto(`${ORIGIN}${setup.canvas.path}${at ? `#/?canvas=${at}` : ''}`, { waitUntil: 'load', timeout: BOOT_MS })
-	const frame = page.frameLocator('iframe')
-	if (at) await frame.locator('[data-tile-id] [data-tile-drawing]').nth(1).waitFor({ state: 'attached', timeout: BOOT_MS })
+// ---- On the Canvas
+async function canvas(page) {
+	await page.goto(`${ORIGIN}${setup.canvas.path}?map=1&view=variants&pick=${setup.canvas.set}`, { waitUntil: 'load', timeout: BOOT_MS })
+	await page.locator('[data-tile-id]').first().waitFor({ timeout: BOOT_MS })
 	await sleep(1200)
-	return frame
 }
-async function onVariant(page, frame, caption, item) {
-	const tile = frame.locator('[data-tile-id]').filter({ has: page.frameLocator('iframe').locator('[data-tile-name]', { hasText: new RegExp(`^${caption}$`) }) })
-	await tile.locator('[data-tile]').tap()
-	await frame.locator('[data-live]').waitFor({ state: 'attached', timeout: BOOT_MS })
-	await sleep(1200)
-	await frame.locator('[aria-label="Actions for this variant"]').tap()
+async function onVariant(page, option, item) {
+	const tile = page.locator(`[data-tile-id="${setup.canvas.set}:${option}"]`)
+	await tile.locator('[data-page]').tap()
+	await sleep(600)
+	await page.locator('[data-tile-menu]').getByRole('button').tap()
 	await page.getByRole('menu').waitFor()
 	await sleep(400) // an item acts only on a press 300 ms after the menu opened
 	await page.getByRole('menuitem', { name: item }).tap()
 	await page.locator('[data-sheet-pages]').waitFor()
 }
+// ---- In the Viewer shell
 const shareOn = (page) => page.locator('[data-sketch-ui="share"] button')
 async function ownPage(options = {}) {
 	const opened = await open(setup.sid, options)
@@ -369,7 +367,10 @@ async function draw(suffix, viewport, colorScheme) {
 		await page.goto(`${ORIGIN}/`, { waitUntil: 'load' })
 		await page.getByRole('button', { name: 'Start over' }).tap()
 	}, { start: (options) => open(setup.fresh, options) })
-	await look('29-delete-variant', async (page) => onVariant(page, await canvas(page, 'set:home/spend-summary'), 'Totals', 'Delete variant'), {
+	await look('29-delete-variant', async (page) => {
+		await canvas(page)
+		await onVariant(page, 'totals', 'Delete variant')
+	}, {
 		start: (options) => open(setup.sid, options),
 	})
 }
@@ -577,13 +578,13 @@ try {
 	// The canvas's two questions.
 	{
 		const { context, page, sheet } = await open()
-		const frame = await canvas(page, 'set:home/spend-summary')
-		await onVariant(page, frame, 'Totals', 'Delete variant')
+		await canvas(page)
+		await onVariant(page, 'totals', 'Delete variant')
 		answer.variant = { asked: await seen(page) }
 		await press(sheet, 'Cancel')
 		await still()
 		answer.variant.cancelled = await sheet.count()
-		await onVariant(page, frame, 'Bars', 'Keep only this')
+		await onVariant(page, 'bars', 'Keep only this')
 		answer.variant.keep = await seen(page)
 		await press(sheet, 'Keep only this')
 		await toast(page, 'Kept Bars').waitFor()
@@ -594,7 +595,8 @@ try {
 	// Delete resolved, from the comments sheet.
 	{
 		const { context, page } = await open()
-		await canvas(page, '')
+		await page.goto(`${ORIGIN}${setup.canvas.path}`, { waitUntil: 'load', timeout: BOOT_MS })
+		await sleep(1200)
 		await page.keyboard.press('c')
 		await sleep(600)
 		await page.locator('[data-annotate-bar] button:has(.lucide-panel-right)').tap()

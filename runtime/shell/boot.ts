@@ -27,7 +27,8 @@ export type ShellBoot = {
 	moved: { from: string; to: string } | null
 }
 
-export function readBoot(): ShellBoot {
+// The map's page reads its own through this too (runtime/map/boot.ts).
+export function readBoot<T = ShellBoot>(): T {
 	const el = document.getElementById('sketch-shell')
 	const raw = (el?.textContent || '').trim()
 	if (!raw || raw === 'SKETCH_SHELL') throw new Error('The sketch-shell slot is empty. Open a Prototype, not the shell page.')

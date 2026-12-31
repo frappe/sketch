@@ -47,6 +47,18 @@ export async function compile(reason, force = false) {
   return ms
 }
 
+// Classes read from source text, for the next build: a page drawn later then finds its styles ready. A word that is no
+// class builds nothing.
+export function seed(sources) {
+  for (const text of sources) for (const word of text.split(/[\s"'`{}<>=;]+/)) if (word && word.length < 80) seen.add(word)
+}
+
+// Resolves once every class on the page has its style.
+export async function idle() {
+  while (pending) await pending
+  await compile('idle')
+}
+
 export function start() {
   // Ignore the runtime's own <style> writes, or the observer loops.
   const own = (r) =>

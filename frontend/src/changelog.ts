@@ -42,6 +42,14 @@ const clip = (name: string, phoneRatio?: string): Pick<Change, 'video' | 'poster
 
 export const changes: Change[] = [
   {
+    id: 'canvas-page',
+    date: '2026-12-31',
+    kind: 'feature',
+    title: 'See the whole prototype on one canvas',
+    line: 'Open Canvas on a prototype to see every screen, user flow, variant and state side by side. Click through a flow, compare variants and leave comments without opening each page.',
+    ...clip('canvas-page', '420 / 600'),
+  },
+  {
     id: 'pages',
     date: '2026-12-29',
     kind: 'feature',

@@ -38,6 +38,8 @@ from sketch import (
 	comments,
 	drawn_files,
 	email_invites,
+	map_file,
+	maps,
 	organisation,
 	outgoing,
 	prototype,
@@ -111,7 +113,13 @@ SHELL_HEADERS = {
 #: bundle in public/frontend, because that folder ships in prebuilt assets and a templates path does not.
 SHELL_HTML = ("public", "frontend", "viewer.html")
 
-#: The literal frontend/viewer.html carries once, for the shell's boot JSON.
+#: The map's page (frontend/map.html), beside it and built the same way.
+MAP_HTML = ("public", "frontend", "map.html")
+
+#: What `request_mode` calls the two, which a person opens. Everything else is asked for by one of them, or by Sketch.
+OWN_PAGES = ("shell", "map")
+
+#: The literal frontend/viewer.html and frontend/map.html carry once, for the page's boot JSON.
 SHELL_SLOT = "SKETCH_SHELL"
 
 #: The page for a prototype this person cannot open, and the slot for its boot JSON (frontend/closed.html).
@@ -206,12 +214,16 @@ class SketchViewerRenderer(BaseRenderer):
 
 		check  the Guest `check` request (?exp&sig): the Prototype's document, with no chrome
 		frame  ?frame=1, the shell's iframe: the Prototype and nothing that can act as anyone
+		map    ?map=1: Sketch's page with the map of the Prototype (sketch/maps.py), which runs none of its code
 		shell  everything else: Sketch's page around the iframe
 		"""
 		if frappe.form_dict.get("sig"):
 			return "check"
 
-		return "frame" if frappe.form_dict.get("frame") == "1" else "shell"
+		if frappe.form_dict.get("frame") == "1":
+			return "frame"
+
+		return "map" if frappe.form_dict.get("map") == "1" else "shell"
 
 	def can_render(self) -> bool:
 		"""True only when this path is a Prototype the caller may see."""
@@ -230,7 +242,10 @@ class SketchViewerRenderer(BaseRenderer):
 		self.username = parts[1]
 		self.is_owner = frappe.session.user == self.doc.owner
 		self.mode = self.request_mode()
-		if self.mode == "shell":
+		if self.mode == "map" and self.doc.is_page:
+			# A Page is read, not looked over: it has no map.
+			self.mode = "shell"
+		if self.mode in OWN_PAGES:
 			# The one place the secret is read. The frame and everything else come with the cookie it sets.
 			share_link.open_with(self.doc.name, self.doc.link_key)
 		self.signed = signature.verify(
@@ -244,13 +259,13 @@ class SketchViewerRenderer(BaseRenderer):
 		return self.former_commenter or self.refuses()
 
 	def refuses(self) -> bool:
-		"""True when a person came to the shell of a Prototype they cannot open, or that is not there.
+		"""True when a person came to the shell or the map of a Prototype they cannot open, or that is not there.
 
 		A page inside a frame keeps its 404. When a Prototype's own code navigates its frame, Chromium
 		sends no cookie, and that must not ask someone who is signed in to sign in.
 		"""
 		request = getattr(frappe.local, "request", None)
-		if request and self.request_mode() == "shell":
+		if request and self.request_mode() in OWN_PAGES:
 			self.refused = request.headers.get("Sec-Fetch-Dest") != "iframe"
 		return self.refused
 
@@ -302,7 +317,7 @@ class SketchViewerRenderer(BaseRenderer):
 
 	def render(self):
 		"""The shell, or the pinned Runtime document with the tree in the data slot."""
-		if self.mode == "shell" and welcome.pending(frappe.session.user):
+		if self.mode in OWN_PAGES and welcome.pending(frappe.session.user):
 			# Comments are stored by username, so a new account picks one before it reads anything here,
 			# and comes back to this page after.
 			remember_page()
@@ -313,6 +328,10 @@ class SketchViewerRenderer(BaseRenderer):
 
 		if self.refused:
 			return self.render_closed(404)
+
+		if self.mode == "map":
+			# Not counted as an open: the reader comes from the Prototype's page, or goes on to it.
+			return self.render_page(MAP_HTML, self.map_payload)
 
 		if self.mode == "shell":
 			return self.render_shell()
@@ -361,7 +380,9 @@ class SketchViewerRenderer(BaseRenderer):
 			frappe.db.commit()
 
 		if frappe.form_dict.get("sig"):
-			events.record(events.VIEWER_OPEN, prototype=self.doc.name, detail="check")
+			# The map's recorder comes the same way, and is not an agent's check.
+			if frappe.form_dict.get("record") != "1":
+				events.record(events.VIEWER_OPEN, prototype=self.doc.name, detail="check")
 			return
 
 		# Counting may never break the page: anything that fails here skips the count.
@@ -400,14 +421,20 @@ class SketchViewerRenderer(BaseRenderer):
 		It carries no Prototype source, so it needs no Runtime and no sandbox: everything in it is
 		Sketch's code. The iframe loads this URL with ?frame=1, which `can_render` checks again.
 		"""
-		document, broken = read_page(SHELL_HTML, SHELL_SLOT)
+		response = self.render_page(SHELL_HTML, self.shell_payload)
+		if response.status_code == 200:
+			self.count_open()
+		return response
+
+	def render_page(self, html: tuple[str, ...], payload):
+		"""One of Sketch's own pages for this Prototype, as the frontend build wrote it, with its boot JSON (`payload`)."""
+		document, broken = read_page(html, SHELL_SLOT)
 		if broken:
 			return self.build_response(broken, 500, dict(SHELL_HEADERS))
 
 		email_invites.claim(self.doc.name, frappe.session.user)
 		document = document.replace(TITLE, self.head_html(), 1)
-		body = document.replace(SHELL_SLOT, to_json(self.shell_payload()), 1)
-		self.count_open()
+		body = document.replace(SHELL_SLOT, to_json(payload()), 1)
 		return self.build_response(body, 200, {**SHELL_HEADERS, **prototype.robots(self.doc)})
 
 	def render_closed(self, status: int, owner: str = ""):
@@ -562,6 +589,56 @@ class SketchViewerRenderer(BaseRenderer):
 			"building": self.mode != "check" and build_state.building(self.doc.name),
 		}
 
+	def talk_payload(self, role: str) -> dict:
+		"""What the shell and the canvas need for this reader's comments and notes.
+
+		`annotations` are the owner's own notes and tweaks, or an invited editor's own; nobody
+		else gets any (sketch/annotations.py). The two never mix (decision 29).
+		"""
+		name, user = self.doc.name, frappe.session.user
+		commenter = self.commenter()
+		notes, epoch = None, 0
+		if commenter and role == "editor":
+			notes, epoch = annotations.read(name, editor=user), annotations.epoch(name, user)
+		elif self.is_live():
+			notes, epoch = annotations.read(name), annotations.epoch(name)
+
+		return {
+			"comments_open": comments.open_count(name) if commenter else 0,
+			"badges": badges.page(name, user) if commenter else None,
+			"annotations": notes,
+			"annotations_epoch": epoch,
+		}
+
+	def map_payload(self) -> dict:
+		"""The map page's boot JSON: whose Prototype it is, where its files are, and whether a recording is on its way.
+
+		The map itself is fetched (`sketch/map_file.py`): a recording that finishes while the page is
+		open is then read the same way as the one that was there.
+		"""
+		signed_in = frappe.session.user != "Guest"
+		role = sharing.role_of(self.doc.name, frappe.session.user)
+		payload = {
+			"name": self.doc.name,
+			"title": self.doc.title,
+			"slug": self.doc.slug,
+			"owner_username": self.username,
+			"pin": self.doc.pin,
+			"role": role,
+			"me": sharing.person(frappe.session.user) if signed_in else None,
+			"address": prototype.address(self.username, self.doc),
+			"sign_in": self.offers_sign_in(),
+			**self.talk_payload(role),
+			"base": map_file.base(self.username, self.doc.slug),
+			"map": maps.opened(self.doc.name, may_refresh=map_file.may_refresh(self.doc.name)),
+			"prototype_theme": prototype_theme.read(frappe.session.user) if signed_in else None,
+			"csrf_token": frappe.sessions.get_csrf_token() if signed_in else "",
+		}
+		if signed_in:
+			# A GET is never committed, and a token that is not saved fails the first write.
+			frappe.db.commit()
+		return payload
+
 	def shell_payload(self) -> dict:
 		"""The shell's boot JSON: who is reading and what their chrome needs. Never the tree.
 
@@ -571,15 +648,11 @@ class SketchViewerRenderer(BaseRenderer):
 		at the first poll: the first poll lands about two seconds after the page loads, a write
 		inside that window used to become the baseline, and that window is exactly when the agent
 		writes.
-
-		`annotations` are the owner's own notes and tweaks, or an invited editor's own; nobody
-		else gets any (sketch/annotations.py). The two never mix (decision 29).
 		"""
 		role = sharing.role_of(self.doc.name, frappe.session.user)
 		signed_in = frappe.session.user != "Guest"
-		commenter = self.commenter()
-		noting = bool(commenter) and role == "editor"
 		live = self.is_live()
+		talk = self.talk_payload(role)
 		csrf_token = frappe.sessions.get_csrf_token() if signed_in else ""
 		if signed_in:
 			# A GET is never committed, and a token that is not saved fails the first write.
@@ -598,18 +671,7 @@ class SketchViewerRenderer(BaseRenderer):
 			# it in the address bar, so what an owner or an editor copies from there works too.
 			"address": prototype.address(self.username, self.doc),
 			"sign_in": self.offers_sign_in(),
-			"comments_open": comments.open_count(self.doc.name) if commenter else 0,
-			"badges": badges.page(self.doc.name, frappe.session.user) if commenter else None,
-			"annotations": annotations.read(self.doc.name, editor=frappe.session.user)
-			if noting
-			else annotations.read(self.doc.name)
-			if live
-			else None,
-			"annotations_epoch": annotations.epoch(self.doc.name, frappe.session.user)
-			if noting
-			else annotations.epoch(self.doc.name)
-			if live
-			else 0,
+			**talk,
 			"rev": prototype_files.revision(self.doc.name) if live else "",
 			# The build state at load (sketch/build_state.py). The owner's poller keeps it current; a
 			# visitor keeps this one.

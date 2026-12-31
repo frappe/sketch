@@ -27,7 +27,13 @@ class SketchPrototypeEditor(Document):
 		user: DF.Link
 	# end: auto-generated types
 
-	pass
+	def after_insert(self):
+		from sketch import email_invites, maps
+
+		# Whoever takes the seat of their own email invite could look since that came (`SketchEmailInvite`).
+		if not email_invites.since(self.prototype, self.user):
+			# Only the owner may see how the Prototype was before.
+			maps.more_may_look(self.prototype)
 
 
 def on_doctype_update():

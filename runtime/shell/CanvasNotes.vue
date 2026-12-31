@@ -1,17 +1,17 @@
 <script setup lang="ts">
-// The canvas panel's Notes tab: search, then every note, "This view" first, then a header per page.
+// The Canvas's notes: search, then every note, "This view" first, then a header per page.
 // A note on a tile that has gone stays under its page, muted like a sent one: notes have no resolved state, and the
 // agent still reads it, so it is never hidden. Nothing is written, so an Undo of Keep only this brings the tile back.
 import { computed, ref } from 'vue'
-import { Button, ScrollArea, TextInput, Tooltip } from 'frappe-ui'
-import { canvas, findTile } from './canvas'
-import { tileExists, tileLabel } from '../shared/tiles'
+import { Button, ScrollArea, TextInput } from 'frappe-ui'
+import { canvas } from './canvas'
+import { tileLabel } from '../shared/tiles'
 import { pageNameOf } from './host'
 import { noteNumber, notes, type Note } from './annotate'
 
-// The canvas panel shows its own hide button by the tabs; the phone's list has only this one.
-withDefaults(defineProps<{ selected?: string; hideButton?: boolean }>(), { hideButton: true })
-const emit = defineEmits<{ choose: [note: Note, el: HTMLElement]; hide: [] }>()
+// `width`: of the list, which the scroll area would size to its widest row. `here`: whether a note is on a tile in view.
+const props = defineProps<{ selected?: string; width: string; here: (n: Note) => boolean }>()
+const emit = defineEmits<{ choose: [note: Note, el: HTMLElement] }>()
 
 const query = ref('')
 
@@ -20,17 +20,13 @@ const matches = computed(() => {
 	const q = query.value.trim().toLowerCase()
 	return notes.value.filter((n) => !q || [n.note, n.component, n.tile?.optionLabel ?? '', n.tile?.group ?? ''].some((w) => w.toLowerCase().includes(q)))
 })
-const isHere = (n: Note) => {
-	const spot = spotOf(n)
-	return !!spot && !!findTile(canvas.tiles, spot)
-}
 const isGone = (n: Note) => {
 	const spot = spotOf(n)
-	return !!spot && tileExists(canvas.model, spot) === false
+	return !!spot && canvas.exists(spot) === false
 }
 const groups = computed(() => {
 	const list = matches.value
-	const here = list.filter(isHere)
+	const here = list.filter(props.here)
 	const by = new Map<string, Note[]>()
 	for (const n of list) if (!here.includes(n)) by.set(n.route, [...(by.get(n.route) ?? []), n])
 	return [
@@ -50,12 +46,9 @@ const titleOf = (n: Note, g: { key: string }) => (n.tile ? tileLabel(n.tile, g.k
 					<Button v-if="query" class="-mr-[5px]" variant="ghost" size="xs" icon="lucide-x" aria-label="Clear search" @click="query = ''" />
 				</template>
 			</TextInput>
-			<Tooltip v-if="hideButton" text="Hide panel">
-				<Button variant="ghost" icon="lucide-panel-right" aria-label="Hide panel" @click="emit('hide')" />
-			</Tooltip>
 		</div>
-		<ScrollArea class="mt-1 min-h-0 shrink" style="max-height: calc(100dvh - 13rem)">
-			<div class="w-[16.5rem] min-w-0">
+		<ScrollArea class="mt-2 min-h-0 shrink" style="max-height: calc(100dvh - 13rem)">
+			<div class="min-w-0" :style="{ width }">
 				<div v-if="!notes.length" class="px-2 py-3">
 					<p class="text-p-sm font-medium text-ink-gray-8">No notes yet</p>
 					<p class="mt-0.5 text-p-sm text-ink-gray-5">Click a tile to leave a note for your agent.</p>

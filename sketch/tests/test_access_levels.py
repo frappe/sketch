@@ -14,10 +14,21 @@ import time
 import frappe
 from frappe.tests import IntegrationTestCase, set_user
 
-from sketch import access, api, drawn_files, organisation, prototype_files, sharing, signature, thumbnails
+from sketch import (
+	access,
+	api,
+	drawn_files,
+	maps,
+	organisation,
+	prototype_files,
+	sharing,
+	signature,
+	thumbnails,
+)
 from sketch.mcp import tools
 from sketch.tests import utils
 from sketch.tests.test_comments import ANCHOR
+from sketch.tests.test_maps import recorded
 from sketch.tests.test_thumbnails import PIXEL_B64
 
 DOMAIN = "example.com"
@@ -34,7 +45,7 @@ INVITED_PEOPLE = {EDITOR, OWNER}
 LINK_PEOPLE = {GUEST_LINK, STRANGER_LINK}
 SIGNED_IN = {STRANGER, STRANGER_LINK, COLLEAGUE, UNCONFIRMED, EDITOR, OWNER}
 
-VIEW = ("shell", "frame", "thumbnail")
+VIEW = ("shell", "frame", "thumbnail", "map", "map files")
 COMMENT = ("comments", "post")
 TAKE = ("files", "source", "export")
 
@@ -87,6 +98,8 @@ class TestLevels(IntegrationTestCase):
 		access.set_level(doc, level)
 		frappe.db.commit()
 		self.doc = doc
+		# Opening a Prototype up drops its recording, so every level has one of its own.
+		self.recording = maps.store(doc.name, recorded(), maps.revision(doc.name))
 		self.link = {}
 		if doc.link_key:
 			opened = utils.request("GET", f"{PATH}?key={doc.link_key}")
@@ -106,6 +119,8 @@ class TestLevels(IntegrationTestCase):
 			"shell": ("GET", PATH, {}),
 			"frame": ("GET", f"{PATH}?frame=1", {}),
 			"thumbnail": ("GET", f"/t/d2tlvowner/{SLUG}/light.png", {}),
+			"map": ("GET", f"{PATH}?map=1", {}),
+			"map files": ("GET", f"/m/d2tlvowner/{SLUG}/{self.recording}/map.json", {}),
 			"files": ("GET", f"{method}api.list_prototype_files?{slug}", {}),
 			"source": ("GET", f"{method}api.read_prototype_file?{slug}&path=src/App.vue", {}),
 			"export": ("GET", f"{method}api.export_prototype?{slug}", {}),
@@ -128,7 +143,7 @@ class TestLevels(IntegrationTestCase):
 
 		for door, status in refused.items():
 			# A person who commented before is told it was made private. Nobody else learns it exists.
-			if door == "shell":
+			if door in ("shell", "map"):
 				expected = {403, 404} if who in SIGNED_IN else {404}
 			else:
 				expected = {403, 404} if door in (*COMMENT, "fork", "like") else {404}

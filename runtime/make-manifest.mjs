@@ -33,6 +33,7 @@ writeFileSync(
         'sketch:compiler': 'compiler.js',
         'sketch:tailwind': 'tailwind.js',
         'sketch:agent': 'agent.js',
+        'sketch:record': 'record.js',
         'sketch:variants': 'variants.js',
         'sketch:people': 'people.js',
         'sketch:ui': 'ui.js',

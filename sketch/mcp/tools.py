@@ -36,6 +36,7 @@ from sketch import (
 	custom_sizes,
 	email_invites,
 	events,
+	maps,
 	outgoing,
 	pages,
 	pictures,
@@ -446,6 +447,7 @@ def do_set_runtime(args: dict) -> ToolResult:
 		doc.pin = pin
 		doc.save()
 		thumbnails.request_refresh(doc.name)
+		maps.changed(doc.name)
 	payload = {**record(doc, pins), "previous_pin": previous}
 	return ToolResult(
 		text=f"Runtime: {previous} -> {pin}. Source files are unchanged. Verify compatibility in the user's browser, or use check if browser access is unavailable. Previews refresh in the background.",
@@ -680,6 +682,7 @@ def end_request(doc, prompt: str, summary: str | None = None, role: str = "owner
 		build_state.settle(doc.name)
 	if version:
 		thumbnails.request_refresh(doc.name)
+		maps.changed(doc.name)
 	return version
 
 
@@ -1041,6 +1044,9 @@ def do_check(args: dict) -> ToolResult:
 	nothing between here and there can leave a slot held (`sketch/checkd.py`).
 	"""
 	doc, role = reachable(args)
+	if args.get("flows"):
+		return check_flows(doc, role)
+
 	screenshot = args.get("screenshot", False)
 	checkd.claim_slot()
 	options = {key: args[key] for key in ("routes", "viewport", "full_page") if key in args}
@@ -1083,6 +1089,50 @@ def picture_blocks(report: dict) -> list[dict]:
 	return content
 
 
+def check_flows(doc, role: str) -> ToolResult:
+	"""Play the flows written in `src/flows` and say which step broke, on the same browser slot as a check."""
+	checkd.claim_slot()
+	try:
+		answer = checkd.record(doc, only="flows")
+	finally:
+		checkd.release_slot()
+
+	if answer["status"] == "busy":
+		frappe.throw(frappe._("The flows could not be played just now. Try again in a minute."))
+
+	report = {"status": answer["status"], "errors": answer.get("errors") or []}
+	if report["status"] == "ok":
+		played = answer["map"]
+		problems = [str(p) for p in played.get("problems") or []]
+		report["flows"] = [
+			{
+				"name": flow.get("name"),
+				"file": flow.get("file"),
+				"steps": len(flow.get("steps") or []),
+				"decisions": len(flow.get("forks") or []),
+			}
+			for flow in played.get("flows") or []
+		]
+		report["flow_problems"] = problems
+		if problems:
+			report["status"] = "errors"
+
+	report["uncommitted"] = versions.pending_count(doc.name, editor_of(role))
+	return ToolResult(text=check_text(report, report["uncommitted"]), structured=report)
+
+
+def flow_lines(report: dict) -> list[str]:
+	if "flows" not in report:
+		return []
+	played, problems = report["flows"], report["flow_problems"]
+	if not played and not problems:
+		return ["flows: none. Write them in src/flows/ (see the `flows` skill)."]
+
+	lines = [f"flows: {len(played)} played, {len(problems)} problem(s)"]
+	lines += [f"flow {f['file']}: {f['name']}, {f['steps']} steps, {f['decisions']} decision(s)" for f in played]
+	return lines + [f"problem {p}" for p in problems]
+
+
 def check_text(report: dict, uncommitted: int = 0) -> str:
 	"""The report as lines an agent reads. Errors as file:line:col message.
 
@@ -1108,6 +1158,7 @@ def check_text(report: dict, uncommitted: int = 0) -> str:
 		lines.append("routes: " + ", ".join(report["routes"]))
 	for entry in report.get("skipped") or []:
 		lines.append(f"skipped {entry.get('route')}: {entry.get('reason')}")
+	lines += flow_lines(report)
 	if uncommitted > 0:
 		lines.append(
 			f"uncommitted: {uncommitted} file(s) changed since the last version. "
@@ -1143,6 +1194,16 @@ CHECK_SCHEMA = {
 		"viewport": {"type": "object"},
 		"fullPage": {"type": "boolean"},
 		"skipped": {"type": "array", "items": {"type": "object"}},
+		"flows": {
+			"type": "array",
+			"items": {"type": "object"},
+			"description": "With `flows`: the flows that were played, with their steps and decisions.",
+		},
+		"flow_problems": {
+			"type": "array",
+			"items": {"type": "string"},
+			"description": "With `flows`: what broke, by file and step, and what was on the page instead.",
+		},
 		"timings": {"type": "object"},
 		"uncommitted": {
 			"type": "integer",
@@ -1541,7 +1602,7 @@ def build_tools() -> dict[str, Tool]:
 			),
 			Tool(
 				name="check",
-				description="Compile and mount the Prototype in a real browser, walk its routes, and report compile errors, console errors and timings. Use this fallback when the user's browser is unavailable. Prefer that browser for rendering and interaction checks. Hosted checks do not test interactions. Fix reported errors before finishing.",
+				description="Compile and mount the Prototype in a real browser, walk its routes, and report compile errors, console errors and timings. Use this fallback when the user's browser is unavailable. Prefer that browser for rendering and interaction checks. Hosted checks do not test interactions, except for the flows in src/flows/ with `flows`. Fix reported errors before finishing.",
 				parameters={
 					"type": "object",
 					"properties": {
@@ -1576,6 +1637,11 @@ def build_tools() -> dict[str, Tool]:
 						"screenshot": {
 							"type": "boolean",
 							"description": "Return one labeled PNG per visited route. Gallery previews refresh independently in the background.",
+							"default": False,
+						},
+						"flows": {
+							"type": "boolean",
+							"description": "Play the user flows written in src/flows/ and report each step that broke, instead of walking the routes. The other options do not apply.",
 							"default": False,
 						},
 					},
@@ -1789,7 +1855,7 @@ def build_tools() -> dict[str, Tool]:
 			),
 			Tool(
 				name="get_skill",
-				description="How to build with Sketch, for clients without MCP skills support. For something people read (a report, a plan, a review), pass `file` page/SKILL.md: it is all you need for create_page. For a prototype, call it first, with no arguments, before you write any file: it returns what to read before building (the brief, the files and imports, the ready-made parts and how a screen should look, design options). Pass `file` for another skill (review, contribute) or a reference file it names, such as design/references/lists.md.",
+				description="How to build with Sketch, for clients without MCP skills support. For something people read (a report, a plan, a review), pass `file` page/SKILL.md: it is all you need for create_page. For a prototype, call it first, with no arguments, before you write any file: it returns what to read before building (the brief, the files and imports, the ready-made parts and how a screen should look, design options). Pass `file` for another skill (flows, review, contribute) or a reference file it names, such as design/references/lists.md.",
 				parameters={
 					"type": "object",
 					"properties": {

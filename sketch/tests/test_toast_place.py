@@ -1,11 +1,10 @@
 # Copyright (c) 2026, Faris Ansari and contributors
 # For license information, please see license.txt
 
-"""Where the Viewer's toasts stand (runtime/shell/toasts.ts, runtime/variants/toasts.ts), in a real browser.
+"""Where the Viewer's toasts stand (runtime/shell/toasts.ts, runtime/map/Map.vue), in a real browser.
 
 A toast is 12px above the topmost thing Sketch has in the bottom right corner and flush with its right edge: the pill,
-the annotate bar where that is above the pill, the canvas's zoom pill beside the open panel. The canvas's own toasts, in
-the frame, land in the same place. While a sheet is up on a phone they are at the top instead (runtime/shared/toastPlace.ts).
+the annotate bar where that is above the pill, the view controls on the Canvas. While a sheet is up on a phone they are at the top instead (runtime/shared/toastPlace.ts).
 Copying a link twice says so once.
 
 `toast_place.mjs` opens the pages below and reports what it saw. Screenshots go to `SKETCH_SHOTS` when it is set.
@@ -21,6 +20,7 @@ import frappe
 from frappe.sessions import delete_session
 from frappe.tests import IntegrationTestCase
 
+from sketch.tests import test_canvas as canvas
 from sketch.tests import utils
 from sketch.tests.test_viewer_api import open_session
 from sketch.viewer import SHELL_HTML
@@ -66,6 +66,9 @@ class TestToastPlace(IntegrationTestCase):
 		frappe.db.set_value("Sketch Prototype", page.name, "is_page", 1)
 		design = utils.make_prototype(owner, "d2t-toast-design", files=TREE)
 		cls.addClassCleanup(utils.drop_prototype, design.name)
+		drawn = utils.make_prototype(owner, "d2t-toast-canvas", files=canvas.TREE)
+		cls.addClassCleanup(utils.drop_prototype, drawn.name)
+		canvas.record(drawn.name)
 		frappe.db.commit()
 
 		sid, _ = open_session(owner)
@@ -81,6 +84,7 @@ class TestToastPlace(IntegrationTestCase):
 			sid,
 			f"/u/{utils.username_of(owner)}/{page.slug}",
 			f"/u/{utils.username_of(owner)}/{design.slug}",
+			f"/u/{utils.username_of(owner)}/{drawn.slug}?map=1&view=variants&pick={canvas.SETS[0]['id']}",
 			shots,
 		)
 		if run.returncode != 0:
@@ -110,14 +114,12 @@ class TestToastPlace(IntegrationTestCase):
 		for case in ("design390Bar", "design1280BarAbove"):
 			self.assert_stands_on(case, "bar")
 
-	def test_above_the_zoom_pill_on_the_canvas(self):
-		for case in ("canvas1280", "canvas1280NoPanel"):
-			self.assert_stands_on(case, "corner")
+	def test_above_the_view_controls_on_the_canvas(self):
+		self.assert_stands_on("canvas1280", "corner")
 
-	def test_the_frames_toasts_land_where_the_shells_do(self):
-		for case in ("canvas1280", "canvas1280NoPanel", "canvas390"):
-			with self.subTest(case=case):
-				self.assertEqual(self.answer[case]["frame"], self.answer[case]["shell"])
+	def test_above_the_bar_of_the_selected_option_on_a_phones_canvas(self):
+		seen = self.answer["canvas390"]
+		self.assertAlmostEqual(seen["corner"]["top"] - seen["toast"]["bottom"], GAP, delta=1, msg=seen)
 
 	def test_copying_a_link_twice_says_so_once(self):
 		self.assertEqual((self.answer["copies1280"], self.answer["copies390"]), (1, 1))

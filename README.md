@@ -59,25 +59,49 @@ Reports, plans and reviews made with frappe-ui, with charts and a contents list.
 
 <br>
 
-**Variants and canvas**<br>
-Ask for several options of one component, branch more from the one you like, and see the whole tree side by side on a canvas.
+**Canvas**<br>
+See a whole prototype from above: every screen on one map, drawn from its own links, a click away from the live page.
 
 <div align="center">
 <picture>
     <source media="(prefers-color-scheme: dark)" srcset="sketch/public/images/features/canvas-dark.webp">
-    <img alt="A tree of deal card options on the canvas, with Compact and Owner first branching into more options" src="sketch/public/images/features/canvas-light.webp">
+    <img alt="Every screen of a CRM prototype on the canvas, joined by lines from the Deals page down to each list and its detail" src="sketch/public/images/features/canvas-light.webp">
+</picture>
+</div>
+
+<br>
+
+**User flows**<br>
+Follow each job step by step, with a branch at every decision. Your agent writes the flows, or Sketch finds them by pressing the buttons.
+
+<div align="center">
+<picture>
+    <source media="(prefers-color-scheme: dark)" srcset="sketch/public/images/features/flows-dark.webp">
+    <img alt="A user flow on the canvas: qualifying a lead, which branches into converting it to a deal or closing it with a reason" src="sketch/public/images/features/flows-light.webp">
+</picture>
+</div>
+
+<br>
+
+**Variants**<br>
+Ask for several options of one component, branch more from the one you like, then compare two side by side and make one the default.
+
+<div align="center">
+<picture>
+    <source media="(prefers-color-scheme: dark)" srcset="sketch/public/images/features/variants-dark.webp">
+    <img alt="A tree of deal card options on the canvas, with Compact and Owner first branching into more options" src="sketch/public/images/features/variants-light.webp">
 </picture>
 </div>
 
 <br>
 
 **States**<br>
-Your agent draws a component's Loading, Empty and Error states side by side on the canvas, and a page-wide state switches from the Demo pill, without asking again.
+See a page with no data, no results, many items or long text side by side on the canvas, and switch between them on the live page from the Demo pill.
 
 <div align="center">
 <picture>
     <source media="(prefers-color-scheme: dark)" srcset="sketch/public/images/features/states-dark.webp">
-    <img alt="A component's Default, Loading, Empty and Error states side by side on the canvas" src="sketch/public/images/features/states-light.webp">
+    <img alt="The default, first use, no results, many items and long text states of a deals page side by side on the canvas" src="sketch/public/images/features/states-light.webp">
 </picture>
 </div>
 
@@ -264,7 +288,7 @@ then connect yourself to it over MCP. Run each step, check it worked, and stop a
 8. Restart if your client reads its config only at start, call the Sketch tool that lists my prototypes,
    and tell me what it returned.
 
-Optional: the hosted `check` tool and gallery previews need checkd, a small Node service on 127.0.0.1:8010
+Optional: the hosted `check` tool, gallery previews and the Canvas need checkd, a small Node service on 127.0.0.1:8010
 that drives a browser. From apps/sketch/checkd: `npm ci`, `npx playwright install chromium`, `node checkd.mjs`.
 Skip it if you can open pages in my browser.
 ```

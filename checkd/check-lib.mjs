@@ -258,6 +258,7 @@ export async function runCheck(
 		viewport = VIEWPORT,
 		fullPage = false,
 		timeoutMs = CHECK_TIMEOUT_MS,
+		onContext = null,
 	} = {},
 ) {
 	validateCheckOptions({ screenshot, thumbnails, routes: selectedRoutes, viewport, fullPage })
@@ -271,6 +272,7 @@ export async function runCheck(
 		// check forces light, so its screenshots stay deterministic (spec 12).
 		colorScheme: 'light',
 	})
+	onContext?.(context)
 	const refused = await restrictEgress(context, url)
 	const contextReady = Date.now()
 

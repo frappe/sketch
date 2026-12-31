@@ -28,11 +28,12 @@ export async function call<T = any>(method: string, fields: Record<string, strin
 	return (await res.json()).message as T
 }
 
-// Frappe answers a refusal with `_server_messages`: a JSON list of JSON strings, each with a `message`.
+// Frappe answers a refusal with `_server_messages`: a JSON list of JSON strings, each with a `message`. The refusal is the
+// last: one the server got over on its way (a file that need not be there) stays in the list before it.
 function readError(body: any): string {
 	try {
-		const first = JSON.parse(JSON.parse(body._server_messages)[0])
-		return String(first.message).replace(/<[^>]*>/g, '')
+		const last = JSON.parse(JSON.parse(body._server_messages).at(-1))
+		return String(last.message).replace(/<[^>]*>/g, '')
 	} catch {
 		return 'Reload the page and try again.'
 	}

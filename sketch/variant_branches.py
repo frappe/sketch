@@ -1,7 +1,7 @@
 # Copyright (c) 2026, Faris Ansari and contributors
 # For license information, please see license.txt
 
-"""Which option of a set each option is a take on: its branches, as the canvas draws them.
+"""Which option of a set each option is a take on: its branches, as the Canvas draws them.
 
 Lineage lives in the source, where the agent writes it:
 
@@ -10,7 +10,7 @@ Lineage lives in the source, where the agent writes it:
 - a teammate's or adopted variant, on its own tag: `<variant set="Deal card" name="Value first" from="compact" />`.
 
 The Runtime reads both and forgives anything odd: an entry naming an option the set lacks, one pointing at itself, or a
-cycle, leaves that option at the top (runtime/variants/tree.ts `parentsOf`). The server keeps the links tidy when an
+cycle, leaves that option at the top (runtime/map/branches.ts). The server keeps the links tidy when an
 option goes or moves, in the same version as the change, so Undo puts them back with it:
 
 - an option deleted: its branches move up a level (to its own parent, or the top), and its own entry goes;

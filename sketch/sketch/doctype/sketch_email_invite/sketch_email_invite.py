@@ -23,7 +23,11 @@ class SketchEmailInvite(Document):
 		prototype: DF.Data
 	# end: auto-generated types
 
-	pass
+	def after_insert(self):
+		from sketch import maps
+
+		# As for an editor invited by username (`SketchPrototypeEditor`).
+		maps.more_may_look(self.prototype)
 
 
 def on_doctype_update():

@@ -171,8 +171,8 @@ class TestDemoPillDialogSets(IntegrationTestCase):
 		# One pick, both copies.
 		self.assertEqual(both["shown"], ["Style compact", "Style compact"], self.say())
 
-	def test_open_page_from_a_canvas_tile_picks_both_copies(self):
-		# Both copies were on Tabs; the page's tile for Compact, the default, was opened as a page.
+	def test_a_link_that_names_the_default_puts_both_copies_on_it(self):
+		# Both copies were on Tabs; the Canvas's Open on Compact, the default, is the page's address and no option.
 		opened = self.answer["openedPage"]
 		self.assertEqual(opened["page"], ["Style compact"], self.say())
 		self.assertEqual(opened["shown"], ["Style compact", "Style compact"], self.say())

@@ -5,8 +5,8 @@
 
 `phone_dialogs.mjs` opens each one from where a person does, uses its main action and closes it: the gallery card's
 Rename, Files, History (with Restore and Delete older versions as pages inside it) and Delete, New prototype, the first
-use's Start over, and in the Viewer shell the two canvas questions, Delete resolved and Share. Settings has a test of its own
-(`test_settings_sheet.py`).
+use's Start over, the Canvas's two questions, and in the Viewer shell Delete resolved and Share. Settings has a test of
+its own (`test_settings_sheet.py`).
 
 Screenshots go to `SKETCH_SHOTS` when it is set. Skips when node, Playwright, the web server or the built frontend is
 absent. A skip is not a pass.
@@ -22,7 +22,7 @@ from frappe.sessions import delete_session
 from frappe.tests import IntegrationTestCase, set_user
 
 from sketch import api, comments, prototype_files, versions
-from sketch.tests import test_canvas_delete_variant as canvas
+from sketch.tests import test_canvas as canvas
 from sketch.tests import test_share_on_page as page
 from sketch.tests import utils
 from sketch.tests.test_viewer_api import open_session
@@ -73,7 +73,10 @@ class TestPhoneDialogs(IntegrationTestCase):
 			"csrf": csrf,
 			"fresh": cls.sign_in(cls.fresh)[0],
 			"freshUser": cls.fresh,
-			"canvas": {"path": f"/u/{utils.username_of(cls.owner)}/{cls.canvas.slug}"},
+			"canvas": {
+				"path": f"/u/{utils.username_of(cls.owner)}/{cls.canvas.slug}",
+				"set": canvas.SETS[0]["id"],
+			},
 			"page": f"/u/{utils.username_of(cls.owner)}/{cls.page.slug}",
 			"quietPage": f"/u/{utils.username_of(cls.owner)}/{cls.quiet.slug}",
 			"longTitle": LONG_TITLE,
@@ -136,6 +139,7 @@ class TestPhoneDialogs(IntegrationTestCase):
 		cls.started = cls.prototype("Still building", owner=cls.fresh)
 		cls.canvas = cls.prototype("Canvas", canvas.TREE)
 		versions.record_created(cls.canvas, "Created")
+		canvas.record(cls.canvas.name)
 		cls.page = cls.prototype("Shared page", page.TREE)
 		frappe.db.set_value("Sketch Prototype", cls.page.name, "is_page", 1)
 		# With so few people that the sheet has nothing to scroll: only then does a drag inside it move it.
@@ -231,10 +235,9 @@ class TestPhoneDialogs(IntegrationTestCase):
 				self.assertLessEqual(seen["main"], seen["room"], self.say())
 				self.assertGreaterEqual(seen["field"], 44, "and there is room to see what is typed")
 
-	def test_deleting_a_variant_in_the_shell(self):
+	def test_deleting_a_variant_on_the_canvas(self):
 		seen = self.answer["variant"]
 		self.one_sheet(seen["asked"], "Delete “Totals”?", ["Delete", "Cancel"])
-		self.assertTrue(seen["asked"]["inShell"], "in the toolbar's own layer")
 		self.assertEqual(seen["cancelled"], 0)
 		self.one_sheet(seen["keep"], "Keep only “Bars”?", ["Keep only this", "Cancel"])
 		self.assertEqual((seen["after"], seen["said"]), (0, 1), self.say())

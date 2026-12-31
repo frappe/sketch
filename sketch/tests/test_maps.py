@@ -492,6 +492,62 @@ class TestMapStore(MapCase):
 		folders = [entry for entry in os.listdir(maps.map_dir(self.doc.name)) if entry.isdigit()]
 		self.assertEqual((folders, maps.meta(self.doc.name)["before"]), ([stamp], None))
 
+	def folders(self) -> list[str]:
+		folder = maps.map_dir(self.doc.name)
+		return (
+			sorted(entry for entry in os.listdir(folder) if entry.isdigit()) if os.path.isdir(folder) else []
+		)
+
+	def trim_after(self, seconds: int) -> None:
+		"""The hourly job, for this Prototype alone, `seconds` from now."""
+		now = time.time()
+		with (
+			patch.object(maps.time, "time", return_value=now + seconds),
+			patch.object(maps.os, "listdir", side_effect=self.only_this(os.listdir)),
+		):
+			maps.trim()
+
+	def only_this(self, listdir):
+		root = os.path.dirname(maps.map_dir(self.doc.name))
+		return lambda folder: [self.doc.name] if folder == root else listdir(folder)
+
+	def test_the_map_before_goes_an_hour_after_the_one_that_took_its_place(self):
+		before, now = self.store(), self.store()
+
+		self.trim_after(maps.REPLACED_FOR - 60)
+		self.assertEqual(self.folders(), [before, now])
+		self.trim_after(maps.REPLACED_FOR + 60)
+		self.assertEqual(self.folders(), [now])
+		self.assertEqual(maps.state(self.doc.name)["state"], "fresh")
+
+	def test_no_map_goes_while_a_recording_may_still_use_it(self):
+		both = [self.store(), self.store()]
+
+		for module in (maps, map_views):
+			with patch.object(module, "recording", return_value=True):
+				self.trim_after(maps.KEPT_FRESH + 60)
+			self.assertEqual(self.folders(), both)
+
+	def test_a_map_nobody_opens_goes_and_the_next_visit_makes_one(self):
+		self.store()
+		maps._note_opened(self.doc.name)
+		later = time.time() + 10 * 24 * 3600
+		os.utime(os.path.join(maps.map_dir(self.doc.name), maps.OPENED), (later, later))
+
+		self.trim_after(maps.KEPT_FRESH + 60)
+		self.assertEqual(len(self.folders()), 1)
+		self.trim_after(maps.KEPT_FRESH + 10 * 24 * 3600 + 60)
+		self.assertFalse(os.path.exists(maps.map_dir(self.doc.name)))
+		self.assertEqual(maps.state(self.doc.name)["state"], "missing")
+
+	def test_a_map_that_was_never_opened_stays_as_long_from_its_recording(self):
+		self.store()
+
+		self.trim_after(maps.KEPT_FRESH - 60)
+		self.assertEqual(len(self.folders()), 1)
+		self.trim_after(maps.KEPT_FRESH + 60)
+		self.assertEqual(self.folders(), [])
+
 	def test_a_recording_with_no_screen_is_not_a_map(self):
 		self.assertEqual(maps.store(self.doc.name, recorded(screens=[]), "rev"), "")
 		self.assertEqual(maps.meta(self.doc.name), {})

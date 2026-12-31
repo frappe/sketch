@@ -284,6 +284,7 @@ after_install = "sketch.install.after_install"
 # per MCP tool call, so it is the one table on this site that grows with use.
 scheduler_events = {
 	"daily": ["sketch.events.trim", "sketch.salts.clean"],
+	"hourly": ["sketch.maps.trim"],
 }
 
 # scheduler_events = {

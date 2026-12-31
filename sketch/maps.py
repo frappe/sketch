@@ -15,8 +15,9 @@ pictures, the elements on each (`elements.gz`), so a comment or a note can be on
 one, and the stills they are of in a few compressed bundles. `meta.json`
 beside the folders names the current one. A recording is written to a folder of
 its own and `meta.json` is moved into place last, so a reader sees the whole old
-map or the whole new one. The map before it stays until the next, because a page
-that is open still asks for its pictures.
+map or the whole new one. The map before it stays for an hour or so, because a page
+that is open still asks for its pictures. `trim` then deletes it, and the whole map
+once nobody has opened it for `KEPT_FRESH`: the next visit records a new one.
 
 It is made in two parts. The screens and flows are stored and shown first,
 `pending`; the options of its `<Variants>` and its demo states follow in a job
@@ -69,8 +70,11 @@ FAILED_FOR = 24 * 3600
 #: up to date.
 UNFINISHED_FOR = 3600
 
-#: How long after somebody opened a map it is kept up to date by every commit.
+#: How long after somebody opened a map it is kept, and kept up to date by every commit.
 KEPT_FRESH = 30 * 24 * 3600
+
+#: How long the map before the current one stays, for a page that is open and still shows it.
+REPLACED_FOR = 3600
 
 MAX_PLAN = 3_000_000
 STAMP = re.compile(r"\d{10,20}")
@@ -147,6 +151,35 @@ def file_path(name: str, stamp: str, filename: str) -> str | None:
 def forget(name: str) -> None:
 	"""Delete the map of a Prototype: with the Prototype itself, or because nobody may see it any more (`more_may_look`)."""
 	shutil.rmtree(map_dir(name), ignore_errors=True)
+
+
+def trim() -> None:
+	"""Delete the maps nobody has opened for `KEPT_FRESH`, and of the others all but the current one. Runs every hour.
+
+	A map is recorded before anybody opens it when the agent wrote flows, so the
+	days count from the recording too.
+	"""
+	root = os.path.abspath(frappe.get_site_path(*ROOT))
+	for name in os.listdir(root) if os.path.isdir(root) else ():
+		try:
+			_trim(name)
+		except Exception:
+			frappe.logger("sketch").error(f"map not trimmed for {name}", exc_info=True)
+
+
+def _trim(name: str) -> None:
+	from sketch import map_views
+
+	if recording(name) or map_views.recording(name):
+		# It may take pictures over from the maps there are (`map_views.carried`).
+		return
+
+	stamp = meta(name).get("stamp") or ""
+	recorded = int(stamp or 0) / 1e9
+	if time.time() - max(last_opened(name), recorded) > KEPT_FRESH:
+		forget(name)
+	elif time.time() - recorded > REPLACED_FOR:
+		_drop(name, lambda entry: entry != stamp)
 
 
 def store(name: str, answer: dict, rev: str, had: dict[str, str | bytes] | None = None) -> str:
